@@ -219,7 +219,7 @@ struct CastMember {
     n.yaw = yaw;
     n.phase = ph;
     n.speed = sp;
-    if (replay.on) {
+    if (gViewer.replaying) {
       if (past.empty() || s.t < past[0].t) return;
       for (size_t i = past.size(); i-- > 0;)
         if (past[i].t <= s.t) {

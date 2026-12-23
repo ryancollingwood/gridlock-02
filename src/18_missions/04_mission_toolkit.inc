@@ -252,7 +252,7 @@ struct Missions {
       c->health = save.health;
       player.enter(c->id);
     }
-    mcam.yaw = cam.yaw = save.yaw;
+    gViewer.turnAll(save.yaw);
     police.resume(save.heat);
   }
   void begin(int m, bool place, bool again = false) {
@@ -296,7 +296,7 @@ struct Missions {
         sk8.respawn(hero.p, 0);
       } else
         player.toFoot(Player::freeNear(onLand(p), p.y + .5f), wrapPi(d.yaw + PI));
-      mcam.yaw = cam.yaw = hero.yaw;
+      gViewer.turnAll(hero.yaw);
       hero.healAll();
       police.forgive();
       go_();

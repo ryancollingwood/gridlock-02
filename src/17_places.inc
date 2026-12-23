@@ -685,7 +685,7 @@ struct Places {
       c.v = c.w = {0, 0, 0};
       c.stolen = false;
       police.forgive();
-      mcam.yaw = s.yaw;
+      gViewer.turn(s.yaw);
     }
     if (sprayT > 3.1f) {
       gDash.say(hue[hues].n, "New paint. New plates. Nobody saw anything.", hue[hues].c, 3);
@@ -997,7 +997,7 @@ struct Places {
         R.inst(&booth, X);
         vec3 f = yawDir(SPRAY[i].yaw);
         if (near_(SPRAY[i].p, 90)) R.light(SPRAY[i].p + f * 1.f + vec3{0, 3.1f, 0}, {1.1f, 1.0f, .8f}, 8);
-        float h = spray == i && !replay.on ? shutter() : 0;
+        float h = spray == i && !gViewer.replaying ? shutter() : 0;
         if (h > .01f) R.inst(&door, X * mTrans({0, 2.9f * (1 - h), 0}));
       }
     for (auto &q : STALL)
@@ -1009,7 +1009,7 @@ struct Places {
     for (auto &q : RAMPS)
       if (near_(q.p, 420)) R.inst(&ramp, mAt(q.p, q.yaw));
     beacons.clear();
-    if (replay.on) return;
+    if (gViewer.replaying) return;
     if (!player.gun[WP_BAT].n) player.makeGuns();
     auto item = [&](int kind, vec3 p, float t, bool lying) {
       float h = lying ? 1.02f : .85f + .07f * sinf(t * 2.2f);

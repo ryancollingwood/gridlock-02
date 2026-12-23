@@ -39,7 +39,7 @@
         c->health = hp;
         player.enter(c->id);
       }
-      mcam.yaw = cam.yaw = yaw;
+      gViewer.turnAll(yaw);
       gDash.say("LAST GATE", "Somebody fished it out", 0xffc020, 1.6f);
     });
   }
@@ -103,7 +103,7 @@
       // one who got stuck far behind and out of sight turns up again in the mirror: on the player's own trail, 140 meters back
       if (s < me && q.liftT <= 0 && q.trail.size() > 18 && len2(flat(c->p - hero.p)) > 260 * 260) {
         const Race::Mark &w = q.trail[q.trail.size() - 18];
-        if (dot(flat(w.p - hero.p), yawDir(cam.yaw)) < -40 && cars.nearest(w.p, 7) < 0) {
+        if (dot(flat(w.p - hero.p), yawDir(gViewer.yaw)) < -40 && cars.nearest(w.p, 7) < 0) {
           c->p = w.p + vec3{0, .1f, 0};
           c->q = qaxis({0, 1, 0}, -atan2f(w.d.z, w.d.x));
           c->v = w.d * 18;

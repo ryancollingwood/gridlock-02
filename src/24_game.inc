@@ -160,6 +160,19 @@ struct Game {
       if (!own) traffic.stray.push_back({c.id, c.gen, gTime});
     }
   }
+  // What pickups and jobs asked of the cameras. After every tick, and before the mouse has its say for wishes from outside a tick.
+  void turnCameras() {
+    if (gViewer.turnOn) cam.yaw = gViewer.wantOn;
+    if (gViewer.turnOff) mcam.yaw = gViewer.wantOff;
+    gViewer.turnOn = gViewer.turnOff = false;
+  }
+  void tellViewer() {
+    gViewer.onBoard = cam.eye;
+    gViewer.offBoard = mcam.eye;
+    gViewer.yaw = cam.yaw;
+    gViewer.replaying = replay.on;
+    gViewer.replays = replay.started;
+  }
   // One 120 Hz step of the whole world.
   void tick(bool control) {
     Input none;
@@ -171,8 +184,7 @@ struct Game {
     gEnv.hour = fmodf(gEnv.hour + gEnv.rate * DT / 60, 24.f);
     gEvents.flip();
     gDash.blips.clear();
-    gViewer.onBoard = cam.eye;
-    gViewer.offBoard = mcam.eye;
+    tellViewer();
     player.lookAlong(norm(hero.mode == PM_BOARD ? yawDir(cam.yaw) : yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0}));
     stuntStep(DT);
     player.step(k, DT);
@@ -214,6 +226,7 @@ struct Game {
     gPast.keep(cur);
     recd.push(cur);
     gPast.oldest = recd.oldest();
+    turnCameras();
     fx.step(cur, DT);
   }
   // Hands the audio thread everything that can be heard from the camera at this moment (Ears in 08_audio/14_ears.inc).
@@ -349,6 +362,7 @@ struct Game {
       }
     }
     if (mode != REPLAY) {
+      turnCameras();
       if (mode == PLAY) {
         float g = Front::gainOf(front.gain);
         mcam.look(in.mx * g, in.my * (front.invert ? -g : g));
@@ -404,6 +418,7 @@ struct Game {
     R.resize(std::max(64, (int)(pw * scale)), std::max(64, (int)(ph * scale)));
     R.insts.clear();
     R.lights.clear();
+    tellViewer();
     W.draw(v.eye, norm(v.at - v.eye));
     lanternLights(v.eye);
     static Mesh m;

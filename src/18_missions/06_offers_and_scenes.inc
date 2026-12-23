@@ -81,7 +81,7 @@
     }
     if (len(w) < 1) return;
     const float y = atan2f(w.z, w.x);
-    mcam.yaw = y;
+    gViewer.turn(y);
     if (hero.mode == PM_FOOT) player.face(y);
   }
   vec3 headOf(int who, vec3 *f = nullptr) const {
@@ -160,7 +160,7 @@
   void draw(MB &b, const Snap &s, const View &v) {
     const std::string *w = gDash.line.empty() ? nullptr : &gDash.line.front().who;
     auto cast = [&](const CastMember &a) {
-      if (a.on || replay.on) a.draw(b, s, v, w && *w == CAST_NAME[a.who]);
+      if (a.on || gViewer.replaying) a.draw(b, s, v, w && *w == CAST_NAME[a.who]);
     };
     for (auto &a : act) cast(a);
     for (auto &a : host) cast(a);

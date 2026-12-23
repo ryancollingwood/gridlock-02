@@ -893,4 +893,5 @@ void Saves::apply(const SaveData &d) {
   player.toFoot(Player::freeNear(onLand(p), p.y + .5f), 0);
   player.board = true;
   mcam.yaw = cam.yaw = hero.yaw;
+  gViewer.turnOn = gViewer.turnOff = false;
 }

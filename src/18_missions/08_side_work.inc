@@ -356,7 +356,7 @@ void Missions::street(float dt) {
         c->p = p;
         c->q = qaxis({0, 1, 0}, -d.yaw);
         c->v = c->w = {0, 0, 0};
-        mcam.yaw = d.yaw;
+        gViewer.turn(d.yaw);
       }
       traffic.last.x += 1e6f;
       raceStart(d.gate, d.laps, 12);

@@ -387,11 +387,11 @@ void Missions::script(float dt) {
           long a = sk8.last.t1 - (long)((num[0] + .4f) * 120);
           sk8.last.ev = {{std::max(sk8.last.t0 + 4, a), 0}, {sk8.last.t1 - 20, 3}};
           say(C_VIC, "CUT! PRINT IT! Did we get it? DID WE GET IT? Dex, roll the tape!");
-          num[4] = (float)(replay.started);
+          num[4] = (float)gViewer.replays;
         }
         noGoal("Press Z: watch the dailies");
         gDash.hint("Z: play back the stunt", .2f);
-        if ((float)replay.started != num[4] && !replay.on)
+        if ((float)gViewer.replays != num[4] && !gViewer.replaying)
           next(5);
         else if (t > 25)
           next(5);
@@ -406,7 +406,7 @@ void Missions::script(float dt) {
             vec3 p = onLand({-277, 1, 963});
             W.stream(p, {0, 0, 0}, true);
             player.toFoot(p, PI);
-            mcam.yaw = PI;
+            gViewer.turn(PI);
             hero.healTo(.7f);
             next(1);
           });
@@ -862,7 +862,7 @@ void Missions::script(float dt) {
             cars.remove(car[0].i);
             car[0] = Slot();
             if (Vehicle *c = need(0, VK_SPORT, p, PI, rgb(0xf0641a))) player.enter(c->id);
-            mcam.yaw = cam.yaw = PI;
+            gViewer.turnAll(PI);
             say(C_VIC, "CUT! Back to one! I have a second car. It is my cousin's. Do not tell him.");
           });
         }  // clipped the ramp and wedged in the deck
@@ -1041,7 +1041,7 @@ void Missions::script(float dt) {
             vec3 p = onLand(DEF[11].at + vec3{0, .5f, -2.2f});
             W.stream(p, {0, 0, 0}, true);
             player.toFoot(p, PI / 2);
-            mcam.yaw = PI / 2;
+            gViewer.turn(PI / 2);
             hero.healAll();
             act[0].put(C_MINA, DEF[11].at, -PI / 2);
             act[1].put(C_MURRAY, DEF[11].at + vec3{1.4f, 0, .5f}, -PI / 2);
