@@ -409,7 +409,7 @@ void Police::drive(int i, float dt) {
         float t = player.bullet(o, e, 60, m.weapon == WP_SMG ? .055f : .10f, m.law ? DR_COP : DR_GANG, -1);
         if (tyre && car)
           for (int w = 0; w < 4; w++)
-            if (len(o + e * t - cars.v[hero.veh].at(wheelHub(cars.v[hero.veh].kind, w, .4f, nullptr))) < .5f && r.chance(.25f)) puncture(hero.veh, w);
+            if (len(o + e * t - cars.v[hero.veh].at(wheelHub(cars.v[hero.veh].kind, w, .4f, nullptr))) < .5f && r.chance(.25f)) flats.puncture(hero.veh, w, r);
       }
     }
   } else if (hot) {

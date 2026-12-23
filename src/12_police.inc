@@ -53,8 +53,6 @@ struct Police {
   Rng r{9111};
   Look faces[64];
   int ids = 0;
-  uint8_t holes[VEH_MAX] = {};
-  uint32_t holesGen[VEH_MAX] = {};
   struct Report {
     float t, stars;
     int least;
@@ -111,7 +109,6 @@ struct Police {
   void dismiss(int who) {
     if (who >= NPC_N && who < NPC_ALL) drop(who - NPC_N);
   }
-  void puncture(int car, int wheel);
   bool wanted() const { return hero.heat > 0; }
   bool hunted() const { return hero.heat > 0 && unseen < 1.2f; }
 
@@ -146,7 +143,7 @@ struct Police {
   void crooks();
   void answer(vec3 p);
   void stroll(Actor &n, float d, float dt);
-  void tyres(float dt);
+  void spikes(float dt);
   void fly(float dt);
   int insiders(int i) const {
     int n = 0;

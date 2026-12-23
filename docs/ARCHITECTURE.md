@@ -31,12 +31,14 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 10 | Computer drivers | [`10_drivers.inc`](../src/10_drivers.inc) |  | `Streets streets`, `Pilot` |
 | 11 | Street life | [`11_street_life.inc`](../src/11_street_life.inc) | 14 | `WalkNet`, `Life life` |
 | 11a | Traffic, declared | [`11a_traffic_state.inc`](../src/11a_traffic_state.inc) |  | `Traffic traffic`; its functions are in 16 |
+| 11b | Flat tyres | [`11b_flat_tyres.inc`](../src/11b_flat_tyres.inc) |  | `FlatTyres flats`, for every vehicle |
 | 12 | Police and armed people | [`12_police.inc`](../src/12_police.inc) |  | `Actor`, `Squad`, `Police police`; its functions are in 14a |
 | 13 | Skating | [`13_skating.inc`](../src/13_skating.inc) |  | `Skater sk8`, `DT` |
 | 14 | The player | [`14_player.inc`](../src/14_player.inc) | 9 | `Player player` |
 | 14a | What the police do | [`14a_police_actions.inc`](../src/14a_police_actions.inc) | 8 | `Police` functions |
 | 14b | Skater pose | [`14b_skater_pose.inc`](../src/14b_skater_pose.inc) |  | `Skater::animate` |
 | 14c | Harbour and parked lots | [`14c_harbour_and_lots.inc`](../src/14c_harbour_and_lots.inc) | 2 | `Harbor`, `Lots` |
+| 14d | Punctures | [`14d_puncture.inc`](../src/14d_puncture.inc) |  | `FlatTyres::puncture` |
 | 15 | Replay and camera | [`15_replay.inc`](../src/15_replay.inc) | 6 | `Recorder recd`, `Replay replay`, `ChaseCam cam`, `ModeCam mcam` |
 | 15a | Stunts | [`15a_stunts.inc`](../src/15a_stunts.inc) | 3 | `Garage::people`, bike tricks, `Moments` |
 | 16 | Traffic | [`16_traffic.inc`](../src/16_traffic.inc) | 9 | `Traffic` functions |

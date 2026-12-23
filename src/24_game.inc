@@ -210,6 +210,7 @@ struct Game {
     cars.write(cur);
     life.write(cur);
     police.write(cur);
+    flats.write(cur);
     recd.push(cur);
     fx.step(cur, DT);
   }

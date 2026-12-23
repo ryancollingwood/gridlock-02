@@ -10,7 +10,8 @@ void Police::step(float dt) {
     if (u[i].on) drive(i, dt);
   for (int k = 0; k < LAW_N; k++)
     if (a[k].on) act(k, dt);
-  tyres(dt);
+  spikes(dt);
+  flats.step(dt);  // between the officers and the helicopter: the order decides which noises and sparks come first
   if (heli.on) fly(dt);
   heroV = hero.v;
   for (auto &m : u)
@@ -72,15 +73,6 @@ void Police::write(Snap &s) const {
     }
     s.npc[NPC_N + k] = o;
   }
-  for (auto &c : cars.v)
-    if (c.on && holes[c.id] && holesGen[c.id] == c.gen && !c.wrecked && c.up().y > .8f) {
-      VehS &o = s.veh_[c.id];
-      float roll = 0, nose = 0;
-      for (int w = 0; w < 4; w++)
-        if (holes[c.id] >> w & 1) o.p.y -= .018f, roll += w & 1 ? 1 : -1, nose += w < 2 ? -1 : 1;
-      const VehSpec &q = c.s();
-      o.q = qmul(o.q, qmul(qaxis({1, 0, 0}, roll * .018f / q.track), qaxis({0, 0, 1}, nose * .036f / (q.axF - q.axR))));
-    }  // a corner that sits on its rim
   LawS &l = s.law;
   l.heli = heli.on;
   l.p = heli.p;

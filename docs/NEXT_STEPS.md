@@ -26,6 +26,8 @@ Tasks 1 to 3 are worth doing even if you stop there.
 
 Police functions, the skater's pose, the harbour and parked lots, stunts, the shared state (`Snap`, `Hero`, effects, messages), bikes, vehicle collision and limp bodies now have sections of their own, marked with a letter. The order of the text did not change, so neither did the program.
 
+Flat tyres, a rule for every vehicle, were then taken out of `Police` into `FlatTyres`, with no change in the scenes or in a separate run with flats forced on eight cars. `Police::step` still calls `flats.step`, because the order decides which noises and sparks come first.
+
 ## 2. Remove unused code, fix `fov`
 
 Items C2 and C6 in [FINDINGS.md](FINDINGS.md). The bribe pickup (`17_places.inc`, `case PU_BRIBE`) repeats what the unused `Police::bribe` does; decide which one stays.

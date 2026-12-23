@@ -221,7 +221,7 @@
     for (int w = 0; w < 4; w++) {
       const vec3 h = c.at(wheelHub(c.kind, w, .4f, nullptr)) - at;
       if (len(h - d * clampf(dot(h, d), 0, .5f)) < s.wheelR * .95f) {
-        police.puncture(i, w);
+        flats.puncture(i, w, police.r);
         return;
       }
     }
