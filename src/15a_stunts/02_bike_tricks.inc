@@ -74,7 +74,6 @@ static void bikeBail(const char *why) {
 // mode.
 static void stuntWatch(float dt);
 static void stuntStep(float dt) {
-  static bool held = false;
   stuntWatch(dt);
   gSeat->sk8->tick = gPast.count;
   if (gSeat->hero.mode == PM_BOARD) return;
@@ -102,13 +101,13 @@ static void stuntStep(float dt) {
     }
     if (b->mode == BM_AIR || b->mode == BM_WALL || b->burn > .5f || b->slideD > 6) busy = true;
   }
-  if (held && !busy && gSeat->sk8->cb.on) {
+  if (gSeat->sk8->onBike && !busy && gSeat->sk8->cb.on) {
     stuntTick();
     gSeat->sk8->event(3);
     gSeat->sk8->cb.timer = COMBO_T;
     gSeat->sk8->saveRec(false);
   }
-  held = b && (b->man || b->burn > .5f || b->slideD > 6);
+  gSeat->sk8->onBike = b && (b->man || b->burn > .5f || b->slideD > 6);
   if (gSeat->sk8->cb.on && !busy && (gSeat->sk8->cb.timer -= dt) <= 0) {
     long v = (long)gSeat->sk8->cb.base * std::max(1, gSeat->sk8->cb.mult);
     int m = gSeat->sk8->cb.mult;

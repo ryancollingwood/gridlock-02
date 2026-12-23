@@ -201,7 +201,7 @@
 };
 static void bikeStep(Vehicle &c, float dt) {
   BikeSim(c, gBikes[c.id], dt).run();
-  if (gBikeIn.id == c.id) memset(gBikeIn.in.hit, 0, sizeof gBikeIn.in.hit);
+  if (gSeat->bikeKeys.id == c.id) memset(gSeat->bikeKeys.in.hit, 0, sizeof gSeat->bikeKeys.in.hit);
 }
 static int bikeFlags(const Vehicle &c) {  // Snap::flags for whoever rides it
   const Bike &b = gBikes[c.id];

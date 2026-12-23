@@ -4,7 +4,6 @@
 
 struct Game {
   enum Mode { TITLE, PLAY, REPLAY, PAUSE } mode = TITLE;
-  Input in;
   double acc = 0;
   Snap prev, cur, shown;
   float liveTime = 0;
@@ -112,8 +111,7 @@ struct Game {
   // ago.
   static bool fine(vec3 p) { return fabsf(p.x) + fabsf(p.y) + fabsf(p.z) < 2e4f; }  // false for NaN as well
   void sane() {
-    static vec3 well{-33, 0, -1};
-    static int n = 0;
+    Player &him = *gSeat->player;
     bool lost = false;
     for (auto &c : cars.v)
       if (c.on && !(fine(c.p) && fine(c.v) && fine(c.w) && fabsf(c.q.x) + fabsf(c.q.y) + fabsf(c.q.z) + fabsf(c.q.w) < 9)) {
@@ -124,10 +122,10 @@ struct Game {
       if (q.on && !(fine(q.p) && fine(q.v))) q.on = false;
     if (lost || !(fine(gSeat->hero.p) && fine(gSeat->hero.v) && fabsf(gSeat->hero.yaw) < 1e4f) ||
         (gSeat->hero.mode == PM_BOARD && !(fine(gSeat->sk8->pos) && fine(gSeat->sk8->vel) && fabsf(gSeat->sk8->yaw) < 1e4f))) {
-      gSeat->player->toFoot(Player::freeNear(well, well.y + 1), 0);
-      gSeat->player->board = true;
-    } else if (++n % 60 == 0 && gSeat->hero.mode != PM_RAGDOLL)
-      well = gSeat->hero.p;
+      him.toFoot(Player::freeNear(him.well, him.well.y + 1), 0);
+      him.board = true;
+    } else if (++him.wellT % 60 == 0 && gSeat->hero.mode != PM_RAGDOLL)
+      him.well = gSeat->hero.p;
   }
   // Cars that were the traffic's, a job's, a lot's or a police unit's and are nobody's now. The traffic takes them away once they are out of sight; else every
   // one would stand about for ever in the place of another, and after hours of play the streets are empty.
@@ -178,7 +176,7 @@ struct Game {
   // One 120 Hz step of the whole world.
   void tick(bool control) {
     Input none;
-    const Input &k = control && !missions.keys(in) ? in : none;
+    const Input &k = control && !missions.keys(gSeat->in) ? gSeat->in : none;
     static double clock = 0;
     if ((float)clock != gTime) clock = gTime;
     clock += DT;
@@ -288,27 +286,27 @@ struct Game {
   // Keys that act on the game itself. Returns false when nothing below should see this frame's presses.
   void menu(float dt) {
     auto pressed = [&](Key k) {
-      bool h = in.hit[k];
-      in.hit[k] = false;
+      bool h = gSeat->in.hit[k];
+      gSeat->in.hit[k] = false;
       return h;
     };  // consumed here, so a frame without a sim tick cannot toggle twice
     front.apply(dt);
     if (mode == TITLE || mode == PAUSE) {
-      if (front.steer(in, dt) == Front::RESUME) {
+      if (front.steer(gSeat->in, dt) == Front::RESUME) {
         if (mode == TITLE) {
           front.leave();
           acc = DT;
         }
         mode = PLAY;
       }
-      memset(in.hit, 0, sizeof in.hit);
+      memset(gSeat->in.hit, 0, sizeof gSeat->in.hit);
       return;
     }  // the title, the pause menu and the big map
-    const bool stunt = in.down[K_OLLIE] || (gSeat->hero.mode == PM_BOARD ? gSeat->sk8->st != SK_GROUND || gSeat->sk8->charging
+    const bool stunt = gSeat->in.down[K_OLLIE] || (gSeat->hero.mode == PM_BOARD ? gSeat->sk8->st != SK_GROUND || gSeat->sk8->charging
                                                                   : gSeat->hero.mode == PM_BIKE && gSeat->hero.veh >= 0 &&
                                                                       gBikes[gSeat->hero.veh].mode != BM_ROLL);
-    if (mode == PLAY && in.hit[K_METHOD] && !stunt && !gSeat->hero.dead && !gSeat->hero.busted) {
-      in.hit[K_METHOD] = false;
+    if (mode == PLAY && gSeat->in.hit[K_METHOD] && !stunt && !gSeat->hero.dead && !gSeat->hero.busted) {
+      gSeat->in.hit[K_METHOD] = false;
       mode = PAUSE;
       front.openMap(true);
       return;
@@ -318,10 +316,10 @@ struct Game {
     pressed(K_FULL);
     bool cam_ = pressed(K_CAM), pause = pressed(K_PAUSE), rep = pressed(K_REPLAY);
     if (mode == REPLAY) {
-      if (pause || in.hit[K_OLLIE] || in.hit[K_OK] || in.hit[K_ENTER]) {
+      if (pause || gSeat->in.hit[K_OLLIE] || gSeat->in.hit[K_OK] || gSeat->in.hit[K_ENTER]) {
         endReplay();
-        in.down[K_OLLIE] = false;
-        memset(in.hit, 0, sizeof in.hit);
+        gSeat->in.down[K_OLLIE] = false;
+        memset(gSeat->in.hit, 0, sizeof gSeat->in.hit);
       } else if (cam_ || rep)
         startReplay();
     } else if (pause && mode == PLAY) {
@@ -368,7 +366,7 @@ struct Game {
       turnCameras();
       if (mode == PLAY) {
         float g = Front::gainOf(front.gain);
-        mcam.look(in.mx * g, in.my * (front.invert ? -g : g));
+        mcam.look(gSeat->in.mx * g, gSeat->in.my * (front.invert ? -g : g));
       }
       if (mode != PAUSE && !was) acc += dt;
       int n = 0;
@@ -376,7 +374,7 @@ struct Game {
         tick(mode == PLAY);
         acc -= DT;
         n++;
-        memset(in.hit, 0, sizeof in.hit);
+        memset(gSeat->in.hit, 0, sizeof gSeat->in.hit);
       }
       if (n == 8 || fixed) acc = 0;
       mixSnap(shown, prev, cur, fixed ? 1.f : (float)(acc / DT));
@@ -405,9 +403,9 @@ struct Game {
       v.at = gSeat->hero.p + vec3{0, 1.2f, 0};
       v.eye = v.at + vec3{-3, 1, 0};
     }
-    if (mode == REPLAY || mode == PAUSE) memset(in.hit, 0, sizeof in.hit);
-    in.any = false;
-    in.mx = in.my = 0;
+    if (mode == REPLAY || mode == PAUSE) memset(gSeat->in.hit, 0, sizeof gSeat->in.hit);
+    gSeat->in.any = false;
+    gSeat->in.mx = gSeat->in.my = 0;
     if (mode != REPLAY) W.stream(mode == TITLE ? front.focus : gSeat->hero.p, gSeat->hero.v);
     return v;
   }
@@ -629,7 +627,7 @@ struct Window {
   }
   // The player has gone elsewhere: nothing stays pressed, the pointer is free and the street waits.
   void away() {
-    held.none(game.in);
+    held.none(gSeat->in);
     front.press = false;
     if (turning) return;
     grab(false);
@@ -819,7 +817,7 @@ struct Window {
     const bool cmd = mods & (1UL << 20);
     touched = now();
     if (!ready) return ty == 10 && !cmd;
-    Input &in = game.in;
+    Input &in = gSeat->in;
     if (ty == 10) {
       const int c = msg<unsigned short>(ev, "keyCode");
       const bool again = msg<signed char>(ev, "isARepeat") || (c < SRC_SHIFT && held.on[c]);
@@ -934,8 +932,8 @@ struct Window {
     saves.open(Saves::folder());
     game.init([this](float k) { loading(k); });
     game.warm(0, pw, ph, scale, [this](float k) { loading(.95f + .05f * k); });
-    game.in = Input();
-    held.none(game.in);
+    gSeat->in = Input();
+    held.none(gSeat->in);
     ready = true;
     picture();
     snd.start();

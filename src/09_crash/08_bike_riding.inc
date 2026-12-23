@@ -56,10 +56,6 @@ struct Bike {
   float railYaw = 0, railLean = 0, sleep = 0, cam = 0;
 };
 static Bike gBikes[VEH_MAX];
-static struct {
-  Input in;
-  int id = -1;
-} gBikeIn;  // the player's keys, for tricks
 
 // Turns the player's keys into controls. Call once per tick for the bike being ridden.
 static VehCtl bikeCtl(const Input &in, const Vehicle &c) {
@@ -80,8 +76,8 @@ static VehCtl bikeCtl(const Input &in, const Vehicle &c) {
     k.jump = in.down[K_OLLIE];
   else
     k.hand = in.down[K_OLLIE];
-  gBikeIn.in = in;
-  gBikeIn.id = c.id;
+  gSeat->bikeKeys.in = in;
+  gSeat->bikeKeys.id = c.id;
   return k;
 }
 
@@ -129,8 +125,8 @@ struct BikeSim {  // one tick of one bike
   int over = -1;  // lost: speed that knocking things over cost this tick; over: the vehicle it hit hardest
   BikeSim(Vehicle &v, Bike &bb, float d)
       : c(v), b(bb), s(v.s()), g(BIKE[bikeIdx(v.kind)]), t(BTUNE[bikeIdx(v.kind)]), k(bikeIdx(v.kind)), bmx(k == 3), me(v.driver == DR_PLAYER), dt(d) {}
-  bool hit(int key) const { return me && gBikeIn.id == c.id && gBikeIn.in.hit[key]; }
-  bool down(int key) const { return me && gBikeIn.id == c.id && gBikeIn.in.down[key]; }
+  bool hit(int key) const { return me && gSeat->bikeKeys.id == c.id && gSeat->bikeKeys.in.hit[key]; }
+  bool down(int key) const { return me && gSeat->bikeKeys.id == c.id && gSeat->bikeKeys.in.down[key]; }
   vec3 F() const { return yawDir(b.yaw); }
   vec3 Rt() const { return {-sinf(b.yaw), 0, cosf(b.yaw)}; }
   float L() const { return s.axF - s.axR; }

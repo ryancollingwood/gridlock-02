@@ -74,7 +74,15 @@ struct TrickRec {
 };  // ev: 0 pop 1 flip 2 grind 3 land 4 bail 5 grind end
 
 enum SkState { SK_GROUND, SK_AIR, SK_GRIND, SK_BAIL };
+struct Rig {
+  float vel[P_N] = {};
+  vec3 plant, bodyV;
+  bool down = false, cycled = false;
+  float lastPush = -1, indy = 0, method = 0, twirl = 0;
+};  // extra state that only the picture depends on; the physics never reads it
 struct Skater {
+  Rig rig;
+  bool onBike = false;  // a trick on a bike has kept the combo going up to now
   vec3 pos{-33, 0, -1}, vel, up{0, 1, 0}, n{0, 1, 0};
   float yaw = 0;
   int stance = 1;

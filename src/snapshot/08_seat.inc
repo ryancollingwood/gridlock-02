@@ -5,6 +5,10 @@
 struct Keys {
   bool act = false, retry = false, ok = false;
 };  // E, T and Return, pressed since the last tick
+struct BikeKeys {
+  Input in;
+  int id = -1;
+};  // what was pressed on the bike with this number, for tricks
 struct Player;
 struct Skater;
 struct Moments;
@@ -13,6 +17,8 @@ struct Seat {
   Dash dash;
   Viewer viewer;
   Keys keys;
+  Input in;
+  BikeKeys bikeKeys;
   Player *player = nullptr;
   Skater *sk8 = nullptr;
   Moments *moments = nullptr;  // these three belong to the rules, which are defined later: see Seated

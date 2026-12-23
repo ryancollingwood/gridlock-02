@@ -1,11 +1,4 @@
 // ---- pose the board and the body from the simulation state ----
-// Extra state that only the picture depends on; the physics never reads it.
-static struct Rig {
-  float vel[P_N] = {};
-  vec3 plant, bodyV;
-  bool down = false, cycled = false;
-  float lastPush = -1, indy = 0, method = 0, twirl = 0;
-} rig;
 void Skater::animate() {
   const float s = len(vel), sg = (float)stance;
   const bool reg = stance > 0, air = st == SK_AIR;

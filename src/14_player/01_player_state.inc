@@ -53,6 +53,8 @@ struct Player {
     uint32_t gen = 0;
     float t = 0;
   } alarm;
+  vec3 well{-33, 0, -1};
+  int wellT = 0;  // where nothing was wrong with him a moment ago, and a counter: see Game::sane
   int nearVeh = -1;  // nearVeh: something he could get into from here, for the HUD. sitD: how long climbing in takes
   int lockNpc = -1, lockCar = -1;
   vec3 aimDir{1, 0, 0}, aimAt, camEye;

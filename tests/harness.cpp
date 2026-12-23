@@ -152,8 +152,8 @@ static void press(Rng &r) {  // changes one random key; forward and the door are
                           K_1,    K_2,      K_3,     K_4,     K_FIRE,  K_AIM,   K_REPLAY, K_CAM,  K_MUSIC, K_OK};
   const int k = K[r.i(sizeof K / sizeof *K)];
   const bool down = r.chance(.6f);
-  if (down && !game.in.down[k]) game.in.hit[k] = true;
-  game.in.down[k] = down;
+  if (down && !gSeat->in.down[k]) gSeat->in.hit[k] = true;
+  gSeat->in.down[k] = down;
 }
 static void jumpTo(vec3 p, float top) {
   W.stream(p, {0, 0, 0}, true);
@@ -168,7 +168,7 @@ struct Chauffeur {
   float left = 0, still = 0;
   int kind = 0;
   void keys(const VehCtl &w) {
-    bool *d = game.in.down;
+    bool *d = gSeat->in.down;
     d[K_UP] = w.thr > .1f;
     d[K_DOWN] = w.brk > .15f || w.thr < -.1f;
     d[K_LEFT] = w.steer < -.12f;
@@ -214,7 +214,7 @@ struct JobBot {
     total = m == job ? total + dt : 0;
     job = m;
     stage = missions.st;
-    if (f % 30 == 0) game.in.hit[K_OK] = true;
+    if (f % 30 == 0) gSeat->in.hit[K_OK] = true;
     gSeat->hero.hp = 1;
     if (gSeat->hero.heat > 0 && t > 8) police.clear();
     if (missions.talking() || places.busy() || game.mode != Game::PLAY || f % 90 != 45) return;
@@ -264,7 +264,7 @@ static void testGame(const std::string &mode, int seed, float seconds) {
   }
   front.leave();
   game.mode = Game::PLAY;
-  game.in = Input();
+  gSeat->in = Input();
 
   const bool jobs = mode == "jobs", audio = mode == "audio", chase = mode == "chase", drive = mode == "drive" || chase;
   Chauffeur chauffeur;
@@ -298,7 +298,7 @@ static void testGame(const std::string &mode, int seed, float seconds) {
   double worst = 0, sum = 0;
   for (int f = 0; f < frames; f++) {
     if (!drive && !jobs && f % 12 == 0) press(r);
-    game.in.mx = r.chance(.2f) ? r.r(-40, 40) : 0;
+    gSeat->in.mx = r.chance(.2f) ? r.r(-40, 40) : 0;
     if (game.mode == Game::PAUSE) game.mode = Game::PLAY;
     if (audio && f % 200 == 0) snd.tune(f / 200 % ST_N);
     if (drive) {

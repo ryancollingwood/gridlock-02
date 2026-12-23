@@ -11,7 +11,7 @@ import pathlib
 import re
 import sys
 
-VALUES = {"hero": "hero", "gDash": "dash", "gViewer": "viewer", "gKeys": "keys"}  # old global: member of Seat; add a line when one moves
+VALUES = {"hero": "hero", "gDash": "dash", "gViewer": "viewer", "gKeys": "keys", "gBikeIn": "bikeKeys"}  # old global: member of Seat; add a line when one moves
 POINTERS = {"player": "player", "sk8": "sk8", "moments": "moments"}  # the same for members that are pointers, because their types are defined after Seat
 SEAT = "src/snapshot/08_seat.inc"
 
