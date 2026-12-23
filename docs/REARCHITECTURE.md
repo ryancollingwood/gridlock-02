@@ -1,6 +1,6 @@
 # Plan: restructuring GRIDLOCK '02
 
-Status: proposal, 2026-12-23, based on commit `145bb97`. Background is in [ARCHITECTURE.md](ARCHITECTURE.md) and [FINDINGS.md](FINDINGS.md).
+Status, 2026-12-23: **stages 0 and 1 are done.** Stage 2 has not started; its tasks are written out in [NEXT_STEPS.md](NEXT_STEPS.md). Measurements were made on commit `145bb97` unless noted. Background is in [ARCHITECTURE.md](ARCHITECTURE.md) and [FINDINGS.md](FINDINGS.md).
 
 ## Recommendation
 
@@ -12,11 +12,11 @@ The aim is code that is easy to find your way around and safe to change. Faster 
 
 | Fact | What it means for the plan |
 | --- | --- |
-| Splitting at the 24 section headings gives **identical machine code** (tried in a scratch copy) | The first split carries almost no risk |
+| Splitting at the 24 section headings gives **identical machine code** | The first split carried almost no risk |
 | The simulation is **repeatable**: six runs of one seed gave the same state fingerprint at all 60 checkpoints, at both `-O1` and `-O2` | Every later step can be compared exactly with the version before it |
 | The fingerprint notices a 0.001% change in gravity within two simulated seconds | It is sensitive enough to rely on |
-| `hero` is used about 1,190 times in 15 of 24 sections, and assigned directly about 56 times outside the player section | The player's state is the main tangle |
-| `front.` (the menus) is used in 11 sections and `replay.` in 6 | Lower layers sometimes depend on higher ones |
+| `hero` is used about 1,190 times in 15 of 24 sections, and assigned directly 59 times outside the player's own parts | The player's state is the main tangle |
+| Missions, pickups and traffic use the recorder, the replay or the cameras directly. The menus (`front`) are **not** used by lower layers; an earlier version of this table said so because it counted local variables of the same name | Some gameplay depends on presentation, but less than first thought |
 | 42 `Police` methods sit in the player section | Some code is simply in the wrong place |
 | The world section is 23,000 lines, nearly a third of the file, almost all of it one struct (`Kit`, 22,301 lines) | It needs its own approach, below |
 
@@ -64,9 +64,9 @@ Rust would be worth another look for a **separate multiplayer server**, where it
 
 ## Decide first: who owns the source?
 
-Comments show that upstream already has this code in separate parts (`64_police.inc`, `73a_drivers.inc` and others). **Ask OminousIndustries for those parts before starting.** The licence is reported to be the Unlicense, which allows all of this; ask them to add the text to their repository so that it is on record (R2 in FINDINGS.md).
+The original comments show that upstream has this code in separate parts (`64_police.inc`, `73a_drivers.inc` and others). **Ask OminousIndustries about those parts before starting stage 2.** The licence is reported to be the Unlicense, which allows all of this; ask them to add the text to their repository so that it is on record (R2 in FINDINGS.md).
 
-- **If they share them:** begin from their layout and skip most of stage 1.
+- **If they share them:** compare their layout with ours before going further.
 - **If not, or if upstream is finished:** treat this repository as the source and carry on.
 - **If you want to keep taking upstream updates to the single file:** do not go past stage 1. Later stages would make every update a manual merge.
 
@@ -89,7 +89,7 @@ The key rule is that **`sim` never calls the renderer, HUD or menus.** The code 
 
 Each stage leaves a working game and is a sensible place to stop.
 
-### Stage 0: safety net (small)
+### Stage 0: safety net (small) - done
 
 1. Commit `docs/` and `tests/`, and add `/gridlock` to `.gitignore`.
 2. Add the state fingerprint to `tests/harness.cpp`, with a mode that compares two builds. The prototype covered the player, vehicles, pedestrians and camera; add police, missions and money earned.
@@ -97,7 +97,9 @@ Each stage leaves a working game and is a sensible place to stop.
 
 **Done when** a one-line physics change is reported as a difference and an untouched build is not.
 
-### Stage 1: split into files (small, very low risk)
+**Result:** `tests/compare.sh` does this for the world, the sound and the pictures. A 0.001% change in gravity was reported; an untouched copy was not. The scenes run 87% of the lines, up from 70%: police went from 4% to 81% and missions from 11% to 63%.
+
+### Stage 1: split into files (small, very low risk) - done
 
 1. Cut the file at its section headings into `src/`, with `gridlock.cpp` reduced to a list of includes.
 2. Cut `Kit` at its internal headings. A struct cannot span files on its own, so these begin as fragments included inside its body.
@@ -106,9 +108,11 @@ Each stage leaves a working game and is a sensible place to stop.
 
 **Done when** the machine code matches the original exactly.
 
+**Result:** 24 sections, eleven of them split further into 188 parts of at most 1,071 lines. The split joined back to the original byte for byte. After that, 15 comment lines were corrected, and the compiled program is still identical to one built from commit `145bb97`.
+
 ### Stage 2: untangle (large, moderate risk; the real benefit is here)
 
-One change per commit, in this order:
+One change per commit. [NEXT_STEPS.md](NEXT_STEPS.md) has the details and a better-informed order; in outline:
 
 1. **Move misplaced code.** Put the `Police` methods in the police file, and `Garage::draw` with the vehicle drawing. Remove the unused code listed in FINDINGS.md.
 2. **Make headers honest.** Give each file a header listing what it offers, starting with `core`, then `city`, then `Snap`.
@@ -145,12 +149,12 @@ Turn the fragments into ordinary `.cpp` files, with shared globals declared `ext
 
 | Risk | Answer |
 | --- | --- |
-| The fingerprint covers simulation, not pictures or sound | Compare rendered frames from fixed moments, allowing small differences, and play the game by hand after each group of changes |
-| Random play misses most mission stages | Stage 0, step 3 |
+| The comparison covers 87% of the lines, and menus hardly at all | Play the game by hand after each group of changes |
+| The job bot skips stages that need skill | Play a job by hand after changing it |
 | Moving fields inside `Snap` breaks replays | `Recorder` already has a compile-time check on the order of its arrays |
 | Upstream publishes a new version | Settle ownership first |
 | Results could differ between Macs or compiler versions | Always compare two builds made on the same machine rather than storing one "correct" value |
 
-## Suggested first step
+## Suggested next step
 
-Ask upstream about the parts, and do stage 0 meanwhile. It is useful whatever the answer is.
+Ask upstream about their source parts and future updates. Tasks 1 and 2 in [NEXT_STEPS.md](NEXT_STEPS.md) are small and a good way to try out the workflow.

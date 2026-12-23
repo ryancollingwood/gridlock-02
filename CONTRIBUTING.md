@@ -1,0 +1,73 @@
+# Working on GRIDLOCK '02
+
+You need a Mac with Apple's Command Line Tools (`xcode-select --install`), and Python 3 for `tools/join.py`.
+
+| Read | For |
+| --- | --- |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the game works, where things are, and rules that are easy to break |
+| [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md) | Tasks ready to pick up, with a definition of done for each |
+| [docs/REARCHITECTURE.md](docs/REARCHITECTURE.md) | Why the code is being restructured, and how far that should go |
+| [docs/FINDINGS.md](docs/FINDINGS.md) | Known problems, and what has and has not been checked |
+
+## Build
+
+```sh
+clang++ -std=c++17 -O2 gridlock.cpp -o gridlock \
+  -framework Cocoa -framework OpenGL -framework CoreText \
+  -framework CoreGraphics -framework AudioToolbox
+./gridlock
+```
+
+A full build takes about 8 seconds, so there is no build system.
+
+## How the source is laid out
+
+`gridlock.cpp` includes the 24 sections in `src/`, in order. A large section is a list of includes for the parts in its folder, each with a remark saying what is in it. To find something, read those lists or search `src/`.
+
+- **It is all one compilation.** A part can use only what is included before it. Code that needs something later is declared early and defined later; for example, `Police` is declared in `src/12_police.inc` and its functions are in `src/14_player/`.
+- **Some parts are pieces of one struct**, marked `inside struct …`. They do not make sense alone, and editors may show false errors in them.
+- **Section files that list parts contain only includes.** Put code and comments in the parts.
+- To add a part, create the file and add its include line where it belongs. `tools/join.py` joins everything into one file and stops with an error if an included part is missing.
+
+## Which check to run
+
+| You changed | Run | Expect |
+| --- | --- | --- |
+| Only comments, or where code lives | `tests/compare.sh` | `the compiled programs are identical` |
+| Structure, but not behaviour | `tests/compare.sh`, then `tests/run.sh asan` | World, sound and picture `same` in every scene |
+| Behaviour, on purpose | `tests/run.sh` and `tests/run.sh asan`, then play the part you changed | All `ok` |
+| Threads, tile loading or audio hand-over | `tests/run.sh tsan` as well | All `ok` |
+
+`tests/run.sh` takes one to three minutes, depending on the build. `tests/compare.sh` takes under two minutes, or just the time of two builds when the programs are identical.
+
+### Comparing two versions
+
+`tests/compare.sh` compares your working copy with the last commit; `tests/compare.sh <commit>` compares it with any other. It builds both, plays the same four scenes in each (skating and walking, driving, police chases, all twelve jobs), and compares fingerprints twice a second.
+
+- Treat any difference in **world** or **sound** as real; unchanged code has matched exactly every time so far. The time printed is where to start looking.
+- One **picture** in a hundred may differ, because very occasionally two runs of the same program draw one picture differently. The cause is not known.
+- After a deliberate change everything later in that scene differs too, so a comparison cannot tell you whether anything *else* changed. That is why structure and behaviour go in separate commits.
+- Compare only builds made on the same machine.
+
+### What the tests cannot tell you
+
+- They run about 87% of the lines, but do not judge whether the game looks right or is fun.
+- The job bot takes shortcuts: it appears at its destination and skips stages that need skill. "Finished" means the job can run to its end, not that a player can complete it.
+- Menus are barely covered (about 20%), and the real window, keyboard and sound device are not covered at all. Play the game after changing those.
+- `Game::sane` repairs impossible positions before the tests can see them.
+
+## Commits
+
+1. **One kind of change per commit:** moving code, restructuring, or changing behaviour.
+2. Say in the message what was checked, for example "The compiled program is identical".
+3. Do not commit `gridlock`, `build/` or `tests/build/`; git already ignores them.
+
+## Splitting work between people or agents
+
+This worked well for splitting the sections:
+
+- Give each worker **its own files**. Two workers never edit the same file.
+- Give everyone the same exact check, and have them report its result.
+- Only one person commits, after running the check again on the combined result.
+
+It suits mechanical work on separate files. Most of the remaining restructuring crosses many files, so do those tasks one at a time.

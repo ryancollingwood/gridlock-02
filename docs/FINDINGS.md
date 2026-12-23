@@ -1,10 +1,10 @@
 # Review findings
 
-Reviewed 2026-12-23 at commit `145bb97`, on an Apple silicon Mac. See [ARCHITECTURE.md](ARCHITECTURE.md) for how the code is organised.
+Reviewed 2026-12-23 at commit `145bb97`, on an Apple silicon Mac. See [ARCHITECTURE.md](ARCHITECTURE.md) for how the code is organised. Updated the same day after the source was split into `src/`; file names below are relative to that folder.
 
 ## Verdict
 
-No reproducible gameplay, memory or threading bug was found. The main risks are about maintenance: the original source parts are not in the repository, and the licence is not recorded in it.
+No reproducible gameplay, memory or threading bug was found. The main risks are about maintenance: upstream may still work from source parts that are not in this repository, and the licence is not recorded in it.
 
 ## Open items
 
@@ -12,22 +12,22 @@ No reproducible gameplay, memory or threading bug was found. The main risks are 
 
 | ID | Priority | Finding | Suggested action |
 | --- | --- | --- | --- |
-| R1 | High | **`gridlock.cpp` appears to be generated from parts that are not here.** Comments name `50c_hands.inc`, `50h_far.inc`, `53_police.inc`, `64_police.inc`, `73_traffic.inc`, `73a_drivers.inc`, `73b_trafficdraw.inc`, `83_progress.inc` and others. Edits here could be overwritten if upstream regenerates the file. | Ask upstream for the parts, or decide that this file is now the source and correct the comments. |
+| R1 | High | **Upstream's `gridlock.cpp` appears to be generated from parts that are not here.** Comments named `50c_hands.inc`, `50h_far.inc`, `53_police.inc`, `64_police.inc`, `73_traffic.inc`, `73a_drivers.inc`, `73b_trafficdraw.inc`, `83_progress.inc` and others. **Partly resolved:** the file is now split here, and the comments name the new files. Upstream may still have its own layout. | Ask upstream for the parts before starting stage 2 of the [plan](REARCHITECTURE.md). |
 | R2 | Medium | **The licence is not written down in the repository.** The repository owner says it is the Unlicense (2026-12-23). On that date neither this checkout nor `OminousIndustries/gridlock-02` on GitHub had a licence file. | Ask upstream to commit the Unlicense text, or keep a link to where they state it. |
 | R3 | Low | **Tests run only by hand.** A headless harness was added in `tests/` after this review; upstream's own harness is not included, and there is no CI. | Run `tests/run.sh` before committing. CI would need a macOS runner with OpenGL 4.1. |
-| R4 | Low | **The built `gridlock` binary (6.7 MB) is untracked and there is no `.gitignore`**, so it is easy to commit by accident. | Add a `.gitignore` containing `/gridlock`. |
+| R4 | Low | **The built `gridlock` binary (6.7 MB) is untracked and there is no `.gitignore`**, so it was easy to commit by accident. | **Done:** `.gitignore` added. |
 
 ### Code
 
 | ID | Priority | Finding | Suggested action |
 | --- | --- | --- | --- |
 | C1 | Medium | **OpenGL is deprecated on macOS.** It works today (reported as `4.1 Metal`), but the whole renderer depends on it. | Nothing now. Keep it in mind for long-term plans. |
-| C2 | Low | **`fov` can be used uninitialised** in `Missions::film` (67082, used at 67118). `best` starts at -1 and any valid ray result beats it, so this needs a NaN position. | Initialise it, for example `fov = .6f`. |
+| C2 | Low | **`fov` can be used uninitialised** in `Missions::film` (`18_missions/06_offers_and_scenes.inc`). `best` starts at -1 and any valid ray result beats it, so this needs a NaN position. | Initialise it, for example `fov = .6f`. |
 | C3 | Low | **Startup failures are only printed to stderr.** A shader error or missing OpenGL 4.1 calls `exit(1)`, so someone who double-clicked the program sees it vanish. | Show an alert. |
 | C4 | Low | **`gTime` is a 32-bit float.** After about 36 hours in one session its resolution (1/64 s) is coarser than a tick (1/120 s). `tick` keeps a `double` clock, so time still runs at the right speed. One simulated minute starting at 140,000 s showed no fault. | None needed unless very long sessions matter. |
 | C5 | Low | **Only one damaged save is kept.** Each new `save.bad.txt` replaces the last. | Add a timestamp if recovery matters. |
-| C6 | Low | **Unused code:** `hills` (22358), `easy` (44337), `Police::bribe` (53755), `Police::dismiss` (53779), and empty `if` bodies at 28140 and 28309. The bribe pickup (65607) repeats the logic of `Police::bribe`. | Remove, or have the pickup call `police.bribe()`. |
-| C7 | Low | **Some functions are very long.** The job `switch` at 67153 is over 1,000 lines, and `Renderer::render` (3123) is about 370. | Split only when working on them. |
+| C6 | Low | **Unused code:** `hills` (`05_world/36_…`), `easy` (`09_crash/01_…`), `Police::bribe` and `Police::dismiss` (`12_police.inc`), and two empty `if` bodies in `05_world/48_world_streaming.inc`. The bribe pickup (`17_places.inc`) repeats the logic of `Police::bribe`. | Remove, or have the pickup call `police.bribe()`. |
+| C7 | Low | **Some functions are very long.** The job `switch` (`18_missions/07_job_scripts.inc`) is over 1,000 lines, and `Renderer::render` (`02_render/14_frame.inc`) is about 370. | Split only when working on them. |
 
 ### Behaviour worth knowing
 
@@ -62,26 +62,26 @@ Times are simulated seconds. "Random play" means random key presses, with telepo
 
 ### Analyzer warnings judged false
 
-- 45062, null `b`: `h.level` is set only for contacts between two cars (44577 to 44600), so `b` exists.
-- 47127, uninitialised rail index: `findRail` returns true only after filling in its result.
-- 58210, uninitialised `net`: it is a reference to `life.net`, captured by a lambda.
+- `09_crash/04_impulses.inc`, null `b`: `h.level` is set only for contacts between two cars, so `b` exists.
+- `09_crash/10_bike_rails_and_walls.inc`, uninitialised rail index: `findRail` returns true only after filling in its result.
+- `14_player/11_police_fighting.inc`, uninitialised `net`: it is a reference to `life.net`, captured by a lambda.
 
 ### Repeating the runtime checks
 
 ```sh
-tests/run.sh         # optimised build, under a minute
+tests/run.sh         # optimised build, one to two minutes
 tests/run.sh asan    # memory and undefined behaviour
 tests/run.sh tsan    # threads
 ```
 
-These cover the same ground as the table above with somewhat different run lengths. The harness was checked against three planted bugs (a save value out of range, a buffer that was too small, a job that did not start) and caught each one; the buffer needed `asan`.
+These now go further than the review did: they also drive every kind of vehicle, run from the police at every wanted level, and take all twelve jobs to their end. The memory, undefined-behaviour and thread sanitizers are clean on these scenes too (the thread run covers random play, a chase and audio). The scenes run about 87% of the lines, against 70% for random play and the save checks alone. The harness was checked against three planted bugs (a save value out of range, a buffer that was too small, a job that did not start) and caught each one; the buffer needed `asan`.
 
-It has two blind spots. `Game::sane` repairs NaN positions within the tick, so the harness will not report them. It also checks for errors, not for correct pictures or gameplay.
+It has two blind spots. `Game::sane` repairs NaN positions within the tick, so the harness will not report them. It also checks for errors, not for correct pictures or gameplay. `tests/compare.sh` does notice when pictures, sound or gameplay change between two versions.
 
 ## What was not checked
 
 - **Most of the file was not read line by line.** Read closely: saves, game loop, window, tile streaming, replay recorder, and audio threading. The rest was covered by searches, analysis tools and random play.
-- No job was played to completion; each was only started.
+- No job was played to completion by a person. The job bot added later runs all twelve to the end, but skips the stages that need skill.
 - The real window, full screen, mouse capture and audio device were not exercised.
 - Drawing speed on the GPU was not measured.
 - Intel Macs were not tested, although the code has Intel-specific paths.

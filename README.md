@@ -7,7 +7,7 @@ New York City, fall 2002. Skate through Hell’s Kitchen, take a cab through Mid
   <a href="midtown.jpg"><img src="midtown.jpg" width="49%" alt="Driving a yellow cab through Midtown at dusk"></a>
 </p>
 
-This is the game from Bijan Bowen’s Claude Opus 5.6 test. The entire game lives in [`gridlock.cpp`](gridlock.cpp). It generates the streets, vehicles, people, sound effects and music at startup.
+This is the game from Bijan Bowen’s Claude Opus 5.6 test. The game is one C++ program: [`gridlock.cpp`](gridlock.cpp) includes its parts from [`src`](src). It generates the streets, vehicles, people, sound effects and music at startup.
 
 ## Run it on macOS
 
@@ -43,3 +43,7 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | Esc | Pause |
 
 Progress is saved in `~/Library/Application Support/GRIDLOCK 02/save.txt`.
+
+## Working on the code
+
+Start with [CONTRIBUTING.md](CONTRIBUTING.md). To get the whole game as a single file, run `tools/join.py -o build/gridlock.cpp`.
