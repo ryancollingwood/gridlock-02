@@ -47,7 +47,7 @@ Every `tests/run.sh` begins with `tests/ownership.py`, which fails if code outsi
 `tests/compare.sh` compares your working copy with the last commit; `tests/compare.sh <commit>` compares it with any other. It builds both, plays the same four scenes in each (skating and walking, driving, police chases, all twelve jobs), and compares fingerprints twice a second.
 
 - Treat every difference as real, in the **world**, the **sound** or the **picture**. The time printed is where to start looking.
-- The scenes repeat exactly because the harness loads the city with a single thread while it records. With several threads, tiles join the world in the order they happen to finish, which slightly changes sounds and pictures.
+- The scenes repeat exactly because the harness loads the city with a single thread while it records. With several threads, tiles join the world in the order they happen to finish, which slightly changes sounds and pictures. It also waits for the thread that works out the route line on the radar. If you add work on another thread that can be seen or heard, make the harness wait for it too.
 - After a deliberate change everything later in that scene differs too, so a comparison cannot tell you whether anything *else* changed. That is why structure and behaviour go in separate commits.
 - Compare only builds made on the same machine.
 

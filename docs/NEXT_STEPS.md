@@ -50,7 +50,7 @@ Simulation files no longer use `recd`, `replay`, `cam` or `mcam`, and `tests/own
 
 Things to know:
 
-- **Camera wishes are carried out at the end of the tick**, and before the mouse is read for wishes from outside a tick. Applying them later than the mouse changed three pictures in the jobs scene.
+- **Camera wishes are carried out at the end of the tick**, and before the mouse is read for wishes from outside a tick.
 - **Jobs and pickups still fill in `sk8.last`**, the record of the last trick. It belongs to gameplay; the replay only reads it.
 - **There is still one viewer.** Two players would need one each.
 

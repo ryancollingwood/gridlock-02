@@ -328,6 +328,7 @@ static void testGame(const std::string &mode, int seed, float seconds) {
     worst = std::max(worst, ms);
     if (jobs && missions.cur == f / per) started[f / per] = true;
     printWorld(world, v);
+    if (trace && chart.job.valid()) chart.job.wait();  // or the line on the radar would show whether another thread had found the way in time
     if (f % 30 == 0) game.draw(v, F, fb, PW, PH, 1);
     if (!audio && f % 6 == 0) {
       check(sound(L, Rt), fmt("frame %d: sound is a number and not too loud", f));
