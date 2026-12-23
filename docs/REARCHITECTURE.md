@@ -1,6 +1,6 @@
 # Plan: restructuring GRIDLOCK '02
 
-Status, 2026-12-23: **stages 0 and 1 are done**, and so are the first six tasks of stage 2: moving misplaced code, removing unused code, giving the player's state one owner, freeing gameplay from replays and cameras, separating simulation from drawing, and giving the first three layers a header. The tasks are written out in [NEXT_STEPS.md](NEXT_STEPS.md). Measurements were made on commit `145bb97` unless noted. Background is in [ARCHITECTURE.md](ARCHITECTURE.md) and [FINDINGS.md](FINDINGS.md).
+Status, 2026-12-23: **stages 0, 1 and 2 are done.** Stage 2 covered moving misplaced code, removing unused code, giving the player's state one owner, freeing gameplay from replays and cameras, separating simulation from drawing, giving the first three layers a header, and checking the dependencies automatically. The tasks are written out in [NEXT_STEPS.md](NEXT_STEPS.md). Measurements were made on commit `145bb97` unless noted. Background is in [ARCHITECTURE.md](ARCHITECTURE.md) and [FINDINGS.md](FINDINGS.md).
 
 ## Recommendation
 
@@ -110,7 +110,7 @@ Each stage leaves a working game and is a sensible place to stop.
 
 **Result:** 24 sections, eleven of them split further into 188 parts of at most 1,071 lines. The split joined back to the original byte for byte. After that, 15 comment lines were corrected, and the compiled program is still identical to one built from commit `145bb97`.
 
-### Stage 2: untangle (large, moderate risk; the real benefit is here)
+### Stage 2: untangle (large, moderate risk; the real benefit is here) - done
 
 One change per commit. [NEXT_STEPS.md](NEXT_STEPS.md) has the details and a better-informed order; in outline:
 

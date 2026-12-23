@@ -13,6 +13,7 @@ case $kind in
 esac
 ./ownership.py || exit 1
 ./headers.sh || exit 1
+./layers.py || exit 1
 mkdir -p build
 bin=build/harness-$kind
 echo "building $bin"

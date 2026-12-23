@@ -1,12 +1,12 @@
 # Next steps
 
-Stages 0 and 1 of the [plan](REARCHITECTURE.md) are done. These are the tasks for stage 2, of which the first six are done. They are written so that each can be picked up on its own. Read [CONTRIBUTING.md](../CONTRIBUTING.md) first.
+Stages 0 and 1 of the [plan](REARCHITECTURE.md) are done. So are all seven tasks of stage 2, described below. The notes say what to know before changing those areas. Read [CONTRIBUTING.md](../CONTRIBUTING.md) first.
 
 **For every task:** one small change per commit, and `tests/compare.sh` must report no difference unless the task says otherwise.
 
-## Decide before starting stage 2
+## Updates from upstream
 
-**Will you keep taking updates from upstream's single file?** Up to now that is still possible: the joined source differs from the original only in 15 comment lines. Stage 2 changes the code itself, so every later upstream update would have to be merged by hand. Ask OminousIndustries whether more updates are coming and whether they will share their own source parts.
+Stage 2 changed the code itself, so a later version of upstream's single file can only be merged by hand. It is still worth asking OminousIndustries whether more updates are coming and whether they will share their own source parts.
 
 ## Order
 
@@ -18,9 +18,9 @@ Stages 0 and 1 of the [plan](REARCHITECTURE.md) are done. These are the tasks fo
 | ~~4. Stop gameplay from depending on replays and cameras~~ done | | |
 | ~~5. Separate simulation from drawing~~ done | | |
 | ~~6. Give each layer a header~~ done | | |
-| 7. Check dependencies automatically | Small | |
+| ~~7. Check dependencies automatically~~ done | | |
 
-This is a sensible place to stop: the remaining task and stage 3 pay off mainly if the long-term goals are taken up.
+**Stage 2 is complete, and this is a sensible place to stop.** Stage 3 in the plan, separate compilation, pays off mainly if the game is to run on other systems.
 
 ## 1. Move misplaced code: done
 
@@ -82,11 +82,24 @@ Things to know:
 - **The parts are still `.inc` files with `static` globals**, meant for one compilation. Two `.cpp` files that include the same header would each get their own `gMap` and `hero`. That is work for stage 3.
 - **Tile loading is only half in the layer.** `city.h` declares it, section 5 defines it. A program with `city.h` alone can ask the plan and the map, but cannot load tiles.
 
-## 7. Check dependencies automatically
+## 7. Check dependencies automatically: done
 
-`tests/headers.sh` already does this for `core`, `city` and `snapshot`, and `tests/ownership.py` for replays, cameras and the renderer. What is left is `sim`, `present` and `app`. Extend `ownership.py`, or add a script to `tests/` that lists which layer each file is in and fails when a file uses the globals of a layer above it. A text search is enough, but skip comments and local variables: `R`, `W`, `front` and `cam` are also ordinary names.
+`tests/layers.py` knows the layer of every file and fails when one uses a type, constant, function or global from a layer above it. `tests/run.sh` runs it before building. `tests/layers.py --list` shows the layers.
 
-**Done when** it passes, runs from `tests/run.sh`, and fails on a deliberately added violation.
+It found five things that the rules used but that lived in files for drawing or replays. They moved, unchanged:
+
+| What | From | To |
+| --- | --- | --- |
+| `Beat`, `Moment`: what was worth seeing again | Replay | `14e_beats.inc` |
+| `CarShapes`, `driverSkel`, `crewLook`: sizes of car parts, who sits at the wheel | `CarArt` | `07_vehicles/03a_car_shapes_and_drivers.inc` |
+| `DECK_Y`, `BOARD_HALF`: size of the skateboard | The model of the board | `06_people/01_skeleton.inc` |
+| `curve`: lookup in a table, used for the length of a step | The model of heads | `06_people/01_skeleton.inc` |
+
+Things to know:
+
+- **The exceptions are listed in the script, with reasons.** Gameplay may call `snd.play`, `snd.at` and `snd.step`; the building of tiles is defined above `city`.
+- **It is a text search.** Where a file has a variable with the same name as a global, such as `R` or `front`, only `global.member` is checked. `--list` shows what is skipped. Stage 3 would let the compiler enforce the layers instead.
+- **`CarShapes` is declared with the rules but still filled in by `CarArt::init`**, from the finished models. The check does not see that kind of dependency: data that a higher layer must provide first.
 
 ## Keeping the long-term goals possible
 

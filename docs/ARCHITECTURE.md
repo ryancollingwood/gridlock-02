@@ -23,7 +23,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 4a | Printing for vehicles | [`04a_vehicle_printing.inc`](../src/04a_vehicle_printing.inc) |  | `CarSigns`, `LawSigns`: plates, liveries, badges, dials |
 | 5 | The world | [`05_world.inc`](../src/05_world.inc) | 48 | `Kit` (builds geometry), `TileArt`, `PropArt`, loading of tiles, `drawCity` |
 | 6 | Characters | [`06_people.inc`](../src/06_people.inc) | 9 | `Look`, `solveBody`, skinning, poses, clips |
-| 7 | Vehicles | [`07_vehicles.inc`](../src/07_vehicles.inc) | 15 | `VehSpec`, `Vehicle`, `Garage cars`, `CarShapes`, `CarArt` |
+| 7 | Vehicles | [`07_vehicles.inc`](../src/07_vehicles.inc) | 16 | `VehSpec`, `Vehicle`, `Garage cars`, `CarShapes`, `CarArt` |
 | 7a | Effects | [`07a_effects.inc`](../src/07a_effects.inc) |  | `Fx fx`: sparks, smoke, fire, tyre marks |
 | 7b | Motorcycles and BMX | [`07b_bikes.inc`](../src/07b_bikes.inc) | 4 | `BikeGeo`, `BikeRig`, `BikeArt` |
 | 7c | Vehicles as obstacles | [`07c_vehicle_collision.inc`](../src/07c_vehicle_collision.inc) |  | what to bump into, stand on and shoot at |
@@ -41,6 +41,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 14b | Skater pose | [`14b_skater_pose.inc`](../src/14b_skater_pose.inc) |  | `Skater::animate` |
 | 14c | Parked lots | [`14c_parked_lots.inc`](../src/14c_parked_lots.inc) |  | `Lots` |
 | 14d | Punctures | [`14d_puncture.inc`](../src/14d_puncture.inc) |  | `FlatTyres::puncture` |
+| 14e | Beats | [`14e_beats.inc`](../src/14e_beats.inc) |  | `Beat`, `Moment`: what was worth seeing again |
 | 15 | Replay and camera | [`15_replay.inc`](../src/15_replay.inc) | 5 | `Replay replay`, `ChaseCam cam`, `ModeCam mcam` |
 | 15a | Stunts | [`15a_stunts.inc`](../src/15a_stunts.inc) | 3 | `Garage::people`, bike tricks, `Moments` |
 | 16 | Traffic | [`16_traffic.inc`](../src/16_traffic.inc) | 8 | `Traffic` functions |
@@ -101,6 +102,7 @@ All in `24_game.inc`. `main` → `Window::run`:
 - **Vehicle slots are reused.** Keep the index together with `gen` and check both. `VEH_MAX` is 72 and `Garage::spawn` returns -1 when full.
 - **Indices into `W.sol`, `W.rails` and `W.props` are valid only while their tile is loaded.**
 - **`Input::hit` is true for one tick**, and is cleared inside the tick loop.
+- **A file uses only its own layer and those below it:** `core`, `city` and `snapshot`, then the rules, then everything seen and heard, then menus and the game loop. `tests/layers.py` checks this; `tests/layers.py --list` shows the layer of every file.
 - **Gameplay does not draw.** Everything that moves is drawn in `18a_drawing/`, from the `Snap` and from what the simulation holds. Drawing may read the simulation but must not change it. Only the files that model cars and bikes, in `07_vehicles/` and `07b_bikes/`, may build meshes before that. `tests/ownership.py` checks this from the gameplay side.
 - **Gameplay does not touch the recorder, the replay or the cameras.** It reads the last tick from `gPast`, and reads the viewpoint and asks for camera turns through `gViewer`. `tests/ownership.py` checks this too.
 - **`gTime` rewinds during replay** and is restored by `endReplay`.
