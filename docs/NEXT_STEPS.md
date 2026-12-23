@@ -46,12 +46,12 @@ Two things to know when adding more functions like these:
 Simulation files no longer use `recd`, `replay`, `cam` or `mcam`, and `tests/ownership.py` fails if one does. Two values in `snapshot/06_past_and_viewer.inc` take their place, and the game loop fills them in:
 
 - **`gPast`**: the world at the end of the last tick, the tick counter, and the oldest tick that can still be replayed.
-- **`gViewer`**: where the player is seen from, and whether a replay is on. Code that wants the camera turned calls `gViewer.turn` or `gViewer.turnAll`.
+- **`gSeat->viewer`**: where the player is seen from, and whether a replay is on. Code that wants the camera turned calls `gSeat->viewer.turn` or `gSeat->viewer.turnAll`.
 
 Things to know:
 
 - **Camera wishes are carried out at the end of the tick**, and before the mouse is read for wishes from outside a tick.
-- **Jobs and pickups still fill in `sk8.last`**, the record of the last trick. It belongs to gameplay; the replay only reads it.
+- **Jobs and pickups still fill in `gSeat->sk8->last`**, the record of the last trick. It belongs to gameplay; the replay only reads it.
 - **There is still one viewer.** Two players would need one each.
 
 ## 5. Separate simulation from drawing: done

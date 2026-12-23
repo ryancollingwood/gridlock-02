@@ -2,7 +2,7 @@
 
 The plan for 8 or more people in one shared city: free roam first, then races and contests, fighting, and jobs together. Decided with the repository owner on 2026-12-23.
 
-**Where it stands:** milestone 1 has begun. `Hero` lives in a `Seat`; everything else that belongs to a player is still global.
+**Where it stands:** milestone 1 is done: everything that belongs to a player is in a `Seat`. There is one seat, and the game plays as before. Milestone 2 waits for the Melbourne map to be merged.
 
 ## Decisions
 
@@ -34,23 +34,28 @@ In the harness, on one Mac, 60 seconds each of `play`, `drive` and `chase`:
 
 ### Seats
 
-`Seat` ([`04a_seat.inc`](../src/snapshot/04a_seat.inc)) holds what belongs to one person. `gSeat` points to the one whose turn it is.
+`Seat` ([`08_seat.inc`](../src/snapshot/08_seat.inc)) holds what belongs to one person. `gSeat` points to the one whose turn it is.
 
 - Code about *the player* uses `gSeat->hero`. The tick will go through the seats and set `gSeat` for each.
 - Code about *the city* (traffic, crowd, police, parked cars, jobs) runs once and must say which seats it means: the nearest, any, or all.
 - With one seat the game must stay **identical**. `tests/compare.sh` checks that for every commit.
 
-To move the next global in:
+What a seat holds:
 
-1. Put it into `Seat` and delete the global.
-2. Add its name to `NAMES` in [`tools/seats.py`](../tools/seats.py) and run the script. It changes names only, so no formula is split and rounding stays the same.
-3. Break lines that became longer than 160 columns.
-4. Run `tests/run.sh` and `tests/compare.sh`.
+| Member | What |
+| --- | --- |
+| `hero`, `dash`, `viewer`, `keys`, `in`, `bikeKeys` | State, messages, viewpoint and keys, as values |
+| `player`, `sk8`, `moments` | Pointers, because these types are defined later, with the rules. `Seated<Player> gPlayers(&Seat::player);` makes one for each seat |
+| `no()`, `driver()`, `ped()` | The seat's number, and what vehicles and events call this player |
 
-Two things to know:
+Rules for new code:
 
-- `Seat` is in the `snapshot` layer, but `Player` and `Skater` are defined later, with the rules. `Seat` can only hold **pointers** to those, to objects that the rules own.
-- `Viewer::eye()` reads the hero. It needs changing when `Viewer` moves in, because `Seat` must come after `Viewer`.
+- **Outside a tick `gSeat` is the player in front of this screen.** Camera, HUD and menus rely on it.
+- **`Turn` hands the turn over for a block:** `{ const Turn turn(seatOf(c.driver)); ... }`. `bikeStep` uses it, so that tricks count for the rider.
+- **Never compare a driver with a bare number.** Players are `DR_PLAYER + seat`. Ask `isPlayer(x)`, `isOther(x)` (somebody, but not a player) or `x == gSeat->driver()`. `>= 0` and `< 0` still ask whether there is anybody. `tests/ownership.py` checks this.
+- **No `static` variables in functions** for anything that belongs to one player.
+
+If another global has to move in: put it into `Seat`, add its name to [`tools/seats.py`](../tools/seats.py), run that, and break lines longer than 160 columns. The script changes names only, so no formula is split and rounding stays the same.
 
 ## Milestones
 
@@ -58,11 +63,12 @@ Each one leaves a working game.
 
 ### 1. Seats, still one player (large)
 
-- [x] `Hero`
-- [ ] `Dash`, `Viewer`, `Keys`, `Moments`, the player's `Input`
-- [ ] `Player` and `Skater`
-- [ ] Hidden state: the `static` variables in `15a_stunts/02_bike_tricks.inc` and `Game::sane`, for example
-- [ ] Which player: `DR_PLAYER` and `PED_HERO` (39 lines) become a seat number, in events, `Vehicle::driver` and `VehS`
+- [x] `Hero`, `Dash`, `Viewer`, `Keys`, `Input`, the keys for bike tricks
+- [x] `Player`, `Skater`, `Moments`
+- [x] Hidden state: the skater's `Rig`, the combo on a bike, the last safe place, how long since a car struck him
+- [x] Which player: `DR_PLAYER` and `PED_HERO` are the first of a range
+
+**Still about one player, for milestone 2:** `Places` (the landlady, the paint shop, unique jumps), `Police` (one search, one wanted level at a time), `Missions`, `Game::nobodys`, the cameras, the statistics in `Front`, and every use of `gSeat` in the traffic, crowd, parked cars and police.
 
 **Done when** all scenes compare as identical.
 
@@ -134,4 +140,13 @@ Reuse the race code in `18_missions/02` and `05`: anyone opens a race, others jo
 
 ## Beside other work
 
-The Melbourne map is being made on `claude/melbourne-map-port-665476` and changes tile loading, traffic, crowd, parked cars and driving. Merge it before milestone 2 starts. Where the two sides conflict over a line that was only renamed here, keep the Melbourne side, then run `tools/seats.py` on the merged files; it renames what Melbourne added. A trial with its files of 2026-12-24 had four such files and compiled after that. Nothing here may assume Manhattan: starting points and the city's name come from the level.
+The Melbourne map is being made on `claude/melbourne-map-port-665476` and changes tile loading, traffic, crowd, parked cars and driving. Merge it before milestone 2 starts. To merge:
+
+1. `git merge -X ours multiplayer` on the Melbourne branch. It keeps the Melbourne side where a line was only renamed here.
+2. Run `tools/seats.py`, which renames what Melbourne added.
+3. In `Game::sane`, replace the two lines `static vec3 well = homePoint();` and `static int n = 0;` with `Player &him = *gSeat->player;`. In `Game::init`, add `gSeat->player->well = homePoint();`.
+4. Run `tests/run.sh`.
+
+A trial on 2026-12-24 with Melbourne's uncommitted files, without the line in `Game::init`, compiled and passed short runs of `saves`, `drive` and `chase`.
+
+Nothing here may assume Manhattan: starting points and the city's name come from the level.

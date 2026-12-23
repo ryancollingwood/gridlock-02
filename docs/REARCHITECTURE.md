@@ -83,7 +83,7 @@ Each layer may use only the layers above it in this table.
 | `present` | Renderer, city geometry, characters, HUD, map, audio, cameras, replay editing | 2, 3, 6, 8, 15, 18a, 19 to 21, most of 5 |
 | `app` | Saves, menus, game loop, window | 22 to 24 |
 
-The key rule is that **`sim` never calls the renderer, HUD or menus.** Drawing works mainly from `Snap` and has a section of its own (18a), and `gEvents` already carries messages. `gDash`, `snd` and `fx` can remain as one-way outboxes that the simulation writes to.
+The key rule is that **`sim` never calls the renderer, HUD or menus.** Drawing works mainly from `Snap` and has a section of its own (18a), and `gEvents` already carries messages. `gSeat->dash`, `snd` and `fx` can remain as one-way outboxes that the simulation writes to.
 
 ## Stages
 

@@ -17,7 +17,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | --- | --- | --- | --- | --- |
 | | **Core** | [`core.h`](../src/core.h) | 4 | `vec3`, `quat`, `mat4`, `Rng`, `Input`, `gTime`, `Env gEnv`, `EventBus gEvents` |
 | | **City** | [`city.h`](../src/city.h) | 7 | `RoadMap gMap`, terrain, `Solid`, `Prop`, `CityPlan`, `ParkPlan`, `Tile`, `World W` |
-| | **Snapshot** | [`snapshot.h`](../src/snapshot.h) | 8 | `Skel`, `VehS`, `Snap`, `Hero`, `Seat *gSeat`, `Dash gDash`, `Past gPast`, `Viewer gViewer`, `Recorder recd` |
+| | **Snapshot** | [`snapshot.h`](../src/snapshot.h) | 8 | `Skel`, `VehS`, `Snap`, `Hero`, `Dash`, `Viewer`, `Seat *gSeat`, `Past gPast`, `Recorder recd` |
 | 2 | Renderer | [`02_render.inc`](../src/02_render.inc) | 14 | `Mesh`, `MB` (mesh builder), GLSL sources, `Renderer R` |
 | 3 | Signage and text | [`03_text.inc`](../src/03_text.inc) |  | `Paint`, `Atlas gAtlas`, `UI ui` |
 | 4a | Printing for vehicles | [`04a_vehicle_printing.inc`](../src/04a_vehicle_printing.inc) |  | `CarSigns`, `LawSigns`: plates, liveries, badges, dials |
@@ -35,8 +35,8 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 11a | Traffic, declared | [`11a_traffic_state.inc`](../src/11a_traffic_state.inc) |  | `Traffic traffic`; its functions are in 16 |
 | 11b | Flat tyres | [`11b_flat_tyres.inc`](../src/11b_flat_tyres.inc) |  | `FlatTyres flats`, for every vehicle |
 | 12 | Police and armed people | [`12_police.inc`](../src/12_police.inc) |  | `Actor`, `Squad`, `Police police`; its functions are in 14a |
-| 13 | Skating | [`13_skating.inc`](../src/13_skating.inc) |  | `Skater sk8`, `DT` |
-| 14 | The player | [`14_player.inc`](../src/14_player.inc) | 9 | `Player player` |
+| 13 | Skating | [`13_skating.inc`](../src/13_skating.inc) |  | `Skater`, one for each seat, `DT` |
+| 14 | The player | [`14_player.inc`](../src/14_player.inc) | 9 | `Player`, one for each seat |
 | 14a | What the police do | [`14a_police_actions.inc`](../src/14a_police_actions.inc) | 8 | `Police` functions |
 | 14b | Skater pose | [`14b_skater_pose.inc`](../src/14b_skater_pose.inc) |  | `Skater::animate` |
 | 14c | Parked lots | [`14c_parked_lots.inc`](../src/14c_parked_lots.inc) |  | `Lots` |
@@ -104,7 +104,7 @@ All in `24_game.inc`. `main` → `Window::run`:
 - **`Input::hit` is true for one tick**, and is cleared inside the tick loop.
 - **A file uses only its own layer and those below it:** `core`, `city` and `snapshot`, then the rules, then everything seen and heard, then menus and the game loop. `tests/layers.py` checks this; `tests/layers.py --list` shows the layer of every file.
 - **Gameplay does not draw.** Everything that moves is drawn in `18a_drawing/`, from the `Snap` and from what the simulation holds. Drawing may read the simulation but must not change it. Only the files that model cars and bikes, in `07_vehicles/` and `07b_bikes/`, may build meshes before that. `tests/ownership.py` checks this from the gameplay side.
-- **Gameplay does not touch the recorder, the replay or the cameras.** It reads the last tick from `gPast`, and reads the viewpoint and asks for camera turns through `gViewer`. `tests/ownership.py` checks this too.
+- **Gameplay does not touch the recorder, the replay or the cameras.** It reads the last tick from `gPast`, and reads the viewpoint and asks for camera turns through `gSeat->viewer`. `tests/ownership.py` checks this too.
 - **`gTime` rewinds during replay** and is restored by `endReplay`.
 - **`Game::sane` hides NaNs** by removing the affected car or person, or by moving the player back. When debugging physics, put a breakpoint there.
 
