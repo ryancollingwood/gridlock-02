@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Checks that the player's state is changed only by the code that owns it, and that gameplay does not reach for replays or cameras.
+"""Checks that the player's state is changed only by the code that owns it, and that gameplay does not reach for replays, cameras or the renderer.
 
 Everybody may read `hero`. Outside the files below, use the functions of Hero (money, health, weapons), Police (wanted level) or Player (place and pose).
 Gameplay (SIM below) must not mention the recorder, the replay or the cameras: gPast and gViewer hold what it may know.
+Nor may it draw: that is done in src/18a_drawing/. Only the files that model cars and bikes (ART) may build meshes.
 This is a text search: it does not see changes made through a pointer or a reference with another name.
 """
 import pathlib
@@ -14,6 +15,9 @@ HERO = "src/07a_shared_state/02_hero.inc"
 OWNERS = {"heat": ("src/12_police.inc", "src/14a_police_actions/")}  # field: who may change it
 SIM = ("src/07", "src/09_", "src/10_", "src/11", "src/12_", "src/13_", "src/14", "src/15a_", "src/16_", "src/17_", "src/18_")
 VIEW = re.compile(r"\b(recd|replay|cam|mcam)\.\w")
+ART = ("src/07_vehicles/", "src/07b_bikes/")
+RENDERER = re.compile(r"(?<![\w.])(R)\.\w")
+MESHES = re.compile(r"\b(GpuMesh|Mesh|MB|View)\b")
 PLAYER = ("src/14_player/",)  # everything else
 
 OP = r"\s*(?:=(?!=)|[-+*/|&^]=|<<=|>>=|\+\+|--)"
@@ -39,6 +43,10 @@ def main():
             for m in VIEW.finditer(text):
                 line = text.count("\n", 0, m.start()) + 1
                 print(f"{name}:{line}: gameplay uses {m[1]}; see gPast and gViewer")
+                bad += 1
+            for m in [*RENDERER.finditer(text), *([] if name.startswith(ART) else MESHES.finditer(text))]:
+                line = text.count("\n", 0, m.start()) + 1
+                print(f"{name}:{line}: gameplay draws, using {m[1]}; see src/18a_drawing/")
                 bad += 1
     if bad:
         print(f"ownership: {bad} problems; see the top of tests/ownership.py")

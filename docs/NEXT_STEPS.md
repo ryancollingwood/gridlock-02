@@ -1,6 +1,6 @@
 # Next steps
 
-Stages 0 and 1 of the [plan](REARCHITECTURE.md) are done. These are the tasks for stage 2, of which the first four are done. They are written so that each can be picked up on its own. Read [CONTRIBUTING.md](../CONTRIBUTING.md) first.
+Stages 0 and 1 of the [plan](REARCHITECTURE.md) are done. These are the tasks for stage 2, of which the first five are done. They are written so that each can be picked up on its own. Read [CONTRIBUTING.md](../CONTRIBUTING.md) first.
 
 **For every task:** one small change per commit, and `tests/compare.sh` must report no difference unless the task says otherwise.
 
@@ -16,15 +16,15 @@ Stages 0 and 1 of the [plan](REARCHITECTURE.md) are done. These are the tasks fo
 | ~~2. Remove unused code, fix `fov`~~ done | | |
 | ~~3. Give the player's state one owner~~ done | | |
 | ~~4. Stop gameplay from depending on replays and cameras~~ done | | |
-| 5. Separate simulation from drawing | Large | 1 |
-| 6. Give each layer a header | Medium | 1, 5 |
+| ~~5. Separate simulation from drawing~~ done | | |
+| 6. Give each layer a header | Medium | |
 | 7. Check dependencies automatically | Small | 6 |
 
 This is a sensible place to stop: the remaining tasks pay off mainly if the long-term goals are taken up.
 
 ## 1. Move misplaced code: done
 
-Police functions, the skater's pose, the harbour and parked lots, stunts, the shared state (`Snap`, `Hero`, effects, messages), bikes, vehicle collision and limp bodies now have sections of their own, marked with a letter. The order of the text did not change, so neither did the program.
+Police functions, the skater's pose, parked lots, stunts, the shared state (`Snap`, `Hero`, effects, messages), bikes, vehicle collision and limp bodies now have sections of their own, marked with a letter. The order of the text did not change, so neither did the program.
 
 Flat tyres, a rule for every vehicle, were then taken out of `Police` into `FlatTyres`, with no change in the scenes or in a separate run with flats forced on eight cars. `Police::step` still calls `flats.step`, because the order decides which noises and sparks come first.
 
@@ -54,24 +54,18 @@ Things to know:
 - **Jobs and pickups still fill in `sk8.last`**, the record of the last trick. It belongs to gameplay; the replay only reads it.
 - **There is still one viewer.** Two players would need one each.
 
-## 5. Separate simulation from drawing
+## 5. Separate simulation from drawing: done
 
-The draw functions already work mainly from `Snap`, but they sit inside the same structs as the rules. Move them out one struct at a time, easiest first:
+Everything that moves is now drawn in `src/18a_drawing/`, which comes after all the rules. No simulation file mentions the renderer, and `tests/ownership.py` fails if one does. The functions moved whole and are called in the same order, and the scenes compare as the same.
 
-1. `Player`: `makeGuns`, `draw`, `sight` (`14_player/09_player_drawing.inc`)
-2. `Police::draw` (`14a_police_actions/08_tick_and_drawing.inc`)
-3. `Garage::draw` (`09_crash/13_vehicle_drawing.inc`)
-4. `Places::draw` (`17_places.inc`), and the drawing in `Missions` and its cast
-5. `Life::draw` (`11_street_life/14_crowd_tick_and_drawing.inc`)
-
-Traps:
+Things to know:
 
 - **`bikeWrite` changes state while writing a snapshot** (`09_crash/11_bike_tick_and_snapshot.inc`). It also runs from `bikeSnap`, so calling it more or less often changes the result.
-- **Poses are used by the simulation too:** the player's snapshot calls `riderSkel` from `09_crash/12_riders.inc`. Separate the poses from the drawing there first.
-- **`tearOff` takes the size of a broken part from drawing data** (`carArt`, `09_crash/03_wreckage.inc`).
-- **`Fx` does both jobs** (`07a_shared_state/03_particle_effects.inc`): `sim` writes into the renderer's puddles and `emitQuads` empties its own list.
-
-**Done when** no simulation file mentions the renderer `R`, and the scenes compare as the same.
+- **Poses stayed with the simulation**, because it uses them too: `riderSkel`, `carSkel` and `passengerSkel` in `09_crash/12_riders.inc`.
+- **`CarShapes` holds the sizes of car parts** that the rules need, for example when a part breaks off. `CarArt::init` measures them from the finished models, so the models must be built before the first tick.
+- **`Fx` keeps the particles, `EffectsArt` draws them.** Rings in puddles are kept in `fx.rip` and handed to the renderer once per picture. The puddles themselves are in `gPuddles`.
+- **Drawing still reads the live simulation** for some things that are not in `Snap`, such as parked cars and pickups. Drawing on another thread or computer would need those in the snapshot.
+- **The replay's camera planner still reads the sun's direction from the renderer.** It chooses camera angles and is not part of the simulation.
 
 ## 6. Give each layer a header
 
@@ -83,7 +77,7 @@ Look first at functions that other systems borrow from `Kit`: `furnish`, `plan`,
 
 ## 7. Check dependencies automatically
 
-`tests/ownership.py` already does this for replays and cameras. Extend it, or add a script to `tests/` that lists which layer each file is in and fails when a file uses the globals of a layer above it. A text search is enough, but skip comments and local variables: `R`, `W`, `front` and `cam` are also ordinary names.
+`tests/ownership.py` already does this for replays, cameras and the renderer. Extend it, or add a script to `tests/` that lists which layer each file is in and fails when a file uses the globals of a layer above it. A text search is enough, but skip comments and local variables: `R`, `W`, `front` and `cam` are also ordinary names.
 
 **Done when** it passes, runs from `tests/run.sh`, and fails on a deliberately added violation.
 

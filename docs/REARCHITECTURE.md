@@ -80,10 +80,10 @@ Each layer may use only the layers above it in this table.
 | `city` | Roads, blocks, terrain, collision, tile loading | 4, the `World` part of 5 |
 | `snapshot` | `Snap`, the recorder, and messages to screen and sound | parts of 7 and 15 |
 | `sim` | Player, skating, vehicles, crashes, traffic, crowd, police, missions, pickups | 9 to 14, 16 to 18, parts of 6 and 7 |
-| `present` | Renderer, city geometry, characters, HUD, map, audio, cameras, replay editing | 2, 3, 6, 8, 15, 19 to 21, most of 5 |
+| `present` | Renderer, city geometry, characters, HUD, map, audio, cameras, replay editing | 2, 3, 6, 8, 15, 18a, 19 to 21, most of 5 |
 | `app` | Saves, menus, game loop, window | 22 to 24 |
 
-The key rule is that **`sim` never calls the renderer, HUD or menus.** The code is already close: drawing works from `Snap`, and `gEvents` already carries messages. `gDash`, `snd` and `fx` can remain as one-way outboxes that the simulation writes to.
+The key rule is that **`sim` never calls the renderer, HUD or menus.** Drawing works mainly from `Snap` and has a section of its own (18a), and `gEvents` already carries messages. `gDash`, `snd` and `fx` can remain as one-way outboxes that the simulation writes to.
 
 ## Stages
 
