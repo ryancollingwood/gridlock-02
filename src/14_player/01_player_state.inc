@@ -123,6 +123,10 @@ struct Player {
   void toFoot(vec3 p, float yaw) {
     mode(PM_FOOT);
     slide = {0, 0, 0};
+    if (gSeat->hero.veh >= 0 && cars.v[gSeat->hero.veh].driver == gSeat->driver()) {  // taken out of it by a job, say: nobody sits there any more
+      cars.v[gSeat->hero.veh].driver = DR_NONE;
+      cars.v[gSeat->hero.veh].in = VehCtl();
+    }
     gSeat->hero.veh = -1;
     place(p, yaw);
     act = A_MOVE;
