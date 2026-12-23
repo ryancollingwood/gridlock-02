@@ -127,12 +127,13 @@ Stage 3 of [the restructuring plan](REARCHITECTURE.md), then a small `platform` 
 
 ### 5. Races and contests (medium)
 
-The rules of races work inside one program, brought forward on 2026-12-24 (`18_missions/11_races_together.inc`): the four street races, the two races of the story in New York and Hook Turn Heroes in Melbourne.
+The rules of races work inside one program, brought forward on 2026-12-24 (`18_missions/11_races_together.inc`): the four street races, a lap of The Pit, the two races of the story in New York and Hook Turn Heroes in Melbourne.
 
 - **The grid.** Four places, for the same car. Who stands in front is drawn by lot. Computer drivers take the places that are left. Nobody has to bring a car.
 - **On the way.** Every racer has his own next gate, place and rivals, and sees only his own gates. Whoever is without wheels for 12 seconds gets new ones at his last gate. Computer drivers follow the first of the players. There is little traffic around racers only (`Traffic::thin`).
 - **The prizes.** The first gets the whole purse, the second a half, the third a quarter, the fourth a tenth, paid at the line. Computer drivers take the prize of their place with them. Whoever races only against the computer and has won before gets less, as in the game for one.
 - **The end.** 30 seconds after the first player is in, or 90 after the first computer driver. Whoever is still on the way gets nothing. Then everybody in it reads the results.
+- In The Pit computer riders follow the course (`Missions::dirt`), and a car does not count as wheels. Alone it is still a lap against the clock.
 - When any player wins, the race counts as won in the host's story.
 
 `harness race` runs them all. Open:
@@ -162,7 +163,7 @@ The rules work inside one program, brought forward on 2026-12-24 (`18_missions/1
 
 Open:
 
-- [ ] Personal jobs, which one player does alone: skate spots, laps in the pit, cab and police shifts. With several players they are not offered yet.
+- [ ] Personal jobs, which one player does alone: skate spots, cab and police shifts. With several players they are not offered yet.
 - [ ] Whoever does a job alone because nobody has joined still keeps the others from beginning one. Should that become a personal job?
 - [ ] Reviewing the scripts one by one: what could the others do meanwhile?
 - [ ] The host's story jobs that need a first job done: today a new game offers only the block party.

@@ -87,7 +87,7 @@ struct Driver {
 struct Race {
   struct Foe {
     int slot, at = 1, place = 0;
-    float top;
+    float top, idle = 0;  // idle: for so long he has not moved
     Driver d;
     bool in = false;
   };

@@ -71,6 +71,7 @@ struct Missions {
   void raceOffers();
   void raceBegin(int m, uint32_t who);
   void raceTogether(float dt);
+  void dirt(Vehicle &c, Race::Foe &o, float top, float dt);
   static void gridClear(const vec3 *p);
   void raceAgain(Race::Racer &me);
   void raceOver();

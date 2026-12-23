@@ -714,9 +714,10 @@ struct RaceTest {
   bool died = false, walked = false, back = false;
   vec3 from[SEATS];
   Pilot ai[SEATS];
-  static int count() { return melbourne() ? 5 : 8; }  // these take longer
+  Race::Foe rider[SEATS];
+  static int count() { return melbourne() ? 5 : 10; }  // these take longer
   static int which(int n) {
-    static const int NY[] = {100, 101, 102, 103, 4, 9, 100, 103};
+    static const int NY[] = {100, 101, 102, 103, 104, 4, 9, 104, 103, 104};
     return melbourne() ? (int)Q_RACE : NY[n];
   }
   bool over() const { return n >= count(); }
@@ -737,6 +738,13 @@ struct RaceTest {
     if (k == victim && !died && q->at > 1) {
       died = true;
       s.hero.hurt(9);
+      return;
+    }
+    if (m == PIT) {  // the pilot looks for streets; here the game's own rider holds the bars
+      missions.dirt(*c, rider[k], 13, dt);
+      const VehCtl w = c->in;
+      bool *d = s.in.down;
+      d[K_UP] = w.thr > .1f, d[K_DOWN] = w.brk > .15f, d[K_LEFT] = w.steer < -.12f, d[K_RIGHT] = w.steer > .12f;
       return;
     }
     const VehCtl w = ai[k].drive(*c, s.dash.goal, {0, 0, 0}, 26, true, dt);
@@ -781,7 +789,7 @@ struct RaceTest {
           const Turn his(s);
           police.clear();
         }
-        const vec3 p = m >= 100 ? RACES[m - 100].gate[0] : melbourne() ? missions.post[m] + yawDir(missions.postYaw[m]) * 1.5f : DEF[m].at + yawDir(DEF[m].yaw) * 1.5f;
+        const vec3 p = m >= 100 ? raceDef(m).gate[0] : melbourne() ? missions.post[m] + yawDir(missions.postYaw[m]) * 1.5f : DEF[m].at + yawDir(DEF[m].yaw) * 1.5f;
         jumpTo(p, p.y + 1);
         missions.restT = 0;
         idler = walker = victim = -1;
@@ -828,7 +836,9 @@ struct RaceTest {
         }
         const Race &q = missions.race;
         const int want = way == ALONE ? 1 : way == TWO ? 2 : 4;
-        check((int)q.racer.size() == want, fmt("way %d: %d players start, not %d", way, want, (int)q.racer.size()));
+        // whoever is run over or arrested while he waits has to miss it
+        check((int)q.racer.size() == want || (fell && (int)q.racer.size() < want),
+              fmt("way %d: %d players start, not %d (fallen: %x)", way, want, (int)q.racer.size(), fell));
         check(way == ALONE || way == TWO ? t > 29 : t < 6, fmt("way %d: it begins when it should (%.1f s)", way, t));
         check(q.racer.size() + q.foe.size() == 4, fmt("race %d: all four places are taken, by %d players and %d computer drivers", m, (int)q.racer.size(), (int)q.foe.size()));
         ran = missions.crew;
@@ -903,7 +913,7 @@ struct RaceTest {
   }
   void purses(int k, long got) {
     static const float part[] = {0, 1, .5f, .25f, .1f};
-    const long p = m >= 100 ? RACES[m - 100].purse : melbourne() ? QUESTS[m].pay : DEF[m].pay;
+    const long p = m >= 100 ? raceDef(m).purse : melbourne() ? QUESTS[m].pay : DEF[m].pay;
     const long full = (long)((float)p * part[place[k]]);
     const bool less = __builtin_popcount(ran) == 1 && got > 0 && got < full;  // alone, and won before
     check(got == full || less, fmt("race %d: place %d of %ld is worth %ld, not %ld", m, place[k], p, full, got));
