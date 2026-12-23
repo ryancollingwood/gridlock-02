@@ -1,0 +1,39 @@
+#!/bin/bash
+# Builds the headless harness and runs every check side by side.
+#   tests/run.sh            optimised build
+#   tests/run.sh asan       address and undefined-behaviour sanitizers
+#   tests/run.sh tsan       thread sanitizer
+cd "$(dirname "$0")" || exit 1
+kind=${1:-release}
+case $kind in
+  release) flags=(-O2) ;;
+  asan) flags=(-O1 -gline-tables-only -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all) ;;
+  tsan) flags=(-O1 -gline-tables-only -fsanitize=thread) ;;
+  *) echo "usage: tests/run.sh [release|asan|tsan]" >&2; exit 2 ;;
+esac
+mkdir -p build
+bin=build/harness-$kind
+echo "building $bin"
+clang++ -std=c++17 "${flags[@]}" harness.cpp -o "$bin" \
+  -framework Cocoa -framework OpenGL -framework CoreText \
+  -framework CoreGraphics -framework AudioToolbox || exit 1
+
+runs=("saves" "play 1 60" "play 2 60" "jobs 7 10" "audio 8 30")
+[ "$kind" = tsan ] && runs=("play 3 20" "audio 8 30")
+pids=()
+for i in "${!runs[@]}"; do
+  # shellcheck disable=SC2086  # the words of a run are separate arguments
+  "./$bin" ${runs[$i]} >"build/$kind-$i.log" 2>&1 &
+  pids+=($!)
+done
+failed=0
+for i in "${!runs[@]}"; do
+  if wait "${pids[$i]}"; then
+    echo "ok    ${runs[$i]}"
+  else
+    failed=1
+    echo "FAIL  ${runs[$i]}  (tests/build/$kind-$i.log)"
+    tail -n 30 "build/$kind-$i.log"
+  fi
+done
+exit $failed

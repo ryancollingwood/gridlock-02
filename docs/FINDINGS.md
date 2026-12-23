@@ -1,0 +1,87 @@
+# Review findings
+
+Reviewed 2026-12-23 at commit `145bb97`, on an Apple silicon Mac. See [ARCHITECTURE.md](ARCHITECTURE.md) for how the code is organised.
+
+## Verdict
+
+No reproducible gameplay, memory or threading bug was found. The main risks are about maintenance: the original source parts are not in the repository, and the licence is not recorded in it.
+
+## Open items
+
+### Repository
+
+| ID | Priority | Finding | Suggested action |
+| --- | --- | --- | --- |
+| R1 | High | **`gridlock.cpp` appears to be generated from parts that are not here.** Comments name `50c_hands.inc`, `50h_far.inc`, `53_police.inc`, `64_police.inc`, `73_traffic.inc`, `73a_drivers.inc`, `73b_trafficdraw.inc`, `83_progress.inc` and others. Edits here could be overwritten if upstream regenerates the file. | Ask upstream for the parts, or decide that this file is now the source and correct the comments. |
+| R2 | Medium | **The licence is not written down in the repository.** The repository owner says it is the Unlicense (2026-12-23). On that date neither this checkout nor `OminousIndustries/gridlock-02` on GitHub had a licence file. | Ask upstream to commit the Unlicense text, or keep a link to where they state it. |
+| R3 | Low | **Tests run only by hand.** A headless harness was added in `tests/` after this review; upstream's own harness is not included, and there is no CI. | Run `tests/run.sh` before committing. CI would need a macOS runner with OpenGL 4.1. |
+| R4 | Low | **The built `gridlock` binary (6.7 MB) is untracked and there is no `.gitignore`**, so it is easy to commit by accident. | Add a `.gitignore` containing `/gridlock`. |
+
+### Code
+
+| ID | Priority | Finding | Suggested action |
+| --- | --- | --- | --- |
+| C1 | Medium | **OpenGL is deprecated on macOS.** It works today (reported as `4.1 Metal`), but the whole renderer depends on it. | Nothing now. Keep it in mind for long-term plans. |
+| C2 | Low | **`fov` can be used uninitialised** in `Missions::film` (67082, used at 67118). `best` starts at -1 and any valid ray result beats it, so this needs a NaN position. | Initialise it, for example `fov = .6f`. |
+| C3 | Low | **Startup failures are only printed to stderr.** A shader error or missing OpenGL 4.1 calls `exit(1)`, so someone who double-clicked the program sees it vanish. | Show an alert. |
+| C4 | Low | **`gTime` is a 32-bit float.** After about 36 hours in one session its resolution (1/64 s) is coarser than a tick (1/120 s). `tick` keeps a `double` clock, so time still runs at the right speed. One simulated minute starting at 140,000 s showed no fault. | None needed unless very long sessions matter. |
+| C5 | Low | **Only one damaged save is kept.** Each new `save.bad.txt` replaces the last. | Add a timestamp if recovery matters. |
+| C6 | Low | **Unused code:** `hills` (22358), `easy` (44337), `Police::bribe` (53755), `Police::dismiss` (53779), and empty `if` bodies at 28140 and 28309. The bribe pickup (65607) repeats the logic of `Police::bribe`. | Remove, or have the pickup call `police.bribe()`. |
+| C7 | Low | **Some functions are very long.** The job `switch` at 67153 is over 1,000 lines, and `Renderer::render` (3123) is about 370. | Split only when working on them. |
+
+### Behaviour worth knowing
+
+These follow from the design and may be intended.
+
+- Broken street props come back once their tile has unloaded and reloaded; the broken state lives only in the loaded tile.
+- Below 20 fps the game runs in slow motion.
+- Teleports and scene cuts load tiles on the main thread. The longest pause seen was about 63 ms. Without teleports the slowest update was 9 ms.
+
+## What was checked
+
+| Check | Result |
+| --- | --- |
+| README build command | Builds with no warnings |
+| Existing `gridlock` binary against a fresh build | Same machine code |
+| `-Wall -Wextra -Wshadow -Wconditional-uninitialized` | 119 shadowing warnings and C2 |
+| Clang static analyzer | 11 warnings: 8 dead stores, 3 false positives (below) |
+| Address and undefined-behaviour sanitizers | Clean: 60 s of random play, plus 125 s that started all 12 jobs |
+| Thread sanitizer | Clean: 20 s of random play, plus 30 s with the radio and mixer on their own threads |
+| Random play, optimised build | Two 400 s runs and several shorter ones: no crash, NaN position or invalid audio |
+| Save parser | 20,000 corrupted inputs: always stable and in range |
+| Save recovery on disk | Good, truncated, garbage and unwritable cases all handled as designed |
+| Average update time | About 0.2 to 0.3 ms per 60 fps frame, excluding drawing |
+
+Times are simulated seconds. "Random play" means random key presses, with teleports around the map in most runs.
+
+### Security
+
+- No networking, and no launching of other programs.
+- The only files written are in the save folder. The save file is the only input read from disk; it is limited to 256 KB and its values are clamped.
+- `dlsym` is used only to look up three system keyboard-layout functions.
+
+### Analyzer warnings judged false
+
+- 45062, null `b`: `h.level` is set only for contacts between two cars (44577 to 44600), so `b` exists.
+- 47127, uninitialised rail index: `findRail` returns true only after filling in its result.
+- 58210, uninitialised `net`: it is a reference to `life.net`, captured by a lambda.
+
+### Repeating the runtime checks
+
+```sh
+tests/run.sh         # optimised build, under a minute
+tests/run.sh asan    # memory and undefined behaviour
+tests/run.sh tsan    # threads
+```
+
+These cover the same ground as the table above with somewhat different run lengths. The harness was checked against three planted bugs (a save value out of range, a buffer that was too small, a job that did not start) and caught each one; the buffer needed `asan`.
+
+It has two blind spots. `Game::sane` repairs NaN positions within the tick, so the harness will not report them. It also checks for errors, not for correct pictures or gameplay.
+
+## What was not checked
+
+- **Most of the file was not read line by line.** Read closely: saves, game loop, window, tile streaming, replay recorder, and audio threading. The rest was covered by searches, analysis tools and random play.
+- No job was played to completion; each was only started.
+- The real window, full screen, mouse capture and audio device were not exercised.
+- Drawing speed on the GPU was not measured.
+- Intel Macs were not tested, although the code has Intel-specific paths.
