@@ -107,6 +107,18 @@ struct Player {
     gSeat->hero.v = gSeat->sk8->vel;
     gSeat->hero.yaw = gSeat->sk8->yaw;
   }  // while he skates, Skater knows where he is
+  // Is anybody in this vehicle or on his way into it?
+  static bool anyone(int car) { return rides(car) || wanted(car); }
+  static bool rides(int car) {
+    for (const Seat &s : seats())
+      if (s.hero.veh == car) return true;
+    return false;
+  }
+  static bool wanted(int car) {
+    for (const Seat &s : seats())
+      if (s.player->target == car) return true;
+    return false;
+  }
   void pretendAt(vec3 p) { gSeat->hero.p = p; }  // for everything that keeps to his surroundings; nothing else about him changes
   void toFoot(vec3 p, float yaw) {
     mode(PM_FOOT);

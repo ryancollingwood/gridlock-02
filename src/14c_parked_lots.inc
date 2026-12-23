@@ -88,7 +88,7 @@ struct Lots {
     }
     return false;
   }
-  void step(vec3 c) {
+  void step() {
     if (spot.empty()) init();
     if (tick++ % 30) return;
     int n = 0;
@@ -96,7 +96,7 @@ struct Lots {
     for (size_t i = 0; i < spot.size(); i++) {
       const Spot &s = spot[i];
       Held &h = held[i];
-      float d = len(flat(vec3{s.x, 0, s.z} - c));
+      float d = fromSeats({s.x, 0, s.z});
       if (h.car >= 0) {
         Vehicle &v = cars.v[h.car];
         if (!v.on || v.gen != h.gen)

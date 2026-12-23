@@ -363,7 +363,7 @@ void Missions::street(float dt) {
         c->v = c->w = {0, 0, 0};
         gSeat->viewer.turn(d.yaw);
       }
-      traffic.last.x += 1e6f;
+      traffic.restart();
       raceStart(d.gate, d.laps, 12);
       for (int i = 1; i < 4; i++) raceFoe(i, d.top + i * .5f);
       next();

@@ -244,7 +244,7 @@ struct Moments {
       vec3 g = c.cg(), h = c.s().half;
       down = g.y - W.ground(g.x, g.z, g.y).y < fabsf(c.up().y) * h.y + fabsf(c.right().y) * h.z + fabsf(c.fwd().y) * h.x + .15f;
     }
-    const bool off = car ? wheels == 0 && !down : !(gPast.now.flags & SNF_GROUND) && c.contact[0] + c.contact[2] == 0;
+    const bool off = car ? wheels == 0 && !down : !((gSeat->front() ? gPast.now.flags : bikeFlags(c)) & SNF_GROUND) && c.contact[0] + c.contact[2] == 0;
     if (!air.on) {
       if (off) {
         if (air.off == 0) {
@@ -282,7 +282,7 @@ struct Moments {
       air.down += dt;
       if (air.down < .05f) return;
       air.land = t;
-      air.landP = gPast.now.pos;
+      air.landP = gSeat->front() ? gPast.now.pos : gSeat->hero.p;
       air.down = 0;
       air.hurt = hitT < .1f;
       return;

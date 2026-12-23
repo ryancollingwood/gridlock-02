@@ -105,8 +105,12 @@ inline float Trams::ahead(Tram &q, float reach, float &vl) const {
 // Whoever is run into. The tram feels nothing of it.
 inline void Trams::strike(Tram &q, float dt) {
   for (float &k : q.quiet) k = std::max(0.f, k - dt);
-  const float dx = q.p.x - gSeat->hero.p.x, dz = q.p.z - gSeat->hero.p.z;
-  if (dx * dx + dz * dz > 200 * 200) return;
+  float far2 = 1e9f;
+  for (const Seat &s : seats()) {
+    const float dx = q.p.x - s.hero.p.x, dz = q.p.z - s.hero.p.z;
+    far2 = std::min(far2, dx * dx + dz * dz);
+  }
+  if (far2 > 200 * 200) return;
   auto depth = [&](vec3 p, float r, vec3 &n) {  // into the body, seen from the end that is in front
     const vec3 d = p - q.p;
     const float x = dot(d, q.f), z = -d.x * q.f.z + d.z * q.f.x;
@@ -115,16 +119,20 @@ inline void Trams::strike(Tram &q, float dt) {
   };
   vec3 n;
   if (q.v > 1.2f) {
-    const bool walks = (gSeat->hero.mode == PM_FOOT || gSeat->hero.mode == PM_BOARD || gSeat->hero.mode == PM_ENTER) && !gSeat->hero.dead;
-    if (walks && q.quiet[NPC_ALL] <= 0 && depth(gSeat->hero.p, .34f, n)) {
-      const float close = dot(q.f * q.v - gSeat->hero.v, q.f);
-      if (close > 2.6f) {
-        q.quiet[NPC_ALL] = 1;
-        gSeat->hero.hurt(std::max(0.f, close - 3) * .045f);
-        gEvents.push(EV_PED_HIT, gSeat->hero.p + vec3{0, .9f, 0}, close, gSeat->ped(), DR_CIVIL);
-        snd.play(SX_CRASH, .45f, 0, .9f);
-        gSeat->player->shake = std::max(gSeat->player->shake, sat(close / 10));
-        gSeat->player->thrown(n * (q.v * 1.1f + 1.2f) + vec3{0, 1.2f + q.v * .15f, 0}, cross(n, vec3{0, 1, 0}) * -(.8f + q.v * .2f));
+    for (Seat &s : seats()) {
+      const Turn turn(s);
+      float &quiet = q.quiet[NPC_ALL + s.no()];
+      const bool walks = (gSeat->hero.mode == PM_FOOT || gSeat->hero.mode == PM_BOARD || gSeat->hero.mode == PM_ENTER) && !gSeat->hero.dead;
+      if (walks && quiet <= 0 && depth(gSeat->hero.p, .34f, n)) {
+        const float close = dot(q.f * q.v - gSeat->hero.v, q.f);
+        if (close > 2.6f) {
+          quiet = 1;
+          gSeat->hero.hurt(std::max(0.f, close - 3) * .045f);
+          gEvents.push(EV_PED_HIT, gSeat->hero.p + vec3{0, .9f, 0}, close, gSeat->ped(), DR_CIVIL);
+          snd.play(SX_CRASH, .45f, 0, .9f);
+          gSeat->player->shake = std::max(gSeat->player->shake, sat(close / 10));
+          gSeat->player->thrown(n * (q.v * 1.1f + 1.2f) + vec3{0, 1.2f + q.v * .15f, 0}, cross(n, vec3{0, 1, 0}) * -(.8f + q.v * .2f));
+        }
       }
     }
     if (gPast.count)

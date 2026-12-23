@@ -11,7 +11,7 @@ struct Trams {
     float yaw = 0, pitch = 0;                                                   // of the body, which does not turn round at the end of the line
     bool back = false, go = false, brake = false;  // back: it runs with its other end in front. go: it has made up its mind to cross the junction ahead
     int foe = -1;                                  // what is in the way, see Traffic::Ob
-    float quiet[NPC_ALL + 1] = {};
+    float quiet[NPC_ALL + SEATS] = {};
   };
   std::vector<Tram> t;
   // Where the track lies under the path of a car across a junction.

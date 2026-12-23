@@ -39,7 +39,7 @@ inline void Garage::people(float dt) {
       if (n.id < 0 || n.pose == PK_RAGDOLL || n.pose == PK_FALLEN || n.pose == PK_DRIVE || n.pose == PK_ENTER) continue;
       test(k, k, n.p);
     }
-    for (const Seat &q : gSeats)
+    for (const Seat &q : seats())
       if ((q.hero.mode == PM_FOOT || q.hero.mode == PM_BOARD) && !q.hero.dead && q.hero.veh != i) test(NPC_ALL + q.no(), q.ped(), q.hero.p);
   }
 }

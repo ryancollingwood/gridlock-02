@@ -179,6 +179,13 @@ inline void World::prepare(Tile &t) const {
   t.art->kit = k;
   t.state = Tile::BUILT;
 }
+inline void World::upload(Tile &t) {
+  t.art->mesh.commit(t.art->cm);
+  t.art->glass.commit(t.art->cg);
+  t.art->cm = Cooked();
+  t.art->cg = Cooked();
+  t.bare = false;
+}
 inline void World::commit(Tile &t) {
   Kit &k = *t.art->kit;
   t.nsol = (int)k.sol.size();
@@ -212,10 +219,8 @@ inline void World::commit(Tile &t) {
   }
   t.emit = k.emit;
   t.art->lights = k.lights;
-  t.art->mesh.commit(t.art->cm);
-  t.art->glass.commit(t.art->cg);
-  t.art->cm = Cooked();
-  t.art->cg = Cooked();
+  t.bare = true;
+  if (t.show < NEAR_R) upload(t);
   delete t.art->kit;
   t.art->kit = nullptr;
   t.state = Tile::LIVE;
@@ -246,6 +251,9 @@ inline void World::drop(Tile &t) {
   t.nsol = t.nrail = t.nprop = 0;
   t.art->mesh.free();
   t.art->glass.free();
+  t.art->cm = Cooked();
+  t.art->cg = Cooked();
+  t.bare = false;
   t.emit.clear();
   t.art->lights.clear();
   t.state = Tile::EMPTY;
@@ -308,7 +316,11 @@ inline void World::stream(vec3 p, vec3 v, bool block) {
     vec3 q = p + v * 1.6f;
     for (auto &t : tile) {
       if (t->kind == TK_WATER) continue;
-      t->d = std::min(t->dist(p), t->dist(q));
+      t->d = t->show = std::min(t->dist(p), t->dist(q));
+      if (!all.empty()) {
+        t->show = std::min({t->show, t->dist(all[0].p), t->dist(all[0].p + all[0].v * 1.6f)});
+        for (auto &o : all) t->d = std::min({t->d, t->dist(o.p), t->dist(o.p + o.v * 1.6f)});
+      }
       int s = t->state;
       if (s == Tile::QUEUED) busy++;
       if (s == Tile::LIVE) {
@@ -343,6 +355,18 @@ inline void World::stream(vec3 p, vec3 v, bool block) {
       commit(*t);
       if (!block) t->swap = gTime;
       done++;
+    }
+    Tile *see = nullptr;  // solid already, and now the one at this screen comes near
+    for (auto &t : tile)
+      if (t->state == Tile::LIVE && t->bare && t->show < NEAR_R) {
+        if (block)
+          upload(*t);
+        else if (!see || t->show < see->show)
+          see = t.get();
+      }
+    if (see && (!done || see->show < 12)) {
+      upload(*see);
+      see->swap = gTime;
     }
     for (auto &t : tile)
       if (t->state != Tile::LIVE && t->kind != TK_WATER) gap |= block ? t->d < NEAR_R : t->d < 1;

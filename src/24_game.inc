@@ -112,15 +112,21 @@ struct Game {
   // ago.
   static bool fine(vec3 p) { return fabsf(p.x) + fabsf(p.y) + fabsf(p.z) < 2e4f; }  // false for NaN as well
   void sane() {
-    Player &him = *gSeat->player;
-    bool lost = false;
+    uint32_t lost = 0;  // a bit for each seat
     for (auto &c : cars.v)
       if (c.on && !(fine(c.p) && fine(c.v) && fine(c.w) && fabsf(c.q.x) + fabsf(c.q.y) + fabsf(c.q.z) + fabsf(c.q.w) < 9)) {
-        lost |= gSeat->hero.veh == c.id;
+        for (Seat &s : seats()) lost |= (uint32_t)(s.hero.veh == c.id) << s.no();
         cars.remove(c.id);
       }
     for (auto &q : life.npc)
       if (q.on && !(fine(q.p) && fine(q.v))) q.on = false;
+    for (Seat &s : seats()) {
+      const Turn turn(s);
+      putRight(lost >> s.no() & 1);
+    }
+  }
+  static void putRight(bool lost) {
+    Player &him = *gSeat->player;
     if (lost || !(fine(gSeat->hero.p) && fine(gSeat->hero.v) && fabsf(gSeat->hero.yaw) < 1e4f) ||
         (gSeat->hero.mode == PM_BOARD && !(fine(gSeat->sk8->pos) && fine(gSeat->sk8->vel) && fabsf(gSeat->sk8->yaw) < 1e4f))) {
       him.toFoot(Player::freeNear(him.well, him.well.y + 1), 0);
@@ -137,7 +143,7 @@ struct Game {
     for (auto &c : cars.v) {
       if (!c.on) continue;
       if (traffic.slot[c.id]) had[c.id] = c.gen;
-      if (traffic.slot[c.id] || c.id == gSeat->hero.veh || c.id == gSeat->player->target) continue;
+      if (traffic.slot[c.id] || Player::anyone(c.id)) continue;
       bool own = missions.gift.i == c.id && missions.gift.gen == c.gen;
       auto is = [&](int car, uint32_t gen) { own |= car == c.id && gen == c.gen; };
       for (auto &q : police.u)
@@ -167,12 +173,53 @@ struct Game {
     if (gSeat->viewer.turnOff) mcam.yaw = gSeat->viewer.wantOff;
     gSeat->viewer.turnOn = gSeat->viewer.turnOff = false;
   }
+  static void whereabouts() {  // tells the city whom to load for
+    W.all.clear();
+    if (gTaken > 1)
+      for (Seat &s : seats()) W.all.push_back({s.hero.p, s.hero.v});
+  }
+  // Lets one more person in, on foot near p. Returns the seat, or nullptr when all are taken.
+  static Seat *join(vec3 p) {
+    if (gTaken == SEATS) return nullptr;
+    Seat &s = gSeats[gTaken];
+    const Turn turn(s);
+    s.player->pretendAt(p);
+    gTaken++;
+    whereabouts();
+    W.stream(p, {0, 0, 0}, true);
+    s.player->well = p;
+    s.player->toFoot(Player::freeNear(p, p.y + 1), 0);
+    s.player->board = true;
+    return &s;
+  }
+  // The others have no camera here: their own computer says where they look, and they are taken to see from behind their shoulders.
+  static void tellOther() {
+    const vec3 f = flat(gSeat->viewer.look);
+    gSeat->viewer.onBoard = gSeat->viewer.offBoard = gSeat->hero.p + vec3{0, 2.2f, 0} - norm(f) * 4.f;
+    gSeat->viewer.yaw = atan2f(f.z, f.x);
+    gSeat->viewer.turnOn = gSeat->viewer.turnOff = false;
+  }
   void tellViewer() {
     gSeat->viewer.onBoard = cam.eye;
     gSeat->viewer.offBoard = mcam.eye;
     gSeat->viewer.yaw = cam.yaw;
     gSeat->viewer.replaying = replay.on;
     gSeat->viewer.replays = replay.started;
+  }
+  // The tick of the player whose turn it is.
+  static void act(const Input &k, vec3 look) {
+    gSeat->dash.blips.clear();
+    gSeat->player->lookAlong(look);
+    stuntStep(DT);
+    gSeat->player->step(k, DT);
+    if (gSeat->hero.mode == PM_BOARD) {
+      gSeat->sk8->step(k);
+      gSeat->player->followBoard();
+      if (gSeat->sk8->towCan >= 0)
+        gSeat->dash.hint("[E] Grab the bumper", .25f);
+      else if (gSeat->sk8->tow >= 0 && gSeat->sk8->towT < 4)
+        gSeat->dash.hint("[A] [D] Swing, [SPACE] jump, [E] let go", .25f);
+    }
   }
   // One 120 Hz step of the whole world.
   void tick(bool control) {
@@ -184,24 +231,21 @@ struct Game {
     gTime = (float)clock;
     gEnv.hour = fmodf(gEnv.hour + gEnv.rate * DT / 60, 24.f);
     gEvents.flip();
-    gSeat->dash.blips.clear();
+    whereabouts();
     tellViewer();
-    gSeat->player->lookAlong(norm(gSeat->hero.mode == PM_BOARD ? yawDir(cam.yaw) : yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0}));
-    stuntStep(DT);
-    gSeat->player->step(k, DT);
-    if (gSeat->hero.mode == PM_BOARD) {
-      gSeat->sk8->step(k);
-      gSeat->player->followBoard();
-      if (gSeat->sk8->towCan >= 0)
-        gSeat->dash.hint("[E] Grab the bumper", .25f);
-      else if (gSeat->sk8->tow >= 0 && gSeat->sk8->towT < 4)
-        gSeat->dash.hint("[A] [D] Swing, [SPACE] jump, [E] let go", .25f);
-    }
+    act(k, norm(gSeat->hero.mode == PM_BOARD ? yawDir(cam.yaw) : yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0}));
+    for (Seat &s : seats())
+      if (!s.front()) {
+        const Turn turn(s);
+        tellOther();
+        act(s.in, norm(s.viewer.look));
+        memset(s.in.hit, 0, sizeof s.in.hit);
+      }
     vec3 home = gSeat->hero.p;
     if (mode == TITLE) gSeat->player->pretendAt(front.focus);  // on the title the city lives where the camera flies
-    traffic.step(DT, gSeat->hero.p);
+    traffic.step(DT);
     trams.step(DT);
-    lots.step(gSeat->hero.p);
+    lots.step();
     police.step(DT);
     cars.step(DT);
     int h = life.step(DT, gSeat->hero.p, gSeat->hero.v, gSeat->hero.mode == PM_BOARD && gSeat->sk8->st == SK_BAIL);

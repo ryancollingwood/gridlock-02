@@ -42,7 +42,7 @@ ALLOWED = [  # who, what, why
     ("sim", r"snd(\.(play|at|step))?", "the outbox for sounds: the rules only put something in"),
     ("snapshot", r"Player|Skater|Moments", "named, never looked into: what a seat points to"),
     ("city", r"TileArt", "named, never looked into: how a tile looks"),
-    ("city", r"World::(init|stream|prepare|commit|drop|relist|addTile|listTiles)|Tile::~?Tile", "tiles are built where their geometry is"),
+    ("city", r"World::(init|stream|prepare|upload|commit|drop|relist|addTile|listTiles)|Tile::~?Tile", "tiles are built where their geometry is"),
     ("city", r"CityPlan::dealShop", "picks from the painted shop signs"),
 ]
 

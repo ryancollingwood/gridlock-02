@@ -11,6 +11,7 @@ struct Past {
 static Past gPast;
 struct Viewer {
   vec3 onBoard, offBoard;
+  vec3 look{1, 0, 0};
   float yaw = 0, wantOn = 0, wantOff = 0;
   bool turnOn = false, turnOff = false, replaying = false;
   long replays = -1;
@@ -23,5 +24,5 @@ struct Viewer {
     wantOn = yaw = to;
     turnOn = true;
   }  // the one for skating as well
-};  // onBoard, offBoard: where he is seen from, by the camera for skating and by the one for everything else; yaw: where the first one looks. replaying: a replay
+};  // onBoard, offBoard: where he is seen from, by the camera for skating and by the one for everything else; yaw: where the first one looks; look: where somebody at another screen looks. replaying: a replay
     // is on the screen; replays: number of the last one that was started

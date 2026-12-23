@@ -4,7 +4,8 @@ static void drawCity(vec3 eye, vec3 fwd) {
   R.glassy.clear();
   R.fades.clear();
   for (auto &t : W.tile) {
-    if (t->state == Tile::LIVE) {
+    const bool whole = t->state == Tile::LIVE && !t->bare;
+    if (whole) {
       R.statics.push_back(&t->art->mesh);
       if (float k = (gTime - t->swap) / World::SWAP; k < 1 && t->art->far.n) {
         k = t->going ? 1 - sat(k) : sat(k);
@@ -14,7 +15,7 @@ static void drawCity(vec3 eye, vec3 fwd) {
       if (t->art->glass.n) R.glassy.push_back(&t->art->glass);
     } else if (t->art->far.n)
       R.statics.push_back(&t->art->far);
-    if (t->state != Tile::LIVE) continue;
+    if (!whole) continue;
     if (gEnv.lamps())
       for (auto &l : t->art->lights)
         if (len(l.p - eye) < l.r + 160) R.light(l.p, l.c * (gEnv.night() * .5f), l.r, l.d, l.cone);

@@ -507,7 +507,7 @@ void Missions::questStep(float dt) {
             const vec3 p = grid(i);
             if (need(i, VK_MUSCLE, p, atan2f(f.z, f.x), rgb(col[i - 1]))) raceFoe(i, quick + i * .8f);
           }
-          traffic.last.x += 1e6f;  // the traffic is laid out anew, thinner
+          traffic.restart();  // the traffic is laid out anew, thinner
           next();
         });
         break;

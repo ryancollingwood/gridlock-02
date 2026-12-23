@@ -6,7 +6,7 @@
 struct Traffic {
   static const int AG = 560, KEEP = 14,
                    FAR_N = 30 * 29;  // agents; slots of `cars` left to others; far records kept, 30 a second for as long as a replay can reach back
-  static const int TRAM = 4000;  // from here on `who` of an Ob is a tram
+  static const int WALKER = 3000, TRAM = 4000;  // from here on `who` of an Ob is a tram
   static constexpr float SIGHT = 300, GONE = 330, INF = 1e9f;
   static const uint32_t PARKED = 0x40000000;               // agents appear in the open no nearer than SIGHT; PARKED + index is the gen of a parked car
   enum Stage : uint8_t { T_DRIVE, T_HIT, T_BACK };         // on the lane; knocked off it, physics has the car; steering back to it
@@ -47,7 +47,7 @@ struct Traffic {
     vec3 p, f, v;
     float hx, hz;
     int who, next;
-  };  // something solid on or near the road, as a box. who: agent index, 1000 + slot in cars, 2000 + pedestrian, 3000 the player on foot, TRAM + tram
+  };  // something solid on or near the road, as a box. who: agent index, 1000 + slot in cars, 2000 + pedestrian, WALKER + seat a player on foot, TRAM + tram
   struct Geo {
     bool line = true, level = true;
     vec3 d;
@@ -119,7 +119,9 @@ struct Traffic {
   Rng r{313};
   long tick = 0;
   uint32_t tickets = 0;
-  vec3 last{1e6f, 0, 0}, mid{1e6f, 0, 0}, spotMid{1e6f, 0, 0};
+  struct Round {
+    vec3 last{1e6f, 0, 0}, mid{1e6f, 0, 0}, spotMid{1e6f, 0, 0};
+  } round[SEATS];  // for each player: where he was a tick ago, when the lanes in reach were last listed, and when the parking spaces were
   float actT = 0, jam = 0, hum = 0, hornAt = 0, clock_ = 0, ease = 1;
   bool ready = false;
   int kerb = 0;  // ease: share of the usual traffic, set by a running job every tick. clock_: the time the drivers live in; behind gTime while the streets are
@@ -130,7 +132,8 @@ struct Traffic {
   std::vector<int> cand;
 
   void init();
-  void step(float dt, vec3 c);
+  void step(float dt);  // around all players
+  void restart() { round[0].last.x += 1e6f; }  // the streets are laid out anew
   // For the police and the missions: take a car out of traffic for good (it keeps its driver and becomes VM_SIM), or give a VM_SIM car with a driver back to
   // it. The second returns false when it does not stand on a lane.
   void release(int car);
@@ -151,17 +154,20 @@ struct Traffic {
 
  private:
   friend struct TrafficTest;
-  void reset(vec3 c);
+  void reset();
+  void settle(const Seat &s);
+  static float ahead(vec3 p, float t);
+  static bool his(int foe);
   void survey();
   void melKerbs();
   static bool kerbLane(const Lane &l) { return (melbourne() ? l.left : l.right) < 0; }
   static float toKerb(float d) { return melbourne() ? -d : d; }  // metres towards the kerb, as an offset to the right
-  void coverage(vec3 c);
+  void coverage(bool now = false);
   void eval(int id, float s, vec3 &p, vec3 &d) const;
   void along(const Agent &a, float ds, vec3 &p, vec3 &d) const;
   void sort();
   void obstacles();
-  void refill(vec3 c);
+  void refill();
   float density(int lane) const;
   int kindFor(int lane);
   bool put(int lane, float s, bool open);
@@ -178,18 +184,19 @@ struct Traffic {
   float junction(Agent &a, float &hold);
   void gather_(const Agent &a, float reach);
   bool change(int i, int to, float gain);
-  void promote(vec3 c);
+  void promote();
   void sync(int i, float dt);
   void crashed(int i, float dt);
   bool rejoin(Agent &a);
   void getOut(Agent &a, int mood);
-  void parked(vec3 c);
-  void hear(vec3 c);
+  void parked();
+  void hear();
   void blow(Agent &a, float loud);
   void record();
   float rearOf(const Agent &a) const { return VEH[a.kind].axF + VEH[a.kind].half.x; }
   float noseOf(const Agent &a) const { return VEH[a.kind].half.x - VEH[a.kind].axF; }
   static bool seen(vec3 p, float reach = INF);
+  static bool seenBy(const Seat &s, vec3 p, float reach);
   static uint8_t b8(float x) { return (uint8_t)clampf(x * 255 + .5f, 0, 255); }
 };
 static Traffic traffic;

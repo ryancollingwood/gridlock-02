@@ -6,6 +6,7 @@
 //   harness chase [seed] [seconds]    the same with the police after him, one star more every 12 s
 //   harness jobs  [seed] [seconds]    a simple bot plays the twelve jobs in turn, for at most `seconds` each
 //   harness audio [seed] [seconds]    random play with the radio and the mixer on threads of their own (for the thread sanitizer)
+//   harness party [seed] [seconds] [players]   several players in one city: every second one drives far away, the others press random keys near the first
 //
 // A last argument `melbourne` plays there instead of in New York; `jobs` are then the eight quests, twice each.
 //
@@ -201,7 +202,7 @@ struct Chauffeur {
       vec3 d, p = gMap.at((int)(l - &gMap.lane[0]), 15, &d);
       jumpTo(p, p.y + 1);
       for (auto &o : cars.v)
-        if (o.on && !o.mission && len(o.p - p) < 9) cars.remove(o.id);
+        if (o.on && !o.mission && !isPlayer(o.driver) && len(o.p - p) < 9) cars.remove(o.id);
       const int i = cars.spawn(kind++ % VK_N, p + vec3{0, .3f, 0}, atan2f(d.z, d.x));
       if (i < 0) return;
       gSeat->player->enter(i);
@@ -430,7 +431,7 @@ struct TramWatch {
         for (auto &j : r.node) reds += w.s + TRAM_L <= j.line + .4f && q.s + TRAM_L > j.line + .4f && gMap.light(j.id, j.phase, gTime) == SG_RED;
       }
       // whoever stands on the track holds one up for as long as he likes
-      const bool held = q.foe == 3000 || (gSeat->hero.veh >= 0 && q.foe == 1000 + gSeat->hero.veh) || !trams.power;
+      const bool held = q.foe == Traffic::WALKER || (gSeat->hero.veh >= 0 && q.foe == 1000 + gSeat->hero.veh) || !trams.power;
       w.still = q.v > .1f || held ? 0 : w.still + dt;
       longest = std::max(longest, w.still);
       w.s = q.s, w.run = q.run;
@@ -446,7 +447,58 @@ struct TramWatch {
   }
 };
 #endif
-static void testGame(const std::string &mode, int seed, float seconds) {
+// The others at the party. The one at this screen drives as well, so that everybody he meets is met by somebody else too.
+struct Guests {
+  Chauffeur chauffeur[SEATS];
+  float around[SEATS] = {}, people[SEATS] = {}, hurt = 0;
+  int looks = 0, ends = 0;
+  bool wasOver[SEATS] = {};
+  static bool drives(const Seat &s) { return s.no() % 2 == 0; }
+  void arrive(int players) {
+    while (gTaken < players) check(Game::join(gSeat->hero.p + turned({1, 0, 0}, (float)gTaken) * 6.f), "there is a seat for everybody");
+  }
+  void step(int f, Rng &r, float dt) {
+    for (Seat &s : seats()) {
+      const Turn turn(s);
+      const bool over = s.hero.dead || s.hero.busted;
+      ends += over && !wasOver[s.no()];
+      wasOver[s.no()] = over;
+      if (drives(s)) {
+        if (!over && s.hero.mode != PM_ENTER) chauffeur[s.no()].step(r, dt);
+      } else {
+        if (f % 12 == 0) press(r);
+        if (f % 1200 == 1199) jumpTo(gSeats[0].hero.p, gSeats[0].hero.p.y + 4);  // back to the first one
+      }
+      if (!s.front()) s.viewer.look = yawDir(s.hero.yaw) + vec3{0, -.1f, 0};
+    }
+  }
+  void look(int f) {
+    int in[VEH_MAX] = {};
+    for (const Seat &s : seats()) {
+      const std::string who = fmt("frame %d: player %d ", f, s.no());
+      check(Game::fine(s.hero.p) && Game::fine(s.hero.v), who + "is somewhere");
+      check(tileReady(s.hero.p), who + "has ground under him");
+      if (s.hero.riding()) {
+        const Vehicle &c = cars.v[s.hero.veh];
+        check(c.on && c.driver == s.driver(), who + "drives his own vehicle");
+        check(!in[s.hero.veh]++, who + "is alone at the wheel");
+      }
+    }
+    if (f % 120 != 119) return;
+    looks++;
+    for (const Seat &s : seats()) {
+      for (auto &a : traffic.ag) around[s.no()] += a.on && len(flat(a.p - s.hero.p)) < 150;
+      for (int i = 0; i < NPC_N; i++) people[s.no()] += life.npc[i].on && len(flat(life.npc[i].p - s.hero.p)) < 80;
+    }
+  }
+  void report() const {
+    for (const Seat &s : seats())
+      printf("player %d, %s: on average %.0f cars and %.0f people around him\n", s.no(), drives(s) ? "driving" : "on foot", around[s.no()] / std::max(1, looks),
+             people[s.no()] / std::max(1, looks));
+    printf("arrested or killed %d times\n", ends);
+  }
+};
+static void testGame(const std::string &mode, int seed, float seconds, int players = 1) {
   GLuint fb = 0;
   if (!openGL(fb)) {
     check(false, "OpenGL 4.1 is available");
@@ -511,13 +563,19 @@ static void testGame(const std::string &mode, int seed, float seconds) {
     });
   }
 
+  const bool party = mode == "party";
+  Guests guests;
+  if (party) guests.arrive(players);
   double worst = 0, sum = 0;
+  std::vector<float> took;
   for (int f = 0; f < frames; f++) {
-    if (!drive && !jobs && !quests && f % 12 == 0) press(r);
+    if (!drive && !jobs && !quests && !party && f % 12 == 0) press(r);
     gSeat->in.mx = r.chance(.2f) ? r.r(-40, 40) : 0;
     if (game.mode == Game::PAUSE) game.mode = Game::PLAY;
     if (audio && f % 200 == 0) snd.tune(f / 200 % ST_N);
-    if (drive) {
+    if (party) {
+      if (game.mode == Game::PLAY) guests.step(f, r, F);
+    } else if (drive) {
       if (f % 300 == 299) snd.tune(1 + f / 300 % (ST_N - 1));
       if (chase) {
         gSeat->hero.heat = std::max(gSeat->hero.heat, std::min(5.f, 1.f + f / 720));
@@ -560,6 +618,8 @@ static void testGame(const std::string &mode, int seed, float seconds) {
     game.mix();
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     sum += ms;
+    took.push_back((float)ms);
+    if (party) guests.look(f);
     if (f % 120 == 119) census.look();
 #ifdef GRIDLOCK_CITIES
     if (melbourne() && game.mode == Game::PLAY) rails.look(F);
@@ -615,6 +675,11 @@ static void testGame(const std::string &mode, int seed, float seconds) {
     printf("around him on average: %.0f people, %.0f cars in traffic, %.0f of them moving\n", census.people / n, census.cars / n, census.moving / n);
     if (CITY_TWO) check(census.people / n > 10 && census.moving / n > 10, "there are people and traffic in Melbourne");
   }
+  if (party) {
+    guests.report();
+    std::sort(took.begin(), took.end());
+    printf("one picture in a hundred took longer than %.1f ms, one in a thousand longer than %.1f ms\n", took[took.size() * 99 / 100], took[took.size() * 999 / 1000]);
+  }
   printf("%s seed %d: %d frames, update %.2f ms on average, %.1f ms at worst\n", mode.c_str(), seed, frames, sum / frames, worst);
   snd.stop();
   W.shut();
@@ -628,10 +693,10 @@ int main(int c, char **v) {
 #endif
   if (mode == "saves")
     testSaves();
-  else if (mode == "play" || mode == "drive" || mode == "chase" || mode == "jobs" || mode == "audio")
-    testGame(mode, c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : mode == "jobs" ? 90 : 60);
+  else if (mode == "play" || mode == "drive" || mode == "chase" || mode == "jobs" || mode == "audio" || mode == "party")
+    testGame(mode, c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : mode == "jobs" ? 90 : 60, c > 4 && atoi(v[4]) ? std::min(SEATS, atoi(v[4])) : SEATS);
   else {
-    fprintf(stderr, "usage: harness saves | play|drive|chase|jobs|audio [seed] [seconds] [melbourne]\n");
+    fprintf(stderr, "usage: harness saves | play|drive|chase|jobs|audio|party [seed] [seconds] [players] [melbourne]\n");
     return 2;
   }
   printf("%s: %s\n", mode.c_str(), failures ? fmt("%d checks FAILED", failures).c_str() : "ok");

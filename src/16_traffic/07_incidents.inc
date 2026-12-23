@@ -1,5 +1,5 @@
 // ---- what happens to them ----------------------------------------------------
-inline void Traffic::hear(vec3) {
+inline void Traffic::hear() {
   for (const Event &e : gEvents.last) {
     const bool shot = e.type == EV_SHOT, bang = e.type == EV_EXPLODE;
     if (shot || bang) {
@@ -18,7 +18,7 @@ inline void Traffic::hear(vec3) {
             getOut(a, 1);
         }
     } else if (e.type == EV_HORN && isPlayer(e.by)) {
-      const vec3 f = yawDir(gSeat->hero.yaw);
+      const vec3 f = yawDir(seatOf(e.by).hero.yaw);
       for (auto &a : ag)
         if (a.on && a.st == T_DRIVE) {
           vec3 d = a.p - e.p;
@@ -32,11 +32,16 @@ inline void Traffic::hear(vec3) {
       for (auto &a : ag)
         if (a.on && a.st == T_DRIVE && a.honk < -3 && len(a.p - e.p) < 30 && r.chance(.12f)) blow(a, .4f);
   }
+  auto hunted = [](int car) {
+    for (const Seat &s : seats())
+      if (s.hero.veh == car && s.hero.heat > 1) return true;
+    return false;
+  };
   if (tick % 15 == 0)
     for (auto &v : cars.v)
       if (v.on &&
           ((v.siren && len(v.v) > 4) ||
-           (v.id == gSeat->hero.veh && gSeat->hero.heat > 1 &&
+           (hunted(v.id) &&
             len(v.v) >
                 8))) {  // sirens, and whoever they are after: out to the sides, over the crossing if that is close, and nobody drives in from the side streets
         const vec3 f = norm(flat(v.v));
@@ -73,7 +78,8 @@ inline void Traffic::getOut(Agent &a, int mood) {
   const vec3 d = c.s().door;
   vec3 q = c.at({d.x, 0, d.z * (a.kind == VK_BUS ? 1.05f : 1.f)});
   q.y = W.ground(q.x, q.z, c.p.y + .8f).y;
-  life.stepOut(q, atan2f(gSeat->hero.p.z - q.z, gSeat->hero.p.x - q.x) + (mood ? PI : 0), who, mood);
+  const vec3 him = nearestSeat(q).hero.p;
+  life.stepOut(q, atan2f(him.z - q.z, him.x - q.x) + (mood ? PI : 0), who, mood);
   noiseAt(SX_DOOR, q, .5f);
   if (!mood) noiseAt(SX_SHOUT, q + vec3{0, 1.6f, 0}, .8f, who.fem ? 1.6f : 1);
   c.driver = DR_NONE;
@@ -95,7 +101,7 @@ inline void Traffic::crashed(int i, float dt) {
   a.dir = norm(flat(c.fwd()));
   a.v = len(c.v);
   a.tm += dt;
-  if (gSeat->player->target == a.car) {
+  if (Player::wanted(a.car)) {
     a.tm = 0;
     if (c.mode == VM_RAIL) c.mode = VM_SIM;
     return;
@@ -108,9 +114,11 @@ inline void Traffic::crashed(int i, float dt) {
       return;
     }
   }
-  const Vehicle *h = gSeat->hero.mode == PM_CAR && gSeat->hero.veh >= 0 && gSeat->hero.veh != a.car ? &cars.v[gSeat->hero.veh] : nullptr;
-  const bool shoved = h && h->in.thr > .3f && dot(h->fwd(), c.p - h->p) > 0 &&
-                      len(flat(h->p - c.p)) < c.s().half.x + h->s().half.x + .7f;  // his foot slips off the brake when the player pushes
+  bool shoved = false;
+  for (const Seat &s : seats()) {
+    const Vehicle *h = s.hero.mode == PM_CAR && s.hero.veh >= 0 && s.hero.veh != a.car ? &cars.v[s.hero.veh] : nullptr;
+    shoved |= h && h->in.thr > .3f && dot(h->fwd(), c.p - h->p) > 0 && len(flat(h->p - c.p)) < c.s().half.x + h->s().half.x + .7f;
+  }  // his foot slips off the brake when the player pushes
   c.in = VehCtl();
   c.in.brk = shoved ? .10f : 1;
   c.lights |= a.limp ? VL_LEFT | VL_RIGHT : 0;
@@ -124,7 +132,7 @@ inline void Traffic::crashed(int i, float dt) {
     a.wait += dt;
     const float dazed = 1.0f + (a.gen % 13) * .16f + sat(c.hitV / 14) * 1.5f;
     if (a.wait < dazed) return;
-    const bool him = isPlayer(c.blame) && len(gSeat->hero.p - c.p) < 24;
+    const bool him = isPlayer(c.blame) && len(seatOf(c.blame).hero.p - c.p) < 24;
     if (him && c.hitV > 3 && (a.gen >> 3) % 100 < 30 && a.kind != VK_BUS && VEH[a.kind].cls == VC_CAR) {
       getOut(a, (a.gen >> 6) % 3 == 0);
       return;

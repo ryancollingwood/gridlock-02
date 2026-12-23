@@ -12,7 +12,8 @@ struct Tile {
   int sol0 = 0, nsol = 0, rail0 = 0, nrail = 0, prop0 = 0, nprop = 0;
   std::vector<Emitter> emit;
   vec4 fountain{0, 0, 0, 0};
-  float d = 0, swap = -9;
+  float d = 0, show = 0, swap = -9;
+  bool bare = false;  // d: metres to the nearest player, show: to the one at this screen; bare: solid, but its picture is not on the graphics chip
   bool going = false;  // swap: when its near and far looks last changed places; going: on the way back to the far one
   Tile();
   ~Tile();
@@ -307,6 +308,11 @@ struct World {
   void init(const std::function<void(float)> &show);
   // Keeps the right tiles loaded around p; v lets it look ahead. Call once per frame. With block set it finishes everything in range before returning.
   void stream(vec3 p, vec3 v, bool block = false);
+  struct Place {
+    vec3 p, v;
+  };
+  std::vector<Place> all;  // where the players are, the one at this screen first; empty while he is alone. stream() keeps the tiles around all of them
+  void upload(Tile &t);
   void prepare(Tile &t) const;  // everything a worker can do for a tile without touching the World
   void commit(Tile &t);
   void drop(Tile &t);
