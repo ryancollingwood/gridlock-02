@@ -9,5 +9,4 @@
 #include "09_crash/09_bike_air.inc"  // physics: inside struct BikeSim: quarter pipes, flips, tricks, landing
 #include "09_crash/10_bike_rails_and_walls.inc"  // physics: inside struct BikeSim: grinds, wall rides, tumbling riderless
 #include "09_crash/11_bike_tick_and_snapshot.inc"  // inside struct BikeSim: pose values for drawing, run; then Snap entries
-#include "09_crash/12_riders.inc"  // drawing: seated and riding poses (Player also uses them), helmets, drivers' looks
-#include "09_crash/13_vehicle_drawing.inc"  // drawing: swinging parts, Garage::draw
+#include "09_crash/12_riders.inc"  // seated and riding poses (Player also uses them), drivers' looks

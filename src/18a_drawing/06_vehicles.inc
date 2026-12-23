@@ -77,10 +77,10 @@ struct Hang {
   // Where a hanging part sits, relative to the body.
   mat4 pose(const VehS &o, int i) const {
     const int k = o.kind;
-    vec3 h = carArt.pivot[k][i];
+    vec3 h = carShapes.pivot[k][i];
     quat r;
     if (i <= VP_BUMP_R) {
-      vec3 m = carArt.mid[k][i], z = carArt.size[k][i];
+      vec3 m = carShapes.mid[k][i], z = carShapes.size[k][i];
       float sg = o.gen >> i & 1 ? 1.f : -1.f, dr = asinf(clampf((m.y - z.y - .03f) / (2 * z.z), 0, .4f));
       h = {m.x, m.y + z.y * .6f, -sg * z.z * .9f};
       r = qmul(qaxis({1, 0, 0}, sg * (dr + a[i])), qaxis({0, 1, 0}, (i ? .05f : -.05f) * sg));
@@ -97,8 +97,44 @@ struct Hang {
   }
 };
 
-static const std::vector<VehS> &farTraffic(const Snap &s,
-                                           const View &v);  // vehicles that are not in the pool: distant traffic and parked cars, from the traffic module
+static void drawBike(const VehS &o, const View &v, float dist) {
+  int b = bikeIdx(o.kind), q = dist < 11 * std::min(1.f, 1.05f / v.fov) ? 2 : dist < 55 ? 1 : 0;
+  BikeRig g(o);
+  const vec4 tint{o.col.x, o.col.y, o.col.z, 1};
+  auto put = [&](int part_, const mat4 &X) {
+    const GpuMesh &m = bikeArt.part[b][part_][q];
+    if (m.n) R.inst(&m, X, tint);
+  };
+  put(BP_BODY, g.body.mat());
+  put(BP_BARS, g.bars.mat());
+  put(BP_LEGS, g.legs.mat());
+  put(BP_ARM, g.arm.mat());
+  put(BP_WHEEL_F, g.wheelF.mat());
+  put(BP_WHEEL_R, g.wheelR.mat());
+  if (b == 3) {
+    put(BP_CRANK, g.crank.mat());
+    for (int s = 0; s < 2 && q; s++)
+      put(BP_PEDAL, mTrans(g.crank.at(g.g->bb + vec3{s ? g.g->crankR : -g.g->crankR, 0, s ? .128f : -.128f})) * mQuat(g.body.q));
+  }
+  if (q) {
+    float up = 1 - o.ex[BX_KICK];
+    BikeFrame st = g.body.turn(b == 0   ? vec3{0, .30f, -.11f}
+                               : b == 1 ? vec3{.12f, .21f, -.125f}
+                               : b == 2 ? vec3{-.08f, .215f, 0}
+                                        : vec3{-.14f, .275f, -.03f},
+                               qaxis({0, 0, 1}, -1.45f * up));
+    put(BP_STAND, st.mat());
+  }
+  if ((o.lights & VL_HEAD) && bikeArt.part[b][BP_HEADLAMP][q].n) {
+    put(BP_HEADLAMP, (b ? g.bars : g.body).mat());
+    vec3 h = b == 1 ? vec3{.78f, .80f, 0} : b == 2 ? vec3{.42f, .97f, 0} : vec3{.74f, .80f, 0};
+    const BikeFrame &f = b ? g.bars : g.body;
+    if (dist < 90 && gEnv.night() > .15f && !(o.broken & 1u << VP_LAMP_L))
+      R.light(f.at(h), vec3{5.0f, 4.35f, 3.2f} * gEnv.night(), 26, norm(f.dir({1, -.10f, 0})), .86f);
+  }
+  if ((o.lights & VL_BRAKE) && bikeArt.part[b][BP_TAILLAMP][q].n) put(BP_TAILLAMP, g.body.mat());
+  if (o.lights & VL_BRAKE && bikeArt.part[b][BP_TAILLAMP][q].n && dist < 40) R.light(g.body.at({b == 1 ? -1.18f : -1.05f, .6f, 0}), {1.4f, .12f, .06f}, 3.2f);
+}
 // How much a box hides what the live camera follows, 0..1: the lens is about to go inside it, or it stands across the line of sight. top: its height at x
 template <class F>
 static float inTheWay(vec3 p, quat q, vec3 mid, vec3 half, const View &v, bool line, F top) {
@@ -116,13 +152,14 @@ static float inTheWay(vec3 p, quat q, vec3 mid, vec3 half, const View &v, bool l
     }
   return std::max(w, smooth(-.04f, .14f, -deep));
 }
-inline void Garage::draw(const Snap &s, const View &vw) {
+static void drawVehicles(const Snap &s, const View &vw) {
   static Hang hang[VEH_MAX + 1];
   const CarArt &A = carArt;
   const vec3 look = norm(vw.at - vw.eye);
   const float zoom = tanf(vw.fov * .5f) / .55f, night = gEnv.night();
   static const mat4 I;
-  const std::vector<VehS> &more = farTraffic(s, vw);
+  gatherTraffic(s, vw);
+  const std::vector<VehS> &more = gOtherCars;
   static std::vector<std::pair<float, int>> near;
   near.resize(VEH_MAX + more.size());
   int n = 0;
@@ -196,7 +233,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
                 17);
     }
     if (night > .15f && D < 130 && beams < 12 && L & VL_HEAD && (lampL || lampR)) {
-      const auto &f = A.info[k];
+      const auto &f = carShapes.info[k];
       vec3 dir = norm(fwd - up * .075f), col = vec3{1, .87f, .63f} * (night * 5.4f);
       if (beams < 3 && lampL && lampR)
         for (float q : {-1.f, 1.f}) R.light(o.p + qrot(o.q, vec3{f.head.x + .06f, f.head.y, f.head.z * q}), col * .62f, 34, norm(dir + rt * (q * .06f)), .90f);
@@ -252,7 +289,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     const int swung = fabsf(o.door) > .01f ? (o.door > 0 ? VP_DOOR_FL : VP_DOOR_FR) : -1;
     auto place = [&](int i) {
       if (i == swung) {
-        vec3 h = A.pivot[k][i];
+        vec3 h = carShapes.pivot[k][i];
         return X * mTrans(h) * mQuat(qaxis({0, 1, 0}, -1.12f * o.door)) * mTrans(-h);
       }
       return o.loose >> i & 1 ? X * hg.pose(o, i) : X;
@@ -307,7 +344,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
                             qmul(qaxis({0, 0, 1}, -(i < 2 ? o.spinF : o.spinR)), i & 1 ? quat() : qaxis({0, 1, 0}, PI)))));
     }
     if (l || !ahead) continue;
-    const auto &f = A.info[k];
+    const auto &f = carShapes.info[k];
     auto in = [&](vec3 p) { return X * mTrans(dn ? p + latticeAt(sp, dn, p) : p); };  // things inside move with the shell around them
     if (Z < 32) {
       mat4 sc;

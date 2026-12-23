@@ -52,8 +52,8 @@ struct SignalArt {
   }
 };
 static SignalArt signalArt;
-inline void Traffic::drawSignals(MB &b, vec3 eye) {
-  for (auto &o : extra)
+static void drawSignals(MB &b, vec3 eye) {
+  for (auto &o : gOtherCars)
     if (o.kind >= VK_SPORTBIKE && o.driver >= 0)
       if (float L = len(o.p - eye); L < 150) {
         bool lid = o.kind != VK_BMX;

@@ -215,16 +215,16 @@ static WheelPose steeringWheel(int kind) {
 }
 static Skel carSkel(const VehS &o, const Look &L, float effort, int seat) {
   const VehSpec &s = VEH[o.kind];
-  BikeFrame R{o.p, o.q};
+  BikeFrame fr{o.p, o.q};
   BodyIn b;
   const bool cab = closedCab(o.kind), low = s.seat.y < .50f;
   vec3 h = carSeat(s, seat);
   float back = cab ? .02f : low ? -.38f : -.24f;
   if (seat > 1) back = -.18f;
   back += effort * .10f;
-  vec3 fw = R.dir({1, 0, 0}), up = R.dir({0, 1, 0}), rt = R.dir({0, 0, 1});
+  vec3 fw = fr.dir({1, 0, 0}), up = fr.dir({0, 1, 0}), rt = fr.dir({0, 0, 1});
   auto dv = [&](vec3 a) { return fw * a.x + up * a.y + rt * a.z; };
-  b.pelvis = R.at(h + vec3{0, .09f, 0});
+  b.pelvis = fr.at(h + vec3{0, .09f, 0});
   b.spine = norm(dv({sinf(back), cosf(back), clampf(o.steer, -.5f, .5f) * .12f}));
   b.up = up;
   b.hipR = b.shR = rt;
@@ -236,9 +236,9 @@ static Skel carSkel(const VehS &o, const Look &L, float effort, int seat) {
     float z = q ? 1.f : -1.f;
     vec3 a = h + vec3{reach + (q ? .02f * gas : -.05f), 0, z * .12f};
     a.y = floor_ + ANKLE;
-    (q ? b.anR : b.anL) = R.at(a);
+    (q ? b.anR : b.anL) = fr.at(a);
     float t = seat > 1 || cab ? .1f : .5f - (q ? gas * .2f : 0);
-    (q ? b.toeR : b.toeL) = R.at(a) + dv({cosf(t) * .15f, sinf(t) * .15f, z * .02f});
+    (q ? b.toeR : b.toeL) = fr.at(a) + dv({cosf(t) * .15f, sinf(t) * .15f, z * .02f});
     (q ? b.upR : b.upL) = dv({-sinf(t), cosf(t), 0});
     (q ? b.kneeR : b.kneeL) = dv({.35f, 1, z * .18f});
     (q ? b.elbR : b.elbL) = dv({-.3f, -.8f, z * .6f});
@@ -250,13 +250,13 @@ static Skel carSkel(const VehS &o, const Look &L, float effort, int seat) {
     for (int q = 0; q < 2; q++) {
       float a = (q ? .95f : -.95f) + turn * .75f;
       vec3 d = u * cosf(a) + r * sinf(a), p = w.c + d * w.r;
-      (q ? b.haR : b.haL) = R.at(p + d * .045f + w.n * .015f);
-      (q ? b.pmR : b.pmL) = R.dir(norm(d * -1.f - w.n * .35f)) * .122f;
+      (q ? b.haR : b.haL) = fr.at(p + d * .045f + w.n * .015f);
+      (q ? b.pmR : b.pmL) = fr.dir(norm(d * -1.f - w.n * .35f)) * .122f;
     }
   } else
     for (int q = 0; q < 2; q++) {
       float z = q ? 1.f : -1.f;
-      (q ? b.haR : b.haL) = R.at(h + vec3{.30f, .20f, z * .11f});
+      (q ? b.haR : b.haL) = fr.at(h + vec3{.30f, .20f, z * .11f});
       (q ? b.pmR : b.pmL) = dv({.02f, -1, z * -.1f}) * .07f;
     }
   return solveBody(b);
@@ -265,13 +265,13 @@ static Skel carSkel(const VehS &o, const Look &L, float effort, int seat) {
 static Skel riderSkel(const VehS &o, const Look &L, float effort) { return VEH[o.kind].cls == VC_CAR ? driverSkel(o) : bikeSkel(o, L, effort); }
 [[maybe_unused]] static Skel passengerSkel(const VehS &o, const Look &L, int seat) {
   if (VEH[o.kind].cls == VC_CAR) return carSkel(o, L, 0, seat);
-  BikeFrame R{o.p, o.q};
+  BikeFrame fr{o.p, o.q};
   BodyIn b;
   int k = bikeIdx(o.kind);
   static const vec3 HIP[] = {{-.62f, 1.03f, 0}, {-.66f, .83f, 0}, {-.60f, .87f, 0}, {-.62f, .70f, 0}},
                     PEG[] = {{-.52f, .56f, .20f}, {-.36f, .36f, .24f}, {-.16f, .28f, .20f}, {-.46f, .28f, .17f}};
-  vec3 h = HIP[k], fw = R.dir({1, 0, 0}), up = R.dir({0, 1, 0}), rt = R.dir({0, 0, 1});
-  b.pelvis = R.at(h);
+  vec3 h = HIP[k], fw = fr.dir({1, 0, 0}), up = fr.dir({0, 1, 0}), rt = fr.dir({0, 0, 1});
+  b.pelvis = fr.at(h);
   b.spine = norm(up + fw * (k == 0 ? .45f : .18f));
   b.up = up;
   b.hipR = b.shR = rt;
@@ -281,57 +281,18 @@ static Skel riderSkel(const VehS &o, const Look &L, float effort) { return VEH[o
     float z = q ? 1.f : -1.f;
     vec3 a = PEG[k];
     a.z *= z;
-    vec3 an = R.at(a) + up * ANKLE - fw * .05f;
+    vec3 an = fr.at(a) + up * ANKLE - fw * .05f;
     (q ? b.anR : b.anL) = an;
     (q ? b.toeR : b.toeL) = an + fw * .15f;
     (q ? b.upR : b.upL) = up;
     (q ? b.kneeR : b.kneeL) = fw * .8f + up * .5f + rt * (z * .5f);
     (q ? b.elbR : b.elbL) = rt * z - up * .6f;
-    (q ? b.haR : b.haL) = R.at({h.x + .42f, h.y + .20f, z * .13f});
+    (q ? b.haR : b.haL) = fr.at({h.x + .42f, h.y + .20f, z * .13f});
     (q ? b.pmR : b.pmL) = rt * (z * -.07f) + fw * .04f;
   }
   return solveBody(b);  // arms round the rider's waist
 }
 
-// ---- helmets, and the riders of traffic --------------------------------------
-struct HelmetArt {
-  GpuMesh shell[2];
-  void init() {
-    for (int q = 0; q < 2; q++) {
-      Mesh o;
-      BikeKit k(&o, q ? 1 : 2);
-      k.paint();
-      k.m.st.rough = .15f;
-      auto dome = [&](float u, float v) {
-        float a = (u - .5f) * TAU * .998f, y = lerp(-.115f, .150f, v), fl = sqrtf(std::max(0.f, 1 - powf((y - .015f) / .137f, 2))),
-              r = std::max(.004f, .130f * powf(fl, .8f));
-        if (y < -.02f) r = std::max(r, lerp(.094f, .128f, sat((y + .115f) / .095f)));
-        float c = cosf(a), chin = smooth(.55f, 1, c) * smooth(.02f, -.05f, y) * .026f;
-        return vec3{(r * 1.10f + chin) * c + .004f, y + .015f, -r * .97f * sinf(a)};
-      };
-      k.skin(34, 20, dome, true);
-      k.m.st = S(0x1a2026, M_PLAIN, .05f);
-      k.skin(
-          16, 8,
-          [&](float u, float v) {
-            vec3 p = dome(.5f + (u - .5f) * .52f, lerp(.36f, .72f, v));
-            vec3 n = norm(vec3{p.x, 0, p.z});
-            return p + n * .0045f;
-          },
-          false);
-      if (!q) {
-        k.dark();
-        for (float z : {-1.f, 1.f}) k.m.cyl({.012f, .055f, z * .124f}, {.012f, .055f, z * .134f}, .017f, .015f, 12);
-      }
-      shell[q].upload(o);
-    }
-  }
-};
-static HelmetArt helmetArt;
-static void drawHelmet(const Skel &s, vec3 col, bool far) {
-  vec3 up = norm(s.j[J_HEAD] - s.j[J_NECK]), f = norm(s.j[J_LOOK] - s.j[J_HEAD]);
-  R.inst(&helmetArt.shell[far], mTrans(s.j[J_HEAD] + up * .010f) * mQuat(qbasis(norm(projPlane(f, up) + up * .02f), up)), {col.x, col.y, col.z, 1});
-}
 // Who is at the controls of a vehicle: the same person for as long as it exists.
 static Look driverLook(const VehS &o) {
   Rng r((int)(o.gen * 7919u % 1000003u));
@@ -368,25 +329,4 @@ static Look driverLook(const VehS &o) {
     l.phones = false;
   }
   return l;
-}
-// Draws everybody on two wheels except the player. b is the frame's dynamic mesh.
-static void drawRiders(MB &b, const Snap &s, const View &v) {
-  vec3 f = norm(v.at - v.eye);
-  for (int i = 0; i < VEH_MAX; i++) {
-    const VehS &o = s.veh_[i];
-    if (o.kind < 0 || o.driver < 0 || i == s.veh || VEH[o.kind].cls == VC_CAR) continue;
-    vec3 d = o.p - v.eye;
-    float L = len(d);
-    if (L > 110 * std::min(2.f, 1.05f / v.fov) || (L > 5 && dot(d, f) < -2)) continue;
-    bool lid = o.kind != VK_BMX;
-    Look l = driverLook(o);
-    Skel k = riderSkel(o, l, lid ? 0 : .5f);
-    if (lid) {
-      l.hatT = 0;
-      l.hairT = 3;
-    }
-    drawPerson(b, k, l, lodFor(L));
-    if (lid && !(o.gen % 5 == 0 && o.kind == VK_CHOPPER))
-      drawHelmet(k, o.kind == VK_SCOOTER ? rgb(o.gen & 1 ? 0xeeeae0 : 0xc8362a) : o.kind == VK_CHOPPER ? rgb(0x18181a) : o.col, L > 14);
-  }
 }

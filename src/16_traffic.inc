@@ -5,5 +5,4 @@
 #include "16_traffic/05_driving.inc"  // looking ahead, junctions, think, move, sync to vehicles
 #include "16_traffic/06_lane_changes_and_horns.inc"  // slower decisions: horns, lane changes, stops
 #include "16_traffic/07_incidents.inc"  // shots, crashes, drivers getting out, rejoining, stolen cars
-#include "16_traffic/08_distant_traffic_drawing.inc"  // recording and showing drivers without a real vehicle
-#include "16_traffic/09_traffic_signals.inc"  // lamps of traffic lights and walk signs
+#include "16_traffic/08_distant_traffic_record.inc"  // writing down drivers without a real vehicle, for replays

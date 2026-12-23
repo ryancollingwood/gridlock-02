@@ -97,7 +97,7 @@
 #include "src/14_player.inc"
 #include "src/14a_police_actions.inc"
 #include "src/14b_skater_pose.inc"
-#include "src/14c_harbour_and_lots.inc"
+#include "src/14c_parked_lots.inc"
 #include "src/14d_puncture.inc"
 #include "src/15_replay.inc"
 #include "src/15a_stunts.inc"

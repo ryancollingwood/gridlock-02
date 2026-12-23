@@ -1,3 +1,49 @@
+// What the rules need to know about the shape of a car. CarArt::init measures it from the finished models.
+struct CarShapes {
+  vec3 pivot[VK_N][VP_N], mid[VK_N][VP_N],
+      size[VK_N][VP_N];  // hinge, middle and half size of every part, in body axes. A flying piece (DebS) is drawn around its middle
+  struct Info {
+    vec3 helm, head, tail;
+    float helmR, helmTilt, floorY, roofY;
+    mat4 plate[2];
+    int plateOn[2];
+  } info[VK_N];
+  // Joints of someone sitting in a car, in body axes. steer: angle of the steering wheel; ride: a passenger, hands in the lap.
+  static Skel sit(const Info &f, vec3 hip, float steer, bool ride) {
+    float rec = .30f;
+    while (rec < .54f && hip.y + .36f * cosf(rec) + .45f > f.roofY) rec += .04f;
+    hip.y = std::min(hip.y, f.roofY - .36f * cosf(rec) - .45f);
+    BodyIn b;
+    b.up = norm(vec3{-.25f, 1, 0});
+    b.hipR = b.shR = {0, 0, 1};
+    b.spine = {-sinf(rec), cosf(rec), 0};
+    if (!ride)
+      for (int i = 0; i < 4; i++) {
+        const vec3 rim = f.helm + vec3{sinf(f.helmTilt) * .32f * f.helmR - .03f, cosf(f.helmTilt) * .32f * f.helmR, f.helmR},
+                   sh = hip + b.spine * .36f + norm(b.spine + b.up * .5f) * .085f + vec3{0, 0, .185f};
+        hip.x += clampf(len(rim - sh) - .49f, 0, .08f);
+      }
+    b.pelvis = hip;  // near enough to hold the wheel
+    b.look = norm(vec3{1, -.06f, ride ? .3f : 0});
+    float fx = ride ? hip.x + .52f : f.helm.x + .20f, fy = ride ? hip.y - .30f : f.floorY + ANKLE + .02f;
+    vec3 e1{sinf(f.helmTilt), cosf(f.helmTilt), 0}, ax{cosf(f.helmTilt), -sinf(f.helmTilt), 0};
+    for (int q = 0; q < 2; q++) {
+      float o = q ? 1.f : -1.f;
+      vec3 an{fx - (q ? 0 : .04f), fy, hip.z + o * .12f};
+      (q ? b.anR : b.anL) = an;
+      (q ? b.toeR : b.toeL) = an + norm(vec3{1, .25f, o * .15f}) * .15f;
+      (q ? b.upR : b.upL) = norm(vec3{-.25f, 1, 0});
+      (q ? b.kneeR : b.kneeL) = {.35f, 1, o * .22f};
+      float a = o * 1.25f + clampf(steer, -.7f, .7f);
+      vec3 h = ride ? hip + vec3{.26f, .11f, o * .08f} : f.helm + (e1 * cosf(a) + vec3{0, 0, sinf(a)}) * f.helmR - ax * .035f;
+      (q ? b.haR : b.haL) = h;
+      (q ? b.pmR : b.pmL) = ride ? vec3{0, -.07f, 0} : ax * .108f;
+      (q ? b.elbR : b.elbL) = {-.3f, -1, o * .7f};
+    }
+    return solveBody(b);
+  }
+};
+static CarShapes carShapes;
 struct CarArt {
   static const int CREW = 7;  // seated stand-ins: six civilians and a police officer
   struct Lod {
@@ -11,14 +57,6 @@ struct CarArt {
       sitter[2][CREW], crew;
   Mesh shape[VK_N];  // mids: the middle version with glass and wheels baked in, one draw per car. sitter[0] holds a steering wheel, [1] rides along; crack,
                      // shard: windscreen, rear, left, right, then the four door windows
-  vec3 pivot[VK_N][VP_N], mid[VK_N][VP_N],
-      size[VK_N][VP_N];  // hinge, middle and half size of every part, in body axes. A flying piece (DebS) is drawn around its middle
-  struct Info {
-    vec3 helm, head, tail;
-    float helmR, helmTilt, floorY, roofY;
-    mat4 plate[2];
-    int plateOn[2];
-  } info[VK_N];
   int wheels[VK_N] = {};  // wheels: how many designs a kind comes with
   static void wheelsFor(int k, std::vector<int> &w) {
     static const std::vector<int> t[] = {{WS_COVER, WS_POLICE},
@@ -131,9 +169,9 @@ struct CarArt {
           hi = h + vec3{s.wheelR, s.wheelR, s.wheelW * .5f};
         }
         if (lo.x > hi.x) lo = hi = {0, VEH[k].cy, 0};
-        mid[k][i] = (lo + hi) * .5f;
-        size[k][i] = (hi - lo) * .5f;
-        pivot[k][i] = len(m.pivot[i]) > 0 ? m.pivot[i] : mid[k][i];
+        carShapes.mid[k][i] = (lo + hi) * .5f;
+        carShapes.size[k][i] = (hi - lo) * .5f;
+        carShapes.pivot[k][i] = len(m.pivot[i]) > 0 ? m.pivot[i] : carShapes.mid[k][i];
       }
       for (int i = 0; i < 4; i++)
         if (!m.livery[i].i.empty()) livery[k][i].upload(m.livery[i]);
@@ -144,7 +182,7 @@ struct CarArt {
           shard[k][i].upload(printed(a, i < 2, CarSigns::shard));
         }
       }
-      info[k] = {m.helm, m.head, m.tail, m.helmR, m.helmTilt, m.floorY, m.roofY, {m.plate[0], m.plate[1]}, {m.plateOn[0], m.plateOn[1]}};
+      carShapes.info[k] = {m.helm, m.head, m.tail, m.helmR, m.helmTilt, m.floorY, m.roofY, {m.plate[0], m.plate[1]}, {m.plateOn[0], m.plateOn[1]}};
     }
     {
       Mesh m;
@@ -177,7 +215,7 @@ struct CarArt {
       for (int e = 0; e < 2; e++) {
         Mesh m;
         MB b(&m);
-        drawPerson(b, sit(info[VK_CAB], VEH[VK_CAB].seat, 0, e), crewLook(c * 31 + 5, c == CREW - 1 ? DR_COP : DR_CIVIL), 2);
+        drawPerson(b, CarShapes::sit(carShapes.info[VK_CAB], VEH[VK_CAB].seat, 0, e), crewLook(c * 31 + 5, c == CREW - 1 ? DR_COP : DR_CIVIL), 2);
         for (auto &v : m.v) v.p -= VEH[VK_CAB].seat;
         sitter[e][c].upload(m);
       }
@@ -229,40 +267,6 @@ struct CarArt {
       }
     return a;
   }  // grime thrown up along the sills
-  // Joints of someone sitting in a car, in body axes. steer: angle of the steering wheel; ride: a passenger, hands in the lap.
-  static Skel sit(const Info &f, vec3 hip, float steer, bool ride) {
-    float rec = .30f;
-    while (rec < .54f && hip.y + .36f * cosf(rec) + .45f > f.roofY) rec += .04f;
-    hip.y = std::min(hip.y, f.roofY - .36f * cosf(rec) - .45f);
-    BodyIn b;
-    b.up = norm(vec3{-.25f, 1, 0});
-    b.hipR = b.shR = {0, 0, 1};
-    b.spine = {-sinf(rec), cosf(rec), 0};
-    if (!ride)
-      for (int i = 0; i < 4; i++) {
-        const vec3 rim = f.helm + vec3{sinf(f.helmTilt) * .32f * f.helmR - .03f, cosf(f.helmTilt) * .32f * f.helmR, f.helmR},
-                   sh = hip + b.spine * .36f + norm(b.spine + b.up * .5f) * .085f + vec3{0, 0, .185f};
-        hip.x += clampf(len(rim - sh) - .49f, 0, .08f);
-      }
-    b.pelvis = hip;  // near enough to hold the wheel
-    b.look = norm(vec3{1, -.06f, ride ? .3f : 0});
-    float fx = ride ? hip.x + .52f : f.helm.x + .20f, fy = ride ? hip.y - .30f : f.floorY + ANKLE + .02f;
-    vec3 e1{sinf(f.helmTilt), cosf(f.helmTilt), 0}, ax{cosf(f.helmTilt), -sinf(f.helmTilt), 0};
-    for (int q = 0; q < 2; q++) {
-      float o = q ? 1.f : -1.f;
-      vec3 an{fx - (q ? 0 : .04f), fy, hip.z + o * .12f};
-      (q ? b.anR : b.anL) = an;
-      (q ? b.toeR : b.toeL) = an + norm(vec3{1, .25f, o * .15f}) * .15f;
-      (q ? b.upR : b.upL) = norm(vec3{-.25f, 1, 0});
-      (q ? b.kneeR : b.kneeL) = {.35f, 1, o * .22f};
-      float a = o * 1.25f + clampf(steer, -.7f, .7f);
-      vec3 h = ride ? hip + vec3{.26f, .11f, o * .08f} : f.helm + (e1 * cosf(a) + vec3{0, 0, sinf(a)}) * f.helmR - ax * .035f;
-      (q ? b.haR : b.haL) = h;
-      (q ? b.pmR : b.pmL) = ride ? vec3{0, -.07f, 0} : ax * .108f;
-      (q ? b.elbR : b.elbL) = {-.3f, -1, o * .7f};
-    }
-    return solveBody(b);
-  }
   static Look crewLook(uint32_t gen, int driver) {  // who drives this one: nothing that would not fit under a roof
     Rng r(gen * 7 + 3);
     Look l = randomLook(r);
@@ -300,7 +304,7 @@ struct CarArt {
 static CarArt carArt;
 // Joints of a car's driver in the world, from the snapshot alone.
 static Skel driverSkel(const VehS &o) {
-  Skel k = CarArt::sit(carArt.info[o.kind], VEH[o.kind].seat, o.steer * 3, false);
+  Skel k = CarShapes::sit(carShapes.info[o.kind], VEH[o.kind].seat, o.steer * 3, false);
   vec3 push{0, 0, 0};
   if (o.dent >= 0) push = latticeAt(VEH[o.kind], gDents.d[o.dent].d, VEH[o.kind].seat);
   for (auto &j : k.j) j = o.p + qrot(o.q, j + push);

@@ -6,7 +6,6 @@ struct Garage {
   void init() {
     gDents.init();
     for (int i = 0; i < VEH_MAX; i++) v[i].id = i;
-    carArt.init();
   }
   int spawn(int kind, vec3 p, float yaw, VehMode m = VM_PARKED, vec3 col = {-1, 0, 0}) {  // returns the index, or -1 when the pool is full
     for (int i = 0; i < VEH_MAX; i++)
@@ -58,6 +57,5 @@ struct Garage {
   void people(float dt);
   void explode(int i, int by = -1);
   void hurt(int i, vec3 p, vec3 dir, float amount, int by = -1);
-  void draw(const Snap &s, const View &v);  // below, once Snap is known
 };
 static Garage cars;

@@ -454,44 +454,5 @@
     }
   }
 
-  void draw(const VehS &o, const View &v, float dist) {
-    int b = bikeIdx(o.kind), q = dist < 11 * std::min(1.f, 1.05f / v.fov) ? 2 : dist < 55 ? 1 : 0;
-    BikeRig g(o);
-    const vec4 tint{o.col.x, o.col.y, o.col.z, 1};
-    auto put = [&](int part_, const mat4 &X) {
-      const GpuMesh &m = part[b][part_][q];
-      if (m.n) R.inst(&m, X, tint);
-    };
-    put(BP_BODY, g.body.mat());
-    put(BP_BARS, g.bars.mat());
-    put(BP_LEGS, g.legs.mat());
-    put(BP_ARM, g.arm.mat());
-    put(BP_WHEEL_F, g.wheelF.mat());
-    put(BP_WHEEL_R, g.wheelR.mat());
-    if (b == 3) {
-      put(BP_CRANK, g.crank.mat());
-      for (int s = 0; s < 2 && q; s++)
-        put(BP_PEDAL, mTrans(g.crank.at(g.g->bb + vec3{s ? g.g->crankR : -g.g->crankR, 0, s ? .128f : -.128f})) * mQuat(g.body.q));
-    }
-    if (q) {
-      float up = 1 - o.ex[BX_KICK];
-      BikeFrame st = g.body.turn(b == 0   ? vec3{0, .30f, -.11f}
-                                 : b == 1 ? vec3{.12f, .21f, -.125f}
-                                 : b == 2 ? vec3{-.08f, .215f, 0}
-                                          : vec3{-.14f, .275f, -.03f},
-                                 qaxis({0, 0, 1}, -1.45f * up));
-      put(BP_STAND, st.mat());
-    }
-    if ((o.lights & VL_HEAD) && part[b][BP_HEADLAMP][q].n) {
-      put(BP_HEADLAMP, (b ? g.bars : g.body).mat());
-      vec3 h = b == 1 ? vec3{.78f, .80f, 0} : b == 2 ? vec3{.42f, .97f, 0} : vec3{.74f, .80f, 0};
-      const BikeFrame &f = b ? g.bars : g.body;
-      if (dist < 90 && gEnv.night() > .15f && !(o.broken & 1u << VP_LAMP_L))
-        R.light(f.at(h), vec3{5.0f, 4.35f, 3.2f} * gEnv.night(), 26, norm(f.dir({1, -.10f, 0})), .86f);
-    }
-    if ((o.lights & VL_BRAKE) && part[b][BP_TAILLAMP][q].n) put(BP_TAILLAMP, g.body.mat());
-    if (o.lights & VL_BRAKE && part[b][BP_TAILLAMP][q].n && dist < 40) R.light(g.body.at({b == 1 ? -1.18f : -1.05f, .6f, 0}), {1.4f, .12f, .06f}, 3.2f);
-  }
 };
 static BikeArt bikeArt;
-static void drawBike(const VehS &o, const View &v, float dist) { bikeArt.draw(o, v, dist); }

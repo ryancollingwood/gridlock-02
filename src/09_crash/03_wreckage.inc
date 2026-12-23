@@ -273,8 +273,8 @@ static void tearOff(Vehicle &c, int part, vec3 kick) {
     }
     return;
   }
-  if (const vec3 z = carArt.size[c.kind][part]; z.x > 0)
-    m = carArt.mid[c.kind][part],
+  if (const vec3 z = carShapes.size[c.kind][part]; z.x > 0)
+    m = carShapes.mid[c.kind][part],
     h = {std::max(z.x, .03f), std::max(z.y, .03f), std::max(z.z, .03f)};  // the real shape: a bumper wraps round the corners and lies flat
   debris.add(100 + c.kind * VP_N + part, c.p, c.q, m, h, PART_KG[part], v + kick, c.w + debris.r.dir() * (2 + len(kick)), c.col, c.dent);
 }

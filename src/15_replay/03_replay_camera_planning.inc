@@ -68,7 +68,7 @@ struct Replay {
     vec3 h = q.half;
     float z = s.side;
     bool car = q.cls == VC_CAR;
-    const auto &f = carArt.info[o.kind];
+    const auto &f = carShapes.info[o.kind];
     if (s.type == SH_CABIN) {
       vec3 st = q.seat;
       if (s.v == 0)

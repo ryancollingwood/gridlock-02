@@ -11,5 +11,5 @@
 #include "07_vehicles/11_van_truck_bus.inc"  // inside struct CarBuild: van, truck and bus models
 #include "07_vehicles/12_car_livery.inc"  // inside struct CarBuild: far-off extras, signwriting, stripes, build()
 #include "07_vehicles/13_car_wheels.inc"  // tyres and wheel styles
-#include "07_vehicles/14_car_art.inc"  // CarArt: finished car meshes on the GPU; seated drivers
+#include "07_vehicles/14_car_art.inc"  // CarShapes: measured parts; CarArt: finished car meshes on the GPU; seated drivers
 #include "07_vehicles/15_garage.inc"  // Garage: the pool of all vehicles (global cars)

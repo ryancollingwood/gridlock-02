@@ -32,6 +32,7 @@ struct Game {
     W.stream({-33, 0, -1}, {0, 0, 0}, true);
     show(.75f);
     cars.init();
+    carArt.init();
     show(.85f);
     bikeArt.init();
     helmetArt.init();
@@ -433,8 +434,8 @@ struct Game {
     life.draw(b, s, v);
     drawPolice(b, s, v);
     drawRiders(b, s, v);
-    cars.draw(s, v);
-    traffic.drawSignals(b, v.eye);
+    drawVehicles(s, v);
+    drawSignals(b, v.eye);
     harbor.draw(b, v);
     drawMissions(b, s, v);
     R.dyn.upload(m, true);
