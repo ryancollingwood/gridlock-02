@@ -38,14 +38,16 @@ A full build takes about 8 seconds, so there is no build system.
 | Behaviour, on purpose | `tests/run.sh` and `tests/run.sh asan`, then play the part you changed | All `ok` |
 | Threads, tile loading or audio hand-over | `tests/run.sh tsan` as well | All `ok` |
 
+Every `tests/run.sh` begins with `tests/ownership.py`, which fails if code outside `Hero`, `Police` and `Player` changes the player's state directly. The top of that file says what to use instead.
+
 `tests/run.sh` takes one to three minutes, depending on the build. `tests/compare.sh` takes under two minutes, or just the time of two builds when the programs are identical.
 
 ### Comparing two versions
 
 `tests/compare.sh` compares your working copy with the last commit; `tests/compare.sh <commit>` compares it with any other. It builds both, plays the same four scenes in each (skating and walking, driving, police chases, all twelve jobs), and compares fingerprints twice a second.
 
-- Treat any difference in **world** or **sound** as real; unchanged code has matched exactly every time so far. The time printed is where to start looking.
-- One **picture** in a hundred may differ, because very occasionally two runs of the same program draw one picture differently. The cause is not known.
+- Treat every difference as real, in the **world**, the **sound** or the **picture**. The time printed is where to start looking.
+- The scenes repeat exactly because the harness loads the city with a single thread while it records. With several threads, tiles join the world in the order they happen to finish, which slightly changes sounds and pictures.
 - After a deliberate change everything later in that scene differs too, so a comparison cannot tell you whether anything *else* changed. That is why structure and behaviour go in separate commits.
 - Compare only builds made on the same machine.
 

@@ -75,6 +75,7 @@ All in `24_game.inc`. `main` → `Window::run`:
 ### Rules to keep when changing things
 
 - **`Snap` (`07a_shared_state/01_world_snapshot.inc`) is the boundary between simulation and drawing.** Live view and replay both draw from it. Anything that moves and must appear in replays belongs there. `Recorder` static-asserts the order of its arrays.
+- **`hero` is read by everybody and changed only by its owners.** Money, health and weapons change through functions of `Hero`, the wanted level through `Police`, place and direction through `Player`. `tests/ownership.py` checks this.
 - **Events last one tick.** Push with `gEvents.push`; read `gEvents.last`, never `now`. The queue drops events past 256 per tick.
 - **Vehicle slots are reused.** Keep the index together with `gen` and check both. `VEH_MAX` is 72 and `Garage::spawn` returns -1 when full.
 - **Indices into `W.sol`, `W.rails` and `W.props` are valid only while their tile is loaded.**
@@ -132,4 +133,4 @@ Defining `GAME_TEST` before including `gridlock.cpp` removes `Window` and `main`
 
 `tests/run.sh` runs all of its scenes, and `tests/compare.sh` compares two versions of the game; [CONTRIBUTING.md](../CONTRIBUTING.md) explains when to use which. Logs and binaries go to `tests/build/`, which git ignores. The top of `harness.cpp` lists the single scenes.
 
-The same scene with the same seed always gives the same result, sound included, so a fault found in a test can be repeated exactly. The harness makes that possible by waiting for tiles and start-up sounds, and by switching off the renderer's automatic quality control.
+The same scene with the same seed always gives the same result, sound included, so a fault found in a test can be repeated exactly. The harness makes that possible by loading tiles with one thread and waiting for them, by waiting for the start-up sounds, and by switching off the renderer's automatic quality control.

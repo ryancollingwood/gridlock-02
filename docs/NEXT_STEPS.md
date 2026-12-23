@@ -1,6 +1,6 @@
 # Next steps
 
-Stages 0 and 1 of the [plan](REARCHITECTURE.md) are done. These are the tasks for stage 2, of which the first two are done. They are written so that each can be picked up on its own. Read [CONTRIBUTING.md](../CONTRIBUTING.md) first.
+Stages 0 and 1 of the [plan](REARCHITECTURE.md) are done. These are the tasks for stage 2, of which the first three are done. They are written so that each can be picked up on its own. Read [CONTRIBUTING.md](../CONTRIBUTING.md) first.
 
 **For every task:** one small change per commit, and `tests/compare.sh` must report no difference unless the task says otherwise.
 
@@ -14,13 +14,13 @@ Stages 0 and 1 of the [plan](REARCHITECTURE.md) are done. These are the tasks fo
 | --- | --- | --- |
 | ~~1. Move misplaced code~~ done | | |
 | ~~2. Remove unused code, fix `fov`~~ done | | |
-| 3. Give the player's state one owner | Medium | |
+| ~~3. Give the player's state one owner~~ done | | |
 | 4. Stop gameplay from depending on replays and cameras | Medium | 1 |
 | 5. Separate simulation from drawing | Large | 1 |
 | 6. Give each layer a header | Medium | 1, 5 |
 | 7. Check dependencies automatically | Small | 6 |
 
-Tasks 1 to 3 are worth doing even if you stop there.
+This is a sensible place to stop: the remaining tasks pay off mainly if the long-term goals are taken up.
 
 ## 1. Move misplaced code: done
 
@@ -32,31 +32,14 @@ Flat tyres, a rule for every vehicle, were then taken out of `Police` into `Flat
 
 Details are under C2 and C6 in [FINDINGS.md](FINDINGS.md). One unused feature was left in on purpose: `Life::hire`, which lets a job steer a person directly.
 
-## 3. Give the player's state one owner
+## 3. Give the player's state one owner: done
 
-Anything may change `hero` today. There are 59 direct assignments outside the player's own parts:
+All 59 direct changes to `hero` from outside now go through named functions: `Hero` for money, health and weapons, `Police` for the wanted level, `Player` for place and direction. `tests/ownership.py` fails if a new one appears. Everybody may still read `hero`.
 
-| Where | Count | Mostly |
-| --- | --- | --- |
-| `18_missions/` | 21 | Wanted level, health, money, position |
-| `17_places.inc` | 12 | Money, health, weapons, armour |
-| `23_front.inc` | 12 | Restoring a saved game |
-| `24_game.inc` | 6 | Position after a fault, look direction |
-| Police, stunts | 8 | Wanted level, being caught, rewards |
+Two things to know when adding more functions like these:
 
-Replace them with named functions, a few at a time. Suggested groups: money (`earn`, `spend`), health and armour, weapons, wanted level (belongs to the police), moving the player, and restoring a save. Reading `hero` directly stays allowed.
-
-Do not invent a general setter for each field; that would hide the problem rather than fix it. Watch for places where the order of two assignments matters.
-
-To find them:
-
-```sh
-grep -rnE '\bhero\.\w+(\[[^]]*\])? *(=[^=]|\+=|-=|\*=|\+\+|--)' src | grep -v 'src/14_player/'
-```
-
-The count is from that search. It misses changes made through a reference or a function call.
-
-**Done when** the search finds nothing outside the owner, and the scenes compare as the same.
+- **Keep a formula in one expression.** The compiler merges a multiplication and an addition only within one expression, so passing in a finished product, as in `heal(rate * dt)`, can change the rounding. That is why `Police::warm` takes `rate` and `dt` separately.
+- **`Police::forgive` is not `Police::clear`.** The first only sets the wanted level to zero, and `watch` clears the rest on its next turn.
 
 ## 4. Stop gameplay from depending on replays and cameras
 
