@@ -22,11 +22,11 @@ No reproducible gameplay, memory or threading bug was found. The main risks are 
 | ID | Priority | Finding | Suggested action |
 | --- | --- | --- | --- |
 | C1 | Medium | **OpenGL is deprecated on macOS.** It works today (reported as `4.1 Metal`), but the whole renderer depends on it. | Nothing now. Keep it in mind for long-term plans. |
-| C2 | Low | **`fov` can be used uninitialised** in `Missions::film` (`18_missions/06_offers_and_scenes.inc`). `best` starts at -1 and any valid ray result beats it, so this needs a NaN position. | Initialise it, for example `fov = .6f`. |
+| C2 | Low | **`fov` can be used uninitialised** in `Missions::film` (`18_missions/06_offers_and_scenes.inc`). `best` starts at -1 and any valid ray result beats it, so this needs a NaN position. | **Done:** it starts at `.6f`. |
 | C3 | Low | **Startup failures are only printed to stderr.** A shader error or missing OpenGL 4.1 calls `exit(1)`, so someone who double-clicked the program sees it vanish. | Show an alert. |
 | C4 | Low | **`gTime` is a 32-bit float.** After about 36 hours in one session its resolution (1/64 s) is coarser than a tick (1/120 s). `tick` keeps a `double` clock, so time still runs at the right speed. One simulated minute starting at 140,000 s showed no fault. | None needed unless very long sessions matter. |
 | C5 | Low | **Only one damaged save is kept.** Each new `save.bad.txt` replaces the last. | Add a timestamp if recovery matters. |
-| C6 | Low | **Unused code:** `hills` (`05_world/36_…`), `easy` (`09_crash/01_…`), `Police::bribe` and `Police::dismiss` (`12_police.inc`), and two empty `if` bodies in `05_world/48_world_streaming.inc`. The bribe pickup (`17_places.inc`) repeats the logic of `Police::bribe`. | Remove, or have the pickup call `police.bribe()`. |
+| C6 | Low | **Unused code.** `hills`, `easy`, `Police::bribe`, `Police::dismiss`, `Police::hunted` and two empty `if` bodies were removed; the bribe pickup keeps its own code. Still unused: `Life::hire` (`11_street_life/09_injuries_and_carjackings.inc`) and the "puppet" mode it starts, for people steered by the police or a job. | Keep it if new jobs may use it; otherwise remove the whole mode together. |
 | C7 | Low | **Some functions are very long.** The job `switch` (`18_missions/07_job_scripts.inc`) is over 1,000 lines, and `Renderer::render` (`02_render/14_frame.inc`) is about 370. | Split only when working on them. |
 
 ### Behaviour worth knowing

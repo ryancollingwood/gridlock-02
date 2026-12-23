@@ -172,10 +172,6 @@ struct Shell {
     c->v += J * im;
     c->w += spin(cross(p - G, J));
   }  // an impulse at a point
-  float easy(vec3 p, vec3 n) const {
-    vec3 r = cross(p - G, n);
-    return im + dot(r, spin(r));
-  }  // how easily that point moves along n, 1/kg
   // Is a point (body frame, moving at vl) inside the bent body, grown by rad? Gives the way out through the side it came in by. over, under: how far the body
   // the point belongs to reaches below and above it. Out over the top or underneath the whole of that body has to go, not the point alone, or bonnets would act
   // as wedges and lift the car in front (a truck at speed does climb over a car).

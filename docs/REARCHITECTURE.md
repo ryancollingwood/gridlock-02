@@ -1,6 +1,6 @@
 # Plan: restructuring GRIDLOCK '02
 
-Status, 2026-12-23: **stages 0 and 1 are done**, and so is the first task of stage 2, moving misplaced code. The tasks are written out in [NEXT_STEPS.md](NEXT_STEPS.md). Measurements were made on commit `145bb97` unless noted. Background is in [ARCHITECTURE.md](ARCHITECTURE.md) and [FINDINGS.md](FINDINGS.md).
+Status, 2026-12-23: **stages 0 and 1 are done**, and so are the first two tasks of stage 2, moving misplaced code and removing unused code. The tasks are written out in [NEXT_STEPS.md](NEXT_STEPS.md). Measurements were made on commit `145bb97` unless noted. Background is in [ARCHITECTURE.md](ARCHITECTURE.md) and [FINDINGS.md](FINDINGS.md).
 
 ## Recommendation
 

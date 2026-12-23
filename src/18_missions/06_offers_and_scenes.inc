@@ -113,7 +113,7 @@
       bool wide = k == 1, over = !wide && !in && k % 3 == 0 && D > 1 && D < 5;
       float push = beatT * .05f;
       vec3 mid = (S_ + O) * .5f, eye, at;
-      float fov, best = -1;
+      float fov = .6f, best = -1;
       for (float q : {1.f, -1.f}) {
         if (q < 0 && best > .93f) break;
         vec3 e, a;

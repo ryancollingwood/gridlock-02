@@ -291,24 +291,6 @@
   static int parkSurf(float x, float z) {
     return East::surface(x, z);
   }  // what the park is paved with at a point: roads asphalt, paths concrete, the rest grass
-  // Rolling ground as a grid of the given step.
-  void hills(float x0, float x1, float z0, float z1, float step) {
-    MB m = mb();
-    m.st = S(0x5a6a34, M_GRASS, .95f);
-    int nx = (int)ceilf((x1 - x0) / step), nz = (int)ceilf((z1 - z0) / step);
-    std::vector<uint32_t> id;
-    for (int j = 0; j <= nz; j++)
-      for (int i = 0; i <= nx; i++) {
-        float x = lerp(x0, x1, (float)i / nx), z = lerp(z0, z1, (float)j / nz);
-        id.push_back(m.vert({x, terrainY(x, z), z}, terrainN(x, z), {x, z}));
-      }
-    for (int j = 0; j < nz; j++)
-      for (int i = 0; i < nx; i++) {
-        uint32_t a = id[j * (nx + 1) + i], b = a + 1, c = a + nx + 1;
-        m.tri(a, c, c + 1);
-        m.tri(a, c + 1, b);
-      }
-  }
   bool specialNear(const Block &b) {
     if (b.special == BK_SKATE) {
       if (b.n == 46) {

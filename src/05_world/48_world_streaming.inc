@@ -408,8 +408,6 @@ struct World {
     }
     t.emit = k.emit;
     t.lights = k.lights;
-    if (len(vec3{k.fountain.x, 0, k.fountain.z}) > 0) {
-    }
     t.mesh.commit(t.cm);
     t.glass.commit(t.cg);
     t.cm = Cooked();
@@ -577,8 +575,6 @@ struct World {
           if (out && (block || gTime - t->swap >= SWAP)) drop(*t);
         }
         if (s == Tile::EMPTY && t->d < NEAR_R) want.push_back(t.get());
-        if (s == Tile::BUILT || (s == Tile::QUEUED && t->d < 1)) {
-        }
       }
       std::sort(want.begin(), want.end(), [](Tile *a, Tile *b) { return a->d < b->d; });
       {

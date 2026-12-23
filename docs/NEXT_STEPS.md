@@ -1,6 +1,6 @@
 # Next steps
 
-Stages 0 and 1 of the [plan](REARCHITECTURE.md) are done. These are the tasks for stage 2, of which the first is done. They are written so that each can be picked up on its own. Read [CONTRIBUTING.md](../CONTRIBUTING.md) first.
+Stages 0 and 1 of the [plan](REARCHITECTURE.md) are done. These are the tasks for stage 2, of which the first two are done. They are written so that each can be picked up on its own. Read [CONTRIBUTING.md](../CONTRIBUTING.md) first.
 
 **For every task:** one small change per commit, and `tests/compare.sh` must report no difference unless the task says otherwise.
 
@@ -13,7 +13,7 @@ Stages 0 and 1 of the [plan](REARCHITECTURE.md) are done. These are the tasks fo
 | Task | Size | Needs |
 | --- | --- | --- |
 | ~~1. Move misplaced code~~ done | | |
-| 2. Remove unused code, fix `fov` | Small | |
+| ~~2. Remove unused code, fix `fov`~~ done | | |
 | 3. Give the player's state one owner | Medium | |
 | 4. Stop gameplay from depending on replays and cameras | Medium | 1 |
 | 5. Separate simulation from drawing | Large | 1 |
@@ -28,11 +28,9 @@ Police functions, the skater's pose, the harbour and parked lots, stunts, the sh
 
 Flat tyres, a rule for every vehicle, were then taken out of `Police` into `FlatTyres`, with no change in the scenes or in a separate run with flats forced on eight cars. `Police::step` still calls `flats.step`, because the order decides which noises and sparks come first.
 
-## 2. Remove unused code, fix `fov`
+## 2. Remove unused code, fix `fov`: done
 
-Items C2 and C6 in [FINDINGS.md](FINDINGS.md). The bribe pickup (`17_places.inc`, `case PU_BRIBE`) repeats what the unused `Police::bribe` does; decide which one stays.
-
-**Done when** the scenes compare as the same. The programs themselves will differ.
+Details are under C2 and C6 in [FINDINGS.md](FINDINGS.md). One unused feature was left in on purpose: `Life::hire`, which lets a job steer a person directly.
 
 ## 3. Give the player's state one owner
 
