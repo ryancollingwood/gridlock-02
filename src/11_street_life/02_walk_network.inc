@@ -198,7 +198,232 @@ struct WalkNet {
     int a = std::max(0, std::min(CX - 1, (int)((p.x - MAP_X0) / CELL))), b = std::max(0, std::min(CZ - 1, (int)((p.z - MAP_Z0) / CELL)));
     return b * CX + a;
   }
+  // ---- Melbourne: a pavement along either side of every road, joined at the corners, and walks through squares, lanes and gardens ----
+  // Is there room for a person whose feet are at p?
+  static bool open(vec3 p) {
+    const MelLand &l = melLand();
+    for (int k = 0; k < 5; k++) {
+      const int i = l.cx(p.x + (k == 1 ? .4f : k == 2 ? -.4f : 0)), j = l.cz(p.z + (k == 3 ? .4f : k == 4 ? -.4f : 0));
+      if (!l.on(i, j) || l.outsideAt(i, j)) return false;
+      const bool deck = l.deckAt(i, j) && fabsf(l.deckY(i, j) - p.y) < 1.5f;
+      if (!deck && l.coverAt(i, j) == MC_WET) return false;
+      const int c = j * l.GX + i;
+      for (const MelLand::Columns *o : {&l.stand, &l.thin})
+        for (uint32_t n = o->first[c]; n < o->first[c + 1]; n++)
+          if (MEL_Y0 + o->run[n].b * .5f > p.y + .45f && MEL_Y0 + o->run[n].a * .5f < p.y + 1.9f) return false;
+    }
+    return true;
+  }
+  static vec3 onto(float x, float z, float h) { return {x, melLand().level(x, z, h) + .02f, z}; }
+  static bool way(vec3 a, vec3 b) {
+    const vec3 e = b - a;
+    const int n = std::max(1, (int)ceilf(len(flat(e))));
+    float was = a.y;
+    for (int i = 0; i <= n; i++) {
+      const vec3 q = a + e * ((float)i / n), g = onto(q.x, q.z, q.y);
+      if (fabsf(g.y - q.y) > .7f || fabsf(g.y - was) > .6f || !open(g)) return false;
+      was = g.y;
+    }
+    return true;
+  }
+  // Joins two places as far as the way between them is free, with the room there is on either side. road: which side the traffic is on, +1 right, 0 none.
+  void lane(int a, int b, int kind, float road = 0) {
+    const vec3 p = node[a].p, e = node[b].p - p;
+    if (a == b || len(e) < .4f || !way(p, node[b].p)) return;
+    const vec3 r = side(norm(flat(e)));
+    float room[2];
+    for (int s = 0; s < 2; s++) {
+      float w = 0;
+      while (w < (kind == PLAZA ? 3.f : 1.8f)) {
+        bool ok = true;
+        for (float t : {.1f, .3f, .5f, .7f, .9f}) {
+          const vec3 q = p + e * t + r * ((s ? 1 : -1) * (w + .3f));
+          ok &= fabsf(melLand().level(q.x, q.z, q.y) - q.y) < .4f && open(onto(q.x, q.z, q.y));
+        }
+        if (!ok) break;
+        w += .3f;
+      }
+      room[s] = std::max(.15f, w);
+    }
+    if (road != 0) {
+      float &kerb = room[road > 0], &wall = room[road < 0];
+      wall = std::max(wall, .3f);
+      kerb = std::min({kerb, 1.f, wall - .1f});
+    }
+    join(a, b, kind, -room[0], room[1]);
+  }
+  // A walk through the points given, each put where there is room for it. Gives its places in order.
+  std::vector<int> walk(const std::vector<vec2> &p, float h, int kind) {
+    std::vector<int> o;
+    for (size_t i = 0; i + 1 < p.size(); i++) {
+      const vec2 e = p[i + 1] - p[i], r = norm(vec2{-e.y, e.x});
+      const int n = std::max(1, (int)(len(e) / 9));
+      for (int k = i ? 1 : 0; k <= n; k++) {
+        const vec2 q = p[i] + e * ((float)k / n);
+        for (float s : {0.f, 1.f, -1.f, 2.f, -2.f, 3.f, -3.f, 4.5f, -4.5f}) {
+          const vec3 g = onto(q.x + r.x * s, q.y + r.y * s, h);
+          if (!open(g)) continue;
+          o.push_back(add(g));
+          h = g.y;
+          break;
+        }
+      }
+    }
+    for (size_t i = 0; i + 1 < o.size(); i++) lane(o[i], o[i + 1], kind);
+    return o;
+  }
+  void attach(int n, float r, int kind) {
+    const vec3 p = node[n].p;
+    int b = -1;
+    float bd = r;
+    vec3 at;
+    for (size_t i = 0; i < link.size(); i++) {
+      const Link &l = link[i];
+      if (l.kind == CROSS || l.a == n || l.b == n) continue;
+      const vec3 q = l.p + l.d * clampf(dot(p - l.p, l.d), 0, l.len);
+      const float d = len(p - q);
+      if (d < bd && d > .3f && l.kind != kind && way(p, q)) {
+        bd = d;
+        b = (int)i;
+        at = q;
+      }
+    }
+    if (b < 0) return;
+    const int m = split(b, at);
+    if (m != n) lane(n, m, kind);
+  }
+  void buildMelbourne() {
+    struct End {
+      int road, end;
+      vec3 d;
+      float off, a;
+      int right = -1, left = -1;
+    };  // seen from the junction, looking out along the road
+    std::vector<std::vector<End>> at(gMap.node.size());
+    const float IN = 2.1f;  // the walk is this far from the kerb
+    for (int i = 0; i < (int)gMap.road.size(); i++) {
+      const Road &r = gMap.road[i];
+      for (int e = 0; e < 2; e++) {
+        const vec3 d = norm(flat(e ? r.p[r.p.size() - 2] - r.p.back() : r.p[1] - r.p[0]));
+        at[e ? r.n1 : r.n0].push_back({i, e, d, r.hw + IN, atan2f(d.z, d.x)});
+      }
+    }
+    std::vector<std::array<std::array<int, 2>, 2>> corner_(gMap.road.size());  // [end][0: right of the road's own heading, 1: left]
+    for (int n = 0; n < (int)at.size(); n++) {
+      auto &v = at[n];
+      std::sort(v.begin(), v.end(), [](const End &a, const End &b) { return a.a < b.a; });
+      const vec3 c = gMap.node[n].p;
+      auto put = [&](vec3 q) { return add(onto(q.x, q.z, c.y)); };
+      if (v.size() == 1) {
+        v[0].right = put(c + side(v[0].d) * v[0].off + v[0].d * 1.f);
+        v[0].left = put(c - side(v[0].d) * v[0].off + v[0].d * 1.f);
+      } else
+        for (size_t i = 0; i < v.size(); i++) {  // angles grow to the right, so the right side of one meets the left side of the next
+          End &a = v[i], &b = v[(i + 1) % v.size()];
+          const vec3 pa = side(a.d) * a.off, pb = side(b.d) * -b.off;
+          const float k = cross(a.d, b.d).y;
+          vec3 q = (pa + pb) * .5f;
+          if (fabsf(k) > .3f) {
+            const vec3 w = pb - pa;
+            q = pa + a.d * (cross(w, b.d).y / k);
+          }
+          const float far = std::max(a.off, b.off) * 2.2f;
+          if (len(q) > far) q = norm(q) * far;
+          a.right = b.left = put(c + q);
+        }
+      for (End &e : v) {
+        corner_[e.road][e.end][e.end ? 1 : 0] = e.right;
+        corner_[e.road][e.end][e.end ? 0 : 1] = e.left;
+        if (v.size() < 3 || e.right == e.left) continue;
+        const vec3 p = node[e.right].p, w = node[e.left].p - p;
+        bool dry = true;
+        for (float t = 0; t <= 1; t += .1f) dry &= fabsf(melLand().level(p.x + w.x * t, p.z + w.z * t, p.y + w.y * t) - p.y - w.y * t) < .8f;
+        if (!dry) continue;
+        const int l = join(e.right, e.left, CROSS, -1.5f, 1.5f);
+        if (l >= 0)
+          for (int q : {l, l + 1}) {
+            link[q].nd = gMap.node[n].signal ? n : -1;
+            link[q].ph = fabsf(e.d.z) >= fabsf(e.d.x) ? 0 : 1;
+          }
+      }
+    }
+    for (int i = 0; i < (int)gMap.road.size(); i++) {
+      const Road &r = gMap.road[i];
+      for (int s = 0; s < 2; s++) {
+        const float sg = s ? -1.f : 1.f;
+        const int first = corner_[i][0][s], end = corner_[i][1][s];
+        std::vector<int> o{first};
+        float left_ = 0, total = 0;
+        for (size_t k = 1; k < r.p.size(); k++) total += len(r.p[k] - r.p[k - 1]);
+        const float a0 = len(flat(node[first].p - r.p[0])) + 3, a1 = total - len(flat(node[end].p - r.p.back())) - 3;
+        float next = a0;
+        for (size_t k = 1; k < r.p.size(); k++) {
+          const vec3 e = r.p[k] - r.p[k - 1], d = norm(flat(e)), rt = side(d) * sg;
+          const float L = len(e);
+          for (; next < left_ + L && next < a1; next += 9) {
+            const vec3 q = r.p[k - 1] + e * ((next - left_) / L);
+            for (float w : {IN, 1.5f, 2.8f, 3.5f, 1.f, 4.3f}) {
+              const vec3 g = onto(q.x + rt.x * (r.hw + w), q.z + rt.z * (r.hw + w), q.y);
+              if (fabsf(g.y - q.y) > 1.4f || !open(g)) continue;
+              o.push_back(add(g));
+              break;
+            }
+          }
+          left_ += L;
+        }
+        o.push_back(end);
+        for (size_t k = 0; k + 1 < o.size(); k++) lane(o[k], o[k + 1], SIDE, -sg);
+      }
+    }
+    static const struct {
+      int kind;
+      float h;
+      std::vector<vec2> p;
+    } W_[] = {
+        // along the Yarra, north and south
+        {PATH, 0, {{-226, 366}, {-160, 376}, {-98, 386}, {-40, 393}, {-8, 399}, {18, 407}, {46, 418}, {80, 430}, {118, 449}, {160, 464}, {205, 480}, {240, 488}}},
+        {PATH, 0, {{-556, 441}, {-500, 428}, {-442, 419}, {-380, 419}, {-321, 422}, {-260, 436}, {-200, 449}, {-150, 460}, {-112, 453}, {-70, 474}, {-40, 482}}},
+        {PATH, 0, {{24, 501}, {60, 508}, {95, 517}, {150, 534}, {200, 548}, {250, 566}}},
+        // the squares
+        {PLAZA, 9, {{20, 262}, {21, 300}, {23, 343}, {45, 335}, {40, 300}, {30, 288}}},
+        {PLAZA, 9, {{62, 262}, {60, 290}, {72, 325}, {60, 340}, {40, 335}}},
+        {PLAZA, 8, {{14, 24}, {14, 60}, {16, 96}, {30, 92}, {30, 60}}},
+        {PLAZA, 8, {{-22, 640}, {-20, 690}, {-26, 722}, {-60, 724}}},
+        // lanes between the blocks
+        {PATH, 6, {{-74, 14}, {-74, 60}, {-74, 109}}},
+        {PATH, 6, {{-35, 52}, {-35, 109}}},
+        {PATH, 6, {{-132, 122}, {-132, 160}}},
+        {PATH, 4, {{-132, 196}, {-132, 218}}},
+        {PATH, 13, {{180, 122}, {180, 170}, {180, 217}}},
+        {PATH, 13, {{95, -218}, {95, -170}, {95, -124}}},
+        {PATH, 11, {{155, -450}, {155, -400}, {155, -356}}},
+        {PATH, 11, {{194, -450}, {194, -400}, {194, -356}}},
+        {PATH, 8, {{118, -340}, {118, -282}}},
+        // gardens
+        {PATH, 6, {{37, 655}, {44, 690}, {48, 735}, {56, 790}, {54, 830}, {48, 870}}},
+        {PATH, 6, {{44, 645}, {62, 668}, {90, 690}, {122, 700}, {160, 726}, {190, 748}}},
+        {PATH, 6, {{58, 668}, {74, 720}, {100, 766}, {126, 806}}},
+        {PATH, 5, {{58, 832}, {90, 822}, {125, 816}}},
+        {PATH, 5, {{40, 600}, {70, 628}, {110, 654}, {150, 676}, {190, 702}}},
+        {PATH, 2, {{24, 540}, {40, 566}, {66, 584}, {90, 596}, {130, 610}, {180, 624}, {236, 628}, {290, 628}}},
+        {PATH, 2, {{204, 700}, {214, 664}, {230, 634}}},
+        {PATH, 2, {{96, 520}, {94, 548}, {84, 580}}},
+    };
+    std::vector<std::vector<int>> all;
+    for (auto &w : W_) all.push_back(walk(w.p, w.h, w.kind));
+    for (auto &w : all)
+      for (size_t i = 0; i < w.size(); i += 4) attach(w[i], 16, PATH);
+    for (auto &w : all)
+      if (!w.empty()) attach(w.back(), 16, PATH), attach(w[0], 22, WalkNet::DRIVE);
+  }
   void build() {
+    if (melbourne()) {
+      buildMelbourne();
+      index();
+    } else
+      buildNewYork();
+  }
+  void buildNewYork() {
     // the city's own blocks; the pavements of 57th Street under the bridge approach belong to the viaduct
     for (auto &b : gMap.block) {
       if (b.special == BK_PARK || (b.special == BK_BRYANT && b.n == 40)) continue;
@@ -346,6 +571,9 @@ struct WalkNet {
       b = split(b, {x, CURB, 8.4f});
       join(a, b, PLAZA, -1.4f, 1.4f);
     }
+    index();
+  }
+  void index() {
     cell.assign(CX * CZ, {});
     for (int i = 0; i < (int)link.size(); i++)
       if (link[i].rev > i) {

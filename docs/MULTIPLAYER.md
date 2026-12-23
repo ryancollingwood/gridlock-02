@@ -2,7 +2,7 @@
 
 The plan for 8 or more people in one shared city: free roam first, then races and contests, fighting, and jobs together. Decided with the repository owner on 2026-12-23.
 
-**Where it stands:** milestone 1 is done: everything that belongs to a player is in a `Seat`. There is one seat, and the game plays as before. Milestone 2 waits for the Melbourne map to be merged.
+**Where it stands:** milestone 1 is done: everything that belongs to a player is in a `Seat`. There is one seat, and the game plays as before. Melbourne is merged, and milestone 2 has begun.
 
 ## Decisions
 
@@ -138,15 +138,8 @@ Reuse the race code in `18_missions/02` and `05`: anyone opens a race, others jo
 | Harmful data from the network | Check sizes and ranges; feed random packets under the memory checker |
 | Cheating | Not addressed: players trust each other. Play over the internet would need another look |
 
-## Beside other work
+## Two cities
 
-The Melbourne map is being made on `claude/melbourne-map-port-665476` and changes tile loading, traffic, crowd, parked cars and driving. Merge it before milestone 2 starts. To merge:
+Melbourne was merged into the `multiplayer` branch on 2026-12-24. `tests/run.sh` and `tests/compare.sh` play both cities. Nothing here may assume Manhattan: starting points (`homePoint()`) and the city's name come from the level.
 
-1. `git merge -X ours multiplayer` on the Melbourne branch. It keeps the Melbourne side where a line was only renamed here.
-2. Run `tools/seats.py`, which renames what Melbourne added.
-3. In `Game::sane`, replace the two lines `static vec3 well = homePoint();` and `static int n = 0;` with `Player &him = *gSeat->player;`. In `Game::init`, add `gSeat->player->well = homePoint();`.
-4. Run `tests/run.sh`.
-
-A trial on 2026-12-24 with Melbourne's uncommitted files, without the line in `Game::init`, compiled and passed short runs of `saves`, `drive` and `chase`.
-
-Nothing here may assume Manhattan: starting points and the city's name come from the level.
+To merge another branch made before the seats: merge, keep its side where a line was only renamed here, run `tools/seats.py`, then look for events with a bare number for a player. `tests/ownership.py` finds those.

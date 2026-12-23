@@ -59,7 +59,8 @@ inline void Traffic::hear(vec3) {
             if (end < 14) continue;
             a.way = 1.2f;
             const bool one = l.left < 0 && l.right < 0;
-            a.latT = one || l.left >= 0 ? (l.right >= 0 ? .85f : 1.0f) : -.95f;
+            const int outer = melbourne() ? l.left : l.right, inner = melbourne() ? l.right : l.left;
+            a.latT = toKerb(one || inner >= 0 ? (outer >= 0 ? .85f : 1.0f) : -.95f);
             if (l.left >= 0 && l.right >= 0) a.latT = z < 0 ? .85f : -.85f;
           }
       }

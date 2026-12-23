@@ -222,9 +222,11 @@ struct Hit {
   bool soft = false;
   float cap = 1e18f, e = 0, mn = 0, mt = 0, jn = 0, jt = 0, v0 = 0, vt = 0, left = 0, part = 1, mid = 0;
   bool level = false;
-  vec3 t, an, bn, at, bt, ian, ibn, iat, ibt;
+  vec3 t, an, bn, at, bt, ian, ibn, iat, ibt, wall;
+  bool rolls = false;
 };  // na, nb: the lattice node that touches, -1 when the point lies between nodes; wide: how many nodes' worth of metal resists; left: depth the metal could
-    // not take; part: a's share of the crumple; level: two upright cars push each other, mid: half way up the height they share
+    // not take; part: a's share of the crumple; level: two upright cars push each other, mid: half way up the height they share; rolls: the wall is a tram, going at the speed
+    // `wall`
 
 // ---- finding contacts --------------------------------------------------------
 struct Contacts {
@@ -303,15 +305,15 @@ struct Contacts {
   // Contacts of a body with the land and everything standing on it.
   void world(Shell &s) {
     const Hull &h = *s.h;
-    float ground = terrainY(s.G.x, s.G.z);
+    float ground = floorY(s.G.x, s.G.z, s.G.y);
     if (s.lo.y < ground + .02f || !terrainFlat(s.G.x, s.G.z) || !terrainFlat(s.lo.x, s.lo.z) || !terrainFlat(s.hi.x, s.hi.z))
       for (int k = 0; k < h.n; k++) {
         vec3 p = s.P[h.skin[k]];
-        float y = terrainY(p.x, p.z);
+        float y = floorY(p.x, p.z, s.G.y);
         if (p.y >= y) continue;
         vec3 n = terrainN(p.x, p.z);
         float d = (y - p.y) * n.y;
-        if (d > .9f && terrainY(s.G.x, s.G.z) < y - .8f) {
+        if (d > .9f && floorY(s.G.x, s.G.z, s.G.y) < y - .8f) {
           n = norm(flat(s.G - p));
           d = .3f;
         }

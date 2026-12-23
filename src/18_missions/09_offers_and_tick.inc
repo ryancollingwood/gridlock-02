@@ -1,5 +1,9 @@
 // Nothing is running: people who have work stand about, phones ring, and whatever he sits in may be worth a living.
 void Missions::offers(float dt) {
+  if (melbourne()) {
+    questOffers(dt);
+    return;
+  }
   for (int m = 0; m < DEF_N; m++) {
     if (!open(m) || (done >> m & 1)) {
       if (host[m].on && !(cur == m)) host[m].on = false;
@@ -56,7 +60,7 @@ void Missions::offers(float dt) {
 void Missions::idle(float dt) {
   offers(dt);
   if (cur >= 0) return;
-  if (gStory && awake > 2.2f && !(done & 1) && !(told & 1)) {
+  if (!melbourne() && gStory && awake > 2.2f && !(done & 1) && !(told & 1)) {
     told |= 1;
     begin(0, false);
     return;
@@ -106,12 +110,12 @@ void Missions::idle(float dt) {
       return;
     }
   }
-  if (spot(LAP_AT, 0xff8a4a, BI_JOB, "THE PIT", best > 0 ? fmt("one lap (best %.2f)", best) : "one lap against the clock", c && c->s().cls != VC_CAR,
+  if (!melbourne() && spot(LAP_AT, 0xff8a4a, BI_JOB, "THE PIT", best > 0 ? fmt("one lap (best %.2f)", best) : "one lap against the clock", c && c->s().cls != VC_CAR,
            "bring anything with two wheels", 5)) {
     sideBegin(CROSS);
     return;
   }
-  for (int i = 0; i < SPOT_N; i++)
+  for (int i = 0; i < SPOTS.n(); i++)
     if (spot(SPOTS[i].p, 0xff8ad0, BI_SKATE, SPOTS[i].name, fmt("%s, %s points", SPOTS[i].name, commas(SPOTS[i].score).c_str()),
              gSeat->hero.mode == PM_BOARD || (c && c->kind == VK_BMX), "bring the board (G) or a BMX", 2.2f)) {
       sideBegin(TRICKS, i);
@@ -136,6 +140,7 @@ void Missions::step(float dt) {
   restT = std::max(0.f, restT - dt);
   callT = std::max(0.f, callT - dt);
   places.step(dt);
+  trams.power = !(melbourne() && cur == QUEST && quest == Q_BUS);  // Norm is right: there is not a tram moving
   sceneStep(dt);
   if (!call.empty()) {
     call.front().t -= dt;
@@ -147,7 +152,7 @@ void Missions::step(float dt) {
     }
   }
   // something fast at the barricade, with the keys in it: somebody's at first, later whatever he owns
-  if (!giftGone) {
+  if (!giftGone && !melbourne()) {
     static const vec3 at_{74.5f, 1, -3.4f};
     const float D = len(flat(at_ - gSeat->hero.p));
     Vehicle *g = gift.i >= 0 && cars.v[gift.i].on && cars.v[gift.i].gen == gift.gen ? &cars.v[gift.i] : nullptr;
@@ -194,7 +199,10 @@ void Missions::step(float dt) {
     gSeat->dash.hint(save.m == failed ? "T: try again from the last stop" : "T: try again", .2f);
     if (gSeat->keys.retry) {
       failT = 0;
-      begin(failed, true, true);
+      if (failed == QUEST)
+        questBegin(quest, true);
+      else
+        begin(failed, true, true);
     }
   }
   police.cap = cur < 0 ? 5.f : 0.f;

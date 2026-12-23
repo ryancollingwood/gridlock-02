@@ -4,8 +4,10 @@
 //      the cast, talking scenes, mission cars, computer rivals and races.
 // ============================================================================
 
-enum CastId { C_DEX, C_MINA, C_MURRAY, C_LORRAINE, C_MO, C_VIC, C_CHIP, C_LOTT, C_BEA, C_DOT, C_FAY, C_FARE, C_ROLES };
-static const char *CAST_NAME[C_ROLES] = {"DEX", "MINA", "MURRAY", "LORRAINE", "MO", "VIC LAZLO", "CHIP", "PRESTON LOTT", "BEA", "DOT", "FAY", "FARE"};
+enum CastId { C_DEX, C_MINA, C_MURRAY, C_LORRAINE, C_MO, C_VIC, C_CHIP, C_LOTT, C_BEA, C_DOT, C_FAY, C_FARE,
+              C_GIO, C_PRIYA, C_ROSA, C_BAZ, C_SHAZ, C_JESS, C_KEV, C_NORM, C_ROLES };  // from C_GIO on: Melbourne
+static const char *CAST_NAME[C_ROLES] = {"DEX", "MINA", "MURRAY", "LORRAINE", "MO", "VIC LAZLO", "CHIP", "PRESTON LOTT", "BEA", "DOT", "FAY", "FARE",
+                                          "GIO", "PRIYA", "ROSA", "BAZ", "SHAZ", "JESS", "KEV", "NORM"};
 static Look castLook(int who, uint32_t seed = 0) {
   Rng r(100 + who);
   if (who == C_FARE) {
@@ -139,6 +141,99 @@ static Look castLook(int who, uint32_t seed = 0) {
       l.bag = 2;
       l.bagC = rgb(0xd8b0c0);
       l.shoe = rgb(0x6a4a3a);
+      break;
+    case C_GIO:
+      l.topT = 0;
+      l.top = rgb(0x1c1c20);
+      l.wear = WR_APRON;
+      l.trim = rgb(0x6a4a30);
+      l.hairT = 4;
+      l.hair = rgb(0x1a1210);
+      l.beard = 2;
+      l.hold = 2;
+      break;
+    case C_PRIYA:
+      l.fem = true;
+      l.skin = rgb(0x9a6a48);
+      l.topT = 2;
+      l.top = rgb(0x1a4a8a);
+      l.pants = rgb(0x20242c);
+      l.wear = WR_VEST | WR_BADGE;
+      l.hairT = 4;
+      l.hair = rgb(0x120e0c);
+      break;
+    case C_ROSA:
+      l.fem = true;
+      l.skin = rgb(0xe0b898);
+      l.topT = 3;
+      l.top = rgb(0x4a2a3a);
+      l.pants = rgb(0x2a2428);
+      l.hairT = 9;
+      l.hair = rgb(0xe4e0dc);
+      l.wear = WR_SCARF;
+      l.trim = rgb(0xd83a3a);
+      l.bag = 2;
+      l.bagC = rgb(0xe8c84a);
+      l.scale = .88f;
+      break;
+    case C_BAZ:
+      l.topT = 0;
+      l.top = rgb(0x2a4a8a);
+      l.longS = false;
+      l.pants = rgb(0x6a6450);
+      l.wear = WR_SHORTS;
+      l.shoeT = 2;
+      l.shoe = rgb(0x8a6a40);
+      l.hatT = 3;
+      l.hat = rgb(0x7a7a50);
+      l.beard = 2;
+      l.belly = .9f;
+      break;
+    case C_SHAZ:
+      l.fem = true;
+      l.topT = 6;
+      l.top = rgb(0xd8201a);
+      l.trim = rgb(0xf0f0e8);
+      l.pants = rgb(0x18181c);
+      l.hairT = 4;
+      l.hair = rgb(0xe8d070);
+      l.hatT = 2;
+      l.hat = rgb(0x18181c);
+      l.glasses = true;
+      break;
+    case C_JESS:
+      l.fem = true;
+      l.topT = 4;
+      l.top = rgb(0x5a6a5a);
+      l.pants = rgb(0x5a6a5a);
+      l.hairT = 5;
+      l.hair = rgb(0xa84a2a);
+      l.glasses = true;
+      l.bag = 3;
+      l.bagC = rgb(0x3a2a20);
+      break;
+    case C_KEV:
+      l.topT = 2;
+      l.top = rgb(0x1c2a4a);
+      l.pants = rgb(0x1c2030);
+      l.wear = WR_BADGE | WR_BELT | WR_PATCH;
+      l.hatT = 6;
+      l.hat = rgb(0x1c2a4a);
+      l.shoeT = 2;
+      l.shoe = rgb(0x141414);
+      l.belly = .4f;
+      break;
+    case C_NORM:
+      l.topT = 2;
+      l.top = rgb(0x2f6a40);
+      l.pants = rgb(0x2a2c30);
+      l.wear = WR_TIE;
+      l.trim = rgb(0xe8c84a);
+      l.hatT = 6;
+      l.hat = rgb(0x2f6a40);
+      l.hairT = 8;
+      l.hair = rgb(0xd8d4cc);
+      l.beard = 2;
       break;
     default:
       break;

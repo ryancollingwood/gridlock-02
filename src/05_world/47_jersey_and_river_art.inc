@@ -230,6 +230,10 @@
     });
   }
   void waterFar() {
+    if (melbourne()) {
+      melSurroundings();
+      return;
+    }
     MB m = mb();
     m.st = S(0x2a4a50, M_RIVER, .05f, 0, .3f);
     for (float x = -3400; x < 3400; x += 200)

@@ -34,8 +34,8 @@ static const vec2 BWAY_D = norm(BWAY_B - BWAY_A);  // heading downtown
 static const float PARK_X0 = 277, PARK_X1 = 779, PARK_Z0 = -1420, PARK_Z1 = -926;
 static const vec2 POND{655, -1010};
 static const float POND_R = 46, POND_Y = -.35f;
-static inline bool inPark(float x, float z) { return x > PARK_X0 && x < PARK_X1 && z < PARK_Z1; }
-static inline bool inRiver(float x) { return (x < SHORE_W && x > NJ_SHORE) || x > SHORE_E; }
+static inline bool inPark(float x, float z) { return !melbourne() && x > PARK_X0 && x < PARK_X1 && z < PARK_Z1; }
+static inline bool inRiver(float x) { return !melbourne() && ((x < SHORE_W && x > NJ_SHORE) || x > SHORE_E); }
 
 // The bridge: up the 57th Street corridor from 10th Avenue, over 11th and 12th, across the Hudson onto the cliff top.
 static const float BR_Z = -760, BR_HW = 10, BR_OUT = 12.8f, BR_X0 = -98, BR_X1 = -470, BR_X2 = NJ_TOP, BR_Y1 = 28, BR_YM = 43, BR_TOWER_E = -590,
@@ -54,6 +54,7 @@ static inline float bridgeY(float x) {  // deck height along the crossing
 }
 // Would something h metres high standing at p poke into the viaduct above it?
 static inline bool underDeck(vec3 p, float h) {
+  if (melbourne()) return false;
   float y = bridgeY(p.x);
   return p.x < BR_X0 && p.x > SHORE_W && fabsf(p.z - BR_Z) < BR_OUT + (h > 6.5f ? 3.f : .6f) && p.y < y - .3f && p.y + h > y - 2.4f;
 }
@@ -401,16 +402,22 @@ static float parkHill(float x, float z) {
 }
 // Height of the land itself (no kerbs, decks or buildings).
 static float terrainY(float x, float z) {
+  if (melbourne()) return melLand().land(x, z);
   if (x >= SHORE_W && x <= SHORE_E) return inPark(x, z) ? parkHill(x, z) : 0;
   return x > SHORE_E ? RIVERBED : njY(x, z);
 }
-static inline bool terrainFlat(float x, float z) { return x >= SHORE_W && x <= SHORE_E ? !inPark(x, z) : x < NjLand::CX0 && !inPit(x, z); }
+static inline bool terrainFlat(float x, float z) { return melbourne() ? false : x >= SHORE_W && x <= SHORE_E ? !inPark(x, z) : x < NjLand::CX0 && !inPit(x, z); }
 static vec3 terrainN(float x, float z) {
   if (terrainFlat(x, z)) return {0, 1, 0};
   const float e = .4f;
   return norm(vec3{terrainY(x - e, z) - terrainY(x + e, z), 2 * e, terrainY(x, z - e) - terrainY(x, z + e)});
 }
+// The land or, in Melbourne, the bridge deck: whichever something at height y rests on.
+static inline float floorY(float x, float z, float y) { return melbourne() ? melLand().floor(x, z, y + 1) : terrainY(x, z); }
+// Where a new game begins.
+static inline vec3 homePoint() { return melbourne() ? vec3{21.5f, 9.3f, 316} : vec3{-33, 0, -1}; }
 static inline float waterY(float x, float z) {
+  if (melbourne()) return melLand().water(x, z);
   return inRiver(x) ? WATER_Y : len(vec2{x, z} - POND) < POND_R + 6 && inPark(x, z) ? POND_Y : -1e9f;
 }  // surface height, or far below when there is none
 
@@ -443,6 +450,25 @@ enum Special {
 enum District { DS_HELLS, DS_THEATER, DS_GARMENT, DS_MIDTOWN, DS_EAST, DS_TURTLE, DS_UPPER, DS_PIERS, DS_PARK, DS_JERSEY, DS_BRIDGE, DS_RIVER };
 static const char *DS_NAME[] = {"HELL'S KITCHEN", "THEATER DISTRICT", "GARMENT DISTRICT",     "MIDTOWN",       "MIDTOWN EAST", "TURTLE BAY", "UPPER SIDE",
                                 "HUDSON PIERS",   "CENTRAL PARK",     "PALISADE HEIGHTS, NJ", "HUDSON BRIDGE", "HUDSON RIVER"};
+// Melbourne uses the same list, each entry for the part of town whose bustle and traffic are most like it.
+static const char *MEL_DS_NAME[] = {"FEDERATION SQUARE", "BOURKE STREET", "CHINATOWN",      "COLLINS STREET", "FLINDERS STREET", "SOUTHBANK",
+                                    "ARTS PRECINCT",     "SOUTHGATE",     "DOMAIN GARDENS", "MELBOURNE",      "PRINCES BRIDGE",  "YARRA RIVER"};
+static inline const char *districtName(int d) { return melbourne() ? MEL_DS_NAME[d] : DS_NAME[d]; }
+static int melDistrictAt(vec3 p) {
+  const MelLand &l = melLand();
+  if (p.z < -290) return DS_GARMENT;
+  if (p.z < -116) return DS_THEATER;
+  if (p.z < 117) return DS_MIDTOWN;
+  if (p.z < 254) return DS_EAST;
+  const float d = l.deck(p.x, p.z);
+  if (d > -100 && p.y > d - 1 && p.z < 520) return DS_BRIDGE;
+  if (p.y < 0 && l.water(p.x, p.z) > -100) return DS_RIVER;
+  if (p.x > 14 && p.z < 420) return DS_HELLS;
+  if (p.x < -14 && p.z < 420) return DS_PIERS;
+  if (p.x > 24) return DS_PARK;
+  if (p.x > -150) return DS_UPPER;
+  return p.x > -480 && p.z < 575 ? DS_PIERS : DS_TURTLE;
+}
 typedef std::vector<vec2> Poly;  // convex, counter-clockwise seen from above with x right and z down the page (interior on the left of each edge in x,-z)
 struct Block {
   int id, i, n;
@@ -505,6 +531,7 @@ static int specialAt(int i, int n) {
   return BK_CITY;
 }
 static int districtAt(vec3 p) {
+  if (melbourne()) return melDistrictAt(p);
   if (p.x < NJ_SHORE || onFill(p.x, p.z)) return DS_JERSEY;
   if (fabsf(p.z - BR_Z) < 16 && p.x < BR_X0 && p.y > 4) return DS_BRIDGE;
   if (p.x < SHORE_W || p.x > SHORE_E) return p.x < SHORE_W && p.y > -1 ? DS_PIERS : DS_RIVER;
@@ -703,9 +730,9 @@ struct RoadMap {
         vec3 d = norm(flat(t.back() - t[t.size() - 2]));
         l.phase = fabsf(d.z) >= fabsf(d.x) ? 0 : 1;
         seal(l);
-        if (k2) {
-          l.left = first + (int)k2 - 1;
-          lane[first + k2 - 1].right = first + (int)k2;
+        if (k2) {  // lanes are counted from the middle of the road: to the right in New York, to the left in Melbourne
+          (melbourne() ? l.right : l.left) = first + (int)k2 - 1;
+          (melbourne() ? lane[first + k2 - 1].left : lane[first + k2 - 1].right) = first + (int)k2;
         }
         node[na].out.push_back((int)lane.size());
         node[nb].in.push_back((int)lane.size());
@@ -793,6 +820,7 @@ struct RoadMap {
     float L = len(p1 - p0), k = turn == 0 ? L * .33f : L * .52f;
     if (turn == 2) {  // the end of a road: swing out to the right, then round in a circle a real car can follow
       vec3 n{-d0.z, 0, d0.x}, mid = (p0 + p1) * .5f;
+      if (melbourne()) n = n * -1.f;  // or to the left, where they drive on that side
       float R = std::max(4.9f, L * .5f), F = std::max(6.f, dot(node[nd].p - mid, d0) - 2);
       vec3 c = mid + d0 * F, A = c + n * R, B = c - n * R;
       auto curve = [&](vec3 a, vec3 e, vec3 da, vec3 de, int m, int first) {
@@ -815,7 +843,7 @@ struct RoadMap {
       return;
     }
     const vec3 rc{264, 0, -912};
-    if (len(node[nd].p - rc) < 1) {  // the rotary: everybody goes counter-clockwise round the column
+    if (!melbourne() && len(node[nd].p - rc) < 1) {  // the rotary: everybody goes counter-clockwise round the column
       auto ang = [&](vec3 p) { return atan2f(p.z - rc.z, p.x - rc.x); };
       float a0 = ang(p0), sw = a0 - ang(p1), ring = l.idx == 0 ? 6.3f : 8.9f;  // between the column and the crossings, off both
       while (sw <= 0) sw += TAU;
@@ -877,7 +905,7 @@ struct RoadMap {
         for (int pass = 0; pass < 3 && lane[a].next.empty(); pass++)
           for (auto &q : c) {
             const Lane &lb = lane[q.b];
-            bool ok = q.turn == 0    ? (lb.idx == lane[a].idx || (lane[a].idx > lb.idx && lb.right < 0))
+            bool ok = q.turn == 0    ? (lb.idx == lane[a].idx || (lane[a].idx > lb.idx && (melbourne() ? lb.left : lb.right) < 0))
                       : q.turn == 1  ? na && lb.right < 0
                       : q.turn == -1 ? nl && lb.left < 0
                                      : false;
@@ -890,15 +918,66 @@ struct RoadMap {
               ok = kb == RK_BROADWAY ? (rt ? na : nl) : (rt ? lb.left : lb.right) < 0;
             }
             ok &= dot(lb.p[0] - pa, da) > 1.5f;  // from Broadway to the avenue beside it, or back, by the lanes next to each other, so that nobody cuts across
-            if (pass == 1) ok = q.turn != 2 && (q.turn == 1 ? lb.right < 0 : q.turn == -1 ? lb.left < 0 : lb.right < 0);
-            if (pass == 2) ok = q.turn == 2 && lb.left < 0;
+            const int kerb = melbourne() ? lb.left : lb.right, middle = melbourne() ? lb.right : lb.left;
+            if (pass == 1) ok = q.turn != 2 && (q.turn == 1 ? lb.right < 0 : q.turn == -1 ? lb.left < 0 : kerb < 0);
+            if (pass == 2) ok = q.turn == 2 && middle < 0;
             if (ok) link(a, q.b, nd, q.turn);
           }
       }
   }
+  // Every lane into the squares it passes through.
+  void sortLanes() {
+    bin.assign(BX * BZ, {});
+    for (int id = 0; id < (int)lane.size(); id++) {
+      int last = -1;
+      const Lane &l = lane[id];
+      for (float s = 0; s <= l.len + 6; s += 6) {
+        vec3 p = at(id, s);
+        int b = binOf(p.x, p.z);
+        if (b >= 0 && b != last && std::find(bin[b].begin(), bin[b].end(), id) == bin[b].end()) bin[b].push_back(id);
+        last = b;
+      }
+    }
+  }
+  // Melbourne: the roads traced over the model. Everybody keeps left, so the lanes lie on the negative side of their heading, and the tram tracks in the
+  // middle of the wide streets stay clear.
+  void buildMelbourne() {
+    const auto &rd = melRoads();
+    const int n = (int)(sizeof MEL_NODE / sizeof *MEL_NODE);
+    std::vector<float> rx(n, 0), rz(n, 0);
+    std::vector<int> ways(n, 0);
+    for (auto &r : rd)
+      for (int e = 0; e < 2; e++) {
+        const int nd = e ? r.b : r.a;
+        const vec3 d = norm(e ? r.p[r.p.size() - 2] - r.p.back() : r.p[1] - r.p[0]);
+        const float ax = fabsf(d.x), az = fabsf(d.z);
+        ways[nd]++;
+        rx[nd] = std::max(rx[nd], r.hw * std::min(1.f, az * 1.3f));
+        rz[nd] = std::max(rz[nd], r.hw * std::min(1.f, ax * 1.3f));
+      }
+    for (int i = 0; i < n; i++) {
+      const MelNode &q = MEL_NODE[i];
+      addNode({q.x, q.y, q.z}, std::max(rx[i], 3.f), std::max(rz[i], 3.f), ways[i] > 2 && (i < 21 || rx[i] > 11));
+    }
+    for (auto &r : rd) {
+      std::vector<float> o = r.kind == 2 ? std::vector<float>{0.f}
+                             : r.hw > 11 ? std::vector<float>{-4.9f, -8.4f}
+                             : r.tram    ? std::vector<float>{-5.4f}
+                             : r.hw > 7  ? std::vector<float>{-2.0f, -5.4f}
+                                         : std::vector<float>{r.hw > 5.5f ? -2.1f : -1.9f};
+      const float v = r.hw < 3.5f ? 7.f : r.hw > 11 ? 14.f : r.hw < 5.5f ? 9.f : 11.f;
+      addRoad(r.name, r.tram ? RK_AVENUE : RK_STREET, r.p, r.hw, o, r.kind == 2 ? std::vector<float>() : o, v, r.a, r.b);
+    }
+    connect();
+    sortLanes();
+  }
   void build() {
     for (auto &g : grid)
       for (int &v : g) v = -1;
+    if (melbourne()) {
+      buildMelbourne();
+      return;
+    }
     for (int i = 0; i < AV_N; i++)
       for (int n = ST_LO; n <= ST_HI; n++) {
         if (n == ST_HI && i > A8 && i < A5) continue;
@@ -1018,17 +1097,7 @@ struct RoadMap {
       for (int k = 0; k < 4; k++) addRoad("EAST RIVER DR", RK_STREET, {node[seq[k]].p, node[seq[k + 1]].p}, EDR_HW, two, two, 17.f, seq[k], seq[k + 1]);
     }
     connect();
-    bin.assign(BX * BZ, {});
-    for (int id = 0; id < (int)lane.size(); id++) {
-      int last = -1;
-      const Lane &l = lane[id];
-      for (float s = 0; s <= l.len + 6; s += 6) {
-        vec3 p = at(id, s);
-        int b = binOf(p.x, p.z);
-        if (b >= 0 && b != last && std::find(bin[b].begin(), bin[b].end(), id) == bin[b].end()) bin[b].push_back(id);
-        last = b;
-      }
-    }
+    sortLanes();
     for (int n = ST_LO; n < ST_HI; n++)
       for (int i = 0; i + 1 < AV_N; i++) {
         Block b;
@@ -1058,6 +1127,7 @@ struct RoadMap {
       }
   }
   const Block *blockAt(float x, float z) const {
+    if (melbourne()) return nullptr;
     int i = (int)floorf((x - AV_X0) / AV_P), n = (int)floorf(47 - z / ST_P);
     if (i < 0 || i >= AV_N - 1 || n < ST_LO || n >= ST_HI) return nullptr;
     return &block[(n - ST_LO) * (AV_N - 1) + i];

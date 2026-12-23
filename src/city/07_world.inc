@@ -1,6 +1,6 @@
 // ---- the loaded city ---------------------------------------------------------
 struct TileArt;
-enum TileKind { TK_BLOCK, TK_SHORE, TK_EAST, TK_PARK, TK_EDGE_N, TK_EDGE_S, TK_BRIDGE, TK_JERSEY, TK_WATER };
+enum TileKind { TK_BLOCK, TK_SHORE, TK_EAST, TK_PARK, TK_EDGE_N, TK_EDGE_S, TK_BRIDGE, TK_JERSEY, TK_WATER, TK_MEL };
 struct Tile {
   enum State { EMPTY, QUEUED, BUILT, LIVE };
   int id = 0;
@@ -124,6 +124,7 @@ struct World {
   }
   // The highest surface at (x, z) that is not above yMax; the land itself when nothing stands there.
   Ground ground(float x, float z, float yMax) const {
+    if (melbourne()) return groundMel(x, z, yMax);
     Ground g{terrainY(x, z), terrainN(x, z), inPark(x, z) ? ParkPlan::surface(x, z) : terrainFlat(x, z) ? SF_ASPHALT : SF_DIRT, -1};
     for (int i : cell[cz(z) * GX + cx(x)]) {
       const Solid &s = sol[i];
@@ -136,6 +137,32 @@ struct World {
         g.id = i;
         g.n = sl != 0 ? norm(vec3{-sl * s.cs, 1, -sl * s.sn}) : vec3{0, 1, 0};
       }
+    }
+    return g;
+  }
+  Ground groundMel(float x, float z, float yMax) const {  // the same for Melbourne, whose bridge deck is a second layer of land
+    const MelLand &l = melLand();
+    const float d = l.deck(x, z);
+    const bool up = d > -100 && d <= yMax;
+    auto h = [&](float a, float b) {
+      const float q = up ? l.deck(a, b) : -1e9f;
+      return q > -100 ? q : up ? d : l.land(a, b);
+    };
+    const float e = .4f;
+    Ground g{up ? d : l.land(x, z), norm(vec3{h(x - e, z) - h(x + e, z), 2 * e, h(x, z - e) - h(x, z + e)}), SF_ASPHALT, -1};
+    if (!up) {
+      static const uint8_t S[] = {SF_CONCRETE, SF_ASPHALT, SF_CONCRETE, SF_CONCRETE, SF_GRASS, SF_DIRT, SF_DIRT, SF_ASPHALT, SF_CONCRETE};
+      g.surf = S[l.cover(x, z)];
+    } else if (l.deckCover(l.cx(x), l.cz(z)) == MC_WALK)
+      g.surf = SF_CONCRETE;
+    for (int i : cell[cz(z) * GX + cx(x)]) {
+      const Solid &s = sol[i];
+      float u, v, sl, y;
+      if (!s.local(x, z, u, v) || (y = s.top(u, &sl)) > yMax || y <= g.y || cone(s)) continue;
+      g.y = y;
+      g.surf = s.surf;
+      g.id = i;
+      g.n = sl != 0 ? norm(vec3{-sl * s.cs, 1, -sl * s.sn}) : vec3{0, 1, 0};
     }
     return g;
   }
@@ -202,6 +229,8 @@ struct World {
     for (float s = 0; s < t; s += std::max(.5f, t / 40)) {
       vec3 p = o + d * s;
       if (p.y < terrainY(p.x, p.z)) return s;
+      if (melbourne())
+        if (const float q = melLand().deck(p.x, p.z); p.y < q && p.y > q - 1) return s;
     }
     return t;
   }
@@ -226,8 +255,8 @@ struct World {
     for (int k = 0; k < q.nrail; k++)
       for (auto &p : rails[q.rail0 + k].p) p.y = -1e6f;
   }
-  // Puts a solid of its own into the world, for good: it belongs to no tile.
-  void add(const Solid &s) {
+  // Puts a solid of its own into the world, for good: it belongs to no tile. Returns its index.
+  int add(const Solid &s) {
     int i = sSol.take(1);
     if (sSol.top > (int)sol.size()) sol.resize(sSol.top);
     mark.resize(sol.size(), 0);
@@ -235,6 +264,27 @@ struct World {
     vec2 q = s.reach();
     for (int b = cz(s.cz - q.y - PAD); b <= cz(s.cz + q.y + PAD); b++)
       for (int a = cx(s.cx - q.x - PAD); a <= cx(s.cx + q.x + PAD); a++) cell[b * GX + a].push_back(i);
+    return i;
+  }
+  // Moves a solid that add() has put there.
+  void shift(int i, const Solid &s) {
+    struct Span {
+      int a0, a1, b0, b1;
+    };
+    auto span = [](const Solid &o) {
+      const vec2 q = o.reach();
+      return Span{cx(o.cx - q.x - PAD), cx(o.cx + q.x + PAD), cz(o.cz - q.y - PAD), cz(o.cz + q.y + PAD)};
+    };
+    const Span o = span(sol[i]), n = span(s);
+    sol[i] = s;
+    if (o.a0 == n.a0 && o.a1 == n.a1 && o.b0 == n.b0 && o.b1 == n.b1) return;
+    for (int b = o.b0; b <= o.b1; b++)
+      for (int a = o.a0; a <= o.a1; a++) {
+        auto &c = cell[b * GX + a];
+        c.erase(std::remove(c.begin(), c.end(), i), c.end());
+      }
+    for (int b = n.b0; b <= n.b1; b++)
+      for (int a = n.a0; a <= n.a1; a++) cell[b * GX + a].push_back(i);
   }
   template <class F>
   static void eachCellOf(const Rail &r, std::vector<std::vector<int>> &g, F &&f) {

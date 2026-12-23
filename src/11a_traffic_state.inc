@@ -6,6 +6,7 @@
 struct Traffic {
   static const int AG = 560, KEEP = 14,
                    FAR_N = 30 * 29;  // agents; slots of `cars` left to others; far records kept, 30 a second for as long as a replay can reach back
+  static const int TRAM = 4000;  // from here on `who` of an Ob is a tram
   static constexpr float SIGHT = 300, GONE = 330, INF = 1e9f;
   static const uint32_t PARKED = 0x40000000;               // agents appear in the open no nearer than SIGHT; PARKED + index is the gen of a parked car
   enum Stage : uint8_t { T_DRIVE, T_HIT, T_BACK };         // on the lane; knocked off it, physics has the car; steering back to it
@@ -46,7 +47,7 @@ struct Traffic {
     vec3 p, f, v;
     float hx, hz;
     int who, next;
-  };  // something solid on or near the road, as a box. who: agent index, 1000 + slot in cars, 2000 + pedestrian, 3000 the player on foot
+  };  // something solid on or near the road, as a box. who: agent index, 1000 + slot in cars, 2000 + pedestrian, 3000 the player on foot, TRAM + tram
   struct Geo {
     bool line = true, level = true;
     vec3 d;
@@ -152,6 +153,9 @@ struct Traffic {
   friend struct TrafficTest;
   void reset(vec3 c);
   void survey();
+  void melKerbs();
+  static bool kerbLane(const Lane &l) { return (melbourne() ? l.left : l.right) < 0; }
+  static float toKerb(float d) { return melbourne() ? -d : d; }  // metres towards the kerb, as an offset to the right
   void coverage(vec3 c);
   void eval(int id, float s, vec3 &p, vec3 &d) const;
   void along(const Agent &a, float ds, vec3 &p, vec3 &d) const;

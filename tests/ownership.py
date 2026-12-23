@@ -22,6 +22,7 @@ MESHES = re.compile(r"\b(GpuMesh|Mesh|MB|View)\b")
 PLAYER = ("src/14_player/",)  # everything else
 
 WHO = re.compile(r"\b(?:driver|drv|by|blame)\s*(?:(?:==|!=|>|<=)\s*0\b|(?:==|!=|<|<=|>|>=)\s*(?:-?[1-9]|DR_PLAYER\b))")  # >= 0 and < 0 ask if there is anybody
+BARE = re.compile(r"gEvents\.push\([^;]*,\s*-(?:[2-9]|1\d)\s*,")  # -1 is nobody; a player on foot is gSeat->ped()
 
 OP = r"\s*(?:=(?!=)|[-+*/|&^]=|<<=|>>=|\+\+|--)"
 FIELD = r"\bhero\.(\w+)(?:\[[^]]*\])?(?:\.\w+)?"
@@ -49,6 +50,10 @@ def main():
         for m in WHO.finditer(text) if name != "src/snapshot/02_vehicles.inc" else ():
             line = text.count("\n", 0, m.start()) + 1
             print(f"{name}:{line}: compares with a bare number or with the first player only: {m[0]}")
+            bad += 1
+        for m in BARE.finditer(text):
+            line = text.count("\n", 0, m.start()) + 1
+            print(f"{name}:{line}: an event with a bare number for a player on foot; use gSeat->ped()")
             bad += 1
         if name.startswith(SIM):
             for m in VIEW.finditer(text):

@@ -28,6 +28,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 7b | Motorcycles and BMX | [`07b_bikes.inc`](../src/07b_bikes.inc) | 4 | `BikeGeo`, `BikeRig`, `BikeArt` |
 | 7c | Vehicles as obstacles | [`07c_vehicle_collision.inc`](../src/07c_vehicle_collision.inc) |  | what to bump into, stand on and shoot at |
 | 7d | Bodies | [`07d_bodies.inc`](../src/07d_bodies.inc) | 2 | `Ragdoll`, `npcSkel` |
+| 7e | Trams | [`07e_trams.inc`](../src/07e_trams.inc) |  | `Trams trams`, Melbourne only; its functions are in 16 |
 | 8 | Audio | [`08_audio.inc`](../src/08_audio.inc) | 14 | `Foley`, `Noises`, `Band`, `Radio`, `Mixer`, `Audio snd`, `Ears ears` |
 | 9 | Driving and crashing | [`09_crash.inc`](../src/09_crash.inc) | 12 | `Shell`, `Contacts`, `Crash crash`, `BikeSim` |
 | 10 | Computer drivers | [`10_drivers.inc`](../src/10_drivers.inc) |  | `Streets streets`, `Pilot` |
@@ -44,10 +45,10 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 14e | Beats | [`14e_beats.inc`](../src/14e_beats.inc) |  | `Beat`, `Moment`: what was worth seeing again |
 | 15 | Replay and camera | [`15_replay.inc`](../src/15_replay.inc) | 5 | `Replay replay`, `ChaseCam cam`, `ModeCam mcam` |
 | 15a | Stunts | [`15a_stunts.inc`](../src/15a_stunts.inc) | 3 | `Garage::people`, bike tricks, `Moments` |
-| 16 | Traffic | [`16_traffic.inc`](../src/16_traffic.inc) | 8 | `Traffic` functions |
+| 16 | Traffic | [`16_traffic.inc`](../src/16_traffic.inc) | 9 | `Traffic` and `Trams` functions |
 | 17 | Things to find | [`17_places.inc`](../src/17_places.inc) |  | `Places places`, pickups, stunt jumps |
 | 18 | Missions | [`18_missions.inc`](../src/18_missions.inc) | 9 | `DEF` (the job table), `Missions missions` |
-| 18a | Drawing | [`18a_drawing.inc`](../src/18a_drawing.inc) | 11 | `drawPlayer`, `drawCrowd` and so on, `EffectsArt fxArt`, `GunArt`, `PlacesArt`, `Harbor` |
+| 18a | Drawing | [`18a_drawing.inc`](../src/18a_drawing.inc) | 12 | `drawPlayer`, `drawCrowd` and so on, `EffectsArt fxArt`, `GunArt`, `PlacesArt`, `Harbor` |
 | 19 | Ink | [`19_ink.inc`](../src/19_ink.inc) |  | `Ink ink`, flat drawing for the HUD and menus |
 | 20 | HUD | [`20_hud.inc`](../src/20_hud.inc) |  | `Hud hud` |
 | 21 | City plan | [`21_chart.inc`](../src/21_chart.inc) |  | `Chart chart`, radar and full map |
@@ -112,6 +113,68 @@ All in `24_game.inc`. `main` → `Window::run`:
 
 Metres; x is east, z is south, y is up. 47th Street is z = 0. Manhattan covers 34th to 60th Street and 12th to 1st Avenue; New Jersey is at negative x.
 
+In Melbourne the origin is the crossing of Swanston and Collins Streets, and the Yarra lies at about y = -2.2. The land is not flat there: ask `W.ground` or `MelLand::floor` for a height instead of assuming 0.
+
+## The second city
+
+`gCity` is `NEW_YORK` or `MELBOURNE`, chosen by `Saves::city` from `--city` or `city.txt`. What differs:
+
+| What | Where |
+| --- | --- |
+| Land, deck, buildings and trees, as compressed data | `city/00_melbourne_data.inc`, **generated**: do not edit it |
+| Reading that data (`MelLand`), roads and districts | `city/00_melbourne_land.inc`, `city/01_map.inc` |
+| Ground, landmarks, rails and street furniture of a tile, shape of a tram | `05_world/46a_melbourne.inc` |
+| Trams: tracks, stops and junctions | `city/08_tram_lines.inc` |
+| Trams: running them, drawing them | `16_traffic/09_trams.inc`, `18a_drawing/12_trams.inc` |
+| Ordinary buildings: styles, shop names, verandahs | `05_world/46b_melbourne_houses.inc` |
+| Keeping left | `Streets::hand()`: +1 in New York, -1 in Melbourne |
+| Pavements and paths | `WalkNet::buildMelbourne` |
+| Pickups, tapes, shops, jumps, trick spots | tables of type `Both`, one list for each city |
+| Map and radar | `Chart::buildMelbourne` |
+| Quests: people and texts | `18_missions/03a_melbourne_quests.inc` |
+| Quests: what the seed decides, stages | `18_missions/08a_melbourne_scripts.inc` |
+
+The model reaches the screen in two ways:
+
+- **Ordinary buildings are rebuilt.** `tools/melbourne/buildings.py` finds them in the model and takes them out of it. For each one it writes an outline, a height, a colour, a share of glass, and what each wall looks at (`MEL_HOUSE`, `MEL_CORNER`). `melLot` turns that into a `Lot`, and `raise` builds it as it builds New York. Between Elizabeth and Russell Streets the outlines are rectangles; at Southbank they are convex, with up to eight corners.
+- **Landmarks keep the shape of the model, smoothed.** `MelRound` follows the outline of the cells and moves the corners of stepped edges onto the slope they stand for, so domes, arches and spires come out round. To keep a building as a landmark, add it to `KEEP` or `SPARED` in `buildings.py`.
+
+The lamps, wires, signs and trams of the model are removed. The game puts up its own.
+
+To make the data again from the world file (Python with numpy, scipy and Pillow):
+
+```sh
+python3 -I tools/melbourne/world.py WORLD.mcworld WORKDIR
+python3 -I tools/melbourne/convert.py WORKDIR src/city/00_melbourne_data.inc
+```
+
+### Quests
+
+Melbourne has eight quests instead of the twelve jobs. The table `QUESTS` says who gives each one and where. `Missions::questStep` runs its stages, with the same tools as the jobs.
+
+`Missions::questPlan(q, round)` decides where a quest leads: stops, passengers, parked cars, race gates, target scores and time limits. It draws everything from three numbers: the seed of the saved game, the quest, and how often it has been done. It changes nothing and reads no clock, so the same numbers always give the same plan. A second try is therefore the same quest again, and the next round is a new one. Only places that a car can reach by road are used, and a bus never has to turn back in the road.
+
+The seed is `quest_seed` in `melbourne.txt`. It is 3000 for the first game, and **New game** draws another one. `quests` in the same file counts how often each quest has been done.
+
+To add a quest, extend `QuestId` and `QUESTS`, then add a case to `questPlan` and to `questStep`. `tests/harness jobs 5 200 melbourne` plays every quest twice and checks the plans of twelve seeds.
+
+### Trams
+
+Ten trams run on four lines, all the time and wherever the player is. `tramLines()` traces the tracks from the roads marked `tram` in `melRoads()`. A line has two runs, one for each direction. A tram has a cab at both ends: at the end of the line it changes direction and crosses over to the other track.
+
+`Trams::step` looks at the signals, the stops, the other trams, and everything in `Traffic::ob`. A tram rings its bell and brakes for people and vehicles. An empty car left on the track is pushed away slowly after 14 seconds.
+
+- The body is a solid of the `World` that moves (`World::shift`), so whatever stops at a wall stops at a tram. `Trams::velocity` tells the crash code how fast that wall moves.
+- `Trams::strike` handles whoever is run over, and wakes the cars that a tram touches.
+- Drivers see trams as `Ob` with `who` from `Traffic::TRAM` on. `Trams::comes` tells them to give way before the tracks, and `Trams::near` does so for people on foot.
+- `Trams::power` is off during the quest LAST TRAM HOME. The trams then stop clear of the junctions, without lights.
+
+The harness checks in Melbourne that trams keep apart, stop at red, do not jump and get on. Nobody boards them: people do not get on or off, and the player can only ride on the roof.
+
+### What is missing
+
+The twelve jobs, New York's street races, Murray's Motors and the harbour.
+
 ## Streaming
 
 `World::stream` (`05_world/48_world_streaming.inc`) runs every frame. Tiles go `EMPTY → QUEUED → BUILT → LIVE`.
@@ -134,7 +197,7 @@ Metres; x is east, z is south, y is up. 47th Street is z = 0. Manhattan covers 3
 
 ## Saves
 
-- Location: `~/Library/Application Support/GRIDLOCK 02/save.txt`, plain text, one field per line.
+- Location: `~/Library/Application Support/GRIDLOCK 02/save.txt`, plain text, one field per line. Melbourne has `melbourne.txt`; `city.txt` holds the last city flown to.
 - `SaveData::each` (`22_saves.inc`) is the only list of fields. Reading, writing and comparing all use it, so a new field needs one line there plus `Saves::take` and `Saves::apply`.
 - Writes go to a temporary file, then `fsync`, then `rename`.
 - Values are clamped on load. Unknown lines are skipped. A file that does not reproduce itself exactly is copied to `save.bad.txt`.

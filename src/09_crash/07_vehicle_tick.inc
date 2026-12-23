@@ -111,7 +111,7 @@ inline void Garage::solve(float dt) {
       }
       if (l > 1e-5f) c.q = qnorm(qmul(qaxis(c.w / l, l * dt), c.q));
       c.p = s.G + c.v * dt + s.move - c.up() * c.s().cgY;
-      float g = terrainY(c.p.x, c.p.z);
+      float g = floorY(c.p.x, c.p.z, c.p.y + 1);
       if (c.p.y < g - 2.5f) {
         c.p.y = g + .3f;
         c.v = {0, 0, 0};

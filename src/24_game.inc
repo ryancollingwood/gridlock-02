@@ -21,14 +21,14 @@ struct Game {
     show(.55f);
     W.init(show);
     chart.init();
-    Kit().puddles();
+    if (!melbourne()) Kit().puddles();
     {
       Mesh m;
       MB b(&m);
       buildBoard(b, Kit::tBoard);
       gBoardMesh.upload(m);
     }
-    W.stream({-33, 0, -1}, {0, 0, 0}, true);
+    W.stream(homePoint(), {0, 0, 0}, true);
     show(.75f);
     cars.init();
     carArt.init();
@@ -43,7 +43,8 @@ struct Game {
     placesArt.init();
     show(.95f);
     snd.prepare();
-    gSeat->sk8->respawn({-33, 0, -1}, 0);
+    gSeat->player->well = homePoint();
+    gSeat->sk8->respawn(homePoint(), melbourne() ? -PI / 2 : 0);
     gSeat->sk8->fade = 1;
     gSeat->sk8->animate();
     for (int i = 0; i < 4; i++) tick(false);
@@ -54,7 +55,7 @@ struct Game {
   // is first drawn with it, and nobody should meet that pause in the street.
   void warm(GLuint fb, int pw, int ph, float scale, const std::function<void(float)> &show = [](float) {}) {
     const Env sky = gEnv;
-    const Puddle at = gPuddles.empty() ? Puddle{-33, 0, 1, 1} : gPuddles[0];
+    const Puddle at = gPuddles.empty() ? Puddle{homePoint().x, homePoint().z, 1, 1} : gPuddles[0];
     View v;
     v.eye = {at.x - 5, 1.6f, at.z};
     v.at = {at.x, 1.4f, at.z};
@@ -199,6 +200,7 @@ struct Game {
     vec3 home = gSeat->hero.p;
     if (mode == TITLE) gSeat->player->pretendAt(front.focus);  // on the title the city lives where the camera flies
     traffic.step(DT, gSeat->hero.p);
+    trams.step(DT);
     lots.step(gSeat->hero.p);
     police.step(DT);
     cars.step(DT);
@@ -222,6 +224,7 @@ struct Game {
     cars.write(cur);
     life.write(cur);
     police.write(cur);
+    trams.write(cur);
     flats.write(cur);
     gPast.keep(cur);
     recd.push(cur);
@@ -435,7 +438,10 @@ struct Game {
     drawRiders(b, s, v);
     drawVehicles(s, v);
     drawSignals(b, v.eye);
-    harbor.draw(b, v);
+    if (!melbourne())
+      harbor.draw(b, v);
+    else
+      tramArt.draw(b, s, v);
     drawMissions(b, s, v);
     R.dyn.upload(m, true);
     fxArt.emitQuads(v);
@@ -1006,9 +1012,17 @@ unsigned long Window::onTerminate(id, SEL, id) {
   return 1;
 }
 
-int main() {
+int main(int n, char **arg) {
+  Saves::city(n, arg);
   id pool = msg<id>(cls("NSAutoreleasePool"), "new");
   window.run();
+  if (front.travel) {
+    const std::string to = melbourne() ? "newyork" : "melbourne";
+    Saves::write(Saves::folder(), "city.txt", to + "\n");
+    char path[4096];
+    uint32_t size = sizeof path;
+    if (!_NSGetExecutablePath(path, &size)) execl(path, path, "--city", to.c_str(), (char *)nullptr);
+  }
   msg<void>(pool, "drain");
   return 0;
 }

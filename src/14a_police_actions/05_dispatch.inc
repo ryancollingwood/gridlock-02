@@ -171,7 +171,18 @@ void Police::dispatch(float dt) {
     for (auto &q : a) n += q.on && !q.out && q.role != AR_THUG && q.unit < 0 && len(q.p - gSeat->hero.p) < 110;
     if (n < (st < 2 ? 2 : 0) && !gSeat->hero.busted) {
       vec3 c = gSeat->hero.p + turned({1, 0, 0}, r.r(-PI, PI)) * r.r(45, 85);
-      if (const Block *b = gMap.blockAt(c.x, c.z)) {
+      if (melbourne()) {
+        float s = 0;
+        const int l = life.net.find(c + vec3{0, W.ground(c.x, c.z, gSeat->hero.p.y + 3).y - c.y, 0}, 30, &s);
+        if (l >= 0 && life.net.link[l].kind != WalkNet::CROSS) {
+          const vec3 q = life.net.link[l].p + life.net.link[l].d * s;
+          vec3 nn, w = q;
+          if (len(q - gSeat->hero.p) > 28 && tileReady(q) && ::unseen(q, 28) && !W.collide(w, .4f, .4f, 1.6f, nn)) {
+            const int k = person(AR_COP, q, r.r(-PI, PI), WP_PISTOL);
+            if (k >= 0) a[k].job = Actor::BEAT;
+          }
+        }
+      } else if (const Block *b = gMap.blockAt(c.x, c.z)) {
         vec3 q{r.chance(.5f) ? b->x0 + 2.4f : b->x1 - 2.4f, CURB, clampf(c.z, b->z0 + 4, b->z1 - 4)};
         if (r.chance(.6f)) q = {clampf(c.x, b->x0 + 4, b->x1 - 4), CURB, r.chance(.5f) ? b->z0 + 2.4f : b->z1 - 2.4f};
         vec3 nn, w = q;

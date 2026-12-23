@@ -20,11 +20,17 @@ struct SaveData {
   bool gone = false, asked = false, pinned = false;  // gone: the Vesper at the barricade has been taken; asked: Murray has rung about his cars
   bool music = true, shake = true, invert = false, mute = false;
   int gain = 2, sky = 0, view[2] = {};  // the options, which outlive a game. mute: car radios stay off; view: the cameras
+  int quests[QUEST_N] = {};  // Melbourne: how often each was done
+  long seed = 3000;          // and what the places in them are drawn from
   bool begun() const { return jobs || secs >= 1; }
   // Every line of the file: written, read and compared through this one list, what matters most first.
   template <class V>
   void each(V &v) {
     v.set("jobs", jobs, DEF_N);
+    if (melbourne()) {
+      v.row("quests", quests, QUEST_N, 0, 9999);
+      v.num("quest_seed", seed, 1, 999999);
+    }
     v.num("cash", cash, 0, 999999999);
     v.num("seconds", secs, 0, 1e9);
     v.cars("rides", rides);
@@ -178,6 +184,8 @@ struct Saves {
     if (pen.joinable()) pen.join();
   }  // result: 1 written, 2 not
 
+  static const char *file() { return melbourne() ? "melbourne.txt" : "save.txt"; }  // every city has a game of its own
+  static const char *damaged() { return melbourne() ? "melbourne.bad.txt" : "save.bad.txt"; }
   static std::string folder() {
     const char *h = getenv("HOME");
     if (!h || *h != '/') {
@@ -242,7 +250,7 @@ struct Saves {
     off = false;
     dir = d;
     held = SaveData();
-    const std::string f = dir + "/save.txt", aside = dir + "/save.bad.txt";
+    const std::string f = dir + "/" + file(), aside = dir + "/" + damaged();
     struct stat st;
     if (!dir.empty() && !stat(f.c_str(), &st)) {
       std::string s;
@@ -261,7 +269,7 @@ struct Saves {
         rename(f.c_str(), aside.c_str());
       else if (!blank) {
         held = q;
-        if (text(q) != s) write(dir, "save.bad.txt", s);
+        if (text(q) != s) write(dir, damaged(), s);
       }
     }
     ours = !held.begun();
@@ -308,7 +316,7 @@ struct Saves {
     ours = busy = true;
     writes++;
     pen = std::thread([this, s, to = dir] {
-      result = write(to, "save.txt", s) ? 1 : 2;
+      result = write(to, file(), s) ? 1 : 2;
       busy = false;
     });
     return true;
@@ -349,8 +357,22 @@ struct Saves {
     if (on && (ours || take().secs > 60)) d = take();
     keep(d);
     const std::string s = text(d);
-    if (s != last && write(dir, "save.txt", s)) last = s;
+    if (s != last && write(dir, file(), s)) last = s;
     off = true;
+  }
+
+  // The city the player was in last, or the one named on the command line. To be called before anything else.
+  static void city(int n, char **arg) {
+    std::string s;
+    for (int i = 1; i + 1 < n; i++)
+      if (!strcmp(arg[i], "--city")) s = arg[i + 1];
+    if (s.empty())
+      if (FILE *f = fopen((folder() + "/city.txt").c_str(), "rb")) {
+        char b[32] = {};
+        s = std::string(b, fread(b, 1, sizeof b - 1, f));
+        fclose(f);
+      }
+    if (s.compare(0, 9, "melbourne") == 0) gCity = MELBOURNE;
   }
 
   // ---- what the player sees of it ----
@@ -358,6 +380,9 @@ struct Saves {
     int m = 0;
     while (m < DEF_N && d.jobs >> m & 1) m++;
     const int s = (int)d.secs, n = __builtin_popcountll(d.jobs);
+    if (melbourne())
+      return fmt("%d of %d quests,  %d of %d tapes,  $", (int)(QUEST_N - std::count(d.quests, d.quests + QUEST_N, 0)), (int)QUEST_N, __builtin_popcountll(d.tapes), TAPE_N) + commas(d.cash) +
+             (s < 3600 ? fmt(",  %d min", std::max(1, s / 60)) : fmt(",  %d h %d min", s / 3600, s / 60 % 60));
     return (m == DEF_N ? std::string("All jobs done") : fmt("Job %d of %d: ", n + 1, DEF_N) + DEF[m].name) + ",  $" + commas(d.cash) +
            (s < 3600 ? fmt(",  %d min", std::max(1, s / 60)) : fmt(",  %d h %d min", s / 3600, s / 60 % 60));
   }

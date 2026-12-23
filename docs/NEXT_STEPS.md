@@ -114,7 +114,7 @@ City-specific facts are spread over:
 - `src/02_render/11_mirror_and_buffers.inc`: water heights chosen by map position
 - `src/18_missions/03_job_list.inc`, `src/18_missions/08_side_work.inc` and `src/17_places.inc`: positions of jobs, routes and pickups
 
-**For now:** do not add map positions to general code. Keep them in tables near the ones above. A sensible first experiment, when the time comes, is new jobs in the existing city, then a small test map.
+**For now:** do not add map positions to general code. Keep them in tables near the ones above. A second map now exists; [ARCHITECTURE.md](ARCHITECTURE.md#the-second-city) lists what it needed. A third would be easier if the tests for `melbourne()` became a table for each city.
 
 ### Other operating systems
 

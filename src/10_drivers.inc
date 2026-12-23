@@ -52,7 +52,7 @@ struct Streets {
     };
     for (const Road &r : gMap.road)
       add(r.p, r.hw, r.spd, r.n0, r.n1, !r.fwd.empty(), !r.back.empty(), !r.fwd.empty() && !r.back.empty() && (r.kind == RK_AVENUE || r.kind == RK_BRIDGE));
-    {
+    if (!melbourne()) {
       int a = gMap.grid[A10][47], b = gMap.grid[A9][47];
       add({gMap.node[a].p, gMap.node[b].p}, 5, 7, a, b, true, true, false);
     }  // the last one is the skaters' block, closed to traffic but open to a determined driver
@@ -122,6 +122,8 @@ struct Streets {
     }
     return b;
   }
+  // +1 or -1: the side of the road, right positive, that a two-way street is driven on.
+  static float hand() { return melbourne() ? -1.f : 1.f; }
   // Quickest way from a to b for someone heading along head: turn: seconds it costs to turn round. Gives the legs in order, and how far along the first and
   // last one it starts and ends.
   bool find(vec3 a, vec3 head, vec3 b, std::vector<int> &leg, float &s0, float &s1, float turn = 4.5f) {
@@ -148,7 +150,7 @@ struct Streets {
     auto far = [&](int l) {
       if (!way[rb].split) return 0.f;
       vec3 d, p = at(l, l & 1 ? way[rb].len - sb : sb, &d);
-      return cross(flat(d), flat(b - p)).y > 1 ? 25.f : 0.f;
+      return cross(flat(d), flat(b - p)).y * hand() > 1 ? 25.f : 0.f;
     };
     auto reach = [&](int l, float c, int f) {
       if (l >> 1 != rb) return;
@@ -374,12 +376,18 @@ struct Pilot {
           float r = std::max(.3f, w.hw - edge);
           z.hi = r;
           z.lo = both ? (w.split ? std::min(r - .3f, edge) : -r * .45f) : -r;
-          if (w.split && k.empty() && dot(c.p - p, z.n) < 0) wrong = true;
+          if (w.split && k.empty() && dot(c.p - p, z.n) * Streets::hand() < 0) wrong = true;
           if (w.split && wrong) {
             z.hi = -z.lo;
             z.lo = -r;
           }
           z.o = both ? clampf(w.hw * (wrong ? -.45f : .45f), z.lo, z.hi) : 0;
+          if (melbourne()) {
+            std::swap(z.lo, z.hi);
+            z.lo = -z.lo;
+            z.hi = -z.hi;
+            z.o = -z.o;
+          }
           k.push_back(z);
         };
         for (size_t i = 0; i < leg.size(); i++) {
@@ -420,7 +428,12 @@ struct Pilot {
             z.lo = right ? -4 : -in;
             z.hi = right ? in : 4;
             z.o = right ? in * .5f : -in * .5f;
-            if ((w.split || w1.split) && !right) z.lo = -.5f, z.o = 1;
+            if ((w.split || w1.split) && right == melbourne()) {
+              if (right)
+                z.hi = .5f, z.o = -1;
+              else
+                z.lo = -.5f, z.o = 1;
+            }
             if (dot(flat(d), flat(e)) < -.5f) z.p += d * 5.f, z.lo = -1, z.hi = 1, z.o = 0;
             k.push_back(z);
           }

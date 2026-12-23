@@ -39,11 +39,16 @@ struct TrickDef {
   float r, time;
   long score, pay;
 };
-static const TrickDef SPOTS[] = {{"THE BLOCK", {-24, 1, 6.6f}, 75, 60, 8000, 400},     {"BRYANT PARK", {600, 1, 392}, 90, 60, 9000, 500},
+static const TrickDef SPOTS_NY[] = {{"THE BLOCK", {-24, 1, 6.6f}, 75, 60, 8000, 400},     {"BRYANT PARK", {600, 1, 392}, 90, 60, 9000, 500},
                                  {"THE BOWL", {527, 1.6f, -1001}, 45, 60, 12000, 700}, {"FIREHOUSE", {-1574, 41, -362}, 40, 60, 15000, 900},
                                  {"RINK SIDE", {776, 1, -196}, 60, 60, 8000, 600},     {"PIER PRESSURE", {-470, 1, 640}, 70, 60, 6000, 500},
                                  {"HOME PLATE", {-1500, 41, 300}, 60, 60, 15000, 800}, {"UPTOWN MARBLE", {1350, 1, -482}, 60, 60, 12000, 800}};
-static const int SPOT_N = sizeof SPOTS / sizeof *SPOTS;
+static const TrickDef SPOTS_MEL[] = {{"FED SQUARE", {30, 9.8f, 320}, 60, 60, 8000, 500},
+                                     {"CITY SQUARE", {20, 8, 70}, 55, 60, 7000, 400},
+                                     {"SOUTHBANK PROMENADE", {-112, .8f, 460}, 60, 60, 8000, 600},
+                                     {"BIRRARUNG MARR", {107.5f, 2.8f, 417.5f}, 60, 60, 8000, 600}};
+static const Both<TrickDef> SPOTS(SPOTS_NY, SPOTS_MEL);
+static const int SPOT_N = sizeof SPOTS_NY / sizeof *SPOTS_NY;  // the most that a city has
 static const struct {
   int kind;
   const char *what;
@@ -68,7 +73,7 @@ vec3 Missions::kerb(vec3 c, float r0, float r1) {
     vec3 d, p = gMap.at((int)(&l - &gMap.lane[0]), r.r(14, l.len - 14), &d);
     float D = len(flat(p - c));
     if (D < r0 || D > r1 || p.y > c.y + 25 || !Driver::loaded(p)) continue;
-    vec3 sd{-d.z, 0, d.x};
+    vec3 sd = vec3{-d.z, 0, d.x} * Streets::hand();
     for (float o = 1.5f; o < 10; o += .5f) {
       vec3 q = p + sd * o;
       float g = W.ground(q.x, q.z, p.y + .5f).y;
@@ -179,14 +184,14 @@ void Missions::taxi(float dt) {
         vec3 p = q.p[q.p.size() / 2];
         float d = len(flat(p - gSeat->hero.p));
         bool nj = p.x < -900, here = gSeat->hero.p.x < -900;
-        if (q.link || q.len < 40 || d < 260 || d > 800 || nj != here || (p.x > -900 && p.x < -450)) continue;
+        if (q.link || q.len < 40 || d < 260 || d > 800 || nj != here || (p.x > -900 && p.x < -450 && !melbourne())) continue;
         l = &q;
         mark[0] = p;
         break;
       }
       if (!l) mark[0] = gMap.node[r.i((int)gMap.node.size())].p;
       mark[0].y += .5f;
-      where = std::string(gMap.nameAt(mark[0])) + ", " + DS_NAME[districtAt(mark[0])];
+      where = std::string(gMap.nameAt(mark[0])) + ", " + districtName(districtAt(mark[0]));
       const float d = len(flat(mark[0] - gSeat->hero.p));
       float way = 0;
       const auto w = gMap.route(gSeat->hero.p, mark[0], c->fwd());
@@ -447,8 +452,8 @@ void Missions::tricks(float dt) {
     beaten |= 1u << cnt;
     long p = first ? d.pay : d.pay / 4;
     places.pay(p);
-    gSeat->dash.say("SPOT CLEARED", fmt("%s  %d/%d  $%s", d.name, __builtin_popcount(beaten), SPOT_N, commas(p).c_str()), 0xff8ad0, 4);
-    if (first && __builtin_popcount(beaten) == SPOT_N) places.pay(5000, "Every spot in two states");
+    gSeat->dash.say("SPOT CLEARED", fmt("%s  %d/%d  $%s", d.name, __builtin_popcount(beaten), SPOTS.n(), commas(p).c_str()), 0xff8ad0, 4);
+    if (first && __builtin_popcount(beaten) == SPOTS.n()) places.pay(5000, melbourne() ? "Every spot in town" : "Every spot in two states");
     snd.play(SX_CHEER, .8f);
     quit("");
   } else if (len(flat(gSeat->hero.p - d.p)) > d.r)
@@ -461,7 +466,7 @@ void Missions::tricks(float dt) {
 
 // Lorraine takes any car that is on her list, whenever it rolls into the yellow bay.
 void Missions::yard() {
-  if (len2(flat(gSeat->hero.p - NJ_YARD)) > 100 * 100) return;
+  if (melbourne() || len2(flat(gSeat->hero.p - NJ_YARD)) > 100 * 100) return;
   if (!(done >> 2 & 1)) return;
   if (wanted.empty())
     for (int i = 0; i < LIST_N; i++) wanted.push_back(LIST[i].kind);
@@ -515,6 +520,9 @@ void Missions::side(float dt) {
       break;
     case TRICKS:
       tricks(dt);
+      break;
+    case QUEST:
+      questStep(dt);
       break;
     default:
       break;

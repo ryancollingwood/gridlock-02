@@ -192,6 +192,49 @@ inline void Traffic::survey() {
               }
     }
 }
+// Melbourne has no blocks to ask for its kerbs. Cars stand along every street that has a lane's width to spare and nothing built on it.
+inline void Traffic::melKerbs() {
+  const MelLand &land = melLand();
+  for (const Road &q : gMap.road) {
+    if (q.hw < 4.9f || q.fwd.empty() || q.back.empty()) continue;
+    const float outer = fabsf(q.fwd.back()), off = q.hw - 1.08f;
+    if (off - .95f < outer + 1) continue;
+    Rng k((unsigned)(&q - &gMap.road[0]) * 977 + 131);
+    float total = 0;
+    for (size_t i = 1; i < q.p.size(); i++) total += len(q.p[i] - q.p[i - 1]);
+    for (int side = 0; side < 2; side++)
+      for (float s = 26; s < total - 26; s += k.r(5.7f, 6.3f)) {
+        float u = s;
+        size_t i = 1;
+        while (i + 1 < q.p.size() && u > len(q.p[i] - q.p[i - 1])) u -= len(q.p[i] - q.p[i - 1]), i++;
+        const vec3 f = norm(flat(q.p[i] - q.p[i - 1])), d = side ? -f : f, rt{-d.z, 0, d.x};
+        vec3 p = q.p[i - 1] + (q.p[i] - q.p[i - 1]) * (u / std::max(.1f, len(q.p[i] - q.p[i - 1]))) - rt * off;
+        if (land.deck(p.x, p.z) > -100) continue;
+        bool ok = true;
+        for (int a = -3; a <= 3 && ok; a++)
+          for (int b = -1; b <= 1; b++) {
+            const vec3 e = p + d * (float)a + rt * (b * .8f);
+            const int x = land.cx(e.x), z = land.cz(e.z), c = land.coverAt(x, z), at = z * land.GX + x;
+            ok &= (c == MC_ROAD || c == MC_TRACK) && !land.outsideAt(x, z) && land.stand.first[at] == land.stand.first[at + 1] &&
+                  land.thin.first[at] == land.thin.first[at + 1];
+            if (!ok) break;
+          }
+        if (!ok || !k.chance(.8f)) continue;
+        static const int kind[] = {VK_SEDAN, VK_SEDAN, VK_SEDAN, VK_SEDAN, VK_COMPACT, VK_COMPACT, VK_COMPACT, VK_SUV, VK_SUV, VK_VAN, VK_VAN, VK_MUSCLE};
+        Spot o;
+        p.y = land.land(p.x, p.z);
+        o.p = p;
+        o.yaw = atan2f(d.z, d.x) + k.r(-.012f, .012f);
+        o.kind = (int8_t)(k.chance(.05f) ? VK_CAB : k.chance(.03f) ? VK_SPORT : k.chance(.02f) ? VK_POLICE : kind[k.i(12)]);
+        o.locked = k.chance(.4f);
+        spot.push_back(o);
+      }
+  }
+  for (size_t i = 0; i < gMap.lane.size(); i++) {
+    const Lane &l = gMap.lane[i];
+    if (!l.link && kerbLane(l) && l.len > 90 && i % 3 == 0 && gMap.road[l.road].hw > 7) stops[i].push_back(l.len * .55f);
+  }
+}
 inline void Traffic::init() {
   survey();
   const int nb = (int)gMap.block.size();
@@ -295,6 +338,7 @@ inline void Traffic::init() {
           spot.push_back(o);
         }
   }
+  if (melbourne()) melKerbs();
   Rng keep = cars.r;
   cars.r = Rng(5150);
   for (auto &o : spot)

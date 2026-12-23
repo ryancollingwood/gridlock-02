@@ -60,6 +60,7 @@ struct Front {
   enum Page { HOME, KEYS, OPTIONS, STATS, CHART } page = HOME;
   int sel = 0, opt = 0, tab = GU_FOOT;
   float t = 0, pageT = 0;
+  bool travel = false;  // to the other city: the program starts again there
   bool quit = false, title = true, direct = false, asked = false;
   Tally tally;  // asked: QUIT in the middle of a game wants a second press. direct: the map was opened from the game and closes back into it
   bool shake = true, invert = false;
@@ -88,7 +89,7 @@ struct Front {
   };
   int leg = -1;
   float legT = 0;
-  vec3 focus{-33, 0, -1};
+  vec3 focus = homePoint();
   static const std::vector<Leg> &legs() {
     static const std::vector<Leg> L = {
         {{-812, 21, 420}, {-742, 33, -150}, {-330, 74, 90}, {-140, 92, -420}, .92f, 18.75f, 13},  // up the Hudson, past the ship and the piers
@@ -96,7 +97,12 @@ struct Front {
         {{-452, 60, -694}, {-905, 80, -728}, {-900, 58, -775}, {-1500, 72, -772}, .95f, 18.95f, 13},                              // the bridge, into the sunset
         {{505, 74, -1290}, {600, 112, -960}, {620, 66, -700}, {700, 84, 100}, .90f, 18.4f, 12},  // the park and the wall of towers behind it
         {{1120, 34, 384}, {700, 11, 381}, {500, 26, 380}, {-300, 34, 376}, .82f, 18.9f, 12}};    // 42nd Street, straight into the sun
-    return L;
+    static const std::vector<Leg> M = {
+        {{-420, 16, 392}, {-140, 24, 424}, {-120, 12, 414}, {40, 9, 440}, .92f, 18.6f, 13},     // up the Yarra to Princes Bridge
+        {{3, 21, -440}, {3, 26, -170}, {0, 16, -200}, {0, 13, 60}, 1.0f, 21.3f, 12},            // Swanston Street after dark
+        {{150, 52, 480}, {60, 40, 440}, {10, 14, 290}, {-20, 14, 250}, .95f, 17.6f, 13},        // the square and the station
+        {{-330, 74, 720}, {-60, 96, 620}, {-60, 14, 440}, {10, 20, 120}, .90f, 18.9f, 13}};     // over Southbank to the city
+    return melbourne() ? M : L;
   }
   // Called once per frame on the title. Cuts happen in the dark, where a moment's wait for the new surroundings does not show.
   View fly(float dt) {
@@ -191,11 +197,12 @@ struct Front {
   };
   std::vector<Spot> spots;  // spots: what the mouse can hit, as drawn last
   std::vector<std::pair<const char *, int>> items() const {
+    const char *const TO = melbourne() ? "FLY TO NEW YORK" : "FLY TO MELBOURNE";
     if (!title)
       return {{"RESUME", 0}, {"MAP", 1},     {"CONTROLS", 2},
               {"STATS", 3},  {"OPTIONS", 4}, {!asked ? "QUIT" : saves.lost ? "QUIT AND LOSE IT?" : "SAVE AND QUIT?", 5}};
-    if (saves.held.begun()) return {{"CONTINUE", 6}, {asked ? "START OVER?" : "NEW GAME", 7}, {"CONTROLS", 2}, {"OPTIONS", 4}, {"QUIT", 5}};
-    return {{"PLAY", 0}, {"CONTROLS", 2}, {"OPTIONS", 4}, {"QUIT", 5}};
+    if (saves.held.begun()) return {{"CONTINUE", 6}, {asked ? "START OVER?" : "NEW GAME", 7}, {"CONTROLS", 2}, {"OPTIONS", 4}, {TO, 8}, {"QUIT", 5}};
+    return {{"PLAY", 0}, {"CONTROLS", 2}, {"OPTIONS", 4}, {TO, 8}, {"QUIT", 5}};
   }
   // The small print under an entry of the column.
   std::string note(int id) const {
@@ -314,6 +321,9 @@ struct Front {
               act = RESUME;
             }
             asked = true;
+            break;
+          case 8:
+            quit = travel = true;
             break;
           default:
             quit = title || asked;
@@ -443,7 +453,7 @@ struct Front {
         logo(66, 152, z, t * .8f);
         Hud::Fx f = Hud::ol(2);
         f.track = .06f;
-        ink.text(FN_CAPS, 19, 70, 152 + z * .60f + 42, C(Ink::PAPER, smooth(.9f, 1.3f, t)), "MIDTOWN MANHATTAN.  ANY SET OF WHEELS.", -1, f);
+        ink.text(FN_CAPS, 19, 70, 152 + z * .60f + 42, C(Ink::PAPER, smooth(.9f, 1.3f, t)), melbourne() ? "MARVELLOUS MELBOURNE.  KEEP LEFT, MATE." : "MIDTOWN MANHATTAN.  ANY SET OF WHEELS.", -1, f);
       } else
         logo(66, 104, z * .72f, 9);
       column(74, page == HOME ? 356 : 300, 1);
@@ -616,8 +626,8 @@ struct Front {
     big("STILL OUT THERE");
     auto left = [&](const char *n, int a, int b) { row(n, a >= b ? "all of them!" : fmt("%d of %d", a, b)); };
     left("Lost tapes", places.tapes, TAPE_N);
-    left("Stunt jumps", places.jumps, JUMP_N);
-    left("Skate spots", __builtin_popcount(missions.beaten), SPOT_N);
+    left("Stunt jumps", places.jumps, JUMPS.n());
+    left("Skate spots", __builtin_popcount(missions.beaten), SPOTS.n());
     left("Street races", __builtin_popcount(missions.raced), RACE_N);
     left("Murray's Motors", missions.bought, STOCK_N);
     if (!missions.wanted.empty()) left("Adoption list", LIST_N - (int)missions.wanted.size(), LIST_N);
@@ -729,12 +739,15 @@ void Saves::options() const {
 }
 void Saves::anew() {
   if (front.startHour == held.hour) front.startHour = SaveData().hour;
+  if (melbourne()) missions.seed = 1 + arc4random_uniform(999999);  // another game, other errands
   start(false);
 }
 std::array<long, 10> Saves::marks() const {
   long w = 0;
   for (int k : missions.wanted) w |= 1L << k;
-  return {(long)missions.done,
+  long rounds = 0;
+  for (int q : missions.quests) rounds += q;
+  return {(long)missions.done + rounds,
           missions.bought,
           (long)missions.owns.size(),
           (long)missions.beaten,
@@ -751,6 +764,8 @@ SaveData Saves::take() const {
   const Missions &M = missions;
   const Tally &q = front.tally;
   d.jobs = M.done;
+  std::copy(M.quests, M.quests + QUEST_N, d.quests);
+  d.seed = M.seed;
   d.cash = gSeat->hero.cash;
   d.weapon = gSeat->hero.weapon;
   d.armor = gSeat->hero.armor;
@@ -819,6 +834,8 @@ void Saves::apply(const SaveData &d) {
   for (auto &a : M.host) a.on = false;
   M.race = Race();
   M.done = M.told = (uint32_t)d.jobs;
+  std::copy(d.quests, d.quests + QUEST_N, M.quests);
+  M.seed = (uint32_t)d.seed;
   M.bought = d.bought;
   M.pitched = d.asked;
   M.raced = (uint32_t)d.races;
@@ -887,7 +904,7 @@ void Saves::apply(const SaveData &d) {
   hud.weapWas = d.weapon;
   hud.starsWas = 0;
   hud.seeded = false;
-  const vec3 p = SAFE.p + yawDir(SAFE.yaw) * 2.6f;
+  const vec3 p = safeHouse().p + yawDir(safeHouse().yaw) * 2.6f;
   W.stream(p, {0, 0, 0}, true);
   gSeat->player->fadeT = 0;
   gSeat->player->toFoot(Player::freeNear(onLand(p), p.y + .5f), 0);

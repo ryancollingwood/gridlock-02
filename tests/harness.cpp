@@ -7,12 +7,20 @@
 //   harness jobs  [seed] [seconds]    a simple bot plays the twelve jobs in turn, for at most `seconds` each
 //   harness audio [seed] [seconds]    random play with the radio and the mixer on threads of their own (for the thread sanitizer)
 //
+// A last argument `melbourne` plays there instead of in New York; `jobs` are then the eight quests, twice each.
+//
 // Seconds are simulated, at 60 pictures a second. The exit code is 0 when every check holds. tests/run.sh builds and runs all of it.
 //
 // With TRACE=file in the environment, a fingerprint of the world, the sound and the picture is written twice a second. The same program with the same seed
 // always writes the same file, so two versions of the game can be compared exactly: see tests/compare.sh. Not for `audio`, whose threads keep no order.
 #define GAME_TEST
 #include "../gridlock.cpp"
+
+#ifdef GRIDLOCK_CITIES
+#define CITY_TWO melbourne()
+#else
+#define CITY_TWO false
+#endif
 
 static int failures = 0;
 static void check(bool ok, const std::string &what) {
@@ -33,6 +41,9 @@ static std::string slurp(const std::string &path) {
 static void testSaves() {
   SaveData game;
   game.cash = 1234;
+#ifdef GRIDLOCK_CITIES
+  game.quests[3] = 2;
+#endif
   game.jobs = 7;
   game.secs = 99;
   game.rides = {{VK_SPORT, 0xff00ff}};
@@ -69,10 +80,15 @@ static void testSaves() {
     check(false, "a temporary folder can be made");
     return;
   }
-  const std::string dir = tmp, file = dir + "/save.txt", bad = dir + "/save.bad.txt";
+#ifdef GRIDLOCK_CITIES
+  const char *const name = Saves::file(), *const aside = Saves::damaged();
+#else
+  const char *const name = "save.txt", *const aside = "save.bad.txt";
+#endif
+  const std::string dir = tmp, file = dir + "/" + name, bad = dir + "/" + aside;
   auto load = [&](const std::string &text) {
     unlink(bad.c_str());
-    check(Saves::write(dir, "save.txt", text), "the save can be written");
+    check(Saves::write(dir, name, text), "the save can be written");
     Saves s;
     s.open(dir);
     return s.held;
@@ -241,6 +257,195 @@ struct JobBot {
     }
   }
 };
+#ifdef GRIDLOCK_CITIES
+// What the seed decides: the same again for the same seed, something else for another, and always places that can be reached.
+static void testPlans() {
+  int same = 0, all = 0;
+  for (int s = 0; s < 12; s++)
+    for (int q = 0; q < QUEST_N; q++) {
+      missions.seed = 1 + s * 7717;
+      const QuestPlan a = missions.questPlan(q, s % 3), b = missions.questPlan(q, s % 3);
+      const std::string at = fmt("quest %d (%s), seed %u", q, QUESTS[q].name, missions.seed);
+      check(!a.at.empty() && a.at.size() == b.at.size() && a.time == b.time && a.pick == b.pick && a.col == b.col, at + " is drawn alike twice");
+      for (size_t i = 0; i < a.at.size() && i < b.at.size(); i++) check(len(a.at[i] - b.at[i]) == 0, at + " has the same places twice");
+      missions.seed++;
+      const QuestPlan c = missions.questPlan(q, s % 3);
+      all++;
+      same += len(a.at[0] - c.at[0]) < 1 && a.at.size() == c.at.size();
+      vec3 last = missions.post[q];
+      for (vec3 p : a.at) {
+        check(q == Q_SKATE || gMap.route(last, p).size() > 1, at + " can be driven");
+        check(len2(flat(p)) < 1000 * 1000 && melLand().water(p.x, p.z) < p.y, at + " stays in town and dry");
+        last = p;
+      }
+    }
+  check(same * 5 < all, fmt("other seeds, other places (%d of %d alike)", same, all));
+  missions.seed = SaveData().seed;
+}
+// Plays the quests: walks up to whoever has one, listens, gets into the car it needs and steers it with the keys. On foot he appears where he is sent, and
+// points on the skateboard are given to him.
+struct QuestBot {
+  Pilot ai;
+  int q = 0, round = 0, stage = -1, lifts[QUEST_N][2] = {}, tries[QUEST_N][2] = {};
+  float t = 0, still = 0, total = 0, took[QUEST_N][2] = {};
+  uint32_t seen[QUEST_N] = {};
+  bool busy = false;
+  int flop = 0;
+  vec3 was;
+  std::vector<vec3> plan;
+  bool over() const { return round > 1; }
+  void step(int f, float dt) {
+    if (over() || game.mode != Game::PLAY) return;
+    for (bool &d : gSeat->in.down) d = false;
+    total += dt;
+    if (missions.quests[q] > round) {
+      took[q][round] = total;
+      total = 0;
+      if (++q == QUEST_N) q = 0, round++;
+      return;
+    }
+    gSeat->hero.hp = 1;
+    if (const bool now = missions.cur >= 0; now != busy) {
+      if ((busy = now)) tries[q][round]++;
+      stage = -1;
+    }
+    if (missions.talking() && f % 20 == 0) gSeat->in.hit[K_OK] = true;
+    if (missions.talking() || places.busy() || gSeat->hero.dead || gSeat->hero.busted) return;
+    if (missions.cur < 0) {
+      if (flop == 1) flop = 2;
+      if (flop == 2) {  // T starts the one he bungled again, the same as it was
+        gSeat->in.hit[K_T] = true;
+        flop = 3;
+        return;
+      }
+      if (f % 90 != 45 || missions.restT > 0) return;
+      check(missions.questOpen(q), fmt("quest %d is on offer in its turn", q));
+      const vec3 p = missions.post[q] + yawDir(missions.postYaw[q]) * 1.5f;
+      jumpTo(p, p.y + .5f);
+      gSeat->hero.v = {0, 0, 0};
+      gSeat->in.hit[K_ACT] = round > 0;
+      return;
+    }
+    if (missions.st != stage) {
+      t = still = 0;
+      ai.reset();
+    }
+    stage = missions.st;
+    seen[q] |= 1u << stage;
+    t += dt;
+    if (flop < 2 && stage == 1) {  // the first one is left to go cold on purpose
+      if (!flop++) plan = missions.plan.at;
+      missions.num[0] = 0;
+      if (missions.cur < 0) flop = 2;
+      return;
+    }
+    if (flop == 3) {
+      flop = 4;
+      check(missions.quest == q && missions.plan.at.size() == plan.size() && len(missions.plan.at.back() - plan.back()) == 0, "a second try is the same quest again");
+    }
+    if (gSeat->hero.heat > 0 && t > 8) police.clear();
+    Vehicle *c = ride();
+    if (!c) {
+      if (f % 90 != 45) return;
+      const int want = missions.pull;
+      if (want >= 0 && cars.v[want].on && !cars.v[want].wrecked) {
+        W.stream(cars.v[want].p, {0, 0, 0}, true);
+        gSeat->player->enter(want);
+      } else if (q == Q_SKATE && stage == 2)
+        gSeat->sk8->score += 700;
+      else if (gSeat->dash.goalOn) {
+        jumpTo(gSeat->dash.goal, gSeat->dash.goal.y + 1);
+        if (q == Q_SKATE) gSeat->player->toBoard();
+      }
+      return;
+    }
+    if (!gSeat->dash.goalOn) return;
+    const vec3 g = gSeat->dash.goal;
+    const float D = len(flat(g - c->p));
+    const bool chase = q == Q_THIEF && stage == 3, race = q == Q_RACE && stage == 3;
+    if (race && tries[q][round] > 1)  // he drives no better than they do: after a defeat they are tired
+      for (auto &o : missions.race.foe) o.top = std::min(o.top, 11.f);
+    VehCtl w = ai.drive(*c, g, {0, 0, 0}, chase || race ? 26 : 15, true, dt);
+    if (!chase && !race && D < 5) w = VehCtl(), w.hand = true;
+    bool *d = gSeat->in.down;
+    d[K_UP] = w.thr > .1f, d[K_DOWN] = w.brk > .15f || w.thr < -.1f, d[K_LEFT] = w.steer < -.12f, d[K_RIGHT] = w.steer > .12f, d[K_OLLIE] = w.hand;
+    if (chase && f % 60 == 0 && t > 60 && missions.veh(1)) missions.veh(1)->health -= .03f;  // he gets tired of it
+    still = len(c->v) < 1 ? still + dt : 0;
+    if (f % 900 == 0) {
+      if (len2(c->p - was) < 100) still = 9;  // to and fro, and no further
+      was = c->p;
+    }
+    if (still > 7 || c->wrecked) {  // wedged
+      lifts[q][round]++;
+      still = 0;
+      const vec3 p = missions.kerbSide(D > 60 ? c->p + norm(flat(g - c->p)) * 25 : g);
+      W.stream(p, {0, 0, 0}, true);
+      c->p = {p.x, W.ground(p.x, p.z, p.y + .5f).y + .3f, p.z};
+      c->v = c->w = {0, 0, 0};
+      ai.reset();
+    }
+  }
+};
+#endif
+// Melbourne without people or traffic would pass every other check.
+struct Census {
+  int people = 0, cars = 0, moving = 0, looks = 0;
+  void look() {
+    int p = 0, c = 0, m = 0;
+    for (auto &n : life.npc) p += n.on && len2(n.p - gSeat->hero.p) < 150 * 150;
+    for (auto &a : traffic.ag)
+      if (a.on) c++, m += a.v > 1;
+    people += p, cars += c, moving += m, looks++;
+  }
+};
+#ifdef GRIDLOCK_CITIES
+// The trams of Melbourne keep going, keep apart and keep to the lights.
+struct TramWatch {
+  struct Was {
+    float s = 0, v = 0, still = 0;
+    int run = 0;
+  };
+  std::vector<Was> was;
+  float way = 0, longest = 0;
+  int touches = 0, reds = 0, leaps = 0, turns = 0, bad = 0;
+  void look(float dt) {
+    was.resize(trams.t.size());
+    for (size_t i = 0; i < was.size(); i++) {
+      const Trams::Tram &q = trams.t[i];
+      Was &w = was[i];
+      const TramRun &r = tramLines()[q.line].run[q.run];
+      if (!Game::fine(q.p) || q.s < TRAM_L - .1f || q.s > r.len - TRAM_L + .1f) bad++;
+      for (size_t j = 0; j < i; j++) {
+        const Trams::Tram &o = trams.t[j];
+        bool hit = false;
+        for (float a = -5.7f; a <= 5.7f; a += 1.9f)
+          for (float b = -5.7f; b <= 5.7f; b += 1.9f) hit |= len(q.p + q.f * a - o.p - o.f * b) < 2 * TRAM_W;
+        touches += hit;
+      }
+      if (w.run != q.run) {
+        turns += w.s > 0;
+      } else if (w.s > 0) {
+        way += q.s - w.s;
+        leaps += q.s < w.s || q.s - w.s > 1;
+        for (auto &j : r.node) reds += w.s + TRAM_L <= j.line + .4f && q.s + TRAM_L > j.line + .4f && gMap.light(j.id, j.phase, gTime) == SG_RED;
+      }
+      // whoever stands on the track holds one up for as long as he likes
+      const bool held = q.foe == 3000 || (gSeat->hero.veh >= 0 && q.foe == 1000 + gSeat->hero.veh) || !trams.power;
+      w.still = q.v > .1f || held ? 0 : w.still + dt;
+      longest = std::max(longest, w.still);
+      w.s = q.s, w.run = q.run;
+    }
+  }
+  void report(float seconds) const {
+    printf("trams: %.0f m each, %d turned round, longest stand %.0f s\n", way / std::max<size_t>(1, was.size()), turns, longest);
+    check(was.size() == TRAM_N && !bad, "the trams are on their tracks");
+    check(!touches, fmt("trams keep apart (%d)", touches));
+    check(!reds, fmt("trams stop at red (%d)", reds));
+    check(!leaps, fmt("trams do not jump (%d)", leaps));
+    if (seconds >= 60) check(way / was.size() > seconds, "the trams get on");
+  }
+};
+#endif
 static void testGame(const std::string &mode, int seed, float seconds) {
   GLuint fb = 0;
   if (!openGL(fb)) {
@@ -266,13 +471,24 @@ static void testGame(const std::string &mode, int seed, float seconds) {
   game.mode = Game::PLAY;
   gSeat->in = Input();
 
-  const bool jobs = mode == "jobs", audio = mode == "audio", chase = mode == "chase", drive = mode == "drive" || chase;
+  const bool quests = mode == "jobs" && CITY_TWO, jobs = mode == "jobs" && !quests, audio = mode == "audio", chase = mode == "chase", drive = mode == "drive" || chase;
   Chauffeur chauffeur;
   JobBot bot;
+  Census census;
+#ifdef GRIDLOCK_CITIES
+  TramWatch rails;
+#endif
+#ifdef GRIDLOCK_CITIES
+  QuestBot qbot;
+  if (quests) {
+    testPlans();
+    missions.seed = 3000 + seed;
+  }
+#endif
   Print world, noise;
   std::vector<uint8_t> px(PW * PH * 4);
   const float F = 1 / 60.f;
-  const int per = std::max(1, (int)(seconds * 60)), frames = jobs ? per * DEF_N : per;
+  const int per = std::max(1, (int)(seconds * 60)), frames = jobs ? per * DEF_N : quests ? per * 16 : per;
   bool started[DEF_N] = {};
   Rng r(seed);
   std::vector<float> L(4096), Rt(4096);
@@ -297,7 +513,7 @@ static void testGame(const std::string &mode, int seed, float seconds) {
 
   double worst = 0, sum = 0;
   for (int f = 0; f < frames; f++) {
-    if (!drive && !jobs && f % 12 == 0) press(r);
+    if (!drive && !jobs && !quests && f % 12 == 0) press(r);
     gSeat->in.mx = r.chance(.2f) ? r.r(-40, 40) : 0;
     if (game.mode == Game::PAUSE) game.mode = Game::PLAY;
     if (audio && f % 200 == 0) snd.tune(f / 200 % ST_N);
@@ -314,10 +530,20 @@ static void testGame(const std::string &mode, int seed, float seconds) {
         missions.begin(f / per, true);
       }
       bot.step(f, F);
+#ifdef GRIDLOCK_CITIES
+    } else if (quests) {
+      if (qbot.over()) break;
+      qbot.step(f, F);
+#endif
     } else if (f % 900 == 899 && game.mode == Game::PLAY) {
       gSeat->hero.cash = 5000;
       for (int &a : gSeat->hero.ammo) a = 200;
-      jumpTo({r.r(-1700, 1800), 0, r.r(-1300, 1000)}, 60);
+#ifdef GRIDLOCK_CITIES
+      if (melbourne())
+        jumpTo({r.r(-560, 290), 0, r.r(-450, 900)}, 60);
+      else
+#endif
+        jumpTo({r.r(-1700, 1800), 0, r.r(-1300, 1000)}, 60);
     }
 
     const auto t0 = std::chrono::steady_clock::now();
@@ -334,6 +560,10 @@ static void testGame(const std::string &mode, int seed, float seconds) {
     game.mix();
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     sum += ms;
+    if (f % 120 == 119) census.look();
+#ifdef GRIDLOCK_CITIES
+    if (melbourne() && game.mode == Game::PLAY) rails.look(F);
+#endif
     worst = std::max(worst, ms);
     if (jobs && missions.cur == f / per) started[f / per] = true;
     printWorld(world, v);
@@ -367,6 +597,24 @@ static void testGame(const std::string &mode, int seed, float seconds) {
       printf("job %2d  %-26s stages seen %d, skipped %d, %s\n", m, DEF[m].name, __builtin_popcount(bot.seen[m]), __builtin_popcount(bot.skipped[m]),
              missions.done >> m & 1 ? "finished" : "not finished");
     }
+#ifdef GRIDLOCK_CITIES
+  if (quests)
+    for (int q = 0; q < QUEST_N; q++) {
+      SaveData back;
+      check(Saves::parse(Saves::text(saves.take()), back) && back.quests[q] == missions.quests[q] && back.seed == (long)missions.seed, "quests are saved");
+      check(missions.quests[q] >= 2, fmt("quest %d (%s) can be done twice", q, QUESTS[q].name));
+      printf("quest %d  %-22s stages %d;  first %3.0f s, %d tries, %d lifts;  again %3.0f s, %d tries, %d lifts\n", q, QUESTS[q].name,
+             __builtin_popcount(qbot.seen[q]), qbot.took[q][0], qbot.tries[q][0], qbot.lifts[q][0], qbot.took[q][1], qbot.tries[q][1], qbot.lifts[q][1]);
+    }
+#endif
+#ifdef GRIDLOCK_CITIES
+  if (melbourne() && !quests) rails.report(frames * F);
+#endif
+  if (census.looks > 10) {
+    const float n = (float)census.looks;
+    printf("around him on average: %.0f people, %.0f cars in traffic, %.0f of them moving\n", census.people / n, census.cars / n, census.moving / n);
+    if (CITY_TWO) check(census.people / n > 10 && census.moving / n > 10, "there are people and traffic in Melbourne");
+  }
   printf("%s seed %d: %d frames, update %.2f ms on average, %.1f ms at worst\n", mode.c_str(), seed, frames, sum / frames, worst);
   snd.stop();
   W.shut();
@@ -375,12 +623,15 @@ static void testGame(const std::string &mode, int seed, float seconds) {
 int main(int c, char **v) {
   setvbuf(stdout, nullptr, _IOLBF, 0);
   const std::string mode = c > 1 ? v[1] : "";
+#ifdef GRIDLOCK_CITIES
+  if (c > 4 && !strcmp(v[c - 1], "melbourne")) gCity = MELBOURNE;
+#endif
   if (mode == "saves")
     testSaves();
   else if (mode == "play" || mode == "drive" || mode == "chase" || mode == "jobs" || mode == "audio")
     testGame(mode, c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : mode == "jobs" ? 90 : 60);
   else {
-    fprintf(stderr, "usage: harness saves | play|drive|chase|jobs|audio [seed] [seconds]\n");
+    fprintf(stderr, "usage: harness saves | play|drive|chase|jobs|audio [seed] [seconds] [melbourne]\n");
     return 2;
   }
   printf("%s: %s\n", mode.c_str(), failures ? fmt("%d checks FAILED", failures).c_str() : "ok");

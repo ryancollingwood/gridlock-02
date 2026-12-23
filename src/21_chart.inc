@@ -111,7 +111,90 @@ struct Chart {
     return o;
   }
 
+  // Melbourne, drawn from its cells two metres at a time: equal ones side by side become one rectangle.
+  void buildMelbourne() {
+    const MelLand &l = melLand();
+    const int S = 2, NX = l.GX / S, NZ = l.GZ / S, BLK = 64;
+    enum { OUT, WALK_, ROAD_, GRASS, WET, B0, B1, B2, PLAZA, KINDS };
+    const vec4 col[KINDS] = {Ink::C(0x3f3d44), Ink::C(WALK),     Ink::C(ROAD),     Ink::C(GREEN),  Ink::C(WATER),
+                             Ink::C(0x2a2930), Ink::C(0x38363e), Ink::C(0x4a4650), Ink::C(0x6d6455)};
+    std::vector<uint8_t> k(NX * NZ);
+    for (int j = 0; j < NZ; j++)
+      for (int i = 0; i < NX; i++) {
+        const int a = i * S, b = j * S, c = b * l.GX + a;
+        float top = 0;
+        for (uint32_t n = l.stand.first[c]; n < l.stand.first[c + 1]; n++) top = std::max(top, MEL_Y0 + l.stand.run[n].b * .5f - l.y[c]);
+        const int v = l.coverAt(a, b);
+        k[j * NX + i] = (uint8_t)(l.deckAt(a, b)                            ? (l.deckCover(a, b) == MC_ROAD || l.deckCover(a, b) == MC_TRACK ? ROAD_ : WALK_)
+                                  : v == MC_WET                             ? WET
+                                  : l.outsideAt(a, b)                       ? OUT
+                                  : top > 3                                 ? (top > 70 ? B2 : top > 28 ? B1 : B0)
+                                  : v == MC_ROAD || v == MC_TRACK           ? ROAD_
+                                  : v == MC_GRASS || v == MC_DIRT           ? GRASS
+                                  : v == MC_PLAZA                           ? PLAZA
+                                                                            : WALK_);
+      }
+    for (const MelHouse &h : MEL_HOUSE) {
+      Poly p;
+      vec2 lo{1e9f, 1e9f}, hi{-1e9f, -1e9f};
+      for (int i = 0; i < h.n; i++) {
+        const MelCorner &c = MEL_CORNER[h.corner + i];
+        p.push_back({c.x, c.z});
+        lo = {std::min(lo.x, c.x), std::min(lo.y, c.z)};
+        hi = {std::max(hi.x, c.x), std::max(hi.y, c.z)};
+      }
+      for (int j = (int)(lo.y - MEL_Z0) / S; j <= (int)(hi.y - MEL_Z0) / S; j++)
+        for (int i = (int)(lo.x - MEL_X0) / S; i <= (int)(hi.x - MEL_X0) / S; i++)
+          if (i >= 0 && j >= 0 && i < NX && j < NZ && CityPlan::inside(p, {MEL_X0 + (i + .5f) * S, MEL_Z0 + (j + .5f) * S})) k[j * NX + i] = (uint8_t)(h.h > 70 ? B2 : h.h > 28 ? B1 : B0);
+    }
+    const float FAR = 4200, X0 = (float)MEL_X0, Z0 = (float)MEL_Z0, X1 = X0 + NX * S;
+    auto flat_ = [&](float x0, float z0, float x1, float z1, vec4 c) {
+      const vec2 q[4] = {{x0, z0}, {x1, z0}, {x1, z1}, {x0, z1}};
+      for (int i : {0, 1, 2, 0, 2, 3}) put(q[i], {0, 0}, 0, 0, 0, c);
+    };
+    rect(-FAR, -FAR, FAR, FAR, col[OUT]);
+    // the river goes on beyond the model
+    for (int s = 0; s < 2; s++) {
+      const int i = s ? NX - 1 : 0;
+      for (int j = 0; j < NZ;) {
+        int e = j;
+        while (e < NZ && k[e * NX + i] == WET) e++;
+        if (e > j) flat_(s ? X1 : -FAR, Z0 + j * S, s ? FAR : X0, Z0 + e * S, col[WET]);
+        j = e + 1;
+      }
+    }
+    for (auto &b : l.box) {
+      const vec2 u{cosf(b.yaw) * b.hx, sinf(b.yaw) * b.hx}, v{-sinf(b.yaw) * b.hz, cosf(b.yaw) * b.hz}, c{b.x, b.z};
+      fill({c - u - v, c + u - v, c + u + v, c - u + v}, Ink::C(0x35333a));
+    }
+    cut({0, 0}, 1e9f);
+    for (int bz = 0; bz < NZ; bz += BLK)
+      for (int bx = 0; bx < NX; bx += BLK) {
+        const int ex = std::min(NX, bx + BLK), ez = std::min(NZ, bz + BLK);
+        for (int j = bz; j < ez; j++)
+          for (int i = bx; i < ex; i++) {
+            const uint8_t c = k[j * NX + i];
+            if (c == OUT || c == KINDS) continue;
+            int w = 1, h = 1;
+            while (i + w < ex && k[j * NX + i + w] == c) w++;
+            for (bool same = true; same && j + h < ez;) {
+              for (int q = 0; q < w; q++) same &= k[(j + h) * NX + i + q] == c;
+              h += same;
+            }
+            for (int b = 0; b < h; b++)
+              for (int a = 0; a < w; a++) k[(j + b) * NX + i + a] = KINDS;
+            flat_(X0 + i * S, Z0 + j * S, X0 + (i + w) * S, Z0 + (j + h) * S, col[c]);
+          }
+        cut({X0 + (bx + ex) * .5f * S, Z0 + (bz + ez) * .5f * S}, BLK * S * .75f);
+      }
+    for (auto &r : gMap.road) band(flatten(r.p, 2), r.hw - .5f, r.hw > 7 ? 1.1f : .7f, Ink::C(ROAD));
+    for (auto &t : tramLines()) band(flatten(t.mid), 1.1f, .5f, Ink::C(0x4f7f63));
+  }
   void build() {
+    if (melbourne()) {
+      buildMelbourne();
+      return;
+    }
     auto C = [](unsigned h, float a = 1) { return Ink::C(h, a); };
     const float FAR = 4200;
     const vec4 road = C(ROAD), walk = C(WALK), dim = C(0x403e46);
@@ -375,6 +458,12 @@ struct Chart {
              {"QUARRY MOTOCROSS", {-1696, 606}, 0},  {"EXPORT TERMINAL", {-1208, 585}, 0},    {"CLIFF ROAD", {-1352, 110}, 1},
              {"MARINA", {-1222, -399}, 1},           {"COFFEE WORKS", {-1240, -165}, 1},      {"TANK FARM", {-1291, 830}, 1},
              {"SLANT TOWER", mid(ALEX, 53), 1}};
+    if (melbourne())
+      marks = {{"FEDERATION SQUARE", {36, 312}, 0}, {"FLINDERS STREET STATION", {-110, 300}, 0}, {"PRINCES BRIDGE", {0, 440}, 0},
+               {"ARTS CENTRE", {-80, 660}, 0},      {"TOWN HALL", {24, -62}, 0},                 {"CITY SQUARE", {24, 66}, 1},
+               {"ST PAUL'S", {46, 165}, 0},         {"SOUTHBANK PROMENADE", {-190, 455}, 1},     {"HAMER HALL", {-66, 525}, 1},
+               {"BIRRARUNG MARR", {150, 408}, 1},   {"ALEXANDRA GARDENS", {120, 560}, 1},        {"KINGS DOMAIN", {110, 740}, 0},
+               {"NATIONAL GALLERY", {-90, 830}, 0}, {"CHINATOWN", {120, -348}, 1},               {"BOURKE STREET MALL", {-110, -232}, 1}};
     for (int law = 0; law < 2; law++) {
       std::vector<const void *> seen;
       for (auto &j : gMap.node) {
@@ -384,7 +473,7 @@ struct Chart {
         fixed.push_back({r.p, law ? 0x3d7bffu : 0xf4f1e8u, law ? BI_PRECINCT : BI_HOSPITAL, false, r.name});
       }
     }
-    fixed.push_back({{-33, 0, -1}, 0x62d884, BI_SKATE, false, "THE SKATE BLOCK"});
+    if (!melbourne()) fixed.push_back({{-33, 0, -1}, 0x62d884, BI_SKATE, false, "THE SKATE BLOCK"});
   }
 
   // ---- views ----
@@ -650,7 +739,14 @@ struct Chart {
     if (keep) used.push_back({x, y, w, h});
     return true;
   }
-  float least() const { return std::max(ink.H / (MAP_Z1 - MAP_Z0 + 60), ink.W / (MAP_X1 - MAP_X0 + 260)); }
+  struct Land {
+    float x0, x1, z0, z1;
+  };
+  static Land land() { return melbourne() ? Land{-760, 520, -560, 1020} : Land{MAP_X0, MAP_X1, MAP_Z0, MAP_Z1}; }
+  float least() const {
+    const Land q = land();
+    return std::max(ink.H / (q.z1 - q.z0 + 60), ink.W / (q.x1 - q.x0 + 260));
+  }
   void open(vec3 p) {
     openT = 0;
     look = {p.x, p.z};
@@ -685,7 +781,8 @@ struct Chart {
       if (len(cur - grabAt) > 5) moved = true;
       if (moved) look = grabLook - (cur - grabAt) * (1 / mag);
     }
-    float hx = ink.W * .5f / mag, hz = ink.H * .5f / mag, x0 = MAP_X0 - 130, x1 = MAP_X1 + 130, z0 = MAP_Z0 - 30, z1 = MAP_Z1 + 30;
+    const Land q = land();
+    float hx = ink.W * .5f / mag, hz = ink.H * .5f / mag, x0 = q.x0 - 130, x1 = q.x1 + 130, z0 = q.z0 - 30, z1 = q.z1 + 30;
     look.x = x1 - x0 < 2 * hx ? (x0 + x1) * .5f : clampf(look.x, x0 + hx, x1 - hx);
     look.y = z1 - z0 < 2 * hz ? (z0 + z1) * .5f : clampf(look.y, z0 + hz, z1 - hz);
     if ((click && !moved) || ok) {
@@ -739,6 +836,73 @@ struct Chart {
     Ink::Turn t(ink, q.x, q.y, rot);
     ink.text(f, sz, q.x, q.y, c, s, 0, fx);
   }
+  void namesNewYork(float k) {
+    struct D {
+      const char *n;
+      vec2 p;
+    };
+    static const D ds[] = {
+        {"HELL'S KITCHEN", {-60, -330}}, {"THEATER DISTRICT", {440, -228}}, {"GARMENT DISTRICT", {330, 720}},    {"MIDTOWN", {790, 114}},
+        {"MIDTOWN EAST", {1300, -420}},  {"TURTLE BAY", {1580, 114}},       {"PALISADE HEIGHTS", {-1600, -520}}, {"HUDSON PIERS", {-420, 560}},
+        {"MURRAY HILL", {1320, 800}}};
+    for (auto &d : ds) name(FN_MARK, clampf(24 * sqrtf(k / .5f), 17, 38), d.p, Ink::C(0xffffff, .80f), d.n, 0, .06f, 5);
+    for (float z : {k < .55f ? 40.f : -330.f, 560.f})
+      if (k >= .55f || z < 100) name(FN_DIN, 27, {-900, z}, Ink::C(0x7fb4c9, .9f), "HUDSON RIVER", -PI / 2, .30f, 4);
+    name(FN_DIN, 24, {1960, 40}, Ink::C(0x7fb4c9, .9f), "EAST RIVER", -PI / 2, .30f, 2);
+    const float fs = clampf(10.5f * sqrtf(k / .45f), 9.6f, 15);
+    auto road = [&](vec2 at, const std::string &s_, float hw, float rot, float tr) {
+      bool in = 2 * hw * k > fs * .72f;
+      name(FN_DIN, fs, at, in ? Ink::C(0x1d1a20) : Ink::C(Ink::PAPER, .86f), s_, rot, tr, 1.5f, false, in ? 0 : 2);
+    };  // on the road itself where it is wide enough, outlined where it is not
+    int step = k > 1.1f ? 3 : k > .55f ? 6 : 9;
+    for (int i = 0; i < AV_N; i++)
+      for (int n_ = 59 - (i * 2) % step; n_ > ST_LO; n_ -= step)
+        if (!(i > A8 && i < A5 && n_ > 58)) road({avX(i), stZ(n_) + ST_P * .5f}, AV_NAME[i], avHW(i), -PI / 2, .04f);
+    for (int n_ = 56; n_ > 35; n_ -= step) {
+      vec2 at{bwayX(stZ(n_) + 38), stZ(n_) + 38}, q = eye.to(at);
+      if (room(q.x - 12, q.y - 34, 24, 68, false)) road(at, "BROADWAY", BWAY_HW, atan2f(BWAY_D.y, BWAY_D.x), .05f);
+    }
+    int each = k > .8f ? 2 : k > .42f ? 4 : 6;
+    bool all = k > .30f;
+    for (int n_ = ST_HI - 1; n_ > ST_LO; n_--) {
+      bool wide = stHW(n_) > 7;
+      if (!all && !wide && n_ % 5) continue;
+      for (int i = n_ % 2; i < AV_N - 1; i += each)
+        if (!(n_ >= 59 && i >= A8 && i < A5) && !(n_ == 47 && i == A10))
+          road({avX(i) + AV_P * .5f, stZ(n_)}, fmt(k > .5f ? "%s %d ST" : "%s%d", i < A5 ? "W" : "E", n_), stHW(n_), 0, .02f);
+    }
+    for (int i = 0; i < 3; i++)
+      for (float z : {-1010.f, -350.f, 300.f}) road({NJ_AV[i], z}, NJ_AV_NAME[i], NJ_HW, -PI / 2, .04f);
+    for (auto &r : gMap.road)
+      if (r.kind == RK_JERSEY && k > .55f && fabsf(r.p[0].z - r.p.back().z) < 1) road({(r.p[0].x + r.p.back().x) * .5f, r.p[0].z}, r.name, NJ_HW, 0, .02f);
+    for (float z : {-600.f, 430.f}) road({RIVER_RD, z}, "RIVER RD", NJ_HW, -PI / 2, .04f);
+    for (float z : {-300.f, 600.f}) road({EDR_X, z}, "EAST RIVER DR", EDR_HW, -PI / 2, .04f);
+  }
+  // The name of a road goes beside its middle, and again when it is long enough.
+  void namesMelbourne(float k) {
+    static const struct {
+      const char *n;
+      vec2 p;
+    } ds[] = {{"CHINATOWN", {120, -320}}, {"CITY CENTRE", {-110, -60}}, {"SOUTHBANK", {-330, 600}}, {"DOMAIN GARDENS", {150, 640}}, {"ARTS PRECINCT", {-90, 760}}};
+    for (auto &d : ds) name(FN_MARK, clampf(24 * sqrtf(k / .5f), 17, 38), d.p, Ink::C(0xffffff, .80f), d.n, 0, .06f, 5);
+    name(FN_DIN, 24, {-330, 385}, Ink::C(0x7fb4c9, .9f), "YARRA RIVER", 0, .25f, 4);
+    name(FN_DIN, 24, {170, 505}, Ink::C(0x7fb4c9, .9f), "YARRA RIVER", .3f, .25f, 4);
+    const float fs = clampf(10.5f * sqrtf(k / .45f), 9.6f, 15);
+    std::vector<std::pair<const char *, vec2>> had;
+    for (auto &r : gMap.road) {
+      const size_t m = r.p.size() / 2;
+      const vec3 a = r.p[m - 1], b = r.p[m], c = (a + b) * .5f;
+      bool ok = k > .5f || r.hw > 5;
+      for (auto &h : had) ok &= strcmp(h.first, r.name) || len(h.second - vec2{c.x, c.z}) > (k > .9f ? 150.f : 260.f);
+      if (!ok) continue;
+      had.push_back({r.name, {c.x, c.z}});
+      float t = atan2f(b.z - a.z, b.x - a.x);
+      if (t > PI * .48f) t -= PI;
+      if (t < -PI * .52f) t += PI;
+      const bool in = 2 * r.hw * k > fs * .72f;
+      name(FN_DIN, fs, {c.x, c.z}, in ? Ink::C(0x1d1a20) : Ink::C(Ink::PAPER, .86f), r.name, t, .03f, 1.5f, false, in ? 0 : 2);
+    }
+  }
   void big(const Snap &s, float dt) {
     clock += dt;
     const float t = (float)clock, W_ = ink.W, H = ink.H, a = smooth(0, .22f, openT);
@@ -780,46 +944,10 @@ struct Chart {
     for (int tier = 0; tier < (k > .7f ? 2 : 1); tier++)
       for (auto &m : marks)
         if (m.tier == tier) name(FN_CAPS, tier ? 11.5f : 13, m.p, Ink::C(tier ? 0xf0dcb4 : 0xffe2a0), m.name, 0, .02f, 4);
-    struct D {
-      const char *n;
-      vec2 p;
-    };
-    static const D ds[] = {
-        {"HELL'S KITCHEN", {-60, -330}}, {"THEATER DISTRICT", {440, -228}}, {"GARMENT DISTRICT", {330, 720}},    {"MIDTOWN", {790, 114}},
-        {"MIDTOWN EAST", {1300, -420}},  {"TURTLE BAY", {1580, 114}},       {"PALISADE HEIGHTS", {-1600, -520}}, {"HUDSON PIERS", {-420, 560}},
-        {"MURRAY HILL", {1320, 800}}};
-    for (auto &d : ds) name(FN_MARK, clampf(24 * sqrtf(k / .5f), 17, 38), d.p, Ink::C(0xffffff, .80f), d.n, 0, .06f, 5);
-    for (float z : {k < .55f ? 40.f : -330.f, 560.f})
-      if (k >= .55f || z < 100) name(FN_DIN, 27, {-900, z}, Ink::C(0x7fb4c9, .9f), "HUDSON RIVER", -PI / 2, .30f, 4);
-    name(FN_DIN, 24, {1960, 40}, Ink::C(0x7fb4c9, .9f), "EAST RIVER", -PI / 2, .30f, 2);
-    const float fs = clampf(10.5f * sqrtf(k / .45f), 9.6f, 15);
-    auto road = [&](vec2 at, const std::string &s_, float hw, float rot, float tr) {
-      bool in = 2 * hw * k > fs * .72f;
-      name(FN_DIN, fs, at, in ? Ink::C(0x1d1a20) : Ink::C(Ink::PAPER, .86f), s_, rot, tr, 1.5f, false, in ? 0 : 2);
-    };  // on the road itself where it is wide enough, outlined where it is not
-    int step = k > 1.1f ? 3 : k > .55f ? 6 : 9;
-    for (int i = 0; i < AV_N; i++)
-      for (int n_ = 59 - (i * 2) % step; n_ > ST_LO; n_ -= step)
-        if (!(i > A8 && i < A5 && n_ > 58)) road({avX(i), stZ(n_) + ST_P * .5f}, AV_NAME[i], avHW(i), -PI / 2, .04f);
-    for (int n_ = 56; n_ > 35; n_ -= step) {
-      vec2 at{bwayX(stZ(n_) + 38), stZ(n_) + 38}, q = eye.to(at);
-      if (room(q.x - 12, q.y - 34, 24, 68, false)) road(at, "BROADWAY", BWAY_HW, atan2f(BWAY_D.y, BWAY_D.x), .05f);
-    }
-    int each = k > .8f ? 2 : k > .42f ? 4 : 6;
-    bool all = k > .30f;
-    for (int n_ = ST_HI - 1; n_ > ST_LO; n_--) {
-      bool wide = stHW(n_) > 7;
-      if (!all && !wide && n_ % 5) continue;
-      for (int i = n_ % 2; i < AV_N - 1; i += each)
-        if (!(n_ >= 59 && i >= A8 && i < A5) && !(n_ == 47 && i == A10))
-          road({avX(i) + AV_P * .5f, stZ(n_)}, fmt(k > .5f ? "%s %d ST" : "%s%d", i < A5 ? "W" : "E", n_), stHW(n_), 0, .02f);
-    }
-    for (int i = 0; i < 3; i++)
-      for (float z : {-1010.f, -350.f, 300.f}) road({NJ_AV[i], z}, NJ_AV_NAME[i], NJ_HW, -PI / 2, .04f);
-    for (auto &r : gMap.road)
-      if (r.kind == RK_JERSEY && k > .55f && fabsf(r.p[0].z - r.p.back().z) < 1) road({(r.p[0].x + r.p.back().x) * .5f, r.p[0].z}, r.name, NJ_HW, 0, .02f);
-    for (float z : {-600.f, 430.f}) road({RIVER_RD, z}, "RIVER RD", NJ_HW, -PI / 2, .04f);
-    for (float z : {-300.f, 600.f}) road({EDR_X, z}, "EAST RIVER DR", EDR_HW, -PI / 2, .04f);
+    if (melbourne())
+      namesMelbourne(k);
+    else
+      namesNewYork(k);
     // what is where
     if (gSeat->dash.search) {
       vec2 q = eye.to({gSeat->dash.searchAt.x, gSeat->dash.searchAt.z});
@@ -859,7 +987,7 @@ struct Chart {
     }
     // cursor, and what lies under it
     vec2 w = eye.back(cur);
-    vec3 w3{w.x, w.x < NJ_SHORE ? NJ_Y : 0, w.y};
+    vec3 w3{w.x, melbourne() ? melLand().floor(w.x, w.y, 99) + .5f : w.x < NJ_SHORE ? NJ_Y : 0, w.y};
     for (int i = 0; i < 4; i++) {
       vec2 d{i == 0 ? 1.f : i == 1 ? -1.f : 0.f, i == 2 ? 1.f : i == 3 ? -1.f : 0.f};
       ink.line(cur + d * 7.f, cur + d * 20.f, 4.4f, Ink::C(Ink::NIGHT, .9f));
@@ -880,7 +1008,7 @@ struct Chart {
       ink.text(FN_STEN, 46, 36, 48, Ink::C(Ink::NIGHT), "THE MAP", -1);
     }
     const char *st = gMap.nameAt(w3);
-    std::string here = DS_NAME[districtAt(w3)];
+    std::string here = districtName(districtAt(w3));
     if (*st) here += std::string("   ") + st;
     Ink::Fx sh;
     sh.ol = 1.6f;

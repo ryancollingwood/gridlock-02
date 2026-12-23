@@ -1,5 +1,5 @@
 struct Missions {
-  enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS };
+  enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS, QUEST };
   int cur = -1, st = 0;
   float t = 0, total = 0;
   bool fresh = false, enter = false;
@@ -42,7 +42,10 @@ struct Missions {
   float ring = 0;
   Look dex;
 
-  void init() { places.init(); }
+  void init() {
+    places.init();
+    if (melbourne()) questPosts();
+  }
   // ---- what the scripts are written with ----
   void next(int s = -1) {
     st = s < 0 ? st + 1 : s;
@@ -266,6 +269,7 @@ struct Missions {
       enter = true;
       cnt = 0;
       failed = -1;
+      failT = 0;  // or T would still offer a job that is no longer there
       for (auto &n : num) n = 0;
       for (int i = 1; i < 8; i++) act[i].on = false;
       for (auto &c : car) c = Slot();

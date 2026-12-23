@@ -53,6 +53,20 @@ inline void World::addTile(TileKind k, int a, int b, float x0, float x1, float z
   tile.push_back(std::move(t));
 }
 inline void World::listTiles() {
+  if (melbourne()) {
+    const MelLand &l = melLand();
+    const int N = 64;
+    for (int j = 0; j < l.GZ; j += N)
+      for (int i = 0; i < l.GX; i += N) addTile(TK_MEL, i, j, (float)MEL_X0 + i, (float)MEL_X0 + i + N, (float)MEL_Z0 + j, (float)MEL_Z0 + j + N);
+    addTile(TK_WATER, 0, 0, MEL_X0 - 1500, MEL_X0 + l.GX + 1500, MEL_Z0 - 1500, MEL_Z0 + l.GZ + 1500);
+    const float a = MEL_X0 + MEL_EDGE, b = (float)MEL_X0 + l.GX - MEL_EDGE, c = MEL_Z0 + MEL_EDGE, d = (float)MEL_Z0 + l.GZ - MEL_EDGE;  // nobody gets past this
+    for (int k = 0; k < 4; k++) {
+      const bool v = k < 2;
+      const vec3 m = v ? vec3{k ? b + 4 : a - 4, 0, (c + d) * .5f} : vec3{(a + b) * .5f, 0, k == 3 ? d + 4 : c - 4};
+      add(makeSolid(SOL_BOX, m, v ? vec3{4, 0, (d - c) * .5f + 8} : vec3{(b - a) * .5f + 8, 0, 4}, 0, -40, 400, 400, SF_CONCRETE));
+    }
+    return;
+  }
   for (auto &b : gMap.block)
     if (b.special != BK_PARK) addTile(TK_BLOCK, b.id, 0, avX(b.i), avX(b.i + 1), stZ(b.n + 1), stZ(b.n));
   for (int n = ST_LO; n < ST_HI; n++) {
@@ -98,6 +112,9 @@ static void buildNear(const Tile &t, Kit &k) {
     case TK_JERSEY:
       k.jerseyNear(t.x0, t.x1, t.z0, t.z1);
       break;
+    case TK_MEL:
+      k.melNear(t.a, t.b, t.x0, t.x1, t.z0, t.z1);
+      break;
     default:
       break;
   }
@@ -127,6 +144,9 @@ static void buildFar(const Tile &t, Kit &k) {
       break;
     case TK_JERSEY:
       k.jerseyFar(t.x0, t.x1, t.z0, t.z1);
+      break;
+    case TK_MEL:
+      k.melFar(t.a, t.b, t.x0, t.x1, t.z0, t.z1);
       break;
     case TK_WATER:
       k.waterFar();

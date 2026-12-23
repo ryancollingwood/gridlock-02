@@ -449,7 +449,7 @@ struct Fx {
         }
       }  // settled leaves lie flat
       if (p.kind != VAPOUR && p.kind != LEAF && p.kind != FLAME) {
-        float g = terrainY(p.p.x, p.p.z) + .02f;
+        float g = floorY(p.p.x, p.p.z, p.p.y + .5f) + .02f;
         if (p.p.y < g || p.p.y < waterY(p.p.x, p.p.z)) {
           if (p.kind != SPARK) continue;
           p.v.y = fabsf(p.v.y) * .4f;

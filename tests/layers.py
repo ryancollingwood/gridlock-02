@@ -25,7 +25,7 @@ LAYERS = [
     ("present", "06_people/02_ 06_people/03_ 06_people/04_ 06_people/05_"),
     ("present", " ".join(f"07_vehicles/{n:02}_" for n in range(4, 15))),
     ("present", "07b_bikes/02_ 07b_bikes/03_ 07b_bikes/04_"),
-    ("sim", "06_people/ 07_vehicles/ 07a_ 07b_bikes/ 07c_ 07d_ 09_ 10_ 11_ 11a_ 11b_ 12_ 13_ 14_ 14a_ 14b_ 14c_ 14d_ 14e_ 15a_ 16_ 17_ 18_"),
+    ("sim", "06_people/ 07_vehicles/ 07a_ 07b_bikes/ 07c_ 07d_ 07e_ 09_ 10_ 11_ 11a_ 11b_ 12_ 13_ 14_ 14a_ 14b_ 14c_ 14d_ 14e_ 15a_ 16_ 17_ 18_"),
     ("present", "02_ 03_ 04a_ 05_ 08_ 15_ 18a_ 19_ 20_ 21_"),
     ("app", "22_ 23_ 24_"),
 ]

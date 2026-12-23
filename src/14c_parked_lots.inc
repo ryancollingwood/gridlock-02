@@ -13,6 +13,10 @@ struct Lots {
   std::vector<Held> held;
   int tick = 0;
   void init() {
+    if (melbourne()) {
+      initMelbourne();
+      return;
+    }
     const float Y = NJ_Y + 2, L = NJ_LOW + 2, q = PI / 2;
     spot = {{VK_SEDAN, -1531.5f, -863.3f, Y, -q, 3},
             {VK_CHOPPER, -1513.5f, -863.3f, Y, -q, 3},
@@ -53,9 +57,18 @@ struct Lots {
     }
     held.resize(spot.size());
   }
+  void initMelbourne() {
+    const float q = PI / 2;
+    spot = {{VK_BMX, 24.5f, 306, 10.2f, q, 1.4f},       {VK_SPORTBIKE, 17.5f, 322, 10.2f, -q, 1.8f}, {VK_BMX, 28, 96, 8, 0, 1.4f},
+            {VK_SCOOTER, -30, 398, 1.5f, 0, 1.4f},      {VK_BMX, -300, 452, 2.5f, 0, 1.4f},          {VK_SPORT, 60.5f, 193, 9.5f, 0, 0},
+            {VK_COMPACT, 60.5f, 199, 9.5f, 0, 0},       {VK_CHOPPER, -145, 640, 5, q, 1.8f},         {VK_SPORTBIKE, 60, 556, 4.5f, PI, 1.8f},
+            {VK_MUSCLE, 116.5f, 737, 5.5f, q, 3},       {VK_BMX, 148, 405, 6.5f, PI, 1.4f},          {VK_SCOOTER, 133.5f, -415.5f, 16.5f, PI / 2, 0}};
+    held.resize(spot.size());
+  }
   // A clear stall for this vehicle near the spot, once its tile is there to stand on.
   bool place(const Spot &s, vec3 &p) const {
     float tx = fabsf(s.z - BR_Z) < 20 ? s.x : s.x < -900 ? std::min(s.x, -1262.f) : std::max(s.x, -566.f);
+    if (melbourne()) tx = s.x;
     bool live = false;
     for (auto &t : W.tile) live |= t->state == Tile::LIVE && t->dist({tx, 0, s.z}) <= 0;
     if (!live) return false;

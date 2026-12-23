@@ -63,6 +63,13 @@ struct LawS {
     float yaw = 0, half = 0;
   } strip[4];
 };  // the police helicopter and where its light falls, vehicles with police livery bolted on, and spike strips (half 0: none)
+static const int TRAM_N = 10;
+struct TramS {
+  vec3 p;
+  float yaw = 0, pitch = 0, v = 0, door = 0;
+  int8_t line = 0;
+  bool on = false, back = false, brake = false, dark = false;
+};  // a tram: yaw and pitch of its body, door: 1 open, back: it runs with its other end in front, dark: the power is off
 enum PoseKind {
   PK_NONE,
   PK_RAGDOLL,
@@ -92,6 +99,7 @@ struct Snap {
   RagS rag[RAG_ALL];
   FarS far[FAR_N];
   LawS law;
+  TramS tram[TRAM_N];
 };
 static float lerpAng(float a, float b, float t) { return a + wrapPi(b - a) * t; }
 static void mixSnap(Snap &o, const Snap &a, const Snap &b, float t) {
@@ -178,6 +186,17 @@ static void mixSnap(Snap &o, const Snap &a, const Snap &b, float t) {
       o.law.q = qlerp(x.q, y.q, t);
       o.law.rotor = lerp(x.rotor, y.rotor, t);
     }
+  }
+  for (int i = 0; i < TRAM_N; i++) {
+    const TramS &x = a.tram[i], &y = b.tram[i];
+    TramS &z = o.tram[i];
+    z = y;
+    if (!x.on || !y.on || len(x.p - y.p) > 3) continue;
+    z.p = lerp(x.p, y.p, t);
+    z.yaw = lerpAng(x.yaw, y.yaw, t);
+    z.pitch = lerp(x.pitch, y.pitch, t);
+    z.v = lerp(x.v, y.v, t);
+    z.door = lerp(x.door, y.door, t);
   }
   for (int i = 0; i < RAG_ALL; i++) {
     const RagS &x = a.rag[i], &y = b.rag[i];

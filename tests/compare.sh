@@ -36,20 +36,22 @@ else
 fi
 
 scenes=("play 1 60" "drive 3 90" "chase 4 90" "jobs 5 90")
+# Melbourne too, if the old version has it.
+[ -e "$out/old/src/city/00_melbourne_data.inc" ] && scenes+=("play 6 60 melbourne" "drive 7 90 melbourne" "chase 9 90 melbourne" "jobs 5 200 melbourne")
 failed=0
 pids=()
 for v in a b; do
   for s in "${scenes[@]}"; do
     # shellcheck disable=SC2086  # the words of a scene are separate arguments
-    TRACE="$out/$v-${s%% *}.txt" "$out/$v" $s >"$out/$v-${s%% *}.log" 2>&1 &
+    TRACE="$out/$v-${s// /-}.txt" "$out/$v" $s >"$out/$v-${s// /-}.log" 2>&1 &
     pids+=($!)
   done
 done
 for p in "${pids[@]}"; do wait "$p" || failed=1; done
 [ $failed = 1 ] && echo "a run failed: see tests/build/compare/*.log"
 for s in "${scenes[@]}"; do
-  n=${s%% *}
-  line="$n:"
+  n=${s// /-}
+  line="$s:"
   col=2
   for what in world sound picture; do
     read -r count first < <(paste -d' ' "$out/a-$n.txt" "$out/b-$n.txt" | awk -v c=$col '$c != $(c + 4) {if (!n++) t = $1 / 60} END {print n + 0, t + 0}')

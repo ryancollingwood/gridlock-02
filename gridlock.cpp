@@ -50,6 +50,7 @@
 #include <OpenGL/gl3ext.h>
 #include <dlfcn.h>
 #include <fcntl.h>
+#include <mach-o/dyld.h>
 #include <mach/mach_time.h>
 #include <objc/message.h>
 #include <objc/runtime.h>
@@ -72,6 +73,7 @@
 #include "src/07b_bikes.inc"
 #include "src/07c_vehicle_collision.inc"
 #include "src/07d_bodies.inc"
+#include "src/07e_trams.inc"
 #include "src/08_audio.inc"
 #include "src/09_crash.inc"
 #include "src/10_drivers.inc"
