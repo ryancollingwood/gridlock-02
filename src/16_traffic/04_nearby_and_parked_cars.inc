@@ -95,7 +95,7 @@ inline void Traffic::parked(vec3 c) {
         continue;
       }
       if (v.mode != VM_PARKED || v.driver >= 0 || v.stolen || v.mission || v.health < .97f || v.dent >= 0 || len(flat(v.p - k.p)) > .4f) {
-        if (player.target == k.car && v.driver < 0) continue;
+        if (gSeat->player->target == k.car && v.driver < 0) continue;
         slot[k.car] = 0;
         stray.push_back({k.car, v.gen, gTime});
         k.car = -1;
@@ -152,7 +152,7 @@ inline void Traffic::parked(vec3 c) {
       stray.pop_back();
       continue;
     }
-    if (v.driver == DR_PLAYER || v.mission || stray[i].car == gSeat->hero.veh || player.target == stray[i].car) {
+    if (v.driver == DR_PLAYER || v.mission || stray[i].car == gSeat->hero.veh || gSeat->player->target == stray[i].car) {
       stray[i].t = gTime;
       i++;
       continue;

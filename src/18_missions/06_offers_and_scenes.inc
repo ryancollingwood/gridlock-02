@@ -82,7 +82,7 @@
     if (len(w) < 1) return;
     const float y = atan2f(w.z, w.x);
     gSeat->viewer.turn(y);
-    if (gSeat->hero.mode == PM_FOOT) player.face(y);
+    if (gSeat->hero.mode == PM_FOOT) gSeat->player->face(y);
   }
   vec3 headOf(int who, vec3 *f = nullptr) const {
     if (who != C_DEX)
@@ -96,8 +96,8 @@
   }
   static vec3 game_head() {
     return gSeat->hero.riding() && gSeat->hero.mode == PM_CAR ? cars.v[gSeat->hero.veh].at(cars.v[gSeat->hero.veh].s().seat + vec3{0, .72f, 0})
-           : gSeat->hero.mode == PM_BOARD              ? sk8.sk.j[J_HEAD]
-                                                : player.sk.j[J_HEAD];
+           : gSeat->hero.mode == PM_BOARD              ? gSeat->sk8->sk.j[J_HEAD]
+                                                : gSeat->player->sk.j[J_HEAD];
   }
 };
 static Missions missions;

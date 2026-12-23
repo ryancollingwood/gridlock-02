@@ -35,7 +35,7 @@ void Missions::offers(float dt) {
       if (D < 9) host[m].face = atan2f(w.z, w.x);
       beacons.add(host[m].p + yawDir(d.yaw) * 1.5f, .9f, 0xffc030);
     }
-    bool free_ = gSeat->hero.mode == PM_FOOT || (gSeat->hero.mode == PM_BOARD && sk8.st == SK_GROUND) || gSeat->hero.riding();
+    bool free_ = gSeat->hero.mode == PM_FOOT || (gSeat->hero.mode == PM_BOARD && gSeat->sk8->st == SK_GROUND) || gSeat->hero.riding();
     vec3 spot = d.phone ? p : p + yawDir(d.yaw) * 1.5f;
     if (!free_ || restT > 0) continue;
     if (near2(spot, gSeat->hero.p, gSeat->hero.riding() ? 5.f : 1.7f) && len(gSeat->hero.v) < (gSeat->hero.riding() ? 1.5f : 6.f)) {

@@ -107,7 +107,7 @@ static void printWorld(Print &o, const View &v) {
   o.add(gSeat->hero.mode), o.add(gSeat->hero.p), o.add(gSeat->hero.v), o.add(gSeat->hero.yaw), o.add(gSeat->hero.veh), o.add(gSeat->hero.hp),
       o.add(gSeat->hero.armor), o.add(gSeat->hero.heat);
   o.add(gSeat->hero.cash), o.add(gSeat->hero.weapon), o.add(gSeat->hero.dead), o.add(gSeat->hero.busted);
-  o.add(sk8.st), o.add(sk8.pos), o.add(sk8.vel), o.add(sk8.yaw), o.add(sk8.score);
+  o.add(gSeat->sk8->st), o.add(gSeat->sk8->pos), o.add(gSeat->sk8->vel), o.add(gSeat->sk8->yaw), o.add(gSeat->sk8->score);
   o.add(v.eye), o.add(v.at), o.add(v.fov);
   for (auto &c : cars.v)
     if (c.on) {
@@ -157,8 +157,8 @@ static void press(Rng &r) {  // changes one random key; forward and the door are
 }
 static void jumpTo(vec3 p, float top) {
   W.stream(p, {0, 0, 0}, true);
-  player.toFoot(Player::freeNear(p, top), 0);
-  player.board = true;
+  gSeat->player->toFoot(Player::freeNear(p, top), 0);
+  gSeat->player->board = true;
 }
 static Vehicle *ride() { return gSeat->hero.riding() && gSeat->hero.veh >= 0 ? &cars.v[gSeat->hero.veh] : nullptr; }
 // Drives with the keys a player has. The way is found by the Pilot that steers the game's own racers.
@@ -188,7 +188,7 @@ struct Chauffeur {
         if (o.on && !o.mission && len(o.p - p) < 9) cars.remove(o.id);
       const int i = cars.spawn(kind++ % VK_N, p + vec3{0, .3f, 0}, atan2f(d.z, d.x));
       if (i < 0) return;
-      player.enter(i);
+      gSeat->player->enter(i);
       ai.reset();
       to = p;
       left = 12;
@@ -221,7 +221,7 @@ struct JobBot {
     const int want = missions.pull;
     if (!ride() && want >= 0 && cars.v[want].on && cars.v[want].mission && !cars.v[want].wrecked && gSeat->hero.mode == PM_FOOT) {
       W.stream(cars.v[want].p, {0, 0, 0}, true);
-      player.enter(want);
+      gSeat->player->enter(want);
     } else if (gSeat->dash.goalOn) {
       const vec3 g = gSeat->dash.goal;
       W.stream(g, {0, 0, 0}, true);

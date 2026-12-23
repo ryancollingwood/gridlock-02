@@ -79,10 +79,10 @@ void Police::hear() {
       if (once(1, 1.5f)) crime(.3f, 2, e.p);
       if (heli.on && !heli.down) {
         vec3 d = heli.p - e.p;
-        float t = dot(d, player.aimDir);
-        if (t > 0 && len(d - player.aimDir * t) < 2.6f) {
+        float t = dot(d, gSeat->player->aimDir);
+        if (t > 0 && len(d - gSeat->player->aimDir * t) < 2.6f) {
           heli.hp -= gSeat->hero.weapon == WP_SMG ? .035f : .07f;
-          fx.sparks(heli.p, player.aimDir * -2.f, 4);
+          fx.sparks(heli.p, gSeat->player->aimDir * -2.f, 4);
           snd.play(SX_RICO, .3f);
           crime(.2f, 4, e.p, true);
         }
@@ -114,7 +114,7 @@ void Police::hear() {
 }
 void Police::watch(float dt) {
   for (float &t : crimeT) t = std::max(0.f, t - dt);
-  armed = gSeat->hero.weapon >= WP_PISTOL && player.aiming ? std::max(armed, 4.f) : std::max(0.f, armed - dt);
+  armed = gSeat->hero.weapon >= WP_PISTOL && gSeat->player->aiming ? std::max(armed, 4.f) : std::max(0.f, armed - dt);
   fought = std::max(0.f, fought - dt);
   talkT -= dt;
   for (size_t i = 0; i < calls.size();)

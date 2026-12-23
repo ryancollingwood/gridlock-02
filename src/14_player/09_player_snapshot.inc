@@ -25,4 +25,4 @@
     }
   }
 };
-static Player player;
+static Seated<Player> gPlayers(&Seat::player);

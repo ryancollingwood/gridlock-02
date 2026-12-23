@@ -11,9 +11,9 @@ struct ModeCam {
                            // dodge: a step sideways when something slim hides him. over: seconds since it all ended
   void look(float mx, float my) {
     if (mx == 0 && my == 0) return;
-    float k = player.aimW > .5f ? .6f : 1;
+    float k = gSeat->player->aimW > .5f ? .6f : 1;
     yaw = wrapPi(yaw + mx * .0032f * k);
-    pitch = clampf(pitch + my * .0028f * k, player.aimW > .5f ? -1.15f : std::min(-.75f, pitch), 1.25f);
+    pitch = clampf(pitch + my * .0028f * k, gSeat->player->aimW > .5f ? -1.15f : std::min(-.75f, pitch), 1.25f);
     freeT = 1.6f;
   }
   // How far the camera may stand from o towards d: feelers to the four sides keep the near plane out of walls, and samples along the way out of quays.
@@ -90,7 +90,7 @@ struct ModeCam {
              : vec3{damp(piv.x, o.x, 20, dt), damp(piv.y, o.y, 11 + fall, dt), damp(piv.z, o.z, 20, dt)};
     replay.back += dt;
     View v;
-    v.fade = (1 - player.black()) * smooth(0, .2f, replay.back + .02f);
+    v.fade = (1 - gSeat->player->black()) * smooth(0, .2f, replay.back + .02f);
     vec3 F = yawDir(s.heading);
     float D, wantFov = 1.05f, wantSide = 0, wantRoll = 0, vy = yaw;
     bool hood = false;
@@ -121,11 +121,11 @@ struct ModeCam {
       D *= 1 - .10f * smooth(8, 48, sp);
       if (bike) wantRoll = vs->lean * .38f;
       vy = yaw;
-      if (player.lookBack) vy = s.heading + (revT > .8f ? 0 : PI);
+      if (gSeat->player->lookBack) vy = s.heading + (revT > .8f ? 0 : PI);
       hood = mode == 2 && !ended;
     } else {
       seat = back = revT = 0;
-      const bool aim = player.aiming && s.mode == PM_FOOT;
+      const bool aim = gSeat->player->aiming && s.mode == PM_FOOT;
       D = mode == 1 ? 5.4f : mode == 2 ? 2.3f : 3.5f;
       wantSide = mode == 1 ? .1f : .32f;
       if (sp > 5 && s.mode == PM_FOOT) {
@@ -145,12 +145,12 @@ struct ModeCam {
         wantSide = 0;
       }
       if (aim) {
-        D = player.gunOut() ? 1.9f : 2.9f;
+        D = gSeat->player->gunOut() ? 1.9f : 2.9f;
         wantSide = .52f;
-        wantFov = player.gunOut() ? .88f : 1.0f;
-        yaw = wrapPi(yaw + player.turn * 2.0f * dt);
-        if (player.lockNpc >= 0 || player.lockCar >= 0) {
-          vec3 d = player.aimAt - piv;
+        wantFov = gSeat->player->gunOut() ? .88f : 1.0f;
+        yaw = wrapPi(yaw + gSeat->player->turn * 2.0f * dt);
+        if (gSeat->player->lockNpc >= 0 || gSeat->player->lockCar >= 0) {
+          vec3 d = gSeat->player->aimAt - piv;
           yaw = lerpAng(yaw, atan2f(d.z, d.x) - .10f, 1 - expf(-7 * dt));
           pitch = damp(pitch, clampf(.10f - d.y / std::max(1.f, len(flat(d))), -.5f, .7f), 6, dt);
           freeT = -1;
@@ -161,7 +161,7 @@ struct ModeCam {
         pitch = damp(pitch, .15f, .8f, dt);
       }
       vy = yaw;
-      if (player.lookBack) vy = s.heading + PI;
+      if (gSeat->player->lookBack) vy = s.heading + PI;
       vec3 rt{-sinf(vy), 0, cosf(vy)};
       vec3 hip = piv - vec3{0, .75f, 0};
       if (!aim && wantSide > .2f && parked(hip, rt, 1.6f, -1) < 1.5f && parked(hip, rt * -1.f, 1.6f, -1) > 1.5f)
@@ -188,7 +188,7 @@ struct ModeCam {
         x = q.half.x + .08f;
         y = q.cy + q.half.y * .45f;
       }
-      float sg = player.lookBack ? -1.f : 1.f;
+      float sg = gSeat->player->lookBack ? -1.f : 1.f;
       if (sg < 0 && !bike) x = -q.half.x * .82f, y = std::max(y, bodyTop(vs->kind, x) + .3f);
       eye = vs->p + qrot(vs->q, {x, y, 0});
       vec3 f = qrot(vs->q, {sg, 0, 0});
@@ -238,7 +238,7 @@ struct ModeCam {
           break;
         }  // under a quay wall it turns to where there is room
       if (!vs)
-        R = std::min(R, parked(p0, d, D, s.mode == PM_ENTER ? player.target : -1));
+        R = std::min(R, parked(p0, d, D, s.mode == PM_ENTER ? gSeat->player->target : -1));
       else {  // looks over a parapet or whatever drives behind him, or keeps in front of it when it is as tall as a bus. The second, lower line keeps the whole
               // car in sight above a bonnet
         auto open = [&](float p) {
@@ -305,7 +305,7 @@ struct ModeCam {
       v.roll += sinf(clock * 43) * k * .06f;
     }
     if (ended) v.dof = .4f, v.focus = len(piv - v.eye);
-    player.camEye = v.eye;
+    gSeat->player->camEye = v.eye;
     v.keep = piv;
     v.low = vs && !bike ? .3f + tall * .7f : .5f;
     v.live = !hood;

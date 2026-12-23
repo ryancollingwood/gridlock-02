@@ -407,7 +407,7 @@ void Police::drive(int i, float dt) {
         fx.flash(o + e * .3f, e);
         noiseAt(m.weapon == WP_SMG ? SX_SMG : SX_SHOT, o, .7f, r.r(.9f, 1));
         gEvents.push(EV_SHOT, o, 1, m.car, m.law ? DR_COP : DR_GANG);
-        float t = player.bullet(o, e, 60, m.weapon == WP_SMG ? .055f : .10f, m.law ? DR_COP : DR_GANG, -1);
+        float t = gSeat->player->bullet(o, e, 60, m.weapon == WP_SMG ? .055f : .10f, m.law ? DR_COP : DR_GANG, -1);
         if (tyre && car)
           for (int w = 0; w < 4; w++)
             if (len(o + e * t - cars.v[gSeat->hero.veh].at(wheelHub(cars.v[gSeat->hero.veh].kind, w, .4f, nullptr))) < .5f &&

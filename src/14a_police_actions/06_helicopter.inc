@@ -94,7 +94,7 @@ void Police::fly(float dt) {
       vec3 k = norm(to2 - o);
       fx.flash(o + k * .4f, k);
       noiseAt(SX_SHOT, c.p, 1, .8f);
-      player.bullet(o, k, 100, .2f, DR_COP, -1);
+      gSeat->player->bullet(o, k, 100, .2f, DR_COP, -1);
     }
   }
 }

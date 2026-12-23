@@ -62,7 +62,7 @@ inline bool Traffic::seen(vec3 p, float reach) {
   if (L > reach) return false;
   if (L < 16) return true;
   float c = dot(d, flat(gSeat->hero.look)) / (L * std::max(.05f, len(flat(gSeat->hero.look))));
-  if (player.lookBack) c = -c;
+  if (gSeat->player->lookBack) c = -c;
   if (c < .52f) return false;
   return W.clear(eye, q);
 }

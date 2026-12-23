@@ -32,12 +32,12 @@
       W.stream(p, {0, 0, 0}, true);
       if (veh(0)) cars.remove(car[0].i);
       car[0] = Slot();
-      player.toFoot(onLand(p), yaw);
+      gSeat->player->toFoot(onLand(p), yaw);
       for (auto &c : cars.v)
         if (c.on && !c.mission && len2(c.p - p) < 100) cars.remove(c.id);
       if (Vehicle *c = need(0, kind, p, yaw, col)) {
         c->health = hp;
-        player.enter(c->id);
+        gSeat->player->enter(c->id);
       }
       gSeat->viewer.turnAll(yaw);
       gSeat->dash.say("LAST GATE", "Somebody fished it out", 0xffc020, 1.6f);

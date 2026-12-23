@@ -12,12 +12,12 @@ import re
 import sys
 
 VALUES = {"hero": "hero", "gDash": "dash", "gViewer": "viewer", "gKeys": "keys"}  # old global: member of Seat; add a line when one moves
-POINTERS = {}  # the same for members that are pointers, because their types are defined after Seat
+POINTERS = {"player": "player", "sk8": "sk8", "moments": "moments"}  # the same for members that are pointers, because their types are defined after Seat
 SEAT = "src/snapshot/08_seat.inc"
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SKIP = r'R"(?P<tag>\w*)\(.*?\)(?P=tag)"|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\'|//[^\n]*'
-USE = re.compile(rf"(?P<skip>{SKIP})|(?<![\w.])(?<!->)(?P<name>{'|'.join([*VALUES, *POINTERS])})\b(?=\s*[.;,)&=\]])(?P<dot>\.(?=\w))?", re.S)
+USE = re.compile(rf"(?P<skip>{SKIP})|(?<![\w.])(?<!->)(?<!::)(?P<name>{'|'.join([*VALUES, *POINTERS])})\b(?=\s*[.;,)&=\]])(?P<dot>\.(?=\w))?", re.S)
 OWN = {"src/06_people/01_skeleton.inc"}  # Look has a member of its own called hero
 
 

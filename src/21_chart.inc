@@ -378,7 +378,7 @@ struct Chart {
     for (int law = 0; law < 2; law++) {
       std::vector<const void *> seen;
       for (auto &j : gMap.node) {
-        auto &r = player.refuge(j.p, law);
+        auto &r = gSeat->player->refuge(j.p, law);
         if (std::find(seen.begin(), seen.end(), &r) != seen.end()) continue;
         seen.push_back(&r);
         fixed.push_back({r.p, law ? 0x3d7bffu : 0xf4f1e8u, law ? BI_PRECINCT : BI_HOSPITAL, false, r.name});

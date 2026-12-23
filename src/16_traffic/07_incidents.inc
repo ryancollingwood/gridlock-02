@@ -94,7 +94,7 @@ inline void Traffic::crashed(int i, float dt) {
   a.dir = norm(flat(c.fwd()));
   a.v = len(c.v);
   a.tm += dt;
-  if (player.target == a.car) {
+  if (gSeat->player->target == a.car) {
     a.tm = 0;
     if (c.mode == VM_RAIL) c.mode = VM_SIM;
     return;

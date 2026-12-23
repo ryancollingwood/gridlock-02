@@ -44,7 +44,7 @@ void Police::shoot(int k) {
   noiseAt(smg ? SX_SMG : SX_SHOT, o, .75f, r.r(.9f, 1.02f));
   fx.flash(o + e * .2f, e);
   gEvents.push(EV_SHOT, o, 1, NPC_N + k, n.role == AR_THUG ? DR_GANG : DR_COP);
-  float t = player.bullet(o, e, 70, (smg ? .13f : .22f) * (gSeat->hero.mode == PM_CAR ? .5f : 1.f), n.role == AR_THUG ? DR_GANG : DR_COP, NPC_N + k);
+  float t = gSeat->player->bullet(o, e, 70, (smg ? .13f : .22f) * (gSeat->hero.mode == PM_CAR ? .5f : 1.f), n.role == AR_THUG ? DR_GANG : DR_COP, NPC_N + k);
   if (tyre && gSeat->hero.veh >= 0)
     for (int w = 0; w < 4; w++)
       if (len(o + e * t - cars.v[gSeat->hero.veh].at(wheelHub(cars.v[gSeat->hero.veh].kind, w, .4f, nullptr))) < .5f &&
@@ -65,10 +65,10 @@ void Police::brawl(int k, vec3 h, float d, float dt) {
       float hurt = bat ? .085f : n.blow == 2 ? .06f : .035f;
       gSeat->hero.hurt(hurt * (n.role == AR_THUG ? 1.f : .8f));
       hurtT = 0;
-      player.shake = std::max(player.shake, .16f);
+      gSeat->player->shake = std::max(gSeat->player->shake, .16f);
       snd.play(SX_PUNCH, .8f, 0, bat ? .8f : r.r(.95f, 1.1f));
       gEvents.push(EV_PUNCH, h + vec3{0, 1.3f, 0}, 1, PED_HERO, n.role == AR_THUG ? DR_GANG : DR_COP);
-      if (bat && r.chance(.22f) && gSeat->hero.mode == PM_FOOT) player.thrown(e * 3.4f + vec3{0, .8f, 0});
+      if (bat && r.chance(.22f) && gSeat->hero.mode == PM_FOOT) gSeat->player->thrown(e * 3.4f + vec3{0, .8f, 0});
     }
     if (n.swing > (bat ? .62f : n.blow == 2 ? .48f : .34f)) {
       n.swing = -1;

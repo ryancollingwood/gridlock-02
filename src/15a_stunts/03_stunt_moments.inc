@@ -107,8 +107,8 @@ struct Moments {
   }
   static void style(const std::string &name, float pts) {
     stuntTick();
-    sk8.trick(name, pts);
-    sk8.cb.timer = 3.2f;
+    gSeat->sk8->trick(name, pts);
+    gSeat->sk8->cb.timer = 3.2f;
   }
 
   // How far apart two vehicles stand on the road, by their boxes; negative when they overlap.
@@ -149,10 +149,10 @@ struct Moments {
         if (mine) {
           hitT = 0;
           air.hurt = true;
-          if (e.mag > 9 && sk8.cb.on && gSeat->hero.mode == PM_CAR) {
-            if (sk8.cb.base >= 100) sk8.popup("COMBO LOST", {1, .35f, .25f, 1}, 24);
-            sk8.cb = Combo();
-            sk8.rec.valid = false;
+          if (e.mag > 9 && gSeat->sk8->cb.on && gSeat->hero.mode == PM_CAR) {
+            if (gSeat->sk8->cb.base >= 100) gSeat->sk8->popup("COMBO LOST", {1, .35f, .25f, 1}, 24);
+            gSeat->sk8->cb = Combo();
+            gSeat->sk8->rec.valid = false;
           }
         }
         if (with >= 0) {
@@ -427,7 +427,7 @@ struct Moments {
           gSeat->hero.mode == PM_RAGDOLL);
   }
   void tricks() {  // lines on the board and on bikes are scored elsewhere
-    const TrickRec &r = sk8.last;
+    const TrickRec &r = gSeat->sk8->last;
     if (!r.valid || (r.t1 == seenRec.t1 && r.t0 == seenRec.t0 && r.pts == seenRec.pts)) return;
     bool same = r.t0 == seenRec.t0 && !kept.empty() && kept.back().trick;
     seenRec = r;
@@ -505,5 +505,5 @@ struct Moments {
     return b;
   }
 };
-static Moments moments;
-static void stuntWatch(float dt) { moments.step(dt); }
+static Seated<Moments> gMoments(&Seat::moments);
+static void stuntWatch(float dt) { gSeat->moments->step(dt); }

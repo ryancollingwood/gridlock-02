@@ -468,7 +468,7 @@ struct Hud {
       starK = 1;
       wantT = 0;
     }
-    if (!st && starsWas && player.black() < .5f) clearT = 0;
+    if (!st && starsWas && gSeat->player->black() < .5f) clearT = 0;
     starsWas = st;
     wantT += dt;
     clearT += dt;
@@ -1173,9 +1173,9 @@ struct Hud {
   float lessonT = 0, quiet = 0, wallT = 0;
   std::string heard;
   std::string teach(const Skater &k, const Snap &s, float dt, bool &done) {
-    const bool foot = s.mode == PM_FOOT, wall = foot && !book[L_WALL].done && len(player.hv) < .5f && [] {
+    const bool foot = s.mode == PM_FOOT, wall = foot && !book[L_WALL].done && len(gSeat->player->hv) < .5f && [] {
       Player::Ledge l;
-      return player.findLedge(yawDir(gSeat->hero.yaw), .7f, 2.35f, l);
+      return gSeat->player->findLedge(yawDir(gSeat->hero.yaw), .7f, 2.35f, l);
     }();
     wallT = wall ? wallT + dt : 0;
     if (!gSeat->hero.riding())
@@ -1186,7 +1186,8 @@ struct Hud {
     }
     if (gSeat->hero.riding()) book[L_CAR].done = true;
     if (gSeat->hero.aim > .6f && gun()) book[L_GUN].done = true;
-    if (foot && (player.act == Player::A_CLIMB || player.act == Player::A_FENCE || player.act == Player::A_VAULT)) book[L_WALL].done = true;
+    if (foot && (gSeat->player->act == Player::A_CLIMB || gSeat->player->act == Player::A_FENCE ||
+        gSeat->player->act == Player::A_VAULT)) book[L_WALL].done = true;
     if (k.manual) book[L_MANUAL].done = true;
     if (foot && book[L_SWIM].told) book[L_SWIM].done = true;
     const bool on[L_N] = {s.mode == PM_SWIM && modeT > 2.5f,
@@ -1194,7 +1195,7 @@ struct Hud {
                           gSeat->hero.stars() > 0 && s.mode == PM_CAR && wantT > 14,
                           foot && gun(),
                           wallT > .5f,
-                          foot && modeT > 7 && player.nearVeh < 0,
+                          foot && modeT > 7 && gSeat->player->nearVeh < 0,
                           !heard.empty() && modeT > 7,
                           s.mode == PM_BIKE && modeT > 16,
                           s.mode == PM_BOARD && hint > 3 && modeT > 9,
@@ -1385,7 +1386,7 @@ struct Hud {
     {
       Ink::Dim calm(ink, 1 - helpA);
       yb -= talk(yb, dt);
-      int nv = missions.pull >= 0 && missions.reach(missions.pull) ? missions.pull : player.nearVeh;
+      int nv = missions.pull >= 0 && missions.reach(missions.pull) ? missions.pull : gSeat->player->nearVeh;
       bool ride = nv >= 0 && nv < VEH_MAX && cars.v[nv].on && (s.mode == PM_FOOT || s.mode == PM_BOARD || s.mode == PM_SWIM) && !over;
       if (ride) {
         rideName = cars.v[nv].s().name;
@@ -1441,7 +1442,7 @@ struct Hud {
       f.wear = 2.2f;
       ink.text(FN_STEN, z, X, y, C(Ink::PAPER), "WIPED OUT", 0, f);
     }
-    const auto &r = player.refuge(gSeat->hero.p, gSeat->hero.busted);
+    const auto &r = gSeat->player->refuge(gSeat->hero.p, gSeat->hero.busted);
     std::string n = std::string("NEXT STOP:  ") + r.name;
     float b = sat((q - 1.1f) * 4);
     ink.text(FN_CAPS, 22, X, y + 128, C(Ink::PAPER, b), n, 0, ol(2.4f));

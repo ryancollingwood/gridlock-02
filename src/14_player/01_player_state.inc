@@ -101,9 +101,9 @@ struct Player {
   void face(float yaw) { gSeat->hero.yaw = yaw; }
   void lookAlong(vec3 d) { gSeat->hero.look = d; }  // where the camera points, once a tick
   void followBoard() {
-    gSeat->hero.p = sk8.pos;
-    gSeat->hero.v = sk8.vel;
-    gSeat->hero.yaw = sk8.yaw;
+    gSeat->hero.p = gSeat->sk8->pos;
+    gSeat->hero.v = gSeat->sk8->vel;
+    gSeat->hero.yaw = gSeat->sk8->yaw;
   }  // while he skates, Skater knows where he is
   void pretendAt(vec3 p) { gSeat->hero.p = p; }  // for everything that keeps to his surroundings; nothing else about him changes
   void toFoot(vec3 p, float yaw) {
@@ -126,19 +126,19 @@ struct Player {
     board = true;
     aiming = false;
     aimW = 0;
-    sk8.respawn(gSeat->hero.p, gSeat->hero.yaw);
-    sk8.vel = yawDir(gSeat->hero.yaw) * std::max(v, 1.2f);
-    sk8.fade = 1;
-    sk8.pushT = .10f;
-    sk8.manDead = true;
+    gSeat->sk8->respawn(gSeat->hero.p, gSeat->hero.yaw);
+    gSeat->sk8->vel = yawDir(gSeat->hero.yaw) * std::max(v, 1.2f);
+    gSeat->sk8->fade = 1;
+    gSeat->sk8->pushT = .10f;
+    gSeat->sk8->manDead = true;
     snd.play(SX_LAND, .4f);
   }  // SHIFT still held from the sprint is no manual
   void leaveBoard() {
-    vec3 v = flat(sk8.vel);
-    float y = sk8.yaw;
-    Skel k = sk8.sk;
+    vec3 v = flat(gSeat->sk8->vel);
+    float y = gSeat->sk8->yaw;
+    Skel k = gSeat->sk8->sk;
     gSeat->hero.v = v;
-    toFoot(sk8.pos, y);
+    toFoot(gSeat->sk8->pos, y);
     hv = v;
     board = true;
     loc = moved(k, gSeat->hero.p, y, {0, 0, 0}, 0);
@@ -191,8 +191,8 @@ struct Player {
     }
     if (gSeat->hero.mode == PM_ENTER) stopEnter();
     if (gSeat->hero.mode == PM_BOARD) {
-      sk = sk8.sk;
-      sk8.cb = Combo();
+      sk = gSeat->sk8->sk;
+      gSeat->sk8->cb = Combo();
       board = true;
     }
     rag.start(sk, v, spin, skip);

@@ -43,7 +43,7 @@ struct Tally {  // since the game was started
     }
     bool up = false;
     if (gSeat->hero.mode == PM_BOARD)
-      up = sk8.st == SK_AIR;
+      up = gSeat->sk8->st == SK_AIR;
     else if (gSeat->hero.riding() && gSeat->hero.veh >= 0) {
       const Vehicle &c = cars.v[gSeat->hero.veh];
       up = !(c.contact[0] || c.contact[1] || c.contact[2] || c.contact[3]) && len(c.v) > 3;
@@ -520,7 +520,7 @@ struct Front {
     return {{"Time on the street", sec >= 3600 ? fmt("%d:%02d:%02d", sec / 3600, sec / 60 % 60, sec % 60) : fmt("%d:%02d", sec / 60, sec % 60)},
             {"Cash", "$" + commas(gSeat->hero.cash)},
             {"Money made", "$" + commas(q.earned)},
-            {"Best combo", commas(sk8.best)},
+            {"Best combo", commas(gSeat->sk8->best)},
             {"Biggest jump", fmt("%.1f s", q.air)},
             {"Top speed", fmt("%.0f mph", q.top)},
             {"Rides taken", fmt("%d", q.stolen)},
@@ -528,7 +528,7 @@ struct Front {
             {"Wrecks", fmt("%d", q.wrecks)},
             {"Busted", fmt("%d", q.busts)},
             {"Wiped out", fmt("%d", q.wipes)},
-            {"Trick score", commas(sk8.score)}};
+            {"Trick score", commas(gSeat->sk8->score)}};
   }
   void summary(float x, float y, float w) {
     auto f = figures();
@@ -684,7 +684,7 @@ struct Front {
       ui.begin(pw, ph);
       drawSight(v);
       ui.flush(fb, pw, ph);
-      hud.live(sk8, s, v, dt);
+      hud.live(*gSeat->sk8, s, v, dt);
       hud.take(20, ink.H - 206, 184, 206);
       Ink::Dim d(ink, (gSeat->hero.dead || gSeat->hero.busted ? sat(1 - gSeat->hero.deadT * 2.5f) : 1.f) * (1 - hud.sceneA));
       chart.radar(s, v, dt, 28 + 84, ink.H - 28 - 84, 84, ink.dim);
@@ -770,9 +770,9 @@ SaveData Saves::take() const {
   d.lap = M.best;
   for (int i = 0; i < TAPE_N; i++) d.tapes |= (uint64_t)places.tape[i] << i;
   for (int i = 0; i < JUMP_N; i++) d.jumps |= (uint64_t)places.jump[i] << i;
-  d.score = sk8.score;
-  d.combo = sk8.best;
-  d.skated = sk8.spots;
+  d.score = gSeat->sk8->score;
+  d.combo = gSeat->sk8->best;
+  d.skated = gSeat->sk8->spots;
   d.hour = replay.on && hour >= 0 ? hour : gEnv.hour;
   d.secs = q.secs;
   std::copy(q.way, q.way + 4, d.way);
@@ -799,7 +799,7 @@ SaveData Saves::take() const {
 }
 void Saves::apply(const SaveData &d) {
   Missions &M = missions;
-  if (gSeat->hero.mode == PM_ENTER) player.stopEnter();
+  if (gSeat->hero.mode == PM_ENTER) gSeat->player->stopEnter();
   if (gSeat->hero.veh >= 0) {
     cars.v[gSeat->hero.veh].driver = DR_NONE;
     cars.v[gSeat->hero.veh].in = VehCtl();
@@ -847,11 +847,11 @@ void Saves::apply(const SaveData &d) {
   places.rageSum = 0;
   police.clear();
   gSeat->hero.restore(d.cash, d.armor, d.weapon, d.guns, d.ammo);
-  sk8.cb = Combo();
-  sk8.score = d.score;
-  sk8.best = d.combo;
-  sk8.spots = d.skated;
-  sk8.recent.clear();
+  gSeat->sk8->cb = Combo();
+  gSeat->sk8->score = d.score;
+  gSeat->sk8->best = d.combo;
+  gSeat->sk8->spots = d.skated;
+  gSeat->sk8->recent.clear();
   gEnv.hour = d.hour;
   Tally &q = front.tally;
   q = Tally();
@@ -889,9 +889,9 @@ void Saves::apply(const SaveData &d) {
   hud.seeded = false;
   const vec3 p = SAFE.p + yawDir(SAFE.yaw) * 2.6f;
   W.stream(p, {0, 0, 0}, true);
-  player.fadeT = 0;
-  player.toFoot(Player::freeNear(onLand(p), p.y + .5f), 0);
-  player.board = true;
+  gSeat->player->fadeT = 0;
+  gSeat->player->toFoot(Player::freeNear(onLand(p), p.y + .5f), 0);
+  gSeat->player->board = true;
   mcam.yaw = cam.yaw = gSeat->hero.yaw;
   gSeat->viewer.turnOn = gSeat->viewer.turnOff = false;
 }

@@ -203,8 +203,8 @@ struct Missions {
     if (in.hit[K_OK] || in.hit[K_OLLIE] || in.hit[K_ENTER]) gSeat->keys.ok = true;
     if (talking() || places.busy() || own) return true;
     // F takes the car the job needs, also when something else is parked closer
-    if (in.hit[K_ENTER] && player.sinceMode > .2f && reach(pull)) {
-      player.beginEnter(pull);
+    if (in.hit[K_ENTER] && gSeat->player->sinceMode > .2f && reach(pull)) {
+      gSeat->player->beginEnter(pull);
       return true;
     }
     return false;
@@ -245,12 +245,12 @@ struct Missions {
     std::copy(save.num, save.num + 8, num);
     act[0].on = false;
     W.stream(save.p, {0, 0, 0}, true);
-    player.toFoot(save.p, save.yaw);
+    gSeat->player->toFoot(save.p, save.yaw);
     for (auto &c : cars.v)
       if (c.on && len2(c.p - save.p) < 100) cars.remove(c.id);
     if (Vehicle *c = need(save.slot, save.kind, save.p + vec3{0, .3f, 0}, save.yaw, save.col)) {
       c->health = save.health;
-      player.enter(c->id);
+      gSeat->player->enter(c->id);
     }
     gSeat->viewer.turnAll(save.yaw);
     police.resume(save.heat);
@@ -291,11 +291,11 @@ struct Missions {
       }
       W.stream(p, {0, 0, 0}, true);
       if (m == 0) {
-        player.toFoot({-33, 0, -1}, 0);
-        player.toBoard();
-        sk8.respawn(gSeat->hero.p, 0);
+        gSeat->player->toFoot({-33, 0, -1}, 0);
+        gSeat->player->toBoard();
+        gSeat->sk8->respawn(gSeat->hero.p, 0);
       } else
-        player.toFoot(Player::freeNear(onLand(p), p.y + .5f), wrapPi(d.yaw + PI));
+        gSeat->player->toFoot(Player::freeNear(onLand(p), p.y + .5f), wrapPi(d.yaw + PI));
       gSeat->viewer.turnAll(gSeat->hero.yaw);
       gSeat->hero.healAll();
       police.forgive();

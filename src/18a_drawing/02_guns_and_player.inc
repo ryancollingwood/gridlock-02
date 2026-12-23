@@ -82,21 +82,21 @@ static void drawPlayer(MB &b, const Snap &s, const View &v) {
   if (s.flags & SNF_HIDE) return;
   bool hide = false;
   if (hide || len(v.eye - s.sk.j[J_HEAD]) < .42f) return;
-  drawPerson(b, s.sk, player.look, 0);
+  drawPerson(b, s.sk, gSeat->player->look, 0);
   gunArt.hold(s.sk, s.item, s.aim);
   if (s.mode != PM_CAR && s.mode != PM_BIKE && s.mode != PM_SWIM) fxArt.feet(s.sk, len(s.pos - v.eye));
 }
 // Cross hairs, or brackets round whoever is locked on. Drawn over the finished picture.
 static void drawSight(const View &v, float a = 1) {
-  if (player.aimW < .3f || gSeat->hero.mode != PM_FOOT) return;
-  vec3 f = norm(v.at - v.eye), rt = norm(cross(f, vec3{0, 1, 0})), up = cross(rt, f), d = player.aimAt - v.eye;
+  if (gSeat->player->aimW < .3f || gSeat->hero.mode != PM_FOOT) return;
+  vec3 f = norm(v.at - v.eye), rt = norm(cross(f, vec3{0, 1, 0})), up = cross(rt, f), d = gSeat->player->aimAt - v.eye;
   float z = dot(d, f), k = ui.H * .5f / tanf(v.fov * .5f);
   if (z < .3f) return;
   float x = ui.W * .5f + dot(d, rt) / z * k, y = ui.H * .5f - dot(d, up) / z * k;
-  a *= smooth(.3f, .9f, player.aimW);
-  bool lock = player.lockNpc >= 0 || player.lockCar >= 0;
+  a *= smooth(.3f, .9f, gSeat->player->aimW);
+  bool lock = gSeat->player->lockNpc >= 0 || gSeat->player->lockCar >= 0;
   vec4 c = lock ? vec4{1, .30f, .22f, .95f * a} : vec4{1, 1, 1, .9f * a}, sh{0, 0, 0, .45f * a};
-  float g = lock ? clampf(k * (player.lockCar >= 0 ? 1.1f : .42f) / z, 11, 70) : 6 + 9 * player.kick, L = lock ? 9 : 8;
+  float g = lock ? clampf(k * (gSeat->player->lockCar >= 0 ? 1.1f : .42f) / z, 11, 70) : 6 + 9 * gSeat->player->kick, L = lock ? 9 : 8;
   for (int i = 0; i < 4; i++) {
     float sx = i & 1 ? 1.f : -1.f, sy = i & 2 ? 1.f : -1.f;
     for (int p = 0; p < 2; p++) {

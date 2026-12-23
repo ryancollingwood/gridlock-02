@@ -429,13 +429,13 @@ void Missions::tricks(float dt) {
   const TrickDef &d = SPOTS[cnt];
   if (fresh) {
     num[0] = d.time;
-    num[1] = (float)sk8.score;
+    num[1] = (float)gSeat->sk8->score;
     gSeat->dash.say(d.name, fmt("%s points in %.0f seconds", commas(d.score).c_str(), d.time), 0xff8ad0, 2.5f);
-    sk8.recent.clear();
+    gSeat->sk8->recent.clear();
   }
   num[0] -= dt;
-  long got = sk8.score - (long)num[1];
-  bool open_ = sk8.cb.on;
+  long got = gSeat->sk8->score - (long)num[1];
+  bool open_ = gSeat->sk8->cb.on;
   gSeat->dash.timer = std::max(0.f, num[0]);
   gSeat->dash.countName = "POINTS";
   gSeat->dash.count = (int)got;
@@ -484,7 +484,7 @@ void Missions::yard() {
   int left = (int)wanted.size() - 1;
   wanted.erase(it);
   int i = c->id;
-  player.exit();
+  gSeat->player->exit();
   places.dip([i] {
     if (gSeat->hero.veh != i) cars.remove(i);
   });

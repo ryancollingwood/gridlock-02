@@ -1573,5 +1573,5 @@ struct Skater {
     s.flags = f;
   }
 };
-static Skater sk8;
+static Seated<Skater> gSkaters(&Seat::sk8);
 

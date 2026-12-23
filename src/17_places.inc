@@ -557,7 +557,7 @@ struct Places {
   }
   // ---- the unique jumps ----
   static bool airborne() {
-    if (gSeat->hero.mode == PM_BOARD) return sk8.st == SK_AIR;
+    if (gSeat->hero.mode == PM_BOARD) return gSeat->sk8->st == SK_AIR;
     if (!gSeat->hero.riding() || gSeat->hero.veh < 0) return false;
     const Vehicle &c = cars.v[gSeat->hero.veh];
     for (int w = 0; w < 4; w++)
@@ -586,7 +586,7 @@ struct Places {
     if (landT >= 0) {
       landT += dt;
       bool ok = !gSeat->hero.dead && (JUMPS[fly].wet          ? true
-                               : gSeat->hero.mode == PM_BOARD ? sk8.st != SK_BAIL
+                               : gSeat->hero.mode == PM_BOARD ? gSeat->sk8->st != SK_BAIL
                                                        : gSeat->hero.riding() && !cars.v[gSeat->hero.veh].wrecked && cars.v[gSeat->hero.veh].up().y > .3f);
       if (!ok) {
         landT = -1;
@@ -635,13 +635,13 @@ struct Places {
   }
   void land() {
     const Jump &j = JUMPS[fly];
-    sk8.last = TrickRec();
-    sk8.last.valid = true;
-    sk8.last.t0 = std::max(gPast.oldest, fly0 - 90);
-    sk8.last.t1 = gPast.count - 40;
-    sk8.last.title = j.name;
-    sk8.last.pts = (long)(flyD * 40);
-    sk8.last.ev = {{fly0, 0}, {gPast.count - 84, 3}};
+    gSeat->sk8->last = TrickRec();
+    gSeat->sk8->last.valid = true;
+    gSeat->sk8->last.t0 = std::max(gPast.oldest, fly0 - 90);
+    gSeat->sk8->last.t1 = gPast.count - 40;
+    gSeat->sk8->last.title = j.name;
+    gSeat->sk8->last.pts = (long)(flyD * 40);
+    gSeat->sk8->last.ev = {{fly0, 0}, {gPast.count - 84, 3}};
     if (!jump[fly]) {
       jump[fly] = true;
       jumps++;

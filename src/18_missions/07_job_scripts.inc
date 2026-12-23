@@ -27,14 +27,14 @@ void Missions::script(float dt) {
         if (fresh) {
           phone(C_MINA, "Dex! Behind you! No, phone. The man from Permits is here with a clipboard.");
           phone(C_MINA, "He says a block party needs a 'cultural component'. You are the cultural component.", 5);
-          cnt = (int)sk8.recent.size();
-          num[0] = (float)sk8.score;
+          cnt = (int)gSeat->sk8->recent.size();
+          num[0] = (float)gSeat->sk8->score;
         }
         task("Show Mina a kickflip: SPACE to jump, then J");
         if (gSeat->hero.mode != PM_BOARD) task("Press G to get on the board");
         static const char *flips[] = {"flip", "Flip", "hove", "mpossible"};
         bool f = false;
-        for (auto &n : sk8.cb.names)
+        for (auto &n : gSeat->sk8->cb.names)
           for (auto *w : flips) f |= n.find(w) != std::string::npos;
         if (f) next();
       } else if (st == 1) {
@@ -43,15 +43,15 @@ void Missions::script(float dt) {
           snd.play(SX_CHEER, .4f);
         }
         goal({-23.5f, 1, 1.2f}, "Grind the blue rail: roll alongside, hold and release SPACE", 1.2f);
-        if (sk8.st == SK_GRIND || (gSeat->hero.mode == PM_BIKE && sk8.st == SK_GRIND)) next();
+        if (gSeat->sk8->st == SK_GRIND || (gSeat->hero.mode == PM_BIKE && gSeat->sk8->st == SK_GRIND)) next();
       } else {
         if (fresh) {
           phone(C_MINA, "He's tapping his foot, Dex. String a few together. Big finish!");
-          num[0] = (float)sk8.score;
+          num[0] = (float)gSeat->sk8->score;
         }
         noGoal("Bank 800 points of tricks. Chain them for a multiplier");
         gSeat->dash.countName = "POINTS";
-        gSeat->dash.count = (int)(sk8.score - (long)num[0]);
+        gSeat->dash.count = (int)(gSeat->sk8->score - (long)num[0]);
         gSeat->dash.countMax = 800;
         if (gSeat->dash.count >= 800) {
           phone(C_MINA, "He stamped it! He stamped my HAND, but it counts!", 1);
@@ -210,7 +210,7 @@ void Missions::script(float dt) {
                    gSeat->hero.spend(std::min(gSeat->hero.cash, cut));
                  }
                  if (Vehicle *c = veh(1)) {
-                   if (gSeat->hero.veh == c->id) player.exit();
+                   if (gSeat->hero.veh == c->id) gSeat->player->exit();
                  }
                  pass();
                });
@@ -379,14 +379,14 @@ void Missions::script(float dt) {
         }
       } else if (st == 3) {
         if (fresh) {
-          sk8.last = TrickRec();
-          sk8.last.valid = true;
-          sk8.last.t0 = std::max(gPast.oldest, (long)num[2]);
-          sk8.last.t1 = gPast.count - 30;
-          sk8.last.title = "Thunder Avenue 3, take " + std::to_string(cnt);
-          sk8.last.pts = 3000;
-          long a = sk8.last.t1 - (long)((num[0] + .4f) * 120);
-          sk8.last.ev = {{std::max(sk8.last.t0 + 4, a), 0}, {sk8.last.t1 - 20, 3}};
+          gSeat->sk8->last = TrickRec();
+          gSeat->sk8->last.valid = true;
+          gSeat->sk8->last.t0 = std::max(gPast.oldest, (long)num[2]);
+          gSeat->sk8->last.t1 = gPast.count - 30;
+          gSeat->sk8->last.title = "Thunder Avenue 3, take " + std::to_string(cnt);
+          gSeat->sk8->last.pts = 3000;
+          long a = gSeat->sk8->last.t1 - (long)((num[0] + .4f) * 120);
+          gSeat->sk8->last.ev = {{std::max(gSeat->sk8->last.t0 + 4, a), 0}, {gSeat->sk8->last.t1 - 20, 3}};
           say(C_VIC, "CUT! PRINT IT! Did we get it? DID WE GET IT? Dex, roll the tape!");
           num[4] = (float)gSeat->viewer.replays;
         }
@@ -406,7 +406,7 @@ void Missions::script(float dt) {
             car[0] = Slot();
             vec3 p = onLand({-277, 1, 963});
             W.stream(p, {0, 0, 0}, true);
-            player.toFoot(p, PI);
+            gSeat->player->toFoot(p, PI);
             gSeat->viewer.turn(PI);
             gSeat->hero.healTo(.7f);
             next(1);
@@ -859,10 +859,10 @@ void Missions::script(float dt) {
           places.dip([this] {
             if (cur != 10 || !aboard(0)) return;
             const vec3 p{-625, 15.3f, 44};
-            player.toFoot(p, PI);
+            gSeat->player->toFoot(p, PI);
             cars.remove(car[0].i);
             car[0] = Slot();
-            if (Vehicle *c = need(0, VK_SPORT, p, PI, rgb(0xf0641a))) player.enter(c->id);
+            if (Vehicle *c = need(0, VK_SPORT, p, PI, rgb(0xf0641a))) gSeat->player->enter(c->id);
             gSeat->viewer.turnAll(PI);
             say(C_VIC, "CUT! Back to one! I have a second car. It is my cousin's. Do not tell him.");
           });
@@ -1041,7 +1041,7 @@ void Missions::script(float dt) {
             if (cur != 11) return;
             vec3 p = onLand(DEF[11].at + vec3{0, .5f, -2.2f});
             W.stream(p, {0, 0, 0}, true);
-            player.toFoot(p, PI / 2);
+            gSeat->player->toFoot(p, PI / 2);
             gSeat->viewer.turn(PI / 2);
             gSeat->hero.healAll();
             act[0].put(C_MINA, DEF[11].at, -PI / 2);

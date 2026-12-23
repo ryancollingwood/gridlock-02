@@ -212,11 +212,11 @@
     }
   }
   void aboard(const Input &in) {  // while skating: watch for the keys that end it, and for traffic
-    if (in.hit[K_ENTER] && sinceMode > .25f && (sk8.st == SK_GROUND || sk8.st == SK_BAIL)) {
-      gSeat->hero.p = sk8.pos;
+    if (in.hit[K_ENTER] && sinceMode > .25f && (gSeat->sk8->st == SK_GROUND || gSeat->sk8->st == SK_BAIL)) {
+      gSeat->hero.p = gSeat->sk8->pos;
       int i = canEnter();
       if (i >= 0) {
-        if (sk8.st == SK_BAIL) {
+        if (gSeat->sk8->st == SK_BAIL) {
           offBail();
           return;
         }
@@ -227,36 +227,36 @@
     }
     deckBuf = in.hit[K_BOARD] && sinceMode > .05f ? .9f : deckBuf - DT;
     if (deckBuf > 0 && sinceMode > .25f) {
-      if (sk8.st == SK_GROUND) {
+      if (gSeat->sk8->st == SK_GROUND) {
         leaveBoard();
         return;
       }
-      if (sk8.st == SK_BAIL) {
+      if (gSeat->sk8->st == SK_BAIL) {
         offBail();
         return;
       }
     }
-    if (sk8.st == SK_BAIL || sk8.fade < .5f) return;
+    if (gSeat->sk8->st == SK_BAIL || gSeat->sk8->fade < .5f) return;
     for (auto &c : cars.v) {
-      if (c.id == sk8.tow || !carNear(c, sk8.pos, .5f)) continue;
+      if (c.id == gSeat->sk8->tow || !carNear(c, gSeat->sk8->pos, .5f)) continue;
       for (float h : {.35f, 1.f}) {
-        vec3 at = sk8.pos + vec3{0, h, 0}, n;
+        vec3 at = gSeat->sk8->pos + vec3{0, h, 0}, n;
         float d = carBall(c, at, .26f, n);
         if (d <= 0) continue;
         vec3 f = flat(n);
-        if (len(f) < .3f) f = flat(sk8.pos - c.p);
+        if (len(f) < .3f) f = flat(gSeat->sk8->pos - c.p);
         f = norm(f);
         vec3 cv = carVel(c, at);
-        if (sk8.st == SK_AIR) {
-          vec3 l = c.local(sk8.pos);
+        if (gSeat->sk8->st == SK_AIR) {
+          vec3 l = c.local(gSeat->sk8->pos);
           const float top = c.at({clampf(l.x, -c.s().half.x, c.s().half.x), bodyTop(c.kind, clampf(l.x + .3f, -c.s().half.x, c.s().half.x)), l.z}).y;
-          if (c.up().y > .7f && ((n.y > .55f && sk8.vel.y < cv.y + .5f) || top - sk8.pos.y < .34f)) {
-            sk8.pos.y = std::max(sk8.pos.y, std::min(top, sk8.pos.y + .34f));
-            sk8.hop(c, cv);
+          if (c.up().y > .7f && ((n.y > .55f && gSeat->sk8->vel.y < cv.y + .5f) || top - gSeat->sk8->pos.y < .34f)) {
+            gSeat->sk8->pos.y = std::max(gSeat->sk8->pos.y, std::min(top, gSeat->sk8->pos.y + .34f));
+            gSeat->sk8->hop(c, cv);
             break;
           }
         }
-        float close = dot(cv - sk8.vel, f), own = dot(cv, f);
+        float close = dot(cv - gSeat->sk8->vel, f), own = dot(cv, f);
         if (close > 4 && own > 2.6f) {
           gSeat->hero.hurt(std::max(0.f, close - 5) * .03f);
           gEvents.push(EV_PED_HIT, at, close, -2, c.driver);
@@ -264,35 +264,35 @@
           thrown(f * (own * 1.05f) + vec3{0, 1.4f + own * .15f, 0}, cross(f, vec3{0, 1, 0}) * -(1 + own * .2f));
           return;
         }
-        sk8.pos += f * std::min(d, .15f);
-        float vn = dot(sk8.vel - cv, f);
+        gSeat->sk8->pos += f * std::min(d, .15f);
+        float vn = dot(gSeat->sk8->vel - cv, f);
         if (vn < -SLAM) {
-          sk8.bail(c.s().cls == VC_CAR ? "Hit a car!" : "Hit a bike!");
+          gSeat->sk8->bail(c.s().cls == VC_CAR ? "Hit a car!" : "Hit a bike!");
           return;
         }
-        if (vn < 0) sk8.vel -= f * (vn * 1.15f);
-        if (sk8.st != SK_GROUND) continue;
-        const float d1 = wrapPi(atan2f(sk8.vel.z, sk8.vel.x) - sk8.yaw), v1 = len(flat(sk8.vel));
+        if (vn < 0) gSeat->sk8->vel -= f * (vn * 1.15f);
+        if (gSeat->sk8->st != SK_GROUND) continue;
+        const float d1 = wrapPi(atan2f(gSeat->sk8->vel.z, gSeat->sk8->vel.x) - gSeat->sk8->yaw), v1 = len(flat(gSeat->sk8->vel));
         if (vn < -.3f && v1 > .5f && fabsf(d1) < 1.4f)
-          sk8.yaw += d1 * .25f;
+          gSeat->sk8->yaw += d1 * .25f;
         else if (in.down[K_UP] && v1 < .8f) {
-          float a = wrapPi(atan2f(f.z, f.x) - sk8.yaw);
+          float a = wrapPi(atan2f(f.z, f.x) - gSeat->sk8->yaw);
           a -= sgn(a) * std::min(fabsf(a), .95f);
-          sk8.yaw += clampf(a * 3, -3.2f, 3.2f) * DT;
+          gSeat->sk8->yaw += clampf(a * 3, -3.2f, 3.2f) * DT;
         }
       }  // the body turns the board along its side, as a wall does
-      if (sk8.st == SK_AIR) {
-        vec3 l = c.local(sk8.pos);
-        if (fabsf(l.x) < c.s().half.x && fabsf(l.z) < c.s().half.z && l.y > bodyTop(c.kind, l.x)) sk8.over = c.kind;
+      if (gSeat->sk8->st == SK_AIR) {
+        vec3 l = c.local(gSeat->sk8->pos);
+        if (fabsf(l.x) < c.s().half.x && fabsf(l.z) < c.s().half.z && l.y > bodyTop(c.kind, l.x)) gSeat->sk8->over = c.kind;
       }
     }
   }
   void offBail() {
-    Skel k = sk8.sk;
-    vec3 v = (sk8.rp[0] - sk8.rq[0]) / DT;
+    Skel k = gSeat->sk8->sk;
+    vec3 v = (gSeat->sk8->rp[0] - gSeat->sk8->rq[0]) / DT;
     sk = k;
     for (int i = J_SOL; i < J_N; i++) sk.j[i] = sk.j[PARENT[i]];
-    sk8.cb = Combo();
+    gSeat->sk8->cb = Combo();
     rag.start(sk, v);
     rag.t = 1;
     mode(PM_RAGDOLL);
