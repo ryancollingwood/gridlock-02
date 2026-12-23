@@ -57,7 +57,6 @@ struct Player {
   int lockNpc = -1, lockCar = -1;
   vec3 aimDir{1, 0, 0}, aimAt, camEye;
   bool aiming = false, lookBack = false;
-  GpuMesh gun[WP_N];
   float turn = 0,
         mouseT = 0;  // aimAt: the point being aimed at; camEye: written by the camera; turn: aiming with the keys alone, left and right turn the camera
 

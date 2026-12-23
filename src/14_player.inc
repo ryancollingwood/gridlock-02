@@ -6,4 +6,4 @@
 #include "14_player/06_getting_in_and_out.inc"  // inside struct Player: doors, carjacking, leaving, bailing out
 #include "14_player/07_driving_injury_and_tick.inc"  // inside struct Player: driving, ragdoll, death, events, step
 #include "14_player/08_body_poses.inc"  // inside struct Player: his skeleton in every situation, the carried board
-#include "14_player/09_player_drawing.inc"  // inside struct Player: gun meshes, drawing, sights, writing the snapshot
+#include "14_player/09_player_snapshot.inc"  // inside struct Player: writing the snapshot

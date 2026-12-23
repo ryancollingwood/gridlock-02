@@ -212,33 +212,5 @@ struct CastMember {
       past.push_back({gTime, p, yaw, sp, ph});
     }
   }
-  void draw(MB &b, const Snap &s, const View &v, bool talking) const {
-    NpcS n;
-    n.id = (int16_t)(900 + who);
-    n.p = p;
-    n.yaw = yaw;
-    n.phase = ph;
-    n.speed = sp;
-    if (gViewer.replaying) {
-      if (past.empty() || s.t < past[0].t) return;
-      for (size_t i = past.size(); i-- > 0;)
-        if (past[i].t <= s.t) {
-          const Past &a = past[i], &c = past[std::min(i + 1, past.size() - 1)];
-          float k = c.t > a.t ? sat((s.t - a.t) / (c.t - a.t)) : 0;
-          n.p = lerp(a.p, c.p, k);
-          n.yaw = lerpAng(a.yaw, c.yaw, k);
-          n.phase = lerp(a.ph, c.ph, k);
-          n.speed = a.sp;
-          break;
-        }
-    } else if (!on)
-      return;
-    float d = len(n.p - v.eye);
-    if (d > 150) return;
-    n.talk = talking ? 1.f : 0;
-    const Skel sk = npcSkel(n, look, s);
-    drawPerson(b, sk, look, lodFor(d));
-    fx.feet(sk, d);
-  }
 };
 

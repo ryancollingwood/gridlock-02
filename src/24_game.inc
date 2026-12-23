@@ -40,6 +40,7 @@ struct Game {
     traffic.init();
     police.init();
     missions.init();
+    placesArt.init();
     show(.95f);
     snd.prepare();
     sk8.respawn({-33, 0, -1}, 0);
@@ -389,7 +390,7 @@ struct Game {
       }
       if (mode == TITLE) v = front.fly(dt);
       if (mode == PLAY) {
-        missions.film(v);
+        film(v);
         saves.step(dt);
       }
     }
@@ -426,16 +427,16 @@ struct Game {
     MB b(&m);
     const Snap &s = shown;
     Kit::westLive(b, v.eye);
-    player.draw(b, s, v);
+    drawPlayer(b, s, v);
     if ((s.flags & SNF_BOARD) && (s.mode == PM_BOARD || (len(s.boardP - v.eye) > .62f && len(v.eye - s.sk.j[J_HEAD]) > .42f)))
       R.inst(&life.boardMesh, mTrans(s.boardP) * mQuat(s.boardQ));
     life.draw(b, s, v);
-    police.draw(b, s, v);
+    drawPolice(b, s, v);
     drawRiders(b, s, v);
     cars.draw(s, v);
     traffic.drawSignals(b, v.eye);
     harbor.draw(b, v);
-    missions.draw(b, s, v);
+    drawMissions(b, s, v);
     R.dyn.upload(m, true);
     fx.emitQuads(v);
     R.render(v, s.pos + vec3{0, .8f, 0}, fb, pw, ph);

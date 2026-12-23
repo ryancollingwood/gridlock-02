@@ -76,7 +76,6 @@ struct Police {
   }
   void step(float dt);
   void write(Snap &s) const;
-  void draw(MB &b, const Snap &s, const View &v);
   void crime(
       float stars, int least, vec3 p,
       bool certain = false);  // something the law minds: adds stars (fewer the more there are), at least `least`, if anybody saw it; certain: no witness needed

@@ -682,7 +682,7 @@ struct Front {
     ink.begin(fb, pw, ph);
     if (play) {
       ui.begin(pw, ph);
-      player.sight(v);
+      drawSight(v);
       ui.flush(fb, pw, ph);
       hud.live(sk8, s, v, dt);
       hud.take(20, ink.H - 206, 184, 206);

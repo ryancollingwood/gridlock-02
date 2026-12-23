@@ -1,5 +1,12 @@
-  // ---- drawing, from the snapshot only ----
-  void makeGuns() {
+// ============================================================================
+//  18a. DRAWING
+//     Everything that moves, drawn from a Snap and from what the simulation
+//     holds. Nothing here changes the course of the game.
+// ============================================================================
+
+struct GunArt {
+  GpuMesh gun[WP_N];
+  void make() {
     Mesh m;
     MB b(&m);
     b.st = S(0xb98a4e, M_WOOD, .45f);
@@ -49,11 +56,11 @@
     b.box({-.02f, 0, .112f}, {.008f, .008f, .007f});
     gun[WP_SMG].upload(m);
   }
-  void drawItem(const Skel &k, int item, vec3 aim = {0, 0, 0}) {  // whatever anyone holds in the right fist: Weapon in the low bits, 16 for the muzzle flash.
-                                                                  // aim: where a gun points, else along the forearm. Police use it too
+  void hold(const Skel &k, int item, vec3 aim = {0, 0, 0}) {  // whatever anyone holds in the right fist: Weapon in the low bits, 16 for the muzzle flash.
+                                                                  // aim: where a gun points, else along the forearm. For everybody who is armed
     int w = item & 15;
     if (w <= 0 || w >= WP_N) return;
-    if (!gun[w].n) makeGuns();
+    if (!gun[w].n) make();
     vec3 h = k.j[J_HAR], fd = norm(h - k.j[J_ELR]), pm = k.j[J_PMR] - h;
     if (len(pm) < .05f) pm = restPalm(fd, cross(norm(k.j[J_CHEST] - k.j[J_PELVIS]), norm(k.j[J_SHR] - k.j[J_SHL])), {0, 1, 0}, 1);
     pm = norm(pm);
@@ -73,65 +80,39 @@
       R.light(m, vec3{1, .72f, .35f} * 4.f, 3.6f);
     }
   }
-  void draw(MB &b, const Snap &s, const View &v) {
-    if (s.flags & SNF_HIDE) return;
-    bool hide = false;
-    if (hide || len(v.eye - s.sk.j[J_HEAD]) < .42f) return;
-    drawPerson(b, s.sk, look, 0);
-    drawItem(s.sk, s.item, s.aim);
-    if (s.mode != PM_CAR && s.mode != PM_BIKE && s.mode != PM_SWIM) fx.feet(s.sk, len(s.pos - v.eye));
-  }
-  // Cross hairs, or brackets round whoever is locked on. Drawn over the finished picture.
-  void sight(const View &v, float a = 1) const {
-    if (aimW < .3f || hero.mode != PM_FOOT) return;
-    vec3 f = norm(v.at - v.eye), rt = norm(cross(f, vec3{0, 1, 0})), up = cross(rt, f), d = aimAt - v.eye;
-    float z = dot(d, f), k = ui.H * .5f / tanf(v.fov * .5f);
-    if (z < .3f) return;
-    float x = ui.W * .5f + dot(d, rt) / z * k, y = ui.H * .5f - dot(d, up) / z * k;
-    a *= smooth(.3f, .9f, aimW);
-    bool lock = lockNpc >= 0 || lockCar >= 0;
-    vec4 c = lock ? vec4{1, .30f, .22f, .95f * a} : vec4{1, 1, 1, .9f * a}, sh{0, 0, 0, .45f * a};
-    float g = lock ? clampf(k * (lockCar >= 0 ? 1.1f : .42f) / z, 11, 70) : 6 + 9 * kick, L = lock ? 9 : 8;
-    for (int i = 0; i < 4; i++) {
-      float sx = i & 1 ? 1.f : -1.f, sy = i & 2 ? 1.f : -1.f;
-      for (int p = 0; p < 2; p++) {
-        vec4 q = p ? c : sh;
-        float o = p ? 0 : 1;
-        if (lock) {
-          ui.rect(x + sx * g - (sx > 0 ? L : 0) - o, y + sy * g - 1 - o, L + 2 * o, 2 + 2 * o, q);
-          ui.rect(x + sx * g - 1 - o, y + sy * g - (sy > 0 ? L : 0) - o, 2 + 2 * o, L + 2 * o, q);
-        } else if (i & 1)
-          ui.rect(x + (sy * (g + L * .5f)) - L * .5f - o, y - 1 - o, L + 2 * o, 2 + 2 * o, q);
-        else
-          ui.rect(x - 1 - o, y + (sy * (g + L * .5f)) - L * .5f - o, 2 + 2 * o, L + 2 * o, q);
-      }
-    }
-  }
-  void write(Snap &s) const {
-    s.mode = hero.mode;
-    s.veh = hero.veh;
-    s.shake = shake;
-    if (hero.mode == PM_BOARD) {
-      s.flags |= SNF_BOARD;
-      return;
-    }
-    s.sk = sk;
-    s.pos = hero.mode == PM_FOOT ? base() : hero.p;
-    s.vel = hero.v;
-    s.up = {0, 1, 0};
-    s.heading = hero.yaw;
-    s.flags = hero.mode == PM_FOOT && ground ? SNF_GROUND : 0;
-    if (hero.mode == PM_RAGDOLL && rag.upT < 0) s.flags |= SNF_BAIL;
-    s.item = hero.mode == PM_FOOT && act != A_CLIMB && act != A_VAULT && act != A_FENCE ? hero.weapon | (flashT > 0 ? 16 : 0) : 0;
-    s.aim = hero.mode == PM_FOOT && gunOut() ? aimDir * aimW : vec3{0, 0, 0};
-    s.boardP = hero.p;
-    if (carried(s.boardP, s.boardQ)) s.flags |= SNF_BOARD;
-    if (hero.mode == PM_CAR && hero.veh >= 0) s.sk = seated(cars.v[hero.veh], look);
-    if (hero.mode == PM_BIKE) {
-      const Vehicle &c = cars.v[hero.veh];
-      s.sk = riderSkel(bikeSnap(c), look, 0);
-      s.flags |= bikeFlags(c);
-    }
-  }
 };
-static Player player;
+static GunArt gunArt;
+static void drawPlayer(MB &b, const Snap &s, const View &v) {
+  if (s.flags & SNF_HIDE) return;
+  bool hide = false;
+  if (hide || len(v.eye - s.sk.j[J_HEAD]) < .42f) return;
+  drawPerson(b, s.sk, player.look, 0);
+  gunArt.hold(s.sk, s.item, s.aim);
+  if (s.mode != PM_CAR && s.mode != PM_BIKE && s.mode != PM_SWIM) fx.feet(s.sk, len(s.pos - v.eye));
+}
+// Cross hairs, or brackets round whoever is locked on. Drawn over the finished picture.
+static void drawSight(const View &v, float a = 1) {
+  if (player.aimW < .3f || hero.mode != PM_FOOT) return;
+  vec3 f = norm(v.at - v.eye), rt = norm(cross(f, vec3{0, 1, 0})), up = cross(rt, f), d = player.aimAt - v.eye;
+  float z = dot(d, f), k = ui.H * .5f / tanf(v.fov * .5f);
+  if (z < .3f) return;
+  float x = ui.W * .5f + dot(d, rt) / z * k, y = ui.H * .5f - dot(d, up) / z * k;
+  a *= smooth(.3f, .9f, player.aimW);
+  bool lock = player.lockNpc >= 0 || player.lockCar >= 0;
+  vec4 c = lock ? vec4{1, .30f, .22f, .95f * a} : vec4{1, 1, 1, .9f * a}, sh{0, 0, 0, .45f * a};
+  float g = lock ? clampf(k * (player.lockCar >= 0 ? 1.1f : .42f) / z, 11, 70) : 6 + 9 * player.kick, L = lock ? 9 : 8;
+  for (int i = 0; i < 4; i++) {
+    float sx = i & 1 ? 1.f : -1.f, sy = i & 2 ? 1.f : -1.f;
+    for (int p = 0; p < 2; p++) {
+      vec4 q = p ? c : sh;
+      float o = p ? 0 : 1;
+      if (lock) {
+        ui.rect(x + sx * g - (sx > 0 ? L : 0) - o, y + sy * g - 1 - o, L + 2 * o, 2 + 2 * o, q);
+        ui.rect(x + sx * g - 1 - o, y + sy * g - (sy > 0 ? L : 0) - o, 2 + 2 * o, L + 2 * o, q);
+      } else if (i & 1)
+        ui.rect(x + (sy * (g + L * .5f)) - L * .5f - o, y - 1 - o, L + 2 * o, 2 + 2 * o, q);
+      else
+        ui.rect(x - 1 - o, y + (sy * (g + L * .5f)) - L * .5f - o, 2 + 2 * o, L + 2 * o, q);
+    }
+  }
+}
