@@ -4,11 +4,11 @@
     mode(PM_SWIM);
     act = A_MOVE;
     actT = 0;
-    float wy = waterY(hero.p.x, hero.p.z);
+    float wy = waterY(gSeat->hero.p.x, gSeat->hero.p.z);
     if (v > 3) {
-      fx.splash({hero.p.x, wy, hero.p.z}, std::min(3.5f, 1 + v * .12f));
+      fx.splash({gSeat->hero.p.x, wy, gSeat->hero.p.z}, std::min(3.5f, 1 + v * .12f));
       snd.play(SX_SPLASH, std::min(1.f, .3f + v * .05f));
-      gEvents.push(EV_SPLASH, hero.p, v, -1, 0);
+      gEvents.push(EV_SPLASH, gSeat->hero.p, v, -1, 0);
     }
     vy = -std::min(v, 9.f) * .5f;
     ground = false;
@@ -27,28 +27,28 @@
     float wl = len(w);
     bool fast = in.down[K_MANUAL] && windedT <= 0 && wl > .1f;
     if (fast) {
-      hero.stamina -= dt / 10;
-      if (hero.stamina <= 0) windedT = 3;
+      gSeat->hero.stamina -= dt / 10;
+      if (gSeat->hero.stamina <= 0) windedT = 3;
     } else
-      hero.stamina = std::min(1.f, hero.stamina + dt / 14);
+      gSeat->hero.stamina = std::min(1.f, gSeat->hero.stamina + dt / 14);
     windedT -= dt;
     const float top = fast ? 3.3f : 2.1f;
-    if (wl > .1f) hero.yaw = lerpAng(hero.yaw, atan2f(w.z, w.x), 1 - expf(-4 * dt));
-    vec3 to = yawDir(hero.yaw) * (wl > .1f ? top : 0);
+    if (wl > .1f) gSeat->hero.yaw = lerpAng(gSeat->hero.yaw, atan2f(w.z, w.x), 1 - expf(-4 * dt));
+    vec3 to = yawDir(gSeat->hero.yaw) * (wl > .1f ? top : 0);
     hv = damp(hv, to, 2.4f, dt);
-    float wy = waterY(hero.p.x, hero.p.z), rest = wy - (wl > .1f ? 1.27f : 1.36f) + .03f * sinf(clock * 1.7f);
-    vec3 p = hero.p + hv * dt, n;
+    float wy = waterY(gSeat->hero.p.x, gSeat->hero.p.z), rest = wy - (wl > .1f ? 1.27f : 1.36f) + .03f * sinf(clock * 1.7f);
+    vec3 p = gSeat->hero.p + hv * dt, n;
     W.collide(p, .30f, .35f, 1.5f, n);
     if (dot(hv, n) < 0) hv -= n * dot(hv, n);
     float ny = waterY(p.x, p.z);
     if (ny < -100 || terrainY(p.x, p.z) > wy + .1f) {
-      p = hero.p;
+      p = gSeat->hero.p;
       hv *= .5f;
     }
-    vy = damp(vy + clampf(rest - hero.p.y, -1, .8f) * 14 * dt, 0, 2.6f, dt);
-    p.y = std::max(hero.p.y + vy * dt, W.ground(p.x, p.z, hero.p.y + .4f).y);
-    hero.v = (p - hero.p) / dt;
-    hero.p = p;
+    vy = damp(vy + clampf(rest - gSeat->hero.p.y, -1, .8f) * 14 * dt, 0, 2.6f, dt);
+    p.y = std::max(gSeat->hero.p.y + vy * dt, W.ground(p.x, p.z, gSeat->hero.p.y + .4f).y);
+    gSeat->hero.v = (p - gSeat->hero.p) / dt;
+    gSeat->hero.p = p;
     phase += dt * (wl > .1f ? (fast ? 7.2f : 5.0f) : 3);
     actT += dt;
     if (meetCars()) return;
@@ -58,14 +58,15 @@
       act = A_MOVE;
       ground = true;
       vy = 0;
-      hero.p.y = g;
+      gSeat->hero.p.y = g;
       blend(.35f);
       return;
     }
     if (fmodf(clock, .5f) < dt && wl > .1f)
-      fx.burst({p.x + cosf(hero.yaw) * .6f, wy, p.z + sinf(hero.yaw) * .6f}, hv * .4f + vec3{0, .8f, 0}, 7, .9f, {.86f, .93f, 1}, .5f, .02f, Fx::DROP, 9.8f,
+      fx.burst({p.x + cosf(gSeat->hero.yaw) * .6f, wy, p.z + sinf(gSeat->hero.yaw) * .6f}, hv * .4f + vec3{0, .8f, 0}, 7, .9f, {.86f, .93f, 1}, .5f, .02f,
+          Fx::DROP, 9.8f,
                .5f);
-    if ((in.hit[K_OLLIE] || (wl > .1f && fmodf(clock, .2f) < dt)) && climbOut(wl > .1f ? norm(w) : yawDir(hero.yaw))) return;
+    if ((in.hit[K_OLLIE] || (wl > .1f && fmodf(clock, .2f) < dt)) && climbOut(wl > .1f ? norm(w) : yawDir(gSeat->hero.yaw))) return;
     if (in.hit[K_ENTER]) {
       nearVeh = canEnter();
     }
@@ -75,15 +76,15 @@
     Ledge l;
     if (findLedge(d, .8f, 2.7f, l) && !l.over) {
       startClimb(l);
-      hero.mode = PM_SWIM;
+      gSeat->hero.mode = PM_SWIM;
       return true;
     }
     for (float a : {0.f, .6f, -.6f, 1.2f, -1.2f}) {
       vec3 e{d.x * cosf(a) - d.z * sinf(a), 0, d.x * sinf(a) + d.z * cosf(a)};
       for (float s = .2f; s < .95f; s += .15f) {
-        vec3 q = hero.p + e * s;
-        float y = W.ground(q.x, q.z, hero.p.y + 6.6f).y;
-        if (y < hero.p.y + 1.3f) continue;
+        vec3 q = gSeat->hero.p + e * s;
+        float y = W.ground(q.x, q.z, gSeat->hero.p.y + 6.6f).y;
+        if (y < gSeat->hero.p.y + 1.3f) continue;
         vec3 z = q + e * .45f;
         z.y = floorAt(z, y + .3f);
         l = Ledge();
@@ -109,9 +110,9 @@
         }
         l.n = -e;
         l.land = z;
-        l.h = l.edge.y - hero.p.y;
+        l.h = l.edge.y - gSeat->hero.p.y;
         startClimb(l);
-        hero.mode = PM_SWIM;
+        gSeat->hero.mode = PM_SWIM;
         return true;
       }
     }

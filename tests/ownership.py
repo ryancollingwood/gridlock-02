@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks that the player's state is changed only by the code that owns it, and that gameplay does not reach for replays, cameras or the renderer.
 
-Everybody may read `hero`. Outside the files below, use the functions of Hero (money, health, weapons), Police (wanted level) or Player (place and pose).
+Everybody may read `gSeat->hero`. Outside the files below, use the functions of Hero (money, health, weapons), Police (wanted level) or Player (place and pose).
 Gameplay (SIM below) must not mention the recorder, the replay or the cameras: gPast and gViewer hold what it may know.
 Nor may it draw: that is done in src/18a_drawing/. Only the files that model cars and bikes (ART) may build meshes.
 This is a text search: it does not see changes made through a pointer or a reference with another name.
@@ -22,7 +22,9 @@ PLAYER = ("src/14_player/",)  # everything else
 
 OP = r"\s*(?:=(?!=)|[-+*/|&^]=|<<=|>>=|\+\+|--)"
 FIELD = r"\bhero\.(\w+)(?:\[[^]]*\])?(?:\.\w+)?"
-CHANGE = re.compile(rf"{FIELD}{OP}|(?:\+\+|--){FIELD}|(?:^|[;{{}})])\s*hero(){OP}|&\s*\w+\s*=\s*hero(?:\.(\w+))?\s*;|&hero\b(?:\.(\w+))?", re.M)
+PATH = r"(?:\w+(?:\[[^]]*\])?(?:\.|->))?"  # gSeat-> or gSeats[i].
+CHANGE = re.compile(
+    rf"{FIELD}{OP}|(?:\+\+|--){PATH}{FIELD}|(?:^|[;{{}})])\s*{PATH}hero(){OP}|&\s*\w+\s*=\s*{PATH}hero(?:\.(\w+))?\s*;|&{PATH}hero\b(?:\.(\w+))?", re.M)
 NOISE = re.compile(r'"(?:\\.|[^"\\\n])*"|//[^\n]*')
 
 
@@ -35,6 +37,8 @@ def main():
         text = NOISE.sub(lambda m: '""' if m[0][0] == '"' else "", f.read_text(encoding="utf-8"))
         for m in CHANGE.finditer(text):
             field = next((g for g in m.groups() if g), "")
+            if not field and name.startswith("src/06_people/"):
+                continue  # Look::hero: whether an outfit is that of the player
             if not name.startswith(OWNERS.get(field, PLAYER)):
                 line = text.count("\n", 0, m.start()) + 1
                 print(f"{name}:{line}: changes hero{'.' + field if field else ''} directly: {m[0].strip()}")

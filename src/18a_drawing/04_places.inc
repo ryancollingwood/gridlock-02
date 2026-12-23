@@ -16,7 +16,7 @@ static void drawBeacons(MB &b, const View &v, float t) {
     if (d > 420) continue;
     float beat = .5f + .5f * sinf(t * 3.4f),
           k = sat((d - 1.5f) * .4f) * sat((len(flat(q.p - v.eye)) - q.r * 1.2f - 1) * .4f) *
-              lerp(.14f, 1.f, smooth(q.r * .6f, q.r + 3.5f, len(q.p - hero.p)));  // never in the lens, and only a hint of it around whoever stands in it
+              lerp(.14f, 1.f, smooth(q.r * .6f, q.r + 3.5f, len(q.p - gSeat->hero.p)));  // never in the lens, and only a hint of it around whoever stands in it
 
     if (d < 118) {
       float H = 5.5f + q.r;
@@ -369,7 +369,7 @@ struct PlacesArt {
       }
     };
     for (int i = 0; i < PICK_N; i++)
-      if (places.back[i] <= 0 && near_(PICKS[i].p, 110) && (PICKS[i].kind != PU_BRIBE || hero.heat > 0 || near_(PICKS[i].p, 40)))
+      if (places.back[i] <= 0 && near_(PICKS[i].p, 110) && (PICKS[i].kind != PU_BRIBE || gSeat->hero.heat > 0 || near_(PICKS[i].p, 40)))
         item(PICKS[i].kind, onLand(PICKS[i].p), s.t + i, PICKS[i].price > 0);
     for (int i = 0; i < TAPE_N; i++)
       if (!places.tape[i] && near_(TAPES[i], 110)) item(PU_TAPE, onLand(TAPES[i]), s.t + i, false);
@@ -383,7 +383,7 @@ static PlacesArt placesArt;
 static void filmPlaces(View &v) {
   if (places.dipT >= 0) v.fade *= 1 - places.dark();
   if (!places.camOn || places.fly < 0) return;
-  vec3 at = hero.p + vec3{0, .8f, 0};
+  vec3 at = gSeat->hero.p + vec3{0, .8f, 0};
   float d = len(at - places.camAt);
   v = View();
   v.eye = places.camAt;

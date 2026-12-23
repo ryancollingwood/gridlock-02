@@ -16,10 +16,10 @@
     n.sp = 0;
   }
   bool aimedAt(const Npc &n) const {
-    if (hero.aim < .6f || hero.weapon < WP_PISTOL || hero.veh >= 0) return false;
+    if (gSeat->hero.aim < .6f || gSeat->hero.weapon < WP_PISTOL || gSeat->hero.veh >= 0) return false;
     vec3 d = n.p + vec3{0, 1.1f, 0} - (me + vec3{0, 1.5f, 0});
     float L = len(d);
-    return L < 13 && dot(d / std::max(L, .1f), norm(hero.look)) > cosf(std::min(.5f, .45f / std::max(L, .8f) + .05f));
+    return L < 13 && dot(d / std::max(L, .1f), norm(gSeat->hero.look)) > cosf(std::min(.5f, .45f / std::max(L, .8f) + .05f));
   }
 
   // Cars that are about to go through somebody: he throws himself aside at the last moment, or steps back in time.
@@ -94,11 +94,11 @@
       if (!up(n) || upset(n) || n.sayT > 0 || n.puppet) continue;
       float d = len(n.p - me);
       if (d > 17) continue;
-      if (d < 1.5f && spd < .3f && hero.veh < 0 && n.sp < .3f) {
+      if (d < 1.5f && spd < .3f && gSeat->hero.veh < 0 && n.sp < .3f) {
         speak(n, L_STARE);
         return;
       }
-      if (d < 1.8f && spd > .5f && n.sp > .5f && hero.mode == PM_FOOT) {
+      if (d < 1.8f && spd > .5f && n.sp > .5f && gSeat->hero.mode == PM_FOOT) {
         speak(n, L_THANKS);
         return;
       }
@@ -120,7 +120,7 @@
         l = n.mode == M_GAWK ? &L_LOOK : &L_PIC;
       else if (n.act == AC_DANCE || n.act == AC_NOD)
         l = &L_DANCE;
-      else if (n.fan && hero.mode == PM_BOARD)
+      else if (n.fan && gSeat->hero.mode == PM_BOARD)
         l = &L_WATCH;
       else if (n.mode == M_GAWK)
         l = &L_LOOK;
@@ -209,7 +209,7 @@
       }
     const bool street = l.kind == WalkNet::SIDE || l.kind == WalkNet::TOWN;
     const float ks = kerbSide(l), u = r.f();
-    if (hero.mode == PM_BOARD && len(n.p - me) < 17 && r.chance(.6f)) {
+    if (gSeat->hero.mode == PM_BOARD && len(n.p - me) < 17 && r.chance(.6f)) {
       go(n.p + l.d * .8f, toYaw(me - n.p), AC_WATCH, r.r(5, 14));
       return;
     }

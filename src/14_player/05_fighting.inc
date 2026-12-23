@@ -6,7 +6,7 @@
     if (i >= NPC_N && police.a[i - NPC_N].rag >= 0) return police.rag[police.a[i - NPC_N].rag].p[J_CHEST];
     return n.p + vec3{0, n.rag >= 0 ? .25f : 1.15f, 0};
   }
-  bool gunOut() const { return hero.weapon >= WP_PISTOL; }
+  bool gunOut() const { return gSeat->hero.weapon >= WP_PISTOL; }
   // The person or vehicle nearest to a direction, preferring people. Returns false when there is nobody.
   bool pick(vec3 o, vec3 d, float range, float cone, int &npc, int &car) const {
     float best = 1e9f;
@@ -26,7 +26,7 @@
     }
     if (npc < 0)
       for (auto &c : cars.v) {
-        if (!c.on || c.id == hero.veh) continue;
+        if (!c.on || c.id == gSeat->hero.veh) continue;
         vec3 e = c.at({0, c.s().cy, 0}) - o;
         float l = len(e);
         if (l > range) continue;
@@ -42,12 +42,12 @@
   }
   vec3 muzzle() const {
     vec3 h = sk.j[J_HAR];
-    return h + aimDir * (hero.weapon == WP_SMG ? .46f : .24f) + vec3{0, .08f, 0};
+    return h + aimDir * (gSeat->hero.weapon == WP_SMG ? .46f : .24f) + vec3{0, .08f, 0};
   }
   void arms(const Input &in, float dt) {
     for (int k = 0; k < WP_N; k++)
-      if (in.hit[K_1 + k] && hero.has[k] && hero.weapon != k) {
-        hero.weapon = k;
+      if (in.hit[K_1 + k] && gSeat->hero.has[k] && gSeat->hero.weapon != k) {
+        gSeat->hero.weapon = k;
         snd.play(k >= WP_PISTOL ? SX_RELOAD : SX_CATCH, .5f);
       }
     fireT -= dt;
@@ -55,17 +55,17 @@
     flashT = std::max(0.f, flashT - dt);
     kick = damp(kick, 0, 14, dt);
     const bool free = act == A_MOVE || act == A_AIR;
-    vec3 eye = hero.p + vec3{0, 1.45f, 0};
+    vec3 eye = gSeat->hero.p + vec3{0, 1.45f, 0};
     if (in.hit[K_Q]) {
       int n0 = lockNpc;
-      if (!pick(eye, norm(flat(hero.look)), 42, .55f, lockNpc, lockCar)) pick(eye, yawDir(hero.yaw), 42, .2f, lockNpc, lockCar);
-      if (lockNpc >= 0 && lockNpc == n0) pick(eye, yawDir(hero.yaw), 42, .55f, lockNpc, lockCar);
+      if (!pick(eye, norm(flat(gSeat->hero.look)), 42, .55f, lockNpc, lockCar)) pick(eye, yawDir(gSeat->hero.yaw), 42, .2f, lockNpc, lockCar);
+      if (lockNpc >= 0 && lockNpc == n0) pick(eye, yawDir(gSeat->hero.yaw), 42, .55f, lockNpc, lockCar);
     }
     bool q = in.down[K_Q], mouse = in.down[K_AIM] || (in.down[K_FIRE] && gunOut());
     if (!q || (lockNpc >= 0 && (!life.npc[lockNpc].on || len(chestOf(lockNpc) - eye) > 55)) || (lockCar >= 0 && !cars.v[lockCar].on)) lockNpc = lockCar = -1;
     if (int a, b; lockNpc >= NPC_N && life.npc[lockNpc].rag >= 0 && pick(eye, aimDir, 42, .55f, a, b) && a >= NPC_N)
       lockNpc = a;  // one policeman down: on to the next
-    bool fire = gunOut() && ((hero.weapon == WP_SMG ? in.down[K_KICK] || in.down[K_FIRE] : in.hit[K_KICK] || in.hit[K_FIRE]));
+    bool fire = gunOut() && ((gSeat->hero.weapon == WP_SMG ? in.down[K_KICK] || in.down[K_FIRE] : in.hit[K_KICK] || in.hit[K_FIRE]));
     aiming = free && (q || mouse || (gunOut() && (holdT > 0 || fire)));
     if (aiming) {
       vec3 at;
@@ -74,14 +74,14 @@
       else if (lockCar >= 0)
         at = cars.v[lockCar].at({0, cars.v[lockCar].s().cy, 0});
       else if (mouse) {
-        float t = W.ray(camEye + hero.look * 2.2f, hero.look, 120);
+        float t = W.ray(camEye + gSeat->hero.look * 2.2f, gSeat->hero.look, 120);
         int c = -1;
-        t = carsRay(camEye + hero.look * 2.2f, hero.look, t, &c);
-        at = camEye + hero.look * (t + 2.2f);
-        if (dot(at - eye, hero.look) < 2) at = eye + hero.look * 20;
+        t = carsRay(camEye + gSeat->hero.look * 2.2f, gSeat->hero.look, t, &c);
+        at = camEye + gSeat->hero.look * (t + 2.2f);
+        if (dot(at - eye, gSeat->hero.look) < 2) at = eye + gSeat->hero.look * 20;
       } else {
         int n, c;
-        vec3 f = q ? norm(flat(hero.look)) : yawDir(hero.yaw);
+        vec3 f = q ? norm(flat(gSeat->hero.look)) : yawDir(gSeat->hero.yaw);
         at = eye + f * 30 - vec3{0, .1f, 0};
         if (fire && pick(eye, f, 30, .91f, n, c))
           at = n >= 0 ? chestOf(n) : cars.v[c].at({0, cars.v[c].s().cy, 0});
@@ -92,10 +92,10 @@
       aimDir = norm(damp(aimDir, norm(at - eye), aimW < .1f ? 60 : 22, dt));
     }
     aimW = damp(aimW, aiming ? 1 : 0, aiming ? 16 : 9, dt);
-    hero.aim = aimW;
+    gSeat->hero.aim = aimW;
     if (!gunOut() && aiming && lockNpc < 0 && !mouse && !q) aiming = false;
     if (fire && free && fireT <= 0) {
-      if (hero.ammo[hero.weapon] <= 0) {
+      if (gSeat->hero.ammo[gSeat->hero.weapon] <= 0) {
         snd.play(SX_CLICK, .5f);
         fireT = .35f;
       } else
@@ -129,20 +129,20 @@
     if (lockNpc >= 0)
       n = lockNpc;
     else
-      pick(hero.p + vec3{0, 1.3f, 0}, yawDir(hero.yaw), 2.6f, .1f, n, c);
+      pick(gSeat->hero.p + vec3{0, 1.3f, 0}, yawDir(gSeat->hero.yaw), 2.6f, .1f, n, c);
     lungeV = 1.0f;
     if (n >= 0) {
-      vec3 d = flat(life.npc[n].p - hero.p);
+      vec3 d = flat(life.npc[n].p - gSeat->hero.p);
       float l = len(d);
       if (l < 3 && l > .05f) {
-        hero.yaw = atan2f(d.z, d.x);
+        gSeat->hero.yaw = atan2f(d.z, d.x);
         lungeV = clampf((l - (leg ? 1.0f : .75f)) * 7, 0, 5);
       }
     }
     if (leg) {
       clip = &CL_KICK;
       clipHit = .20f;
-    } else if (hero.weapon == WP_BAT) {
+    } else if (gSeat->hero.weapon == WP_BAT) {
       clip = &CL_BAT;
       clipHit = .24f;
     } else {
@@ -152,18 +152,18 @@
     }
     go(A_HIT, clip->len(), .07f);
     struck = false;
-    snd.play(SX_SWING, .4f, 0, leg ? .8f : hero.weapon == WP_BAT ? .7f : 1.1f);
+    snd.play(SX_SWING, .4f, 0, leg ? .8f : gSeat->hero.weapon == WP_BAT ? .7f : 1.1f);
   }
   void blow() {  // the moment a fist, boot or bat arrives
     bool bat = clip == &CL_BAT, leg = clip == &CL_KICK;
-    vec3 f = yawDir(hero.yaw), o = hero.p + vec3{0, leg ? .95f : 1.3f, 0};
+    vec3 f = yawDir(gSeat->hero.yaw), o = gSeat->hero.p + vec3{0, leg ? .95f : 1.3f, 0};
     float reach = bat ? 1.55f : leg ? 1.25f : 1.05f;
     int bi = -1;
     float bd = reach + .2f;
     for (int i = 0; i < NPC_ALL; i++) {
       auto &n = life.npc[i];
       if (!n.on) continue;
-      vec3 d = n.p - hero.p;
+      vec3 d = n.p - gSeat->hero.p;
       float l = len(flat(d));
       if (l < bd && fabsf(d.y) < 1.2f && dot(norm(flat(d)), f) > .3f) {
         bd = l;
@@ -196,8 +196,8 @@
     }
   }
   void shoot() {
-    bool smg = hero.weapon == WP_SMG;
-    hero.ammo[hero.weapon]--;
+    bool smg = gSeat->hero.weapon == WP_SMG;
+    gSeat->hero.ammo[gSeat->hero.weapon]--;
     fireT = smg ? .085f : .20f;
     holdT = 1.1f;
     kick = 1;
@@ -260,11 +260,11 @@
           car = -1;
         }
       }
-    bool me = by != 0 && hero.mode != PM_CAR && person(hero.p, hero.mode == PM_RAGDOLL ? .5f : 1.8f) < t;
+    bool me = by != 0 && gSeat->hero.mode != PM_CAR && person(gSeat->hero.p, gSeat->hero.mode == PM_RAGDOLL ? .5f : 1.8f) < t;
     if (me) {
-      t = person(hero.p, 1.8f);
+      t = person(gSeat->hero.p, 1.8f);
       if (t > 1e8f) t = 1;
-      hero.hurt(dmg * .3f);
+      gSeat->hero.hurt(dmg * .3f);
       shake = std::max(shake, .25f);
     }
     vec3 at = o + d * t;

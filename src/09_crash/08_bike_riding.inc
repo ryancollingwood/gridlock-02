@@ -105,7 +105,7 @@ static float bikeGrip(int surf) {
   float k = surf == SF_GRASS ? .62f : surf == SF_DIRT ? .72f : surf == SF_METAL ? .85f : 1.f;
   return k * (1 - .28f * gEnv.wet * (surf == SF_WOOD ? 1.3f : 1));
 }
-static bool bikeNear(const Vehicle &c) { return len(c.p - hero.p) < 70; }  // close enough to hear and to see smoke
+static bool bikeNear(const Vehicle &c) { return len(c.p - gSeat->hero.p) < 70; }  // close enough to hear and to see smoke
 static void bikeSfx(const Vehicle &c, int s, float vol, float pitch = 1) { snd.at(s, c.p, vol, pitch); }
 static float trackYaw(const Bike &b, vec3 v) { return len(flat(v)) > .6f ? atan2f(v.z, v.x) : b.yaw; }
 

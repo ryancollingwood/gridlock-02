@@ -97,7 +97,7 @@
     vec3 d = p - me;
     float L = len(d);
     if (L > 130) return false;
-    if (L > 13 && dot(flat(d) / L, norm(flat(hero.look))) < .05f) return false;
+    if (L > 13 && dot(flat(d) / L, norm(flat(gSeat->hero.look))) < .05f) return false;
     return W.clear(me + vec3{0, 2.2f, 0}, p + vec3{0, 1.3f, 0});
   }
   bool crowded(vec3 p, float rad, int skip = -1) const {

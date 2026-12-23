@@ -79,16 +79,17 @@ struct Police {
   void crime(
       float stars, int least, vec3 p,
       bool certain = false);  // something the law minds: adds stars (fewer the more there are), at least `least`, if anybody saw it; certain: no witness needed
-  void raise(float stars, int least) { hero.heat = std::max(hero.heat, std::min(cap, std::max(hero.heat + stars / (1 + .45f * hero.heat), least - .7f))); }
+  void raise(float stars, int least) { gSeat->hero.heat = std::max(gSeat->hero.heat, std::min(cap,
+      std::max(gSeat->hero.heat + stars / (1 + .45f * gSeat->hero.heat), least - .7f))); }
   void clear();  // resprayed, changed, forgiven: nobody looks for him any more
-  // The wanted level (hero.heat, 0..5 stars) changes only here. These change the number alone; watch() sees it on its next turn and, at zero, clears the rest.
-  void forgive() { hero.heat = 0; }
-  void forgiveStar() { hero.heat = std::max(0.f, ceilf(hero.heat - .01f) - 1); }
-  void wantAtLeast(float stars) { hero.heat = std::max(hero.heat, stars); }  // whatever cap says
+  // The wanted level (Hero::heat, 0..5 stars) changes only here. These change the number alone; watch() sees it on its next turn and, at zero, clears the rest.
+  void forgive() { gSeat->hero.heat = 0; }
+  void forgiveStar() { gSeat->hero.heat = std::max(0.f, ceilf(gSeat->hero.heat - .01f) - 1); }
+  void wantAtLeast(float stars) { gSeat->hero.heat = std::max(gSeat->hero.heat, stars); }  // whatever cap says
   void warm(float rate, float dt) {
-    if (hero.heat < cap) hero.heat = std::min(cap, hero.heat + dt * rate);
+    if (gSeat->hero.heat < cap) gSeat->hero.heat = std::min(cap, gSeat->hero.heat + dt * rate);
   }  // more and more wanted, stars per second
-  void resume(float stars) { hero.heat = stars; }  // back to how things stood when a job was saved
+  void resume(float stars) { gSeat->hero.heat = stars; }  // back to how things stood when a job was saved
   int thug(vec3 p, float yaw, int weapon, const Look &k, bool hostile = true,
            float hp = .6f);  // a gangster on foot; hostile: attacks on sight, else only when provoked. Returns his person number or -1
   int gang(int kind, vec3 p, float yaw, int crew, int weapon);  // a car full of them that hunts the player. Returns the vehicle or -1
@@ -106,7 +107,7 @@ struct Police {
   }                // somebody hired by thug() has seen enough
   void callOff();  // the gangsters of a job go home
   bool alive(int who) const { return who >= NPC_N && who < NPC_ALL && a[who - NPC_N].on && !a[who - NPC_N].out; }
-  bool wanted() const { return hero.heat > 0; }
+  bool wanted() const { return gSeat->hero.heat > 0; }
 
   // ---- inside ----
   int person(int role, vec3 p, float yaw, int weapon, int unit = -1);

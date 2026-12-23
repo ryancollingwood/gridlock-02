@@ -60,34 +60,34 @@ struct Missions {
     if (light) beacons.add(onLand(p), R, 0xffc030);
   }
   static void hint_(const std::string &s, float d = 5) { gDash.hint(s, d); }
-  vec3 mine_right() const { return hero.riding() && hero.veh >= 0 ? cars.v[hero.veh].right() : vec3{0, 0, 1}; }
+  vec3 mine_right() const { return gSeat->hero.riding() && gSeat->hero.veh >= 0 ? cars.v[gSeat->hero.veh].right() : vec3{0, 0, 1}; }
   void noGoal(const std::string &s) {
     gDash.task = s;
     gDash.goalOn = false;
   }
-  bool at(vec3 p, float R) const { return near2(p, hero.p, R, 5); }
-  bool driving(int kind) const { return hero.riding() && hero.veh >= 0 && cars.v[hero.veh].kind == kind; }
-  Vehicle *mine() const { return hero.riding() && hero.veh >= 0 ? &cars.v[hero.veh] : nullptr; }
+  bool at(vec3 p, float R) const { return near2(p, gSeat->hero.p, R, 5); }
+  bool driving(int kind) const { return gSeat->hero.riding() && gSeat->hero.veh >= 0 && cars.v[gSeat->hero.veh].kind == kind; }
+  Vehicle *mine() const { return gSeat->hero.riding() && gSeat->hero.veh >= 0 ? &cars.v[gSeat->hero.veh] : nullptr; }
   Vehicle *veh(int k) const {
     const Slot &s = car[k];
     return s.i >= 0 && cars.v[s.i].on && cars.v[s.i].gen == s.gen ? &cars.v[s.i] : nullptr;
   }
   bool lost(int k) const { return car[k].i >= 0 && !veh(k); }
-  bool aboard(int k) const { return hero.riding() && hero.veh >= 0 && veh(k) && hero.veh == car[k].i; }
+  bool aboard(int k) const { return gSeat->hero.riding() && gSeat->hero.veh >= 0 && veh(k) && gSeat->hero.veh == car[k].i; }
   // Puts a mission car in its place as soon as the streets there are loaded. Null until then.
   Vehicle *need(int k, int kind, vec3 p, float yaw, vec3 col = {-1, 0, 0}) {
     if (Vehicle *c = veh(k)) return c;
-    if (car[k].i >= 0 || len2(flat(p - hero.p)) > 140 * 140 || !Driver::loaded(p)) return nullptr;
+    if (car[k].i >= 0 || len2(flat(p - gSeat->hero.p)) > 140 * 140 || !Driver::loaded(p)) return nullptr;
     p = onLand(p);
     for (auto &c : cars.v)
-      if (c.on && c.id != hero.veh && !c.mission && len(c.p - p) < VEH[kind].half.x + c.s().half.x + .6f) cars.remove(c.id);
+      if (c.on && c.id != gSeat->hero.veh && !c.mission && len(c.p - p) < VEH[kind].half.x + c.s().half.x + .6f) cars.remove(c.id);
     int i = cars.spawn(kind, p, yaw, VM_PARKED, col);
     if (i < 0) {
       int far = -1;
       float fd = 60;
       for (auto &c : cars.v)
-        if (c.on && !c.mission && c.id != hero.veh && c.driver != DR_COP) {
-          float d = len(c.p - hero.p);
+        if (c.on && !c.mission && c.id != gSeat->hero.veh && c.driver != DR_COP) {
+          float d = len(c.p - gSeat->hero.p);
           if (d > fd) {
             fd = d;
             far = c.id;
@@ -112,8 +112,8 @@ struct Missions {
   }
   // The same for whatever the player drives on a job, so that one bad corner does not cost him the evening.
   void nurse(float f) {
-    if (hero.veh != nurseV) {
-      nurseV = hero.veh;
+    if (gSeat->hero.veh != nurseV) {
+      nurseV = gSeat->hero.veh;
       nurseHp = 0;
     }
     tough(mine(), f, nurseHp);
@@ -122,7 +122,7 @@ struct Missions {
   static vec3 nearSpray() {
     vec3 b = SPRAY[0].p;
     for (auto &q : SPRAY)
-      if (len2(q.p - hero.p) < len2(b - hero.p)) b = q.p;
+      if (len2(q.p - gSeat->hero.p) < len2(b - gSeat->hero.p)) b = q.p;
     return b;
   }
   // How hard the player ran into mission car k in this tick, m/s. Ramming hurts these more than it hurts the rest of the city.
@@ -130,7 +130,7 @@ struct Missions {
     float m = 0;
     if (veh(k))
       for (auto &e : gEvents.last)
-        if (e.type == EV_CRASH && ((e.who == car[k].i && e.by == DR_PLAYER) || (e.who == hero.veh && len2(flat(e.p - cars.v[car[k].i].p)) < 16)))
+        if (e.type == EV_CRASH && ((e.who == car[k].i && e.by == DR_PLAYER) || (e.who == gSeat->hero.veh && len2(flat(e.p - cars.v[car[k].i].p)) < 16)))
           m = std::max(m, e.mag);
     return m;
   }
@@ -156,7 +156,7 @@ struct Missions {
     }
     if (Vehicle *c = veh(k)) {
       pull = c->id;
-      if (hero.mode == PM_ENTER && (stuckT += DT) > 9) {
+      if (gSeat->hero.mode == PM_ENTER && (stuckT += DT) > 9) {
         float s;
         int l = gMap.nearest(c->p, &s, {0, 0, 0}, false, 40);
         stuckT = 0;
@@ -210,9 +210,9 @@ struct Missions {
     return false;
   }
   bool reach(int i) const {
-    if (i < 0 || hero.mode != PM_FOOT) return false;
+    if (i < 0 || gSeat->hero.mode != PM_FOOT) return false;
     const Vehicle &c = cars.v[i];
-    vec3 l = c.local(hero.p + vec3{0, .5f, 0}), h = c.s().half;
+    vec3 l = c.local(gSeat->hero.p + vec3{0, .5f, 0}), h = c.s().half;
     return c.on && !c.wrecked && (c.up().y > .35f || c.s().cls != VC_CAR) && len(c.v) < 7 && fabsf(l.x) < h.x + 2 && fabsf(l.z) < h.z + 2 && fabsf(l.y) < 2;
   }  // beside car i, and it can be got into
 
@@ -236,7 +236,7 @@ struct Missions {
     save.p = c->p;
     save.col = c->col;
     save.yaw = c->yaw();
-    save.heat = hero.heat;
+    save.heat = gSeat->hero.heat;
     std::copy(num, num + 8, save.num);
   }
   void resume() {
@@ -285,19 +285,19 @@ struct Missions {
     places.dip([this, m, go_] {
       const Def &d = DEF[m];
       vec3 p = d.at + yawDir(d.yaw) * (d.phone ? .9f : 2.f);
-      if (hero.veh >= 0) {
-        cars.v[hero.veh].driver = DR_NONE;
-        cars.v[hero.veh].in = VehCtl();
+      if (gSeat->hero.veh >= 0) {
+        cars.v[gSeat->hero.veh].driver = DR_NONE;
+        cars.v[gSeat->hero.veh].in = VehCtl();
       }
       W.stream(p, {0, 0, 0}, true);
       if (m == 0) {
         player.toFoot({-33, 0, -1}, 0);
         player.toBoard();
-        sk8.respawn(hero.p, 0);
+        sk8.respawn(gSeat->hero.p, 0);
       } else
         player.toFoot(Player::freeNear(onLand(p), p.y + .5f), wrapPi(d.yaw + PI));
-      gViewer.turnAll(hero.yaw);
-      hero.healAll();
+      gViewer.turnAll(gSeat->hero.yaw);
+      gSeat->hero.healAll();
       police.forgive();
       go_();
       if (save.m == m) resume();
@@ -321,7 +321,7 @@ struct Missions {
           c.in = VehCtl();
           c.in.brk = 1;
         }
-        if (len(c.p - hero.p) > 130) cars.remove(s.i);
+        if (len(c.p - gSeat->hero.p) > 130) cars.remove(s.i);
       }
       s = Slot();
     }
@@ -347,7 +347,7 @@ struct Missions {
     giftGone = false;
     if (gift.i >= 0 && cars.v[gift.i].on && cars.v[gift.i].gen == gift.gen) {
       cars.v[gift.i].mission = false;
-      if (gift.i != hero.veh) cars.remove(gift.i);
+      if (gift.i != gSeat->hero.veh) cars.remove(gift.i);
     }
     gift = Slot();
   }

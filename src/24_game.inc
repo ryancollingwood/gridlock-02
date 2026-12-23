@@ -117,17 +117,17 @@ struct Game {
     bool lost = false;
     for (auto &c : cars.v)
       if (c.on && !(fine(c.p) && fine(c.v) && fine(c.w) && fabsf(c.q.x) + fabsf(c.q.y) + fabsf(c.q.z) + fabsf(c.q.w) < 9)) {
-        lost |= hero.veh == c.id;
+        lost |= gSeat->hero.veh == c.id;
         cars.remove(c.id);
       }
     for (auto &q : life.npc)
       if (q.on && !(fine(q.p) && fine(q.v))) q.on = false;
-    if (lost || !(fine(hero.p) && fine(hero.v) && fabsf(hero.yaw) < 1e4f) ||
-        (hero.mode == PM_BOARD && !(fine(sk8.pos) && fine(sk8.vel) && fabsf(sk8.yaw) < 1e4f))) {
+    if (lost || !(fine(gSeat->hero.p) && fine(gSeat->hero.v) && fabsf(gSeat->hero.yaw) < 1e4f) ||
+        (gSeat->hero.mode == PM_BOARD && !(fine(sk8.pos) && fine(sk8.vel) && fabsf(sk8.yaw) < 1e4f))) {
       player.toFoot(Player::freeNear(well, well.y + 1), 0);
       player.board = true;
-    } else if (++n % 60 == 0 && hero.mode != PM_RAGDOLL)
-      well = hero.p;
+    } else if (++n % 60 == 0 && gSeat->hero.mode != PM_RAGDOLL)
+      well = gSeat->hero.p;
   }
   // Cars that were the traffic's, a job's, a lot's or a police unit's and are nobody's now. The traffic takes them away once they are out of sight; else every
   // one would stand about for ever in the place of another, and after hours of play the streets are empty.
@@ -138,7 +138,7 @@ struct Game {
     for (auto &c : cars.v) {
       if (!c.on) continue;
       if (traffic.slot[c.id]) had[c.id] = c.gen;
-      if (traffic.slot[c.id] || c.id == hero.veh || c.id == player.target) continue;
+      if (traffic.slot[c.id] || c.id == gSeat->hero.veh || c.id == player.target) continue;
       bool own = missions.gift.i == c.id && missions.gift.gen == c.gen;
       auto is = [&](int car, uint32_t gen) { own |= car == c.id && gen == c.gen; };
       for (auto &q : police.u)
@@ -187,10 +187,10 @@ struct Game {
     gEvents.flip();
     gDash.blips.clear();
     tellViewer();
-    player.lookAlong(norm(hero.mode == PM_BOARD ? yawDir(cam.yaw) : yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0}));
+    player.lookAlong(norm(gSeat->hero.mode == PM_BOARD ? yawDir(cam.yaw) : yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0}));
     stuntStep(DT);
     player.step(k, DT);
-    if (hero.mode == PM_BOARD) {
+    if (gSeat->hero.mode == PM_BOARD) {
       sk8.step(k);
       player.followBoard();
       if (sk8.towCan >= 0)
@@ -198,14 +198,14 @@ struct Game {
       else if (sk8.tow >= 0 && sk8.towT < 4)
         gDash.hint("[A] [D] Swing, [SPACE] jump, [E] let go", .25f);
     }
-    vec3 home = hero.p;
+    vec3 home = gSeat->hero.p;
     if (mode == TITLE) player.pretendAt(front.focus);  // on the title the city lives where the camera flies
-    traffic.step(DT, hero.p);
-    lots.step(hero.p);
+    traffic.step(DT, gSeat->hero.p);
+    lots.step(gSeat->hero.p);
     police.step(DT);
     cars.step(DT);
-    int h = life.step(DT, hero.p, hero.v, hero.mode == PM_BOARD && sk8.st == SK_BAIL);
-    if (h >= 0 && hero.mode == PM_BOARD) {
+    int h = life.step(DT, gSeat->hero.p, gSeat->hero.v, gSeat->hero.mode == PM_BOARD && sk8.st == SK_BAIL);
+    if (h >= 0 && gSeat->hero.mode == PM_BOARD) {
       sk8.bump(flat(life.npc[h].p - sk8.pos));
     }
     if (mode == TITLE)
@@ -219,7 +219,7 @@ struct Game {
     cur = Snap();
     cur.t = gTime;
     cur.hour = gEnv.hour;
-    if (hero.mode == PM_BOARD) sk8.write(cur);
+    if (gSeat->hero.mode == PM_BOARD) sk8.write(cur);
     player.write(cur);
     cars.write(cur);
     life.write(cur);
@@ -244,7 +244,7 @@ struct Game {
   }
   float wantRep = 0;
   void startReplay() {
-    if (mode != REPLAY && hero.mode == PM_BOARD && sk8.st != SK_GROUND && sk8.st != SK_BAIL) return;
+    if (mode != REPLAY && gSeat->hero.mode == PM_BOARD && sk8.st != SK_GROUND && sk8.st != SK_BAIL) return;
     if (mode != REPLAY) {
       const Moment *b = moments.best();
       again = b && b->id == clip.id;
@@ -304,9 +304,10 @@ struct Game {
       memset(in.hit, 0, sizeof in.hit);
       return;
     }  // the title, the pause menu and the big map
-    const bool stunt = in.down[K_OLLIE] || (hero.mode == PM_BOARD ? sk8.st != SK_GROUND || sk8.charging
-                                                                  : hero.mode == PM_BIKE && hero.veh >= 0 && gBikes[hero.veh].mode != BM_ROLL);
-    if (mode == PLAY && in.hit[K_METHOD] && !stunt && !hero.dead && !hero.busted) {
+    const bool stunt = in.down[K_OLLIE] || (gSeat->hero.mode == PM_BOARD ? sk8.st != SK_GROUND || sk8.charging
+                                                                  : gSeat->hero.mode == PM_BIKE && gSeat->hero.veh >= 0 &&
+                                                                      gBikes[gSeat->hero.veh].mode != BM_ROLL);
+    if (mode == PLAY && in.hit[K_METHOD] && !stunt && !gSeat->hero.dead && !gSeat->hero.busted) {
       in.hit[K_METHOD] = false;
       mode = PAUSE;
       front.openMap(true);
@@ -335,7 +336,7 @@ struct Game {
     }
     if (mode == PLAY && wantRep > 0) {
       wantRep -= dt;
-      if (hero.mode != PM_BOARD || (sk8.st == SK_GROUND && sk8.landT > .35f)) {
+      if (gSeat->hero.mode != PM_BOARD || (sk8.st == SK_GROUND && sk8.landT > .35f)) {
         wantRep = 0;
         startReplay();
       }
@@ -401,13 +402,13 @@ struct Game {
       cam.snapTo(cur);
       mcam.yaw = cam.yaw;
       v = View();
-      v.at = hero.p + vec3{0, 1.2f, 0};
+      v.at = gSeat->hero.p + vec3{0, 1.2f, 0};
       v.eye = v.at + vec3{-3, 1, 0};
     }
     if (mode == REPLAY || mode == PAUSE) memset(in.hit, 0, sizeof in.hit);
     in.any = false;
     in.mx = in.my = 0;
-    if (mode != REPLAY) W.stream(mode == TITLE ? front.focus : hero.p, hero.v);
+    if (mode != REPLAY) W.stream(mode == TITLE ? front.focus : gSeat->hero.p, gSeat->hero.v);
     return v;
   }
   void frame(float dt, GLuint fb, int pw, int ph, float scale) {

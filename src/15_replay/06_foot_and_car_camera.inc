@@ -44,7 +44,7 @@ struct ModeCam {
   }
   View update(const Snap &s, float dt) {
     const VehS *vs = (s.mode == PM_CAR || s.mode == PM_BIKE) && s.veh >= 0 && s.veh_[s.veh].kind >= 0 ? &s.veh_[s.veh] : nullptr;
-    const bool ended = hero.dead || hero.busted;
+    const bool ended = gSeat->hero.dead || gSeat->hero.busted;
     clock += dt;
     freeT -= dt;
     over = ended ? over + dt : 0;
@@ -169,8 +169,8 @@ struct ModeCam {
     }
     if (ended) {
       yaw = wrapPi(yaw + .22f * dt);
-      pitch = damp(pitch, hero.busted ? .22f : .62f, .9f, dt);
-      D = (vs ? 5 + big * 1.6f : hero.busted ? 3.4f : 3.6f) + over * .45f;
+      pitch = damp(pitch, gSeat->hero.busted ? .22f : .62f, .9f, dt);
+      D = (vs ? 5 + big * 1.6f : gSeat->hero.busted ? 3.4f : 3.6f) + over * .45f;
       wantSide = 0;
       wantFov = .95f;
       vy = yaw;

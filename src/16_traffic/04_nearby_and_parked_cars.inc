@@ -4,7 +4,7 @@ inline void Traffic::promote(vec3 c) {
   int other = 0;
   for (auto &v : cars.v) other += v.on && !slot[v.id];
   const int room = std::max(0, VEH_MAX - KEEP - other), most = std::max(0, room - std::min(kerb, room / 3));
-  const vec3 q = c + flat(hero.v) * .7f;
+  const vec3 q = c + flat(gSeat->hero.v) * .7f;
   static std::vector<std::pair<float, int>> o;
   o.clear();
   for (int i = 0; i < AG; i++) {
@@ -81,7 +81,7 @@ inline void Traffic::parked(vec3 c) {
         moving++;
     }
   const int room = std::max(0, VEH_MAX - KEEP - other), most = std::max(0, std::min(room - moving, std::max(room / 3, 6)));
-  const vec3 q = c + flat(hero.v) * .5f;
+  const vec3 q = c + flat(gSeat->hero.v) * .5f;
   static std::vector<std::pair<float, int>> o;
   o.clear();
   for (int i : near_) {
@@ -106,7 +106,7 @@ inline void Traffic::parked(vec3 c) {
       continue;
     float d = len(flat(k.p - q));
     for (auto &v : cars.v)
-      if (v.on && v.mode == VM_SIM && v.id != hero.veh && dot(v.v, v.v) > 9) d = std::min(d, len(flat(k.p - v.p - v.v * .4f)) + 8);
+      if (v.on && v.mode == VM_SIM && v.id != gSeat->hero.veh && dot(v.v, v.v) > 9) d = std::min(d, len(flat(k.p - v.p - v.v * .4f)) + 8);
     if (k.car >= 0) d *= .85f;
     if (d < 70 || k.car >= 0) o.push_back({d, i});
   }
@@ -130,7 +130,7 @@ inline void Traffic::parked(vec3 c) {
     if (free_ <= KEEP) break;
     const vec3 p = k.p;
     const float R = VEH[k.kind].half.x;
-    bool taken = len(flat(hero.p - p)) < 1.2f && !hero.riding();
+    bool taken = len(flat(gSeat->hero.p - p)) < 1.2f && !gSeat->hero.riding();
     for (auto &v : cars.v)
       if (v.on && fabsf(v.p.y - p.y) < 3 && len(flat(v.p - p)) < 9) {
         vec3 l = v.local(p), h = v.s().half;
@@ -152,14 +152,14 @@ inline void Traffic::parked(vec3 c) {
       stray.pop_back();
       continue;
     }
-    if (v.driver == DR_PLAYER || v.mission || stray[i].car == hero.veh || player.target == stray[i].car) {
+    if (v.driver == DR_PLAYER || v.mission || stray[i].car == gSeat->hero.veh || player.target == stray[i].car) {
       stray[i].t = gTime;
       i++;
       continue;
     }
     const float d = len(flat(v.p - c)), t = gTime - stray[i].t;
-    if (v.driver == DR_NONE && !v.stolen && !v.wrecked && t > 14 && d < 120 && hero.heat <= 0 && dot(v.v, v.v) < .1f && v.health > .35f &&
-        (v.s().cls != VC_CAR || v.up().y > .6f) && len(v.p - hero.p) > 4 && fetch(v.id)) {
+    if (v.driver == DR_NONE && !v.stolen && !v.wrecked && t > 14 && d < 120 && gSeat->hero.heat <= 0 && dot(v.v, v.v) < .1f && v.health > .35f &&
+        (v.s().cls != VC_CAR || v.up().y > .6f) && len(v.p - gSeat->hero.p) > 4 && fetch(v.id)) {
       stray[i] = stray.back();
       stray.pop_back();
       continue;

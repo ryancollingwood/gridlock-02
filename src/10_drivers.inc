@@ -12,10 +12,10 @@ static bool tileReady(vec3 p) {
 }
 // Can things appear or vanish at p without the player noticing? near: never closer than this.
 static bool unseen(vec3 p, float near = 45) {
-  vec3 e = hero.p + vec3{0, 2.2f, 0} - norm(flat(hero.look)) * 5.f, d = p + vec3{0, 1, 0} - e;
+  vec3 e = gSeat->hero.p + vec3{0, 2.2f, 0} - norm(flat(gSeat->hero.look)) * 5.f, d = p + vec3{0, 1, 0} - e;
   float l = len(d);
   if (l < near) return false;
-  if (l > 260 || dot(flat(d) / l, norm(flat(hero.look))) < .35f) return true;
+  if (l > 260 || dot(flat(d) / l, norm(flat(gSeat->hero.look))) < .35f) return true;
   return !W.clear(e, p + vec3{0, 1.2f, 0}) && !W.clear(e, p + vec3{0, 3, 0});
 }
 

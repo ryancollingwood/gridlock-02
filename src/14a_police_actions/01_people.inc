@@ -2,9 +2,9 @@
 static float pilotRisk(int slot, vec3 &p, vec3 &v) {
   if (slot > NPC_ALL) return -1;
   if (slot == NPC_ALL) {
-    if (hero.mode != PM_FOOT && hero.mode != PM_BOARD && hero.mode != PM_RAGDOLL) return 0;
-    p = hero.p;
-    v = hero.v;
+    if (gSeat->hero.mode != PM_FOOT && gSeat->hero.mode != PM_BOARD && gSeat->hero.mode != PM_RAGDOLL) return 0;
+    p = gSeat->hero.p;
+    v = gSeat->hero.v;
     return .45f;
   }
   const auto &n = life.npc[slot];
@@ -89,7 +89,7 @@ void Police::say(Actor &n, const char *s, float t) {
   if (n.sayT > 0) return;
   n.say = s;
   n.sayT = t;
-  if (len(n.p - hero.p) < 30) noiseAt(SX_SHOUT, n.p + vec3{0, 1.6f, 0}, .5f, n.look.fem ? 1.5f : r.r(.86f, 1.05f));
+  if (len(n.p - gSeat->hero.p) < 30) noiseAt(SX_SHOUT, n.p + vec3{0, 1.6f, 0}, .5f, n.look.fem ? 1.5f : r.r(.86f, 1.05f));
 }
 
 // Somebody strikes or shoots one of them. dmg 0..1 of an ordinary man's health.

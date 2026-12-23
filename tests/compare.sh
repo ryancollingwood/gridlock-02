@@ -4,7 +4,7 @@
 #   tests/compare.sh <commit>     the working copy against that commit
 # When both compile to the same program nothing needs playing; ALWAYS_PLAY=1 does it all the same.
 # World, sound and picture must match exactly.
-# The harness of the working copy is used for both. Compare only on one machine: other compilers may round differently.
+# The harness of the working copy is used for both, if it compiles with both. Compare only on one machine: other compilers may round differently.
 cd "$(dirname "$0")/.." || exit 1
 ref=${1:-HEAD}
 git rev-parse --verify --quiet "$ref^{commit}" >/dev/null || { echo "no such commit: $ref" >&2; exit 2; }
@@ -19,7 +19,10 @@ build() {  # <folder with gridlock.cpp> <program>
     -framework CoreGraphics -framework AudioToolbox
 }
 echo "building $ref and the working copy"
-build "$out/old" "$out/a" & a=$!
+# A harness that uses names which the old version does not have yet cannot be built with it: then each version gets its own.
+{ build "$out/old" "$out/a" 2>"$out/a.log" || {
+  echo "the harness of the working copy does not fit $ref; using the one from there"
+  git show "$ref:tests/harness.cpp" >"$out/old/tests/harness.cpp" && build "$out/old" "$out/a"; }; } & a=$!
 build . "$out/b" & b=$!
 wait $a && wait $b || exit 1
 

@@ -152,7 +152,7 @@ static void upkeep(Vehicle &c, float dt) {
     c.lights = (c.lights & ~VL_HORN) | (c.stuck > 0 ? VL_HORN : 0);
   }
   if (c.health > .4f && !c.wrecked && c.fireT <= 0 && c.boil <= 0) return;
-  bool nearby = len(c.p - hero.p) < 170;
+  bool nearby = len(c.p - gSeat->hero.p) < 170;
   const VehSpec &s = c.s();
   bool rear = c.kind == VK_BUS;
   vec3 e = {s.half.x * (rear ? -.85f : .68f), s.cy + s.half.y * (rear ? .2f : s.cls == VC_CAR ? .2f : 0), 0};

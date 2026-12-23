@@ -37,7 +37,7 @@ static void film(View &v) {
     d = D > .3f ? d / D : yawDir(missions.act[missions.with].yaw);
     vec3 sd{-d.z, 0, d.x};
     int k = (int)missions.beat;
-    const Vehicle *in = hero.mode == PM_CAR && hero.veh >= 0 ? &cars.v[hero.veh] : nullptr;
+    const Vehicle *in = gSeat->hero.mode == PM_CAR && gSeat->hero.veh >= 0 ? &cars.v[gSeat->hero.veh] : nullptr;
     bool wide = k == 1, over = !wide && !in && k % 3 == 0 && D > 1 && D < 5;
     float push = missions.beatT * .05f;
     vec3 mid = (S_ + O) * .5f, eye, at;

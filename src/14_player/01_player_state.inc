@@ -61,8 +61,8 @@ struct Player {
         mouseT = 0;  // aimAt: the point being aimed at; camEye: written by the camera; turn: aiming with the keys alone, left and right turn the camera
 
   static float axis(const Input &in, Key a, Key b) { return (in.down[a] ? 1.f : 0) - (in.down[b] ? 1.f : 0); }
-  vec3 base() const { return hero.p + vec3{0, visY, 0}; }
-  Skel world(const Skel &l) const { return moved(l, {0, 0, 0}, 0, base() + slide, hero.yaw); }
+  vec3 base() const { return gSeat->hero.p + vec3{0, visY, 0}; }
+  Skel world(const Skel &l) const { return moved(l, {0, 0, 0}, 0, base() + slide, gSeat->hero.yaw); }
   void blend(float d) {
     from = loc;
     mixT = 0;
@@ -70,8 +70,8 @@ struct Player {
   }
   vec3 slide;  // where the body is still seen, relative to where he is
   void shift(vec3 p) {
-    slide += hero.p - p;
-    hero.p = p;
+    slide += gSeat->hero.p - p;
+    gSeat->hero.p = p;
   }  // elsewhere at once, but the body is seen to slide there
   void go(Act a, float d = 0, float b = .12f) {
     act = a;
@@ -80,17 +80,17 @@ struct Player {
     blend(b);
   }
   void mode(PMode m) {
-    hero.mode = m;
+    gSeat->hero.mode = m;
     sinceMode = 0;
     deckBuf = 0;
   }
 
   // ---- changing over from one way of getting about to another ----
   void place(vec3 p, float yaw) {
-    hero.p = p;
-    hero.p.y = floorAt(p, p.y + .5f);
-    hero.v = hv = {0, 0, 0};
-    hero.yaw = yaw;
+    gSeat->hero.p = p;
+    gSeat->hero.p.y = floorAt(p, p.y + .5f);
+    gSeat->hero.v = hv = {0, 0, 0};
+    gSeat->hero.yaw = yaw;
     vy = visY = 0;
     ground = true;
     plat = -1;
@@ -98,18 +98,18 @@ struct Player {
     footL = footR = 0;
     lean = acc = 0;
   }
-  void face(float yaw) { hero.yaw = yaw; }
-  void lookAlong(vec3 d) { hero.look = d; }  // where the camera points, once a tick
+  void face(float yaw) { gSeat->hero.yaw = yaw; }
+  void lookAlong(vec3 d) { gSeat->hero.look = d; }  // where the camera points, once a tick
   void followBoard() {
-    hero.p = sk8.pos;
-    hero.v = sk8.vel;
-    hero.yaw = sk8.yaw;
+    gSeat->hero.p = sk8.pos;
+    gSeat->hero.v = sk8.vel;
+    gSeat->hero.yaw = sk8.yaw;
   }  // while he skates, Skater knows where he is
-  void pretendAt(vec3 p) { hero.p = p; }  // for everything that keeps to his surroundings; nothing else about him changes
+  void pretendAt(vec3 p) { gSeat->hero.p = p; }  // for everything that keeps to his surroundings; nothing else about him changes
   void toFoot(vec3 p, float yaw) {
     mode(PM_FOOT);
     slide = {0, 0, 0};
-    hero.veh = -1;
+    gSeat->hero.veh = -1;
     place(p, yaw);
     act = A_MOVE;
     actT = 0;
@@ -121,13 +121,13 @@ struct Player {
     sk = world(loc);
   }
   void toBoard() {
-    float v = std::min(len(flat(hero.v)), 7.f);
+    float v = std::min(len(flat(gSeat->hero.v)), 7.f);
     mode(PM_BOARD);
     board = true;
     aiming = false;
     aimW = 0;
-    sk8.respawn(hero.p, hero.yaw);
-    sk8.vel = yawDir(hero.yaw) * std::max(v, 1.2f);
+    sk8.respawn(gSeat->hero.p, gSeat->hero.yaw);
+    sk8.vel = yawDir(gSeat->hero.yaw) * std::max(v, 1.2f);
     sk8.fade = 1;
     sk8.pushT = .10f;
     sk8.manDead = true;
@@ -137,11 +137,11 @@ struct Player {
     vec3 v = flat(sk8.vel);
     float y = sk8.yaw;
     Skel k = sk8.sk;
-    hero.v = v;
+    gSeat->hero.v = v;
     toFoot(sk8.pos, y);
     hv = v;
     board = true;
-    loc = moved(k, hero.p, y, {0, 0, 0}, 0);
+    loc = moved(k, gSeat->hero.p, y, {0, 0, 0}, 0);
     blend(.28f);
     snd.play(SX_CATCH, .6f);
   }
@@ -161,7 +161,7 @@ struct Player {
     c.lane = -1;
     c.locked = false;
     c.in = VehCtl();
-    hero.veh = target;
+    gSeat->hero.veh = target;
     mode(c.s().cls == VC_CAR ? PM_CAR : PM_BIKE);
     wire = c.engine || c.s().cls == VC_BICYCLE ? 0 : .5f;
     c.engine = c.s().cls != VC_BICYCLE;
@@ -174,23 +174,23 @@ struct Player {
     target = -1;
   }
   void exit() {
-    if (hero.veh >= 0) beginExit();
+    if (gSeat->hero.veh >= 0) beginExit();
   }
   // Knocked off his feet, or off whatever he was riding. v: speed of the body in the world.
   void thrown(vec3 v, vec3 spin = {0, 0, 0}, int skip = -1) {
-    if (hero.mode == PM_RAGDOLL && rag.upT < 0) {
+    if (gSeat->hero.mode == PM_RAGDOLL && rag.upT < 0) {
       rag.hit(rag.p[J_CHEST], v - rag.vel());
       return;
     }
-    if (hero.veh >= 0) {
-      Vehicle &c = cars.v[hero.veh];
+    if (gSeat->hero.veh >= 0) {
+      Vehicle &c = cars.v[gSeat->hero.veh];
       c.driver = DR_NONE;
       c.in = VehCtl();
-      skip = hero.veh;
-      hero.veh = -1;
+      skip = gSeat->hero.veh;
+      gSeat->hero.veh = -1;
     }
-    if (hero.mode == PM_ENTER) stopEnter();
-    if (hero.mode == PM_BOARD) {
+    if (gSeat->hero.mode == PM_ENTER) stopEnter();
+    if (gSeat->hero.mode == PM_BOARD) {
       sk = sk8.sk;
       sk8.cb = Combo();
       board = true;

@@ -104,8 +104,9 @@ struct Print {
 };
 static void printWorld(Print &o, const View &v) {
   o.add(gTime), o.add(gEnv.hour), o.add(game.mode);
-  o.add(hero.mode), o.add(hero.p), o.add(hero.v), o.add(hero.yaw), o.add(hero.veh), o.add(hero.hp), o.add(hero.armor), o.add(hero.heat);
-  o.add(hero.cash), o.add(hero.weapon), o.add(hero.dead), o.add(hero.busted);
+  o.add(gSeat->hero.mode), o.add(gSeat->hero.p), o.add(gSeat->hero.v), o.add(gSeat->hero.yaw), o.add(gSeat->hero.veh), o.add(gSeat->hero.hp),
+      o.add(gSeat->hero.armor), o.add(gSeat->hero.heat);
+  o.add(gSeat->hero.cash), o.add(gSeat->hero.weapon), o.add(gSeat->hero.dead), o.add(gSeat->hero.busted);
   o.add(sk8.st), o.add(sk8.pos), o.add(sk8.vel), o.add(sk8.yaw), o.add(sk8.score);
   o.add(v.eye), o.add(v.at), o.add(v.fov);
   for (auto &c : cars.v)
@@ -159,7 +160,7 @@ static void jumpTo(vec3 p, float top) {
   player.toFoot(Player::freeNear(p, top), 0);
   player.board = true;
 }
-static Vehicle *ride() { return hero.riding() && hero.veh >= 0 ? &cars.v[hero.veh] : nullptr; }
+static Vehicle *ride() { return gSeat->hero.riding() && gSeat->hero.veh >= 0 ? &cars.v[gSeat->hero.veh] : nullptr; }
 // Drives with the keys a player has. The way is found by the Pilot that steers the game's own racers.
 struct Chauffeur {
   Pilot ai;
@@ -214,11 +215,11 @@ struct JobBot {
     job = m;
     stage = missions.st;
     if (f % 30 == 0) game.in.hit[K_OK] = true;
-    hero.hp = 1;
-    if (hero.heat > 0 && t > 8) police.clear();
+    gSeat->hero.hp = 1;
+    if (gSeat->hero.heat > 0 && t > 8) police.clear();
     if (missions.talking() || places.busy() || game.mode != Game::PLAY || f % 90 != 45) return;
     const int want = missions.pull;
-    if (!ride() && want >= 0 && cars.v[want].on && cars.v[want].mission && !cars.v[want].wrecked && hero.mode == PM_FOOT) {
+    if (!ride() && want >= 0 && cars.v[want].on && cars.v[want].mission && !cars.v[want].wrecked && gSeat->hero.mode == PM_FOOT) {
       W.stream(cars.v[want].p, {0, 0, 0}, true);
       player.enter(want);
     } else if (gDash.goalOn) {
@@ -227,7 +228,7 @@ struct JobBot {
       if (Vehicle *c = ride()) {
         c->p = {g.x, W.ground(g.x, g.z, g.y + 3).y + .3f, g.z};
         c->v = c->w = {0, 0, 0};
-      } else if (hero.mode == PM_FOOT || hero.mode == PM_BOARD)
+      } else if (gSeat->hero.mode == PM_FOOT || gSeat->hero.mode == PM_BOARD)
         jumpTo(g, g.y + 3);
     }
     if (t > 14 || total > 75) {
@@ -259,7 +260,7 @@ static void testGame(const std::string &mode, int seed, float seconds) {
       if (t->state == Tile::LIVE) W.drop(*t);
     W.stop = false;
     W.pool.emplace_back([] { W.run(); });
-    W.stream(hero.p, {0, 0, 0}, true);
+    W.stream(gSeat->hero.p, {0, 0, 0}, true);
   }
   front.leave();
   game.mode = Game::PLAY;
@@ -303,10 +304,10 @@ static void testGame(const std::string &mode, int seed, float seconds) {
     if (drive) {
       if (f % 300 == 299) snd.tune(1 + f / 300 % (ST_N - 1));
       if (chase) {
-        hero.heat = std::max(hero.heat, std::min(5.f, 1.f + f / 720));
-        if (hero.hp < .3f) hero.hp = 1;
+        gSeat->hero.heat = std::max(gSeat->hero.heat, std::min(5.f, 1.f + f / 720));
+        if (gSeat->hero.hp < .3f) gSeat->hero.hp = 1;
       }
-      if (game.mode == Game::PLAY && !hero.dead && !hero.busted && hero.mode != PM_ENTER) chauffeur.step(r, F);
+      if (game.mode == Game::PLAY && !gSeat->hero.dead && !gSeat->hero.busted && gSeat->hero.mode != PM_ENTER) chauffeur.step(r, F);
     } else if (jobs) {
       if (f % per == 0) {
         if (game.mode == Game::REPLAY) game.endReplay();
@@ -314,18 +315,19 @@ static void testGame(const std::string &mode, int seed, float seconds) {
       }
       bot.step(f, F);
     } else if (f % 900 == 899 && game.mode == Game::PLAY) {
-      hero.cash = 5000;
-      for (int &a : hero.ammo) a = 200;
+      gSeat->hero.cash = 5000;
+      for (int &a : gSeat->hero.ammo) a = 200;
       jumpTo({r.r(-1700, 1800), 0, r.r(-1300, 1000)}, 60);
     }
 
     const auto t0 = std::chrono::steady_clock::now();
-    if (trace) W.stream(W.hold ? game.shown.pos : hero.p, W.hold ? vec3() : hero.v, true);  // or the picture would show how far the loading thread has come
+    // or the picture would show how far the loading thread has come
+    if (trace) W.stream(W.hold ? game.shown.pos : gSeat->hero.p, W.hold ? vec3() : gSeat->hero.v, true);
     std::vector<bool> had;
     for (auto &t : W.tile) had.push_back(t->state == Tile::LIVE);
     const View v = game.advance(F);
     if (trace) {  // a tile asked for just now fades in from this moment, whether or not the loading thread has already finished it
-      W.stream(W.hold ? game.shown.pos : hero.p, W.hold ? vec3() : hero.v, true);
+      W.stream(W.hold ? game.shown.pos : gSeat->hero.p, W.hold ? vec3() : gSeat->hero.v, true);
       for (size_t i = 0; i < W.tile.size(); i++)
         if (W.tile[i]->state == Tile::LIVE && !had[i]) W.tile[i]->swap = gTime;
     }
@@ -349,7 +351,7 @@ static void testGame(const std::string &mode, int seed, float seconds) {
       picture.raw(px.data(), px.size());
       fprintf(trace, "%d %016llx %016llx %016llx\n", f, (unsigned long long)world.h, (unsigned long long)noise.h, (unsigned long long)picture.h);
     }
-    check(Game::fine(hero.p) && Game::fine(v.eye) && Game::fine(v.at), fmt("frame %d: player and camera are somewhere", f));
+    check(Game::fine(gSeat->hero.p) && Game::fine(v.eye) && Game::fine(v.at), fmt("frame %d: player and camera are somewhere", f));
     if (f % 60 == 0) check(glGetError() == GL_NO_ERROR, fmt("frame %d: no OpenGL error", f));
   }
   if (audio) {

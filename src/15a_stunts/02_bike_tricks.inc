@@ -76,7 +76,7 @@ static void stuntStep(float dt) {
   static bool held = false;
   stuntWatch(dt);
   sk8.tick = gPast.count;
-  if (hero.mode == PM_BOARD) return;
+  if (gSeat->hero.mode == PM_BOARD) return;
   sk8.bannerT += dt;
   sk8.lastBankT += dt;
   sk8.shake = damp(sk8.shake, 0, 5, dt);
@@ -84,8 +84,9 @@ static void stuntStep(float dt) {
   while (!sk8.pops.empty() && sk8.pops[0].t > sk8.pops[0].life) sk8.pops.erase(sk8.pops.begin());
   sk8.manual = false;
   sk8.st = SK_GROUND;
-  sk8.pos = hero.p;
-  const Bike *b = hero.mode == PM_BIKE && hero.veh >= 0 && gBikes[hero.veh].gen == cars.v[hero.veh].gen ? &gBikes[hero.veh] : nullptr;
+  sk8.pos = gSeat->hero.p;
+  const Bike *b = gSeat->hero.mode == PM_BIKE && gSeat->hero.veh >= 0 &&
+      gBikes[gSeat->hero.veh].gen == cars.v[gSeat->hero.veh].gen ? &gBikes[gSeat->hero.veh] : nullptr;
   bool busy = false;
   if (b) {
     if (b->mode == BM_GRIND) {
@@ -95,7 +96,7 @@ static void stuntStep(float dt) {
     }
     if (b->man) {
       sk8.manual = true;
-      sk8.mBal = b->man > 0 && cars.v[hero.veh].s().cls == VC_MOTO ? b->mBal : -b->mBal;
+      sk8.mBal = b->man > 0 && cars.v[gSeat->hero.veh].s().cls == VC_MOTO ? b->mBal : -b->mBal;
       busy = true;
     }
     if (b->mode == BM_AIR || b->mode == BM_WALL || b->burn > .5f || b->slideD > 6) busy = true;
@@ -112,12 +113,12 @@ static void stuntStep(float dt) {
     int m = sk8.cb.mult;
     sk8.bank();
     sk8.rec.valid = false;
-    if (hero.mode == PM_CAR && v >= 200) {
-      hero.earn(v / 10);
+    if (gSeat->hero.mode == PM_CAR && v >= 200) {
+      gSeat->hero.earn(v / 10);
       if (m > 1) gDash.say(fmt("STYLE x%d", m), "+$" + commas(v / 10), 0x7ae0ff, 2.6f);
       snd.play(SX_CASH, .4f);
     }
-    gEvents.push(EV_TRICK, hero.p, (float)v, hero.veh, 0);
+    gEvents.push(EV_TRICK, gSeat->hero.p, (float)v, gSeat->hero.veh, 0);
   }
 }
 

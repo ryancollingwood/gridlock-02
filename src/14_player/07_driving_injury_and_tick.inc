@@ -1,8 +1,8 @@
   // ---- at the wheel ----
   void driving(const Input &in, float dt) {
-    Vehicle &c = cars.v[hero.veh];
+    Vehicle &c = cars.v[gSeat->hero.veh];
     if (!c.on) {
-      toFoot(freeNear(hero.p, hero.p.y + 1), hero.yaw);
+      toFoot(freeNear(gSeat->hero.p, gSeat->hero.p.y + 1), gSeat->hero.yaw);
       return;
     }
     if (in.hit[K_ENTER] && sinceMode > .3f) {
@@ -14,7 +14,7 @@
     const bool two = c.s().cls != VC_CAR, air = !(c.contact[0] || c.contact[1] || c.contact[2] || c.contact[3]);
     VehCtl k;
     float v = c.speed(), go_ = axis(in, K_UP, K_DOWN);
-    if (wire <= 0 && !hero.dead) {
+    if (wire <= 0 && !gSeat->hero.dead) {
       if (go_ > 0) {
         if (v < -1.5f)
           k.brk = 1;
@@ -43,9 +43,9 @@
       c.v = c.w = {0, 0, 0};
     }
     c.in = two ? bikeCtl(in, c) : k;
-    hero.p = two ? bikePos(c) : c.p;
-    hero.v = c.v;
-    hero.yaw = two ? bikeHeading(c) : c.yaw();
+    gSeat->hero.p = two ? bikePos(c) : c.p;
+    gSeat->hero.v = c.v;
+    gSeat->hero.yaw = two ? bikeHeading(c) : c.yaw();
     if (two && waterY(c.p.x, c.p.z) > c.p.y + .4f)
       thrown(c.v * .6f);
     else if (waterY(c.p.x, c.p.z) > c.p.y + c.s().cy + c.s().half.y * .9f) {
@@ -53,9 +53,9 @@
       p.y = waterY(p.x, p.z) - 1.3f;
       c.driver = DR_NONE;
       c.in = VehCtl();
-      int i = hero.veh;
-      hero.veh = -1;
-      hero.p = p;
+      int i = gSeat->hero.veh;
+      gSeat->hero.veh = -1;
+      gSeat->hero.p = p;
       vy = 0;
       swim0();
       ignoreCar = i;
@@ -67,39 +67,39 @@
   void limp(const Input &in, float dt) {
     rag.slam = 0;
     rag.step(dt);
-    rag.slam = std::min(rag.slam, 2 + 1.25f * fabsf(hero.v.y) + .4f * len(flat(hero.v)));
+    rag.slam = std::min(rag.slam, 2 + 1.25f * fabsf(gSeat->hero.v.y) + .4f * len(flat(gSeat->hero.v)));
     if (rag.upT < 0) {
-      hero.p = rag.p[J_PELVIS] - vec3{0, .13f, 0};
-      hero.v = rag.vel();
-      if (rag.slam > 9 && shake < .3f && !hero.dead) {
-        hero.hurt((rag.slam - 9) * .035f);
+      gSeat->hero.p = rag.p[J_PELVIS] - vec3{0, .13f, 0};
+      gSeat->hero.v = rag.vel();
+      if (rag.slam > 9 && shake < .3f && !gSeat->hero.dead) {
+        gSeat->hero.hurt((rag.slam - 9) * .035f);
         rag.slam = 0;
         shake = std::max(shake, .5f);
         snd.play(SX_BAIL, .7f);
       }
       vec3 up = rag.p[J_CHEST] - rag.p[J_PELVIS];
-      if (len(flat(up)) > .1f) hero.yaw = lerpAng(hero.yaw, atan2f(up.z, up.x), 1 - expf(-3 * dt));
-      if (hero.dead) return;
+      if (len(flat(up)) > .1f) gSeat->hero.yaw = lerpAng(gSeat->hero.yaw, atan2f(up.z, up.x), 1 - expf(-3 * dt));
+      if (gSeat->hero.dead) return;
       bool hurry = false;
       for (int k = K_UP; k <= K_MANUAL; k++) hurry |= in.hit[k];
-      float wy = waterY(hero.p.x, hero.p.z);
-      if (rag.wet && rag.t > 1 && wy - W.ground(hero.p.x, hero.p.z, hero.p.y + .5f).y > 1.1f) {
-        hero.p.y = wy - 1.3f;
-        loc = moved(rag.raw(), hero.p, hero.yaw, {0, 0, 0}, 0);
+      float wy = waterY(gSeat->hero.p.x, gSeat->hero.p.z);
+      if (rag.wet && rag.t > 1 && wy - W.ground(gSeat->hero.p.x, gSeat->hero.p.z, gSeat->hero.p.y + .5f).y > 1.1f) {
+        gSeat->hero.p.y = wy - 1.3f;
+        loc = moved(rag.raw(), gSeat->hero.p, gSeat->hero.yaw, {0, 0, 0}, 0);
         vy = 0;
         swim0();
         return;
       }
-      if (rag.settled() || (hurry && rag.t > .9f && len(hero.v) < 1.2f)) {
+      if (rag.settled() || (hurry && rag.t > .9f && len(gSeat->hero.v) < 1.2f)) {
         rag.rise();
-        hero.yaw = rag.yaw;
+        gSeat->hero.yaw = rag.yaw;
         if (!roomAt(rag.foot)) rag.foot = freeNear(rag.foot, rag.foot.y + .8f);
       }
       return;
     }
-    hero.v = {0, 0, 0};
-    hero.p = damp(hero.p, rag.foot, 6, dt);
-    hero.yaw = rag.yaw;
+    gSeat->hero.v = {0, 0, 0};
+    gSeat->hero.p = damp(gSeat->hero.p, rag.foot, 6, dt);
+    gSeat->hero.yaw = rag.yaw;
     bool go_ = len(wish(in)) > .1f;
     if (rag.standing() || (go_ && rag.upT > 1.02f)) {
       vec3 f = rag.foot;
@@ -108,7 +108,7 @@
       toFoot(f, y);
       loc = k;
       blend(.2f);
-      if (!roomAt(hero.p)) shift(freeNear(hero.p, hero.p.y + 1));
+      if (!roomAt(gSeat->hero.p)) shift(freeNear(gSeat->hero.p, gSeat->hero.p.y + 1));
     }
   }
   // The end of the road: hospital or police station.
@@ -134,35 +134,35 @@
   }
   float black() const { return fadeT; }  // 0 clear .. 1 black, for the camera
   void ending(float dt) {
-    hero.deadT += dt;
-    if (hero.dead && hero.mode != PM_RAGDOLL && hero.mode != PM_CAR) thrown(hero.v * .6f);
-    if (hero.mode == PM_CAR) {
-      cars.v[hero.veh].in = VehCtl();
-      cars.v[hero.veh].in.brk = .6f;
+    gSeat->hero.deadT += dt;
+    if (gSeat->hero.dead && gSeat->hero.mode != PM_RAGDOLL && gSeat->hero.mode != PM_CAR) thrown(gSeat->hero.v * .6f);
+    if (gSeat->hero.mode == PM_CAR) {
+      cars.v[gSeat->hero.veh].in = VehCtl();
+      cars.v[gSeat->hero.veh].in.brk = .6f;
     }
-    fadeT = smooth(2.9f, 3.7f, hero.deadT);
-    if (hero.deadT < 3.9f) return;
-    bool law = hero.busted;
-    const Refuge &q = refuge(hero.p, law);
-    if (hero.veh >= 0) {
-      Vehicle &c = cars.v[hero.veh];
+    fadeT = smooth(2.9f, 3.7f, gSeat->hero.deadT);
+    if (gSeat->hero.deadT < 3.9f) return;
+    bool law = gSeat->hero.busted;
+    const Refuge &q = refuge(gSeat->hero.p, law);
+    if (gSeat->hero.veh >= 0) {
+      Vehicle &c = cars.v[gSeat->hero.veh];
       c.driver = DR_NONE;
       c.in = VehCtl();
       c.in.hand = true;
     }
-    if (hero.mode == PM_ENTER) stopEnter();
-    hero.dead = hero.busted = false;
-    hero.deadT = 0;
-    hero.hp = 1;
-    hero.armor = 0;
+    if (gSeat->hero.mode == PM_ENTER) stopEnter();
+    gSeat->hero.dead = gSeat->hero.busted = false;
+    gSeat->hero.deadT = 0;
+    gSeat->hero.hp = 1;
+    gSeat->hero.armor = 0;
     police.forgive();
-    hero.stamina = 1;
-    hero.cash -= std::min(hero.cash / 2, std::max(100L, std::min(500L, hero.cash / 10)));
+    gSeat->hero.stamina = 1;
+    gSeat->hero.cash -= std::min(gSeat->hero.cash / 2, std::max(100L, std::min(500L, gSeat->hero.cash / 10)));
     for (int i = 1; i < WP_N; i++) {
-      hero.has[i] = false;
-      hero.ammo[i] = 0;
+      gSeat->hero.has[i] = false;
+      gSeat->hero.ammo[i] = 0;
     }
-    hero.weapon = WP_FISTS;
+    gSeat->hero.weapon = WP_FISTS;
     W.stream(q.p, {0, 0, 0}, true);
     vec3 p = freeNear(q.p, q.p.y + 1.2f);
     toFoot(p, q.yaw);
@@ -170,41 +170,41 @@
   }
   void events() {
     for (auto &e : gEvents.last) {
-      if (e.type == EV_BAIL && hero.veh >= 0 && e.who == hero.veh) {
-        vec3 u = gBikes[hero.veh].fling * .95f;
-        const int car = gBikes[hero.veh].over;
+      if (e.type == EV_BAIL && gSeat->hero.veh >= 0 && e.who == gSeat->hero.veh) {
+        vec3 u = gBikes[gSeat->hero.veh].fling * .95f;
+        const int car = gBikes[gSeat->hero.veh].over;
         thrown(u + vec3{0, (car < 0 ? 1.5f : 3.4f) + std::min(3.f, e.mag * .08f), 0},
-               cross(vec3{0, 1, 0}, norm(flat(u) + yawDir(hero.yaw) * .01f)) * std::min(6.f, e.mag * .35f));
+               cross(vec3{0, 1, 0}, norm(flat(u) + yawDir(gSeat->hero.yaw) * .01f)) * std::min(6.f, e.mag * .35f));
         rag.over = car;
-      } else if (e.type == EV_CRASH && hero.veh >= 0 && e.who == hero.veh) {
-        Vehicle &c = cars.v[hero.veh];
+      } else if (e.type == EV_CRASH && gSeat->hero.veh >= 0 && e.who == gSeat->hero.veh) {
+        Vehicle &c = cars.v[gSeat->hero.veh];
         const float jolt = e.mag * (c.s().mass > 4000 ? .55f : 1);
         shake = std::max(shake, sat(jolt / 16));
-        if (jolt > 8) hero.hurt((jolt - 8) * .008f);
-        if (hero.mode == PM_CAR && jolt > 27 && dot(c.local(e.p), vec3{1, 0, 0}) > 0) {
+        if (jolt > 8) gSeat->hero.hurt((jolt - 8) * .008f);
+        if (gSeat->hero.mode == PM_CAR && jolt > 27 && dot(c.local(e.p), vec3{1, 0, 0}) > 0) {
           c.broken |= 1u << VP_GLASS_F;
           sk = headFirst(seated(c, look), c.right());
           fx.shards(c.at({c.s().half.x * .3f, c.s().cy + c.s().half.y * .6f, 0}), c.fwd() * 6, 40);
           thrown(c.fwd() * (e.mag * .62f) + vec3{0, 3.6f, 0}, c.right() * -2.5f);
         }
-      } else if (e.type == EV_PUNCH && e.who == PED_HERO && !hero.dead) {
-        hero.hurt(e.mag * .02f);
+      } else if (e.type == EV_PUNCH && e.who == PED_HERO && !gSeat->hero.dead) {
+        gSeat->hero.hurt(e.mag * .02f);
         shake = std::max(shake, sat(e.mag * .12f));
-        if (e.mag > 4 && hero.veh < 0) thrown(norm(flat(hero.p - e.p)) * (e.mag * .9f) + vec3{0, .8f, 0});
-      } else if (e.type == EV_JACK && e.by > 0 && e.who == hero.veh && hero.mode == PM_CAR) {
-        Vehicle &c = cars.v[hero.veh];
+        if (e.mag > 4 && gSeat->hero.veh < 0) thrown(norm(flat(gSeat->hero.p - e.p)) * (e.mag * .9f) + vec3{0, .8f, 0});
+      } else if (e.type == EV_JACK && e.by > 0 && e.who == gSeat->hero.veh && gSeat->hero.mode == PM_CAR) {
+        Vehicle &c = cars.v[gSeat->hero.veh];
         float s = sgn(dot(e.p - c.p, c.right()));
         thrown(c.v + c.right() * (3.2f * s) + vec3{0, .9f, 0});
       } else if (e.type == EV_EXPLODE) {
-        vec3 d = hero.p + vec3{0, .8f, 0} - e.p;
+        vec3 d = gSeat->hero.p + vec3{0, .8f, 0} - e.p;
         float l = len(d);
-        bool in_ = hero.veh >= 0 && e.who == hero.veh;
+        bool in_ = gSeat->hero.veh >= 0 && e.who == gSeat->hero.veh;
         if (in_) {
-          hero.hurt(3);
+          gSeat->hero.hurt(3);
           thrown(vec3{r.r(-2, 2), 6, r.r(-2, 2)}, r.dir() * 4);
-        } else if (l < 9 && hero.mode != PM_CAR) {
+        } else if (l < 9 && gSeat->hero.mode != PM_CAR) {
           float k = 1 - l / 9;
-          hero.hurt(k * 1.1f);
+          gSeat->hero.hurt(k * 1.1f);
           shake = std::max(shake, k);
           if (k > .2f) thrown(norm(d) * (4 + 9 * k) + vec3{0, 3 * k, 0}, r.dir() * 5);
         }
@@ -213,7 +213,7 @@
   }
   void aboard(const Input &in) {  // while skating: watch for the keys that end it, and for traffic
     if (in.hit[K_ENTER] && sinceMode > .25f && (sk8.st == SK_GROUND || sk8.st == SK_BAIL)) {
-      hero.p = sk8.pos;
+      gSeat->hero.p = sk8.pos;
       int i = canEnter();
       if (i >= 0) {
         if (sk8.st == SK_BAIL) {
@@ -258,7 +258,7 @@
         }
         float close = dot(cv - sk8.vel, f), own = dot(cv, f);
         if (close > 4 && own > 2.6f) {
-          hero.hurt(std::max(0.f, close - 5) * .03f);
+          gSeat->hero.hurt(std::max(0.f, close - 5) * .03f);
           gEvents.push(EV_PED_HIT, at, close, -2, c.driver);
           snd.play(SX_CRASH, .4f, 0, 1.2f);
           thrown(f * (own * 1.05f) + vec3{0, 1.4f + own * .15f, 0}, cross(f, vec3{0, 1, 0}) * -(1 + own * .2f));
@@ -311,7 +311,7 @@
     lookBack = in.down[K_V];
     if (closing >= 0 && (closeT -= dt) < 0) {
       Vehicle &c = cars.v[closing];
-      if (hero.veh == closing || target == closing || !c.on || fabsf(c.door) < .01f)
+      if (gSeat->hero.veh == closing || target == closing || !c.on || fabsf(c.door) < .01f)
         closing = -1;
       else {
         c.door = sgn(c.door) * std::max(0.f, fabsf(c.door) - dt * 4);
@@ -332,26 +332,26 @@
     }
     events();
     static const Input none;
-    const bool over = hero.dead || hero.busted;
+    const bool over = gSeat->hero.dead || gSeat->hero.busted;
     const Input &k = over ? none : in;
     if (over) {
       ending(dt);
     }
-    if (hero.mode == PM_BOARD) {
+    if (gSeat->hero.mode == PM_BOARD) {
       nearVeh = -1;
       aboard(k);
-      if (hero.mode == PM_BOARD) return;
+      if (gSeat->hero.mode == PM_BOARD) return;
     }
-    if (hero.mode == PM_FOOT)
+    if (gSeat->hero.mode == PM_FOOT)
       onFoot(k, dt);
-    else if (hero.mode == PM_SWIM)
+    else if (gSeat->hero.mode == PM_SWIM)
       swimming(k, dt);
-    else if (hero.mode == PM_ENTER)
+    else if (gSeat->hero.mode == PM_ENTER)
       entering(k, dt);
-    else if (hero.riding())
+    else if (gSeat->hero.riding())
       driving(k, dt);
-    else if (hero.mode == PM_RAGDOLL)
+    else if (gSeat->hero.mode == PM_RAGDOLL)
       limp(k, dt);
-    if (hero.mode != PM_BOARD) pose(dt);
+    if (gSeat->hero.mode != PM_BOARD) pose(dt);
   }
 

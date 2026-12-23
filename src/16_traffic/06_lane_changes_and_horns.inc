@@ -80,7 +80,7 @@ inline void Traffic::ponder(int i, float dt) {
   Agent &a = ag[i];
   const Lane &l = gMap.lane[a.plan[0]];
   const bool car = VEH[a.kind].cls == VC_CAR, real = clock_ >= gTime - .001f;
-  const float end = l.len - a.s, near = len(a.p - hero.p);
+  const float end = l.len - a.s, near = len(a.p - gSeat->hero.p);
   if (!l.link && a.halt == H_NONE && end > 26 && a.panic <= 0 && a.way <= 0) {  // reasons to stop at the kerb
     if (a.kind == VK_BUS) {
       for (float s : stops[a.plan[0]])
@@ -133,7 +133,7 @@ inline void Traffic::ponder(int i, float dt) {
   }
   if (!real) return;
   const bool hot = a.foe >= 0 && a.foe != 3000 ? a.foe >= 1000 || ag[a.foe].halt != H_NONE : true,
-             him = a.foe == 3000 || (hero.veh >= 0 && a.foe == 1000 + hero.veh);
+             him = a.foe == 3000 || (gSeat->hero.veh >= 0 && a.foe == 1000 + gSeat->hero.veh);
   if (a.v < 1 && near < 130 && a.honk < -(him ? 1.6f : 11.f) * (1.5f - a.rude) && (him || gTime - hornAt > 1.2f || gTime < hornAt) &&
       ((a.wait > (him ? 1.f : 7.f - 3 * a.rude) && r.chance(him   ? .5f
                                                             : hot ? .10f

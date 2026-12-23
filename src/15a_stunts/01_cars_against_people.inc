@@ -6,7 +6,7 @@ inline void Garage::people(float dt) {
   for (float &q : quiet) q = std::max(0.f, q - dt);
   if (!gPast.count) return;
   const Snap &s = gPast.now;
-  bool walking = (hero.mode == PM_FOOT || hero.mode == PM_BOARD) && !hero.dead;
+  bool walking = (gSeat->hero.mode == PM_FOOT || gSeat->hero.mode == PM_BOARD) && !gSeat->hero.dead;
   for (int i : crash.act) {
     Shell &c = crash.sh[i];
     if (len(c.c->v) < .8f || !c.c->on) continue;
@@ -40,6 +40,6 @@ inline void Garage::people(float dt) {
       if (n.id < 0 || n.pose == PK_RAGDOLL || n.pose == PK_FALLEN || n.pose == PK_DRIVE || n.pose == PK_ENTER) continue;
       test(k, k, n.p);
     }
-    if (walking && hero.veh != i) test(NPC_ALL, PED_HERO, hero.p);
+    if (walking && gSeat->hero.veh != i) test(NPC_ALL, PED_HERO, gSeat->hero.p);
   }
 }

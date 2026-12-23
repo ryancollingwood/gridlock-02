@@ -18,7 +18,7 @@ struct Driver {
       c.in = VehCtl();
       return;
     }
-    float d = len(c.p - hero.p);
+    float d = len(c.p - gSeat->hero.p);
     if (tick++ % 20 == 0) land = loaded(c.p) && loaded(c.p + c.fwd() * 12);
     if (c.health < .15f) c.health = .15f;
     if (!ghost) {

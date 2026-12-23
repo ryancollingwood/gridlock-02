@@ -48,7 +48,7 @@ inline int Traffic::kindFor(int id) {
   if (ds == DS_GARMENT && work) w[VK_VAN] *= 2, w[VK_TRUCK] *= 2;
   if (fast || q.kind == RK_BRIDGE) w[VK_BMX] = 0, w[VK_SCOOTER] = 0, w[VK_CAB] *= .7f, w[VK_SEDAN] *= 1.5f;
   if (std::string(q.name) == "EAST RIVER DR") w[VK_TRUCK] = w[VK_BUS] = 0;
-  if (hero.heat > 0) w[VK_POLICE] = 0;
+  if (gSeat->hero.heat > 0) w[VK_POLICE] = 0;
   for (float x : w) sum += x;
   float f = r.f() * sum;
   for (int k = 0; k < VK_N; k++)
@@ -61,7 +61,7 @@ inline bool Traffic::seen(vec3 p, float reach) {
   const float L = len(d);
   if (L > reach) return false;
   if (L < 16) return true;
-  float c = dot(d, flat(hero.look)) / (L * std::max(.05f, len(flat(hero.look))));
+  float c = dot(d, flat(gSeat->hero.look)) / (L * std::max(.05f, len(flat(gSeat->hero.look))));
   if (player.lookBack) c = -c;
   if (c < .52f) return false;
   return W.clear(eye, q);
@@ -76,7 +76,7 @@ inline bool Traffic::put(int id, float s, bool open) {
   vec3 p, d;
   eval(id, s - sp.axF, p, d);
   const vec3 rt{-d.z, 0, d.x};
-  const float D = len(flat(p - hero.p));
+  const float D = len(flat(p - gSeat->hero.p));
   if (D < (open ? 13.f : 30.f)) return false;
   auto hits = [&](vec3 q, float hx, float hz) {
     vec3 e = q - p;
@@ -174,7 +174,7 @@ inline void Traffic::sweep(vec3 p, float R) {
 inline void Traffic::reset(vec3 c) {
   for (auto &a : ag)
     if (a.on) {
-      if (a.car >= 0 && a.car == hero.veh)
+      if (a.car >= 0 && a.car == gSeat->hero.veh)
         slot[a.car] = 0, a.on = false;
       else
         drop(a);
@@ -182,7 +182,7 @@ inline void Traffic::reset(vec3 c) {
   for (auto &o : spot)
     if (o.car >= 0) {
       Vehicle &v = cars.v[o.car];
-      if (v.on && slot[o.car] && o.car != hero.veh) cars.remove(o.car);
+      if (v.on && slot[o.car] && o.car != gSeat->hero.veh) cars.remove(o.car);
       slot[o.car] = 0;
       o.car = -1;
     }
@@ -244,7 +244,8 @@ inline void Traffic::refill(vec3 c) {
   // limit for all of them together too. A chase empties the streets: people hear it coming
   coverage(c);
   if (act.empty()) return;
-  const float few = ease * (1 - .6f * sat(jam * 8 - .1f)) * (hero.heat > 2 ? .38f : hero.heat > 1 ? .55f : 1.f), soon = 1 + 2.5f * sat(jam * 8 - .1f);
+  const float few = ease * (1 - .6f * sat(jam * 8 - .1f)) * (gSeat->hero.heat > 2 ? .38f : gSeat->hero.heat > 1 ? .55f : 1.f),
+      soon = 1 + 2.5f * sat(jam * 8 - .1f);
   float all = 0;
   for (auto &q : act) all += q.want * gMap.lane[q.lane].len;
   all = (all * 1.2f + 60) * few;
@@ -267,7 +268,7 @@ inline void Traffic::refill(vec3 c) {
   if (!clean) return;
   const float w = a.wait * soon;
   jam += ((a.wait > 12) - jam) * .0015f;
-  if (d > GONE || (d > (hero.heat > 1 ? 60 : 110) && ord.size() > all * 1.06f && !seen(a.p)) || (d > 120 && w > 10 && !seen(a.p)) ||
+  if (d > GONE || (d > (gSeat->hero.heat > 1 ? 60 : 110) && ord.size() > all * 1.06f && !seen(a.p)) || (d > 120 && w > 10 && !seen(a.p)) ||
       (d > 60 && a.slow > 48 && !seen(a.p)) || (d > 90 && w > 22 && !seen(a.p)) || (d > 45 && w > 45 && !seen(a.p)) ||
       (d > 170 && gMap.lane[a.plan[0]].link == false && hi[a.plan[0]] - lo[a.plan[0]] > 3 + 26 * gMap.lane[a.plan[0]].len * .01f && !seen(a.p)))
     drop(a);

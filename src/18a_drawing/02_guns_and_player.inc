@@ -88,7 +88,7 @@ static void drawPlayer(MB &b, const Snap &s, const View &v) {
 }
 // Cross hairs, or brackets round whoever is locked on. Drawn over the finished picture.
 static void drawSight(const View &v, float a = 1) {
-  if (player.aimW < .3f || hero.mode != PM_FOOT) return;
+  if (player.aimW < .3f || gSeat->hero.mode != PM_FOOT) return;
   vec3 f = norm(v.at - v.eye), rt = norm(cross(f, vec3{0, 1, 0})), up = cross(rt, f), d = player.aimAt - v.eye;
   float z = dot(d, f), k = ui.H * .5f / tanf(v.fov * .5f);
   if (z < .3f) return;

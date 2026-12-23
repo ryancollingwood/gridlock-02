@@ -18,7 +18,7 @@ inline void Traffic::hear(vec3) {
             getOut(a, 1);
         }
     } else if (e.type == EV_HORN && e.by == DR_PLAYER) {
-      const vec3 f = yawDir(hero.yaw);
+      const vec3 f = yawDir(gSeat->hero.yaw);
       for (auto &a : ag)
         if (a.on && a.st == T_DRIVE) {
           vec3 d = a.p - e.p;
@@ -36,7 +36,7 @@ inline void Traffic::hear(vec3) {
     for (auto &v : cars.v)
       if (v.on &&
           ((v.siren && len(v.v) > 4) ||
-           (v.id == hero.veh && hero.heat > 1 &&
+           (v.id == gSeat->hero.veh && gSeat->hero.heat > 1 &&
             len(v.v) >
                 8))) {  // sirens, and whoever they are after: out to the sides, over the crossing if that is close, and nobody drives in from the side streets
         const vec3 f = norm(flat(v.v));
@@ -72,7 +72,7 @@ inline void Traffic::getOut(Agent &a, int mood) {
   const vec3 d = c.s().door;
   vec3 q = c.at({d.x, 0, d.z * (a.kind == VK_BUS ? 1.05f : 1.f)});
   q.y = W.ground(q.x, q.z, c.p.y + .8f).y;
-  life.stepOut(q, atan2f(hero.p.z - q.z, hero.p.x - q.x) + (mood ? PI : 0), who, mood);
+  life.stepOut(q, atan2f(gSeat->hero.p.z - q.z, gSeat->hero.p.x - q.x) + (mood ? PI : 0), who, mood);
   noiseAt(SX_DOOR, q, .5f);
   if (!mood) noiseAt(SX_SHOUT, q + vec3{0, 1.6f, 0}, .8f, who.fem ? 1.6f : 1);
   c.driver = DR_NONE;
@@ -107,7 +107,7 @@ inline void Traffic::crashed(int i, float dt) {
       return;
     }
   }
-  const Vehicle *h = hero.mode == PM_CAR && hero.veh >= 0 && hero.veh != a.car ? &cars.v[hero.veh] : nullptr;
+  const Vehicle *h = gSeat->hero.mode == PM_CAR && gSeat->hero.veh >= 0 && gSeat->hero.veh != a.car ? &cars.v[gSeat->hero.veh] : nullptr;
   const bool shoved = h && h->in.thr > .3f && dot(h->fwd(), c.p - h->p) > 0 &&
                       len(flat(h->p - c.p)) < c.s().half.x + h->s().half.x + .7f;  // his foot slips off the brake when the player pushes
   c.in = VehCtl();
@@ -123,7 +123,7 @@ inline void Traffic::crashed(int i, float dt) {
     a.wait += dt;
     const float dazed = 1.0f + (a.gen % 13) * .16f + sat(c.hitV / 14) * 1.5f;
     if (a.wait < dazed) return;
-    const bool him = c.blame == DR_PLAYER && len(hero.p - c.p) < 24;
+    const bool him = c.blame == DR_PLAYER && len(gSeat->hero.p - c.p) < 24;
     if (him && c.hitV > 3 && (a.gen >> 3) % 100 < 30 && a.kind != VK_BUS && VEH[a.kind].cls == VC_CAR) {
       getOut(a, (a.gen >> 6) % 3 == 0);
       return;

@@ -189,7 +189,7 @@ static void driveCar(Shell &b, float dt) {
         c.marking |= 1 << w;
         c.mark[w] = q;
       }
-      if (debris.r.chance((soft ? .06f * sat(a / 12) + mk * .2f : mk * mk * .34f)) && len(gp - hero.p) < 90)
+      if (debris.r.chance((soft ? .06f * sat(a / 12) + mk * .2f : mk * mk * .34f)) && len(gp - gSeat->hero.p) < 90)
         fx.tyre(gp, c.v * .25f + u * (vx - c.wv[w] * s.wheelR) * .12f, soft ? sat(a / 14) : mk, sf);
     } else
       c.marking &= ~(1 << w);
@@ -268,7 +268,7 @@ static void driveCar(Shell &b, float dt) {
     c.sndT[0] = .24f;
   }
   if (a > 1 || c.thr > .1f) c.exh += dt * (c.thr > .5f ? 14 : 7);
-  if (c.engine && !dead && c.exh > 1 && len(b.G - hero.p) < 45 && a < 12) {
+  if (c.engine && !dead && c.exh > 1 && len(b.G - gSeat->hero.p) < 45 && a < 12) {
     c.exh = 0;
     fx.exhaust(b.world({-s.half.x - .05f, s.cy - s.half.y + .16f, s.half.z * .55f}), c.v * .4f - b.X * .9f, .3f + .5f * c.thr);
   }

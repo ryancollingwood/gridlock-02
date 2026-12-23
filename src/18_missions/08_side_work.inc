@@ -138,10 +138,10 @@ void Missions::taxi(float dt) {
       vec3 p{0, -1e6f, 0};
       float way = 1e9f;
       for (int k = 0; k < 8; k++) {
-        const vec3 q = kerb(hero.p, 45, 125);
+        const vec3 q = kerb(gSeat->hero.p, 45, 125);
         if (q.y < -1e5f) continue;
         float l = 0;
-        const auto w = gMap.route(hero.p, q, c->fwd());
+        const auto w = gMap.route(gSeat->hero.p, q, c->fwd());
         for (size_t i = 1; i < w.size(); i++) l += len(w[i] - w[i - 1]);
         if (l < way) {
           way = l;
@@ -150,20 +150,20 @@ void Missions::taxi(float dt) {
       }
       if (p.y > -1e5f) {
         a.put(C_FARE, p, 0, r.next());
-        a.face = atan2f(hero.p.z - p.z, hero.p.x - p.x);
+        a.face = atan2f(gSeat->hero.p.z - p.z, gSeat->hero.p.x - p.x);
       }
     }
     if (!a.on) {
       noGoal("Looking for a fare... keep driving");
       return;
     }
-    float d = len(flat(a.p - hero.p));
+    float d = len(flat(a.p - gSeat->hero.p));
     if (d > 260) {
       a.on = false;
       return;
     }
     goal(a.home, "Pick up the fare. E: end the shift", 2);
-    if (d < 9 && len(hero.v) < 1.2f) {
+    if (d < 9 && len(gSeat->hero.v) < 1.2f) {
       a.walk(c->at({-.4f, 0, c->local(a.p).z > 0 ? 1.5f : -1.5f}), 2.4f);
       if (d < 2.6f) {
         a.on = false;
@@ -177,8 +177,8 @@ void Missions::taxi(float dt) {
       for (int k = 0; k < 200; k++) {
         const Lane &q = gMap.lane[r.i((int)gMap.lane.size())];
         vec3 p = q.p[q.p.size() / 2];
-        float d = len(flat(p - hero.p));
-        bool nj = p.x < -900, here = hero.p.x < -900;
+        float d = len(flat(p - gSeat->hero.p));
+        bool nj = p.x < -900, here = gSeat->hero.p.x < -900;
         if (q.link || q.len < 40 || d < 260 || d > 800 || nj != here || (p.x > -900 && p.x < -450)) continue;
         l = &q;
         mark[0] = p;
@@ -187,9 +187,9 @@ void Missions::taxi(float dt) {
       if (!l) mark[0] = gMap.node[r.i((int)gMap.node.size())].p;
       mark[0].y += .5f;
       where = std::string(gMap.nameAt(mark[0])) + ", " + DS_NAME[districtAt(mark[0])];
-      const float d = len(flat(mark[0] - hero.p));
+      const float d = len(flat(mark[0] - gSeat->hero.p));
       float way = 0;
-      const auto w = gMap.route(hero.p, mark[0], c->fwd());
+      const auto w = gMap.route(gSeat->hero.p, mark[0], c->fwd());
       for (size_t i = 1; i < w.size(); i++) way += len(w[i] - w[i - 1]);
       num[0] = std::max(d * 1.25f, way) / 7 + 40;
       num[1] = 8 + d * .045f;
@@ -207,18 +207,18 @@ void Missions::taxi(float dt) {
     }
     if (num[0] <= 0) {
       gDash.talk("FARE", "I could have WALKED. I'm getting out. Here's nothing.");
-      a.put(C_FARE, hero.p + c->right() * 2 + vec3{0, .4f, 0}, c->yaw(), 1);
+      a.put(C_FARE, gSeat->hero.p + c->right() * 2 + vec3{0, .4f, 0}, c->yaw(), 1);
       a.walk(a.p + c->right() * 14, 1.6f, true);
       streak = 0;
       next(2);
       return;
     }
-    if (st == 1 && at(mark[0], 7) && len(hero.v) < 1.2f) {
+    if (st == 1 && at(mark[0], 7) && len(gSeat->hero.v) < 1.2f) {
       streak++;
       long d = (long)(num[1] * (1 + .15f * std::min(streak, 10)) + num[0] * .6f);
       shift += d;
       places.pay(d, streak > 1 ? fmt("%d fares in a row", streak).c_str() : "Keep the change");
-      a.put(C_FARE, hero.p + c->right() * 2.1f + vec3{0, .4f, 0}, c->yaw(), r.next());
+      a.put(C_FARE, gSeat->hero.p + c->right() * 2.1f + vec3{0, .4f, 0}, c->yaw(), r.next());
       a.walk(a.p + c->right() * 16, 1.6f, true);
       snd.play(SX_DOOR);
       next(2);
@@ -261,12 +261,12 @@ void Missions::vigil(float dt) {
     }
     if (fmodf(t, .5f) < dt) {
       static std::vector<int> ln;
-      gMap.around(hero.p, 170, ln);
+      gMap.around(gSeat->hero.p, 170, ln);
       for (int k = 0; k < 30 && !ln.empty(); k++) {
         int l = ln[r.i((int)ln.size())];
         if (gMap.lane[l].link || gMap.lane[l].len < 30) continue;
         vec3 d, p = gMap.at(l, gMap.lane[l].len * .5f, &d);
-        float D = len(p - hero.p);
+        float D = len(p - gSeat->hero.p);
         if (D < 60 || D > 135 || cars.nearest(p, 6) >= 0) continue;
         static const int kd[] = {VK_SEDAN, VK_COMPACT, VK_MUSCLE, VK_VAN, VK_SUV, VK_SPORT};
         if (Vehicle *q = need(0, kd[r.i(6)], p + vec3{0, .5f, 0}, atan2f(d.z, d.x))) {
@@ -309,7 +309,7 @@ void Missions::vigil(float dt) {
       next(2);
       return;
     }
-    vec3 fw = flat(q->p - hero.p);
+    vec3 fw = flat(q->p - gSeat->hero.p);
     if (fmodf(t, 5) < dt || near2(mark[0], q->p, 30)) {
       float bs = -1e9f;
       for (auto &n : gMap.node) {
@@ -451,7 +451,7 @@ void Missions::tricks(float dt) {
     if (first && __builtin_popcount(beaten) == SPOT_N) places.pay(5000, "Every spot in two states");
     snd.play(SX_CHEER, .8f);
     quit("");
-  } else if (len(flat(hero.p - d.p)) > d.r)
+  } else if (len(flat(gSeat->hero.p - d.p)) > d.r)
     fail("You rolled off the spot.");
   else if (num[0] <= 0 && !open_)
     fail(fmt("%s points short. The pigeons gave you a four.", commas(d.score - got).c_str()));
@@ -461,14 +461,14 @@ void Missions::tricks(float dt) {
 
 // Lorraine takes any car that is on her list, whenever it rolls into the yellow bay.
 void Missions::yard() {
-  if (len2(flat(hero.p - NJ_YARD)) > 100 * 100) return;
+  if (len2(flat(gSeat->hero.p - NJ_YARD)) > 100 * 100) return;
   if (!(done >> 2 & 1)) return;
   if (wanted.empty())
     for (int i = 0; i < LIST_N; i++) wanted.push_back(LIST[i].kind);
   std::string l;
   for (auto &q : LIST)
     if (std::find(wanted.begin(), wanted.end(), q.kind) != wanted.end()) l += (l.empty() ? "" : ", ") + std::string(q.what);
-  if (hero.veh < 0 && near2(onLand(WANTED.p), hero.p, 3)) gDash.hint("Still wanted: " + l, .3f);
+  if (gSeat->hero.veh < 0 && near2(onLand(WANTED.p), gSeat->hero.p, 3)) gDash.hint("Still wanted: " + l, .3f);
   Vehicle *c = mine();
   if (!c) return;
   auto it = std::find(wanted.begin(), wanted.end(), c->kind);
@@ -476,7 +476,7 @@ void Missions::yard() {
   beacons.add(onLand(NJ_YARD), 3, 0x4aa8ff);
   gDash.hint("Lorraine wants this one. Park it in the yellow bay", .3f);
   if (!at(NJ_YARD, 4.5f) || len(c->v) > 1) return;
-  if (hero.heat > 0) {
+  if (gSeat->hero.heat > 0) {
     gDash.hint("\"Not with THEM behind you, hon!\"", .3f);
     return;
   }
@@ -486,7 +486,7 @@ void Missions::yard() {
   int i = c->id;
   player.exit();
   places.dip([i] {
-    if (hero.veh != i) cars.remove(i);
+    if (gSeat->hero.veh != i) cars.remove(i);
   });
   places.pay(p);
   gDash.say("ADOPTED", fmt("$%s. %d left on the list", commas(p).c_str(), left), 0x4aa8ff, 4);

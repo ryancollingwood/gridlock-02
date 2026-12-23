@@ -247,19 +247,19 @@ struct Places {
   }
   // ---- money, and what it says about it ----
   void pay(long d, const char *why = nullptr) {
-    hero.earn(d);
+    gSeat->hero.earn(d);
     earned += d;
-    gEvents.push(EV_CASH, hero.p, (float)d, -1, 0);
+    gEvents.push(EV_CASH, gSeat->hero.p, (float)d, -1, 0);
     snd.play(SX_CASH, .7f);
     if (why) gDash.say("$" + commas(d), why, 0x7af08a, 2.4f);
   }
   bool spend(long d) {
-    if (hero.cash < d) {
-      gDash.hint(fmt("That is $%s. You have $%s.", commas(d).c_str(), commas(hero.cash).c_str()), 2.5f);
+    if (gSeat->hero.cash < d) {
+      gDash.hint(fmt("That is $%s. You have $%s.", commas(d).c_str(), commas(gSeat->hero.cash).c_str()), 2.5f);
       snd.play(SX_CLICK, .6f, 0, .7f);
       return false;
     }
-    hero.spend(d);
+    gSeat->hero.spend(d);
     spent += d;
     snd.play(SX_CASH, .6f);
     return true;
@@ -296,14 +296,14 @@ struct Places {
     if (spray < 0) {
       for (int i = 0; i < SPRAY_N; i++) {
         const Booth &s = SPRAY[i];
-        if (len2(flat(s.p - hero.p)) > 900) continue;
-        vec3 l = qrot(qaxis({0, 1, 0}, s.yaw), hero.p - s.p);
-        if (len(flat(s.p - hero.p)) > 9) sprayed = 0;
-        if (hero.veh < 0) {
+        if (len2(flat(s.p - gSeat->hero.p)) > 900) continue;
+        vec3 l = qrot(qaxis({0, 1, 0}, s.yaw), gSeat->hero.p - s.p);
+        if (len(flat(s.p - gSeat->hero.p)) > 9) sprayed = 0;
+        if (gSeat->hero.veh < 0) {
           if (fabsf(l.x) < 5.5f && fabsf(l.z) < 3) gDash.hint("Bring a car in. New color, new plates, no questions: $150", .2f);
           continue;
         }
-        Vehicle &c = cars.v[hero.veh];
+        Vehicle &c = cars.v[gSeat->hero.veh];
         bool in = l.x < 2.6f && l.x > -4.2f && fabsf(l.z) < 2.3f && fabsf(l.y) < 2;
         if (!in || sprayed == c.gen || c.s().cls == VC_BICYCLE || c.wrecked) {
           if (in && c.s().cls == VC_BICYCLE) gDash.hint("\"We don't do bicycles. Buy it some stickers.\"", .2f);
@@ -318,7 +318,7 @@ struct Places {
           continue;
         }
         if (!freebie) {
-          const long price = std::min(150L, hero.cash);
+          const long price = std::min(150L, gSeat->hero.cash);
           if (price < 150)
             gDash.talk("NO QUESTIONS", price > 0 ? "A hundred and fifty. You have that much? Fine. I'll take that much." : "No money? No questions.");
           spend(price);
@@ -329,12 +329,12 @@ struct Places {
       }
       return;
     }
-    Vehicle &c = cars.v[std::max(0, hero.veh)];
+    Vehicle &c = cars.v[std::max(0, gSeat->hero.veh)];
     const Booth &s = SPRAY[spray];
     vec3 f = yawDir(s.yaw);
     float t0 = sprayT;
     sprayT += dt;
-    if (hero.veh >= 0) c.v *= .9f;
+    if (gSeat->hero.veh >= 0) c.v *= .9f;
     if (t0 < .8f && sprayT >= .8f) {
       snd.play(SX_SPRAY, .55f);
       snd.play(SX_BLOWER, .30f);
@@ -344,7 +344,7 @@ struct Places {
       fx.burst(s.p + f * 4.7f + vec3{0, r.r(.1f, .5f), r.r(-1.8f, 1.8f)}, f * .8f, 2, .6f, rgb(hue[(hues + 1) % 10].c) * .8f, .30f, .5f, Fx::VAPOUR, -.2f,
                1.6f);
     }
-    if (t0 < 1.5f && sprayT >= 1.5f && hero.veh >= 0) {
+    if (t0 < 1.5f && sprayT >= 1.5f && gSeat->hero.veh >= 0) {
       hues = (hues + 1) % 10;
       if (freebie) hues = 0;
       mend(c);
@@ -371,11 +371,11 @@ struct Places {
   void take(int kind) {
     switch (kind) {
       case PU_FOOD:
-        hero.heal(.4f);
+        gSeat->hero.heal(.4f);
         snd.play(SX_CATCH, .6f, 0, 1.3f);
         break;
       case PU_ARMOR:
-        hero.wearArmor();
+        gSeat->hero.wearArmor();
         snd.play(SX_RELOAD, .6f, 0, .8f);
         break;
       case PU_BRIBE:
@@ -388,7 +388,7 @@ struct Places {
     }
     int w = kind == PU_BAT ? WP_BAT : kind == PU_PISTOL ? WP_PISTOL : kind == PU_SMG ? WP_SMG : 0;
     if (w) {
-      hero.arm(w, w == WP_BAT ? 1 : w == WP_PISTOL ? 34 : 90);
+      gSeat->hero.arm(w, w == WP_BAT ? 1 : w == WP_PISTOL ? 34 : 90);
       snd.play(SX_RELOAD, .7f);
     }
   }
@@ -396,7 +396,8 @@ struct Places {
     static const char *n[] = {"Tape", "Hot dog", "Vest", "Bat", "Pistol", "Submachine gun", "Bribe", "Cash"};
     return n[kind];
   }
-  bool full(int kind) const { return kind == PU_FOOD ? hero.hp > .99f : kind == PU_ARMOR ? hero.armor > .99f : kind == PU_BRIBE ? hero.heat <= 0 : false; }
+  bool full(int kind) const { return kind == PU_FOOD ? gSeat->hero.hp > .99f : kind == PU_ARMOR ? gSeat->hero.armor > .99f
+      : kind == PU_BRIBE ? gSeat->hero.heat <= 0 : false; }
   void step(float dt) {
     clock += dt;
     if (dipT >= 0) {
@@ -410,18 +411,19 @@ struct Places {
       if (dipT > 1.1f) dipT = -1;
     }
     sprayStep(dt);
-    const bool up = !hero.dead && !hero.busted && hero.mode != PM_RAGDOLL;
-    const float reach = hero.riding() ? 2.6f : 1.5f;
+    const bool up = !gSeat->hero.dead && !gSeat->hero.busted && gSeat->hero.mode != PM_RAGDOLL;
+    const float reach = gSeat->hero.riding() ? 2.6f : 1.5f;
     int buy = -1;
     for (int i = 0; i < PICK_N; i++)
-      if (PICKS[i].price && near2(onLand(PICKS[i].p), hero.p, reach, 2.4f) && (buy < 0 || len2(PICKS[i].p - hero.p) < len2(PICKS[buy].p - hero.p)))
+      if (PICKS[i].price && near2(onLand(PICKS[i].p), gSeat->hero.p, reach, 2.4f) &&
+          (buy < 0 || len2(PICKS[i].p - gSeat->hero.p) < len2(PICKS[buy].p - gSeat->hero.p)))
         buy = i;  // of the goods on a table only the nearest is offered
     for (int i = 0; i < PICK_N; i++) {
       back[i] = std::max(0.f, back[i] - dt);
       const Pick &q = PICKS[i];
-      if (back[i] > 0 || len2(flat(q.p - hero.p)) > 60 * 60) continue;
-      if (q.kind != PU_BRIBE || hero.heat > 0) gDash.blip(q.p, PICK_COL[q.kind], q.kind >= PU_BAT && q.kind <= PU_SMG ? BI_GUN : BI_DOT);
-      if (!up || !near2(onLand(q.p), hero.p, reach, 2.4f)) continue;
+      if (back[i] > 0 || len2(flat(q.p - gSeat->hero.p)) > 60 * 60) continue;
+      if (q.kind != PU_BRIBE || gSeat->hero.heat > 0) gDash.blip(q.p, PICK_COL[q.kind], q.kind >= PU_BAT && q.kind <= PU_SMG ? BI_GUN : BI_DOT);
+      if (!up || !near2(onLand(q.p), gSeat->hero.p, reach, 2.4f)) continue;
       if (q.price) {
         if (i == buy && (gDash.tipT <= 0 || gDash.tip.compare(0, 7, "That is")))
           gDash.hint(full(q.kind) ? std::string(label(q.kind)) + (q.kind == PU_FOOD ? ": you are not hungry" : ": you are wearing one")
@@ -438,10 +440,10 @@ struct Places {
       }
     }
     for (int i = 0; i < TAPE_N; i++)
-      if (!tape[i] && len2(flat(TAPES[i] - hero.p)) < 45 * 45) {
+      if (!tape[i] && len2(flat(TAPES[i] - gSeat->hero.p)) < 45 * 45) {
         vec3 p = onLand(TAPES[i]);
-        if (fabsf(p.y - hero.p.y) < 25) gDash.blip(p, PICK_COL[PU_TAPE], BI_DOT);
-        if (up && near2(p, hero.p, reach + .2f, 2.6f)) {
+        if (fabsf(p.y - gSeat->hero.p.y) < 25) gDash.blip(p, PICK_COL[PU_TAPE], BI_DOT);
+        if (up && near2(p, gSeat->hero.p, reach + .2f, 2.6f)) {
           tape[i] = true;
           tapes++;
           pay(50 + 5 * tapes);
@@ -467,9 +469,9 @@ struct Places {
         c.p.y = g;
         c.v = {c.v.x * .4f, c.v.y < -1.5f ? -c.v.y * .35f : 0, c.v.z * .4f};
       }
-      bool got = up && c.t > .35f && near2(c.p, hero.p, reach + .3f, 2);
+      bool got = up && c.t > .35f && near2(c.p, gSeat->hero.p, reach + .3f, 2);
       if (got) {
-        hero.earn(c.amt);
+        gSeat->hero.earn(c.amt);
         earned += c.amt;
         snd.play(SX_CASH, .35f, 0, 1.4f);
       }
@@ -482,11 +484,11 @@ struct Places {
     for (int i = 0; i < SPRAY_N; i++) gDash.blip(SPRAY[i].p, 0x4aa8ff, BI_SPRAY, false, SPRAY[i].name);
     for (auto &s : STALL) gDash.blip(s.p, 0xffa24a, BI_GUN, false, s.name);
     gDash.blip(SAFE.p, 0x5fe07a, BI_FRIEND, false, SAFE.name);
-    if (len2(flat(SAFE.p - hero.p)) < 90 * 90) {
+    if (len2(flat(SAFE.p - gSeat->hero.p)) < 90 * 90) {
       vec3 p = onLand(SAFE.p);
       beacons.add(p, .7f, 0x5fe07a, false);
-      if (up && hero.veh < 0 && near2(p, hero.p, 1.5f)) {
-        if (hero.heat > 0)
+      if (up && gSeat->hero.veh < 0 && near2(p, gSeat->hero.p, 1.5f)) {
+        if (gSeat->hero.heat > 0)
           gDash.hint("Not with the police behind you. Your landlady has rules.", .2f);
         else {
           gDash.hint("E: go upstairs, sleep six hours", .2f);
@@ -494,7 +496,7 @@ struct Places {
             gKeys.act = false;
             dip([] {
               gEnv.hour = fmodf(gEnv.hour + 6, 24.f);
-              hero.healAll();
+              gSeat->hero.healAll();
               gDash.say(fmt("%d:%02d", (int)gEnv.hour % 12 ? (int)gEnv.hour % 12 : 12, (int)(fmodf(gEnv.hour, 1) * 60)) + (gEnv.hour < 12 ? " AM" : " PM"),
                         "You slept. The city did not.", 0x5fe07a, 3);
             });
@@ -502,13 +504,13 @@ struct Places {
         }
       }
     }
-    if (up && hero.veh < 0 && (hero.hp < .99f || len(flat(hero.v)) < 1)) {
+    if (up && gSeat->hero.veh < 0 && (gSeat->hero.hp < .99f || len(flat(gSeat->hero.v)) < 1)) {
       int near_ = -1;
       for (auto &tl : W.tile)
-        if (tl->state == Tile::LIVE && tl->dist(hero.p) < 3)
+        if (tl->state == Tile::LIVE && tl->dist(gSeat->hero.p) < 3)
           for (int i = 0; i < tl->nprop; i++) {
             const Prop &q = W.props[tl->prop0 + i];
-            if ((q.kind == PR_HOTDOG || q.kind == PR_CART) && !q.broken && near2(q.p, hero.p, 2.3f, 1.5f)) near_ = i;
+            if ((q.kind == PR_HOTDOG || q.kind == PR_CART) && !q.broken && near2(q.p, gSeat->hero.p, 2.3f, 1.5f)) near_ = i;
           }
       if (near_ >= 0) {
         gDash.hint(full(PU_FOOD) ? "Hot dog: you are not hungry" : "E: hot dog, $3. Breakfast, lunch, first aid.", .2f);
@@ -536,7 +538,7 @@ struct Places {
       if (e.type == EV_PROP && e.who >= 0 && e.who < (int)W.props.size()) {
         const Prop &q = W.props[e.who];
         int k = q.kind;
-        bool his = e.by == 0 || len2(flat(e.p - hero.p)) < 100;
+        bool his = e.by == 0 || len2(flat(e.p - gSeat->hero.p)) < 100;
         if (!his) continue;
         int n = k == PR_METER                                                        ? 3
                 : k == PR_PHONE                                                      ? 4
@@ -558,37 +560,37 @@ struct Places {
   }
   // ---- the unique jumps ----
   static bool airborne() {
-    if (hero.mode == PM_BOARD) return sk8.st == SK_AIR;
-    if (!hero.riding() || hero.veh < 0) return false;
-    const Vehicle &c = cars.v[hero.veh];
+    if (gSeat->hero.mode == PM_BOARD) return sk8.st == SK_AIR;
+    if (!gSeat->hero.riding() || gSeat->hero.veh < 0) return false;
+    const Vehicle &c = cars.v[gSeat->hero.veh];
     for (int w = 0; w < 4; w++)
       if (c.contact[w]) return false;
-    return hero.p.y > W.ground(hero.p.x, hero.p.z, hero.p.y + .5f).y + .25f;
+    return gSeat->hero.p.y > W.ground(gSeat->hero.p.x, gSeat->hero.p.z, gSeat->hero.p.y + .5f).y + .25f;
   }
   void flying(float dt) {
     bool a = airborne();
     if (a && !wasUp && landT < 0) {
-      from = hero.p;
+      from = gSeat->hero.p;
       airT = flyTop = 0;
       fly = -1;
-      flyVeh = hero.veh;
+      flyVeh = gSeat->hero.veh;
       fly0 = gPast.count;
-      vec3 h = flat(hero.v);
+      vec3 h = flat(gSeat->hero.v);
       if (len(h) > 4.5f)
         for (int i = 0; i < JUMP_N; i++)
-          if (near2(JUMPS[i].p, hero.p, JUMPS[i].r, 6) && dot(norm(h), yawDir(JUMPS[i].yaw)) > .72f) fly = i;
+          if (near2(JUMPS[i].p, gSeat->hero.p, JUMPS[i].r, 6) && dot(norm(h), yawDir(JUMPS[i].yaw)) > .72f) fly = i;
     }
     wasUp = a;
     if (a) {
       airT += dt;
-      float g = W.ground(hero.p.x, hero.p.z, hero.p.y).y;
-      flyTop = std::max(flyTop, hero.p.y - g);
+      float g = W.ground(gSeat->hero.p.x, gSeat->hero.p.z, gSeat->hero.p.y).y;
+      flyTop = std::max(flyTop, gSeat->hero.p.y - g);
     }
     if (landT >= 0) {
       landT += dt;
-      bool ok = !hero.dead && (JUMPS[fly].wet          ? true
-                               : hero.mode == PM_BOARD ? sk8.st != SK_BAIL
-                                                       : hero.riding() && !cars.v[hero.veh].wrecked && cars.v[hero.veh].up().y > .3f);
+      bool ok = !gSeat->hero.dead && (JUMPS[fly].wet          ? true
+                               : gSeat->hero.mode == PM_BOARD ? sk8.st != SK_BAIL
+                                                       : gSeat->hero.riding() && !cars.v[gSeat->hero.veh].wrecked && cars.v[gSeat->hero.veh].up().y > .3f);
       if (!ok) {
         landT = -1;
         camOn = false;
@@ -625,8 +627,8 @@ struct Places {
       }
       return;
     }
-    flyD = len(flat(hero.p - from));
-    if (flyD > j.d * .9f || (j.wet && hero.mode != PM_BOARD && waterY(hero.p.x, hero.p.z) > hero.p.y - 3))
+    flyD = len(flat(gSeat->hero.p - from));
+    if (flyD > j.d * .9f || (j.wet && gSeat->hero.mode != PM_BOARD && waterY(gSeat->hero.p.x, gSeat->hero.p.z) > gSeat->hero.p.y - 3))
       landT = 0;
     else {
       if (airT > .5f && flyD > j.d * .4f) gDash.say(fmt("%.0f FT", flyD * 3.28f), fmt("%s wants %.0f", j.name, j.d * 3.28f), 0xff8a4a, 2);
@@ -647,7 +649,7 @@ struct Places {
       jump[fly] = true;
       jumps++;
       long d = 500 + 100 * jumps;
-      hero.earn(d);
+      gSeat->hero.earn(d);
       earned += d;
       snd.play(SX_CASH, .7f);
       snd.play(SX_CHEER, .8f);

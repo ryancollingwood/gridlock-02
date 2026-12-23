@@ -25,7 +25,7 @@
     num[1] = 0;
     if (!o || places.busy()) return;
     places.dip([this, kind = o->kind, col = o->col, hp = std::max(.5f, o->health)] {
-      if (!race.at || race.over || hero.veh >= 0) return;
+      if (!race.at || race.over || gSeat->hero.veh >= 0) return;
       race.trail.clear();
       const vec3 p = race.g(race.at - 1), d = flat(race.g(race.at) - p);
       const float yaw = atan2f(d.z, d.x);
@@ -80,14 +80,14 @@
     vec3 G = q.g(q.at);
     goal(G, what, q.R * .55f);
     if (q.at < q.last()) beacons.add(onLand(q.g(q.at + 1)), q.R * .35f, 0x8a7a40, false);
-    float me = q.along(q.at, hero.p);
+    float me = q.along(q.at, gSeat->hero.p);
     q.liftT -= dt;
     if (const Vehicle *m = mine())
       if (m->up().y > .9f && (q.trail.empty() || len(flat(m->p - q.trail.back().p)) > 8)) {
         q.trail.push_back({m->p, norm(flat(q.trail.empty() ? m->fwd() : m->p - q.trail.back().p)), q.at});
         if (q.trail.size() > 24) q.trail.erase(q.trail.begin());
       }
-    if (near2(G, hero.p, q.R, 6)) {
+    if (near2(G, gSeat->hero.p, q.R, 6)) {
       q.at++;
       snd.play(SX_CHECKPOINT, .6f);
       if (q.at > q.last()) q.over = true;
@@ -101,9 +101,9 @@
       float s = q.along(f.at, c->p);
       if (s > me && !q.over) q.place++;
       // one who got stuck far behind and out of sight turns up again in the mirror: on the player's own trail, 140 meters back
-      if (s < me && q.liftT <= 0 && q.trail.size() > 18 && len2(flat(c->p - hero.p)) > 260 * 260) {
+      if (s < me && q.liftT <= 0 && q.trail.size() > 18 && len2(flat(c->p - gSeat->hero.p)) > 260 * 260) {
         const Race::Mark &w = q.trail[q.trail.size() - 18];
-        if (dot(flat(w.p - hero.p), yawDir(gViewer.yaw)) < -40 && cars.nearest(w.p, 7) < 0) {
+        if (dot(flat(w.p - gSeat->hero.p), yawDir(gViewer.yaw)) < -40 && cars.nearest(w.p, 7) < 0) {
           c->p = w.p + vec3{0, .1f, 0};
           c->q = qaxis({0, 1, 0}, -atan2f(w.d.z, w.d.x));
           c->v = w.d * 18;
@@ -115,7 +115,7 @@
           q.liftT = 9;
         }
       }
-      float lead = (f.at - q.at) * 250.f + len(flat(G - hero.p)) - len(flat(g - c->p)), top = f.top * clampf(1 - lead / 400, .5f, 1.1f);
+      float lead = (f.at - q.at) * 250.f + len(flat(G - gSeat->hero.p)) - len(flat(g - c->p)), top = f.top * clampf(1 - lead / 400, .5f, 1.1f);
       f.d.drive(*c, g, norm(flat(nx - g)) * 6, top, true, dt);
       if (near2(g, c->p, std::max(9.f, q.R), 7)) {
         if (++f.at > q.last()) {

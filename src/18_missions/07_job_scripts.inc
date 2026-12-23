@@ -10,12 +10,12 @@ void Missions::script(float dt) {
                    ? 0.f
                    : CAP[cur];
   police.grip = GRIP[cur];
-  traffic.ease = (cur == 4 && hero.p.x < -300) || (cur == 9 && hero.p.x < -60) ? .1f : EASE[cur];
+  traffic.ease = (cur == 4 && gSeat->hero.p.x < -300) || (cur == 9 && gSeat->hero.p.x < -60) ? .1f : EASE[cur];
   const vec3 yellow = rgb(0xf5c518), boot = rgb(0xe0b010);
   nurse(cur == 11 ? .18f : cur == 4 || cur == 9 ? .3f : .45f);
   switch (cur) {
     case 0:  // skate the block: a flip, the rail, a combo
-      if (len(flat(hero.p)) > 170) {
+      if (len(flat(gSeat->hero.p)) > 170) {
         say(C_MINA, "Dex? DEX? He just rolled off. We'll be here!");
         clean();
         cur = -1;
@@ -31,7 +31,7 @@ void Missions::script(float dt) {
           num[0] = (float)sk8.score;
         }
         task("Show Mina a kickflip: SPACE to jump, then J");
-        if (hero.mode != PM_BOARD) task("Press G to get on the board");
+        if (gSeat->hero.mode != PM_BOARD) task("Press G to get on the board");
         static const char *flips[] = {"flip", "Flip", "hove", "mpossible"};
         bool f = false;
         for (auto &n : sk8.cb.names)
@@ -43,7 +43,7 @@ void Missions::script(float dt) {
           snd.play(SX_CHEER, .4f);
         }
         goal({-23.5f, 1, 1.2f}, "Grind the blue rail: roll alongside, hold and release SPACE", 1.2f);
-        if (sk8.st == SK_GRIND || (hero.mode == PM_BIKE && sk8.st == SK_GRIND)) next();
+        if (sk8.st == SK_GRIND || (gSeat->hero.mode == PM_BIKE && sk8.st == SK_GRIND)) next();
       } else {
         if (fresh) {
           phone(C_MINA, "He's tapping his foot, Dex. String a few together. Big finish!");
@@ -75,15 +75,15 @@ void Missions::script(float dt) {
         need(0, VK_CAB, AT_POUND, 0, rgb(0xf2b21a));
         goal(AT_POUND, "Get Murray's cab out of the Lott lot on 45th St", 2);
         const vec3 guard = AT_POUND + vec3{3.4f, 0, 5.5f};
-        if (goons.empty() && near2(guard, hero.p, 90, 20) && Driver::loaded(guard)) goon(guard, PI / 2);
-        if (!goons.empty() && near2(guard, hero.p, 9, 3) && num[6] == 0) {
+        if (goons.empty() && near2(guard, gSeat->hero.p, 90, 20) && Driver::loaded(guard)) goon(guard, PI / 2);
+        if (!goons.empty() && near2(guard, gSeat->hero.p, 9, 3) && num[6] == 0) {
           num[6] = 1;
           police.rouse(goons[0], "Hey! No ticket, no taxi!");
           hint_("[J] punch, or hold [SHIFT] and run for the cab", 6);
         }
         if (Vehicle *c = veh(0)) {
           gDash.goal = c->p;
-          if (near2(c->p, hero.p, 7)) gDash.hint("F: get in", .2f);
+          if (near2(c->p, gSeat->hero.p, 7)) gDash.hint("F: get in", .2f);
         }
         if (aboard(0)) next();
       } else if (st == 2) {
@@ -99,7 +99,7 @@ void Missions::script(float dt) {
         goal(SPRAY[0].p, "Lose the police: drive into the spray shop on 11th Av", 2.4f);
         if (len(veh(0)->col - rgb(0xf2b21a)) > .1f)
           next();
-        else if (hero.heat <= 0 && t > 5)
+        else if (gSeat->hero.heat <= 0 && t > 5)
           next();
       } else if (st == 3) {
         if (fresh) {
@@ -108,7 +108,7 @@ void Missions::script(float dt) {
         }
         if (!atWheel(0, "Get back in Doris")) break;
         goal(AT_MURRAY, "Bring the cab to Murray on 10th Av", 3);
-        if (at(AT_MURRAY, 4.5f) && len(hero.v) < 2) {
+        if (at(AT_MURRAY, 4.5f) && len(gSeat->hero.v) < 2) {
           bool pink = len(veh(0)->col - rgb(0xf2b21a)) > .1f;
           talk(0,
                pink ? std::vector<Beat>{{C_MURRAY, "Doris! Baby! You're..."},
@@ -158,9 +158,9 @@ void Missions::script(float dt) {
         goal(AT_GT, "Find a Vesper GT: one is parked on 51st St, near 8th Av", 2);
         if (Vehicle *c = veh(0)) gDash.goal = c->p;
         if (driving(VK_SPORT)) {
-          car[1] = {hero.veh, cars.v[hero.veh].gen};
-          cars.v[hero.veh].mission = true;
-          num[0] = cars.v[hero.veh].health;
+          car[1] = {gSeat->hero.veh, cars.v[gSeat->hero.veh].gen};
+          cars.v[gSeat->hero.veh].mission = true;
+          num[0] = cars.v[gSeat->hero.veh].health;
           next();
         }
       } else if (st == 2) {
@@ -186,13 +186,13 @@ void Missions::script(float dt) {
           fail("\"I asked for a car, hon. You brought me an accordion.\"");
           return;
         }
-        if (hero.p.x < -900 && num[1] == 0) {
+        if (gSeat->hero.p.x < -900 && num[1] == 0) {
           num[1] = 1;
           keep(1);
           phone(C_LORRAINE, "You're in Jersey! Boulevard East, then down the cliff road. The hairpins bite.");
         }
         goal(NJ_YARD, "Deliver the Vesper GT to the export yard in New Jersey, undamaged", 3.4f);
-        if (at(NJ_YARD, 5) && len(hero.v) < 2 && hero.heat <= 0) {
+        if (at(NJ_YARD, 5) && len(gSeat->hero.v) < 2 && gSeat->hero.heat <= 0) {
           act[0].put(C_LORRAINE, NJ_YARD + vec3{4.6f, 1, 3.4f}, PI);
           num[2] = shine;
           talk(0,
@@ -207,15 +207,15 @@ void Missions::script(float dt) {
                [this] {
                  long cut = (long)((1 - num[2]) * 1500);
                  if (cut > 40) {
-                   hero.spend(std::min(hero.cash, cut));
+                   gSeat->hero.spend(std::min(gSeat->hero.cash, cut));
                  }
                  if (Vehicle *c = veh(1)) {
-                   if (hero.veh == c->id) player.exit();
+                   if (gSeat->hero.veh == c->id) player.exit();
                  }
                  pass();
                });
           next();
-        } else if (at(NJ_YARD, 5) && hero.heat > 0)
+        } else if (at(NJ_YARD, 5) && gSeat->hero.heat > 0)
           gDash.hint("\"Not with THEM behind you!\" Lose the police first", .3f);
       }
       break;
@@ -233,7 +233,7 @@ void Missions::script(float dt) {
         need(0, VK_BMX, DEF[3].at + vec3{2.2f, 0, -2.4f}, PI / 2, rgb(0x1a9a4a));
       } else if (st == 1) {
         need(0, VK_BMX, DEF[3].at + vec3{2.2f, 0, -2.4f}, PI / 2, rgb(0x1a9a4a));
-        if (atWheel(0, "Get on the BMX: press F") || (hero.mode == PM_BIKE && driving(VK_BMX))) {
+        if (atWheel(0, "Get on the BMX: press F") || (gSeat->hero.mode == PM_BIKE && driving(VK_BMX))) {
           num[0] = DROP_T[0];
           next();
         }
@@ -261,7 +261,7 @@ void Missions::script(float dt) {
           }
           if (cnt == N) {
             long tip = (long)num[0] * 10;
-            hero.earn(tip);
+            gSeat->hero.earn(tip);
             phone(C_MO, "All five! With time left! I'm putting your picture on the wall. Do you have a picture?", 1.5f);
             pass();
           } else
@@ -301,16 +301,16 @@ void Missions::script(float dt) {
           fail("Your bike is in more places than you are.");
           return;
         }
-        if (hero.veh < 0 && race.count <= 0) {
+        if (gSeat->hero.veh < 0 && race.count <= 0) {
           if ((num[1] += dt) > 14) regate();
           atWheel(0, "Back on the bike!");
-          if (hero.mode != PM_RAGDOLL) gDash.hint("F: pick the bike up", .2f);
+          if (gSeat->hero.mode != PM_RAGDOLL) gDash.hint("F: pick the bike up", .2f);
         } else
           num[1] = 0;
-        bool on = hero.veh >= 0;
+        bool on = gSeat->hero.veh >= 0;
         int e = raceStep(dt, "Race to the lookout in New Jersey");
         if (!on) atWheel(0, "Back on the bike!");
-        if (hero.p.x < -440 && num[2] == 0) {
+        if (gSeat->hero.p.x < -440 && num[2] == 0) {
           num[2] = 1;
           say(C_CHIP, "I had the bridge closed for repairs. I own a vest and nine cones. NOBODY asks questions.");
         }
@@ -347,7 +347,7 @@ void Missions::script(float dt) {
         gDash.countMax = 5;
         if (atWheel(0, "Get on the red motorcycle")) {
           goal({-300, 2, 961}, "Full throttle up the ramp and over the gap. Do not steer", 2);
-          if (hero.p.x < -300 && hero.p.y > 1.6f) next();
+          if (gSeat->hero.p.x < -300 && gSeat->hero.p.y > 1.6f) next();
           if (t > 9 && t < 9.02f) hint_("Line up with the boards and hold W all the way to the top");
         }
       } else if (st == 2) {
@@ -359,7 +359,8 @@ void Missions::script(float dt) {
         bool air = Places::airborne();
         if (air) num[0] += dt;
         noGoal("Fly!");
-        bool down = !hero.riding() || (veh(0) && veh(0)->wrecked), good = hero.riding() && num[0] > 1 && !air && hero.p.x < -383 && hero.p.y < 6;
+        bool down = !gSeat->hero.riding() || (veh(0) && veh(0)->wrecked), good = gSeat->hero.riding() && num[0] > 1 && !air && gSeat->hero.p.x < -383 &&
+            gSeat->hero.p.y < 6;
         num[1] = good ? num[1] + dt : 0;
         if (num[1] > .45f) {
           next();
@@ -397,17 +398,17 @@ void Missions::script(float dt) {
           next(5);
       } else if (st == 4) {
         noGoal("Back to one");
-        if (t > 2.2f && !hero.dead) {
+        if (t > 2.2f && !gSeat->hero.dead) {
           places.dip([this] {
             if (cur != 5) return;
-            if (hero.veh >= 0) cars.v[hero.veh].driver = DR_NONE;
+            if (gSeat->hero.veh >= 0) cars.v[gSeat->hero.veh].driver = DR_NONE;
             cars.remove(car[0].i);
             car[0] = Slot();
             vec3 p = onLand({-277, 1, 963});
             W.stream(p, {0, 0, 0}, true);
             player.toFoot(p, PI);
             gViewer.turn(PI);
-            hero.healTo(.7f);
+            gSeat->hero.healTo(.7f);
             next(1);
           });
           st = 6;
@@ -466,7 +467,7 @@ void Missions::script(float dt) {
           if (!c) continue;
           gDash.blip(c->p, 0xff5a4a, BI_ENEMY, true);
           beacons.add(c->p, 1.2f, 0xff5a4a);
-          float d = len(c->p - hero.p);
+          float d = len(c->p - gSeat->hero.p);
           if (d < nd) {
             nd = d;
             near_ = i;
@@ -536,15 +537,15 @@ void Missions::script(float dt) {
           break;
         }
         goal(DEF[7].at + vec3{-11, 0, 0}, "Pull up next to the ladies", 2.4f);
-        if (near2(DEF[7].at, hero.p, 14) && len(hero.v) < 1.5f) {
-          for (int i = 0; i < 3; i++) act[i].walk(hero.p + mine()->right() * 1.6f, 1.5f, true);
+        if (near2(DEF[7].at, gSeat->hero.p, 14) && len(gSeat->hero.v) < 1.5f) {
+          for (int i = 0; i < 3; i++) act[i].walk(gSeat->hero.p + mine()->right() * 1.6f, 1.5f, true);
           next();
         }
       } else if (st == 2) {
         noGoal("Hold still while they get in");
         bool in = true;
         for (int i = 0; i < 3; i++) {
-          if (act[i].on && near2(act[i].p, hero.p, 2.6f)) act[i].on = false;
+          if (act[i].on && near2(act[i].p, gSeat->hero.p, 2.6f)) act[i].on = false;
           in &= !act[i].on;
         }
         if (in || t > 9) {
@@ -562,11 +563,11 @@ void Missions::script(float dt) {
           break;
         }
         goal(AT_OFFICE, "Drive the ladies to Lott's office: Park Av and 48th St", 3);
-        if (at(AT_OFFICE, 5) && len(hero.v) < 1.5f) next();
+        if (at(AT_OFFICE, 5) && len(gSeat->hero.v) < 1.5f) next();
       } else if (st == 4) {
         if (fresh) {
           for (int i = 0; i < 3; i++) {
-            act[i].put(C_BEA + i, hero.p + mine_right() * (1.7f + .1f * i) + vec3{0, .5f, (i - 1) * 1.1f}, 0);
+            act[i].put(C_BEA + i, gSeat->hero.p + mine_right() * (1.7f + .1f * i) + vec3{0, .5f, (i - 1) * 1.1f}, 0);
             act[i].walk(door + vec3{0, 0, (i - 1) * .9f}, 1.6f, true);
           }
           say(C_BEA, "Two minutes, dear. Keep it running.");
@@ -579,7 +580,7 @@ void Missions::script(float dt) {
           snd.play(SX_BELL, 1, 0, .75f);
           for (int i = 0; i < 3; i++) {
             act[i].put(C_BEA + i, door + vec3{0, .3f, (i - 1) * .9f}, PI);
-            act[i].walk(hero.p + vec3{0, 0, (i - 1) * .5f}, 3.2f, true);
+            act[i].walk(gSeat->hero.p + vec3{0, 0, (i - 1) * .5f}, 3.2f, true);
           }
           say(C_FAY, "GO GO GO! I've always wanted to say that!");
           next();
@@ -588,7 +589,7 @@ void Missions::script(float dt) {
         noGoal("They're coming out!");
         bool in = true;
         for (int i = 0; i < 3; i++) {
-          if (act[i].on && near2(act[i].p, hero.p, 2.8f)) {
+          if (act[i].on && near2(act[i].p, gSeat->hero.p, 2.8f)) {
             act[i].on = false;
             snd.play(SX_DOOR);
           }
@@ -618,7 +619,7 @@ void Missions::script(float dt) {
             return;
           }
         if (num[2] == 0) {
-          if (hero.heat > 0) {
+          if (gSeat->hero.heat > 0) {
             if (t > 14 && t - dt <= 14) say(C_FAY, "Is that a siren, or is it my ear?");
             if (t > 30 && t - dt <= 30) say(C_DOT, "Left! LEFT! ...Your other left, dear.");
             noGoal("Lose the police: hide, or use a spray shop");
@@ -630,8 +631,8 @@ void Missions::script(float dt) {
           say(C_BEA, "There. They always lose interest around tea time, dear.");
         }
         goal(AT_BINGO, "Bring the ladies to bingo on 10th Av and 51st St", 3);
-        if (at(AT_BINGO, 5.5f) && len(hero.v) < 1.5f) {
-          for (int i = 0; i < 3; i++) act[i].put(C_BEA + i, hero.p + mine_right() * (2.1f + .5f * (i & 1)) + vec3{0, .5f, (i - 1) * 1.3f}, PI);
+        if (at(AT_BINGO, 5.5f) && len(gSeat->hero.v) < 1.5f) {
+          for (int i = 0; i < 3; i++) act[i].put(C_BEA + i, gSeat->hero.p + mine_right() * (2.1f + .5f * (i & 1)) + vec3{0, .5f, (i - 1) * 1.3f}, PI);
           talk(0,
                {{C_BEA, "Eleven minutes early. You're a very gentle getaway, dear."},
                 {C_DOT, "I only prayed twice."},
@@ -658,7 +659,7 @@ void Missions::script(float dt) {
         vec3 p0{268, CURB, 330};
         if (!veh(0)) {
           goal(p0, "Find the coin van: 8th Av, near 42nd St", 6, false);
-          if (len2(flat(p0 - hero.p)) < 125 * 125) {
+          if (len2(flat(p0 - gSeat->hero.p)) < 125 * 125) {
             keep(5);
             need(0, VK_VAN, p0, -PI / 2, rgb(0x8a9298));
             need(1, VK_SEDAN, p0 + vec3{0, 0, -11}, -PI / 2, yellow);
@@ -681,7 +682,7 @@ void Missions::script(float dt) {
         }
         vec3 g = loop[cnt % loop.size()];
         if (near2(c->p, g, 16, 9)) cnt++;
-        float d = len(c->p - hero.p);
+        float d = len(c->p - gSeat->hero.p);
         tough(veh(0), .35f, num[5]);
         if (float m = rammed(0)) {
           c->health = num[5] = std::max(.5f, c->health - std::min(.14f, m * .012f));
@@ -754,7 +755,7 @@ void Missions::script(float dt) {
         gDash.meter = sat(c->health / .75f);
         gDash.meterName = "THE VAN";
         if (num[4] == 1) {
-          if (hero.heat > 0) {
+          if (gSeat->hero.heat > 0) {
             noGoal("Lose the police: hide, or use a spray shop");
             gDash.goalOn = true;
             gDash.goal = nearSpray();
@@ -764,7 +765,7 @@ void Missions::script(float dt) {
           say(C_MURRAY, "You lost them? In THAT? I'm telling my brother-in-law.");
         }
         goal(AT_COINS, "Drive the van to Murray's lot on 45th St", 3);
-        if (at(AT_COINS, 5.5f) && len(hero.v) < 2) {
+        if (at(AT_COINS, 5.5f) && len(gSeat->hero.v) < 2) {
           act[0].put(C_MURRAY, AT_COINS + vec3{3.4f, .4f, 3}, PI);
           talk(0,
                {{C_MURRAY, "Three hundred thousand quarters. You know what this is, kid?"},
@@ -805,11 +806,11 @@ void Missions::script(float dt) {
           fail("Your car finished the race early. By itself. In pieces.");
           return;
         }
-        if (hero.veh < 0 && race.count <= 0) {
+        if (gSeat->hero.veh < 0 && race.count <= 0) {
           if ((num[1] += dt) > 14) regate();
         } else
           num[1] = 0;
-        bool on = hero.veh >= 0;
+        bool on = gSeat->hero.veh >= 0;
         int e = raceStep(dt, "Race across town to the river");
         if (!on) atWheel(0, "Back in the car!");
         if (e == 1) {
@@ -842,7 +843,7 @@ void Missions::script(float dt) {
         }
         if (atWheel(0, "Get in the orange Vesper GT")) {
           goal({-606, 14, 17}, "Up the ramp to the flight deck. Slowly: it turns left at the top", 2.4f);
-          if (hero.p.y > 9 && hero.p.x < -600) next();
+          if (gSeat->hero.p.y > 9 && gSeat->hero.p.x < -600) next();
         }
       } else if (st == 2) {
         if (fresh) say(C_VIC, "Beautiful! Now WEST! Off the end! Think of your mother!");
@@ -850,9 +851,9 @@ void Missions::script(float dt) {
           fail("The car died in rehearsal. Vic has dedicated the film to it.");
           return;
         }
-        if (hero.p.z > 38) num[1] = 1;
+        if (gSeat->hero.p.z > 38) num[1] = 1;
         const Vehicle *g = need(0, VK_SPORT, {-625, 15.3f, 44}, PI, rgb(0xf0641a));
-        num[2] = !g || !aboard(0) || hero.p.y < 7 || len(g->v) > 1.5f ? 0.f : num[2] + (fabsf(g->in.thr) > .3f ? dt : 0.f);
+        num[2] = !g || !aboard(0) || gSeat->hero.p.y < 7 || len(g->v) > 1.5f ? 0.f : num[2] + (fabsf(g->in.thr) > .3f ? dt : 0.f);
         if (num[2] > 3.5f && !places.busy()) {
           num[2] = 0;
           places.dip([this] {
@@ -866,24 +867,24 @@ void Missions::script(float dt) {
             say(C_VIC, "CUT! Back to one! I have a second car. It is my cousin's. Do not tell him.");
           });
         }  // clipped the ramp and wedged in the deck
-        if (aboard(0) && hero.p.y > 7) {
+        if (aboard(0) && gSeat->hero.p.y > 7) {
           if (num[1] == 0)
             goal({-604, 16, 34}, "Left, between the parked jets", 2.4f);
           else
             goal(DECK_END, "Full speed off the end of the flight deck", 4);
         }
-        bool wet = hero.mode == PM_SWIM || (hero.veh >= 0 && hero.p.y < 3), off = hero.p.x < DECK_END.x - 6 || hero.p.y < 5;
-        if (aboard(0) && hero.p.y > 7) num[0] = std::max(num[0], len(hero.v));
-        if (off && !wet && !aboard(0) && hero.p.y > 7) atWheel(0, "Get back in. He's still filming");
+        bool wet = gSeat->hero.mode == PM_SWIM || (gSeat->hero.veh >= 0 && gSeat->hero.p.y < 3), off = gSeat->hero.p.x < DECK_END.x - 6 || gSeat->hero.p.y < 5;
+        if (aboard(0) && gSeat->hero.p.y > 7) num[0] = std::max(num[0], len(gSeat->hero.v));
+        if (off && !wet && !aboard(0) && gSeat->hero.p.y > 7) atWheel(0, "Get back in. He's still filming");
         if (wet) {
-          if (hero.p.x < DECK_END.x + 45)
+          if (gSeat->hero.p.x < DECK_END.x + 45)
             next();
           else {
             fail("Wrong end. That was the parking side of the river.");
             return;
           }
         }
-        if (!aboard(0) && hero.mode == PM_FOOT) atWheel(0, "Get back in the car");
+        if (!aboard(0) && gSeat->hero.mode == PM_FOOT) atWheel(0, "Get back in the car");
       } else if (st == 3) {
         if (fresh) {
           snd.play(SX_CHEER, .8f);
@@ -919,11 +920,11 @@ void Missions::script(float dt) {
         need(0, VK_LIMO, AT_LIMO, PI / 2, rgb(0x0c0d10));
         goal(AT_LIMO, "Steal Lott's limousine from the lot on 45th St", 2.4f);
         if (Vehicle *c = veh(0)) gDash.goal = c->p;
-        if (goons.empty() && near2(AT_LIMO, hero.p, 90, 20) && Driver::loaded(AT_LIMO)) {
+        if (goons.empty() && near2(AT_LIMO, gSeat->hero.p, 90, 20) && Driver::loaded(AT_LIMO)) {
           goon(AT_LIMO + vec3{-3, 0, 4.6f}, PI / 2);
           goon(AT_LIMO + vec3{4, 0, 10}, PI / 2);
         }
-        if (!goons.empty() && near2(AT_LIMO, hero.p, 13, 3) && num[6] == 0) {
+        if (!goons.empty() && near2(AT_LIMO, gSeat->hero.p, 13, 3) && num[6] == 0) {
           num[6] = 1;
           police.rouse(goons[0], "It's the skateboard guy! GET him!");
           police.rouse(goons[1], "Mr. Lott! He's touching the MINTS!");
@@ -950,7 +951,7 @@ void Missions::script(float dt) {
           }
           need(1, VK_MUSCLE, {88, 1, 60}, -PI / 2, yellow);
           need(2, VK_VAN, {80, 1, 74}, -PI / 2, yellow);
-          if (num[5] == 0 && (!near2(AT_LIMO, hero.p, 38, 9) || t > 30)) {
+          if (num[5] == 0 && (!near2(AT_LIMO, gSeat->hero.p, 38, 9) || t > 30)) {
             num[5] = 1;
             police.cap = CAP[cur];
             police.wantAtLeast(2);
@@ -962,7 +963,7 @@ void Missions::script(float dt) {
             }
           if (!atWheel(0, "Get back in the limousine")) break;
           goal({-150, 6, -757}, "Get the limousine to the bridge: 57th St and 10th Av", 6);
-          if (hero.p.x < -120 && fabsf(hero.p.z - BR_Z) < 14) next();
+          if (gSeat->hero.p.x < -120 && fabsf(gSeat->hero.p.z - BR_Z) < 14) next();
         } else if (st == 3) {
           static const vec3 tank{-900, 46, -764}, wall[] = {{-640, 46, -769}, {-643, 46, -763}, {-1180, 46, -769}, {-1184, 46, -758}};
           if (fresh) {
@@ -975,18 +976,18 @@ void Missions::script(float dt) {
               w->lights |= VL_SIREN;
             }
           if (Vehicle *k = need(8, VK_TRUCK, tank, PI - .5f, rgb(0xd8d2c0))) {
-            if (len(k->p - hero.p) < 70 && !k->wrecked && num[1] == 0) {
+            if (len(k->p - gSeat->hero.p) < 70 && !k->wrecked && num[1] == 0) {
               num[1] = 1;
               phone(C_MURRAY, "Kid, there's a truck on the bridge and it's SMOKING. Is it supposed to be SMOKING?");
             }
-            if (num[1] == 1 && hero.p.x < k->p.x + 34 && !k->wrecked) {
+            if (num[1] == 1 && gSeat->hero.p.x < k->p.x + 34 && !k->wrecked) {
               num[1] = 2;
               cars.explode(k->id);
             }
           }
           if (!atWheel(0, "Get back in the limousine")) break;
           goal({-1400, 42, -757}, "Across the bridge to New Jersey. Nothing stops for red", 6, false);
-          if (hero.p.x < NJ_TOP - 6) next();
+          if (gSeat->hero.p.x < NJ_TOP - 6) next();
         } else {  // a dead end with a plywood ramp, a cliff, a road at its foot and then the river
           if (fresh) {
             keep();
@@ -995,22 +996,22 @@ void Missions::script(float dt) {
             say(C_LORRAINE, "Then it's a dead end with a RAMP. I built it for a dentist. Do not brake.");
             num[2] = 0;
           }
-          bool river = hero.p.x > NJ_SHORE && hero.p.x < SHORE_W && (hero.mode == PM_SWIM || hero.p.y < 0);
+          bool river = gSeat->hero.p.x > NJ_SHORE && gSeat->hero.p.x < SHORE_W && (gSeat->hero.mode == PM_SWIM || gSeat->hero.p.y < 0);
           if (river) {
             next(5);
             return;
           }
           if (num[2] == 2)
-            hero.healTo(.3f);
+            gSeat->hero.healTo(.3f);
           else if (!atWheel(0, "Get back in the limousine"))
             break;
-          if (num[2] == 0 && near2(AT_TURN, hero.p, 34, 8)) {
+          if (num[2] == 0 && near2(AT_TURN, gSeat->hero.p, 34, 8)) {
             num[2] = 1;
             c->health = std::max(c->health, .4f);
             keep();
             say(C_LOTT, "It's a DEAD END! Everybody wait at the corner! He HAS to come back out!");
           }
-          if (hero.p.y < 25 && fabsf(hero.p.x - NJ_SHORE) < 130) num[2] = 2;
+          if (gSeat->hero.p.y < 25 && fabsf(gSeat->hero.p.x - NJ_SHORE) < 130) num[2] = 2;
           if (num[2] == 0)
             goal(AT_TURN, "To Duer Place: go left on Palisade Av", 6);
           else if (num[2] == 1)
@@ -1032,7 +1033,7 @@ void Missions::script(float dt) {
           gDash.say("SPLASH", "Officially, he drowned. Officially, so did the limousine.", 0xffc020, 4);
           say(C_LOTT, "He's gone. The deed is gone. It's all at the bottom of the... what do you mean, a FREEZER BAG?");
         }
-        hero.healTo(.4f);
+        gSeat->hero.healTo(.4f);
         police.forgive();
         noGoal("Hold your breath");
         if (t > 7) {
@@ -1042,7 +1043,7 @@ void Missions::script(float dt) {
             W.stream(p, {0, 0, 0}, true);
             player.toFoot(p, PI / 2);
             gViewer.turn(PI / 2);
-            hero.healAll();
+            gSeat->hero.healAll();
             act[0].put(C_MINA, DEF[11].at, -PI / 2);
             act[1].put(C_MURRAY, DEF[11].at + vec3{1.4f, 0, .5f}, -PI / 2);
             act[2].put(C_MO, DEF[11].at + vec3{-1.4f, 0, .4f}, -PI / 2);

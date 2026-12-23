@@ -509,7 +509,7 @@ struct Chart {
       p.swap(q);
       float L = 0, straight = len(flat(to - from));
       for (size_t i = 0; i + 1 < p.size(); i++) L += len(p[i + 1] - p[i]);
-      if (!hero.riding() && straight < 130 && L > 2 * straight) p = {me, {to.x, to.z}};
+      if (!gSeat->hero.riding() && straight < 130 && L > 2 * straight) p = {me, {to.x, to.z}};
     }  // on foot nobody walks round the block for the traffic's sake
     vb.clear();
     if (p.size() > 1) {

@@ -17,7 +17,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | --- | --- | --- | --- | --- |
 | | **Core** | [`core.h`](../src/core.h) | 4 | `vec3`, `quat`, `mat4`, `Rng`, `Input`, `gTime`, `Env gEnv`, `EventBus gEvents` |
 | | **City** | [`city.h`](../src/city.h) | 7 | `RoadMap gMap`, terrain, `Solid`, `Prop`, `CityPlan`, `ParkPlan`, `Tile`, `World W` |
-| | **Snapshot** | [`snapshot.h`](../src/snapshot.h) | 7 | `Skel`, `VehS`, `Snap`, `Hero hero`, `Dash gDash`, `Past gPast`, `Viewer gViewer`, `Recorder recd` |
+| | **Snapshot** | [`snapshot.h`](../src/snapshot.h) | 8 | `Skel`, `VehS`, `Snap`, `Hero`, `Seat *gSeat`, `Dash gDash`, `Past gPast`, `Viewer gViewer`, `Recorder recd` |
 | 2 | Renderer | [`02_render.inc`](../src/02_render.inc) | 14 | `Mesh`, `MB` (mesh builder), GLSL sources, `Renderer R` |
 | 3 | Signage and text | [`03_text.inc`](../src/03_text.inc) |  | `Paint`, `Atlas gAtlas`, `UI ui` |
 | 4a | Printing for vehicles | [`04a_vehicle_printing.inc`](../src/04a_vehicle_printing.inc) |  | `CarSigns`, `LawSigns`: plates, liveries, badges, dials |
@@ -97,7 +97,7 @@ All in `24_game.inc`. `main` → `Window::run`:
 ### Rules to keep when changing things
 
 - **`Snap` (`snapshot/03_world_snapshot.inc`) is the boundary between simulation and drawing.** Live view and replay both draw from it. Anything that moves and must appear in replays belongs there. `Recorder` static-asserts the order of its arrays.
-- **`hero` is read by everybody and changed only by its owners.** Money, health and weapons change through functions of `Hero`, the wanted level through `Police`, place and direction through `Player`. `tests/ownership.py` checks this.
+- **`gSeat->hero` is read by everybody and changed only by its owners.** Money, health and weapons change through functions of `Hero`, the wanted level through `Police`, place and direction through `Player`. `tests/ownership.py` checks this.
 - **Events last one tick.** Push with `gEvents.push`; read `gEvents.last`, never `now`. The queue drops events past 256 per tick.
 - **Vehicle slots are reused.** Keep the index together with `gen` and check both. `VEH_MAX` is 72 and `Garage::spawn` returns -1 when full.
 - **Indices into `W.sol`, `W.rails` and `W.props` are valid only while their tile is loaded.**

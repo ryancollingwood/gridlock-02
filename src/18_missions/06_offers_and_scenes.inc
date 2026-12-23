@@ -40,7 +40,7 @@
   void step(float dt);
   void sceneStep(float dt) {
     if (scene.empty()) return;
-    if (hero.veh >= 0) cars.v[hero.veh].v *= .96f;
+    if (gSeat->hero.veh >= 0) cars.v[gSeat->hero.veh].v *= .96f;
     if (gKeys.ok && beatT > .3f) beatD = 0;
     beatT += dt;
     gKeys.ok = false;
@@ -69,20 +69,20 @@
   }
   // After a scene and at the start of a second try he looks down the road he has to take.
   void look(vec3 to) {
-    vec3 w = flat(to - hero.p);
+    vec3 w = flat(to - gSeat->hero.p);
     if (len(w) > 60) {
-      auto r = gMap.route(hero.p, to);
+      auto r = gMap.route(gSeat->hero.p, to);
       float go_ = 24;
       for (size_t i = 1; i < r.size(); i++)
         if ((go_ -= len(r[i] - r[i - 1])) < 0) {
-          w = flat(r[i] - hero.p);
+          w = flat(r[i] - gSeat->hero.p);
           break;
         }
     }
     if (len(w) < 1) return;
     const float y = atan2f(w.z, w.x);
     gViewer.turn(y);
-    if (hero.mode == PM_FOOT) player.face(y);
+    if (gSeat->hero.mode == PM_FOOT) player.face(y);
   }
   vec3 headOf(int who, vec3 *f = nullptr) const {
     if (who != C_DEX)
@@ -91,12 +91,12 @@
           if (f) *f = yawDir(a.yaw);
           return a.p + vec3{0, 1.58f * a.look.scale, 0};
         }
-    if (f) *f = yawDir(hero.yaw);
+    if (f) *f = yawDir(gSeat->hero.yaw);
     return game_head();
   }
   static vec3 game_head() {
-    return hero.riding() && hero.mode == PM_CAR ? cars.v[hero.veh].at(cars.v[hero.veh].s().seat + vec3{0, .72f, 0})
-           : hero.mode == PM_BOARD              ? sk8.sk.j[J_HEAD]
+    return gSeat->hero.riding() && gSeat->hero.mode == PM_CAR ? cars.v[gSeat->hero.veh].at(cars.v[gSeat->hero.veh].s().seat + vec3{0, .72f, 0})
+           : gSeat->hero.mode == PM_BOARD              ? sk8.sk.j[J_HEAD]
                                                 : player.sk.j[J_HEAD];
   }
 };

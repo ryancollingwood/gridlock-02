@@ -13,25 +13,25 @@ void Police::step(float dt) {
   spikes(dt);
   flats.step(dt);  // between the officers and the helicopter: the order decides which noises and sparks come first
   if (heli.on) fly(dt);
-  heroV = hero.v;
+  heroV = gSeat->hero.v;
   for (auto &m : u)
     if (m.on) m.was = cars.v[m.car].v;
-  if (hero.hp < hp0 - 1e-4f) hurtT = 0;
+  if (gSeat->hero.hp < hp0 - 1e-4f) hurtT = 0;
   hurtT += dt;
-  hp0 = hero.hp;
-  if (hurtT > 9 && hero.hp > 0 && hero.hp < .5f && !hero.dead) {
-    hero.catchBreath(dt);
-    hp0 = hero.hp;
+  hp0 = gSeat->hero.hp;
+  if (hurtT > 9 && gSeat->hero.hp > 0 && gSeat->hero.hp < .5f && !gSeat->hero.dead) {
+    gSeat->hero.catchBreath(dt);
+    hp0 = gSeat->hero.hp;
   }
   const bool red = fmodf(gTime, .7f) < .35f;
-  if (hero.heat > 0) {
+  if (gSeat->hero.heat > 0) {
     for (auto &m : u)
-      if (m.on && m.law && (m.crew > 0 || m.task == Squad::BLOCK) && m.task != Squad::PATROL && len(cars.v[m.car].p - hero.p) < 340)
+      if (m.on && m.law && (m.crew > 0 || m.task == Squad::BLOCK) && m.task != Squad::PATROL && len(cars.v[m.car].p - gSeat->hero.p) < 340)
         gDash.blip(cars.v[m.car].p, red ? 0xff4038 : 0x4a8cff, BI_COP);
     if (heli.on) gDash.blip(heli.p, red ? 0xffffff : 0x4a8cff, BI_COP);
   }
   for (auto &n : a)
-    if (n.on && !n.out && (n.role == AR_THUG ? n.hostile : hero.heat > 0 && n.job != Actor::BOARD) && len(n.p - hero.p) < 160)
+    if (n.on && !n.out && (n.role == AR_THUG ? n.hostile : gSeat->hero.heat > 0 && n.job != Actor::BOARD) && len(n.p - gSeat->hero.p) < 160)
       gDash.blip(n.p, n.role == AR_THUG ? 0xe03028 : 0x4a8cff, n.role == AR_THUG ? BI_ENEMY : BI_DOT);
 }
 
@@ -48,7 +48,7 @@ void Police::write(Snap &s) const {
       o.speed = n.sp;
       o.react = n.react;
       o.gaze = 0;
-      const bool drawn = n.role == AR_THUG ? n.hostile || !n.gun() : n.aim > .05f || (n.role == AR_SWAT) || (hero.stars() >= 3 && n.job != Actor::BEAT);
+      const bool drawn = n.role == AR_THUG ? n.hostile || !n.gun() : n.aim > .05f || (n.role == AR_SWAT) || (gSeat->hero.stars() >= 3 && n.job != Actor::BEAT);
       o.item = drawn || n.swing >= 0 ? (int16_t)((n.swing >= 0 && n.blow == 4 ? WP_BAT : n.weapon) | (n.flash > 0 ? 16 : 0)) : (int16_t)0;
       if (n.rag >= 0) {
         o.pose = PK_RAGDOLL;
