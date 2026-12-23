@@ -82,7 +82,7 @@
     if (len(w) < 1) return;
     const float y = atan2f(w.z, w.x);
     mcam.yaw = y;
-    if (hero.mode == PM_FOOT) hero.yaw = y;
+    if (hero.mode == PM_FOOT) player.face(y);
   }
   vec3 headOf(int who, vec3 *f = nullptr) const {
     if (who != C_DEX)

@@ -28,6 +28,10 @@ struct Hero {
       gEvents.push(EV_WASTED, p);
     }
   }
+  void catchHim() {
+    busted = true;
+    deadT = 0;
+  }  // arrested; Player::ending does the rest
   void heal(float a) { hp = std::min(1.f, hp + a); }
   void healAll() { hp = 1; }
   void healTo(float least) { hp = std::max(hp, least); }
@@ -40,5 +44,17 @@ struct Hero {
     has[w] = true;
     ammo[w] = std::min(400, ammo[w] + rounds);
   }  // a new kind of weapon goes straight into his hand
+  void restore(long money, float armor_, int inHand, uint64_t guns, const int *rounds) {
+    dead = busted = false;
+    deadT = aim = 0;
+    hp = stamina = 1;
+    cash = money;
+    armor = armor_;
+    weapon = inHand;
+    for (int i = 0; i < WP_N; i++) {
+      has[i] = guns >> i & 1;
+      ammo[i] = rounds[i];
+    }
+  }  // fit and well, with what he owned when the game was saved
 };
 static Hero hero;

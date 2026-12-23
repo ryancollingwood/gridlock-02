@@ -386,8 +386,7 @@ void Police::act(int k, float dt) {
 }
 void Police::bust() {
   if (hero.busted || hero.dead) return;
-  hero.busted = true;
-  hero.deadT = 0;
+  hero.catchHim();
   gEvents.push(EV_BUSTED, hero.p);
   snd.play(SX_DOOR, .8f, 0, 1.6f);
 }

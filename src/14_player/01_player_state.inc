@@ -99,6 +99,14 @@ struct Player {
     footL = footR = 0;
     lean = acc = 0;
   }
+  void face(float yaw) { hero.yaw = yaw; }
+  void lookAlong(vec3 d) { hero.look = d; }  // where the camera points, once a tick
+  void followBoard() {
+    hero.p = sk8.pos;
+    hero.v = sk8.vel;
+    hero.yaw = sk8.yaw;
+  }  // while he skates, Skater knows where he is
+  void pretendAt(vec3 p) { hero.p = p; }  // for everything that keeps to his surroundings; nothing else about him changes
   void toFoot(vec3 p, float yaw) {
     mode(PM_FOOT);
     slide = {0, 0, 0};

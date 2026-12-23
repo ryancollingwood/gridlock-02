@@ -846,16 +846,7 @@ void Saves::apply(const SaveData &d) {
   places.rageT = 0;
   places.rageSum = 0;
   police.clear();
-  hero.dead = hero.busted = false;
-  hero.deadT = hero.aim = 0;
-  hero.hp = hero.stamina = 1;
-  hero.cash = d.cash;
-  hero.armor = d.armor;
-  hero.weapon = d.weapon;
-  for (int i = 0; i < WP_N; i++) {
-    hero.has[i] = d.guns >> i & 1;
-    hero.ammo[i] = d.ammo[i];
-  }
+  hero.restore(d.cash, d.armor, d.weapon, d.guns, d.ammo);
   sk8.cb = Combo();
   sk8.score = d.score;
   sk8.best = d.combo;

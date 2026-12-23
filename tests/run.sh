@@ -11,6 +11,7 @@ case $kind in
   tsan) flags=(-O1 -gline-tables-only -fsanitize=thread) ;;
   *) echo "usage: tests/run.sh [release|asan|tsan]" >&2; exit 2 ;;
 esac
+./ownership.py || exit 1
 mkdir -p build
 bin=build/harness-$kind
 echo "building $bin"

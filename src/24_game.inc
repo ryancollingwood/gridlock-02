@@ -171,21 +171,19 @@ struct Game {
     gEnv.hour = fmodf(gEnv.hour + gEnv.rate * DT / 60, 24.f);
     gEvents.flip();
     gDash.blips.clear();
-    hero.look = norm(hero.mode == PM_BOARD ? yawDir(cam.yaw) : yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0});
+    player.lookAlong(norm(hero.mode == PM_BOARD ? yawDir(cam.yaw) : yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0}));
     stuntStep(DT);
     player.step(k, DT);
     if (hero.mode == PM_BOARD) {
       sk8.step(k);
-      hero.p = sk8.pos;
-      hero.v = sk8.vel;
-      hero.yaw = sk8.yaw;
+      player.followBoard();
       if (sk8.towCan >= 0)
         gDash.hint("[E] Grab the bumper", .25f);
       else if (sk8.tow >= 0 && sk8.towT < 4)
         gDash.hint("[A] [D] Swing, [SPACE] jump, [E] let go", .25f);
     }
     vec3 home = hero.p;
-    if (mode == TITLE) hero.p = front.focus;  // on the title the city lives where the camera flies
+    if (mode == TITLE) player.pretendAt(front.focus);  // on the title the city lives where the camera flies
     traffic.step(DT, hero.p);
     lots.step(hero.p);
     police.step(DT);
@@ -195,7 +193,7 @@ struct Game {
       sk8.bump(flat(life.npc[h].p - sk8.pos));
     }
     if (mode == TITLE)
-      hero.p = home;
+      player.pretendAt(home);
     else
       front.tally.step(DT);
     missions.step(DT);

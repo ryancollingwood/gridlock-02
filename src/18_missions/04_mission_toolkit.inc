@@ -291,9 +291,7 @@ struct Missions {
       }
       W.stream(p, {0, 0, 0}, true);
       if (m == 0) {
-        hero.p = {-33, 0, -1};
-        hero.yaw = 0;
-        player.toFoot(hero.p, 0);
+        player.toFoot({-33, 0, -1}, 0);
         player.toBoard();
         sk8.respawn(hero.p, 0);
       } else
