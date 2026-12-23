@@ -122,18 +122,18 @@ void Missions::taxi(float dt) {
   }
   num[7] = 0;
   nurse(.6f);
-  if (gKeys.act && t > .5f) {
-    gKeys.act = false;
+  if (gSeat->keys.act && t > .5f) {
+    gSeat->keys.act = false;
     quit("END OF SHIFT");
     return;
   }
-  gDash.countName = "FARES";
-  gDash.count = streak;
-  gDash.countMax = 0;
+  gSeat->dash.countName = "FARES";
+  gSeat->dash.count = streak;
+  gSeat->dash.countMax = 0;
   CastMember &a = act[0];
   c->lights = st == 0 ? c->lights | VL_TAXI : c->lights & ~VL_TAXI;
   if (st == 0) {  // of eight people at the kerb the one he gets to with the shortest drive: streets are one way
-    if (total < dt * 1.5f) gDash.say("ON DUTY", "Nobody in this town ever tickets a cab", 0xffc020, 3);
+    if (total < dt * 1.5f) gSeat->dash.say("ON DUTY", "Nobody in this town ever tickets a cab", 0xffc020, 3);
     if (fresh || (!a.on && fmodf(t, 1) < dt)) {
       vec3 p{0, -1e6f, 0};
       float way = 1e9f;
@@ -194,19 +194,19 @@ void Missions::taxi(float dt) {
       num[0] = std::max(d * 1.25f, way) / 7 + 40;
       num[1] = 8 + d * .045f;
       num[2] = c->health;
-      gDash.talk("FARE", where + ". " + chat[r.i(12)]);
+      gSeat->dash.talk("FARE", where + ". " + chat[r.i(12)]);
     }
     num[0] -= dt;
-    gDash.timer = std::max(0.f, num[0]);
+    gSeat->dash.timer = std::max(0.f, num[0]);
     goal(mark[0], "Drive to " + where, 3);
     if (num[2] - c->health > .06f) {
       num[2] = c->health;
       num[1] *= .85f;
       static const char *ow[] = {"HEY! My spine!", "That was a mailbox! With MAIL in it!", "I'm deducting that!"};
-      gDash.talk("FARE", ow[r.i(3)]);
+      gSeat->dash.talk("FARE", ow[r.i(3)]);
     }
     if (num[0] <= 0) {
-      gDash.talk("FARE", "I could have WALKED. I'm getting out. Here's nothing.");
+      gSeat->dash.talk("FARE", "I could have WALKED. I'm getting out. Here's nothing.");
       a.put(C_FARE, gSeat->hero.p + c->right() * 2 + vec3{0, .4f, 0}, c->yaw(), 1);
       a.walk(a.p + c->right() * 14, 1.6f, true);
       streak = 0;
@@ -249,8 +249,8 @@ void Missions::vigil(float dt) {
     return;
   }
   num[7] = 0;
-  if (gKeys.act && t > .5f) {
-    gKeys.act = false;
+  if (gSeat->keys.act && t > .5f) {
+    gSeat->keys.act = false;
     quit("BADGE RETURNED");
     return;
   }
@@ -275,7 +275,7 @@ void Missions::vigil(float dt) {
           q->engine = true;
           num[0] = 100;
           drv[0] = Driver();
-          gDash.talk("DISPATCH", std::string(who[r.i(8)]) + ", " + gMap.nameAt(p) + ". Stop the car.");
+          gSeat->dash.talk("DISPATCH", std::string(who[r.i(8)]) + ", " + gMap.nameAt(p) + ". Stop the car.");
           next();
           break;
         }
@@ -285,10 +285,10 @@ void Missions::vigil(float dt) {
   } else if (st == 1) {
     Vehicle *q = veh(0);
     num[0] -= dt;
-    gDash.timer = std::max(0.f, num[0]);
-    gDash.countName = "ARRESTS";
-    gDash.count = streak;
-    gDash.countMax = 0;
+    gSeat->dash.timer = std::max(0.f, num[0]);
+    gSeat->dash.countName = "ARRESTS";
+    gSeat->dash.count = streak;
+    gSeat->dash.countMax = 0;
     if (!q) {
       next(0);
       return;
@@ -324,10 +324,10 @@ void Missions::vigil(float dt) {
     }
     drv[0].drive(*q, mark[0], {0, 0, 0}, (14.f + std::min(level, 8) * .8f) * (len(fw) > 110 ? .55f : 1.f), true, dt);
     goal(q->p, "Ram the suspect's car, or box it in. E: hand in the badge", 1.5f);
-    gDash.meter = sat((q->health - .5f) * 2);
-    gDash.meterName = "SUSPECT";
+    gSeat->dash.meter = sat((q->health - .5f) * 2);
+    gSeat->dash.meterName = "SUSPECT";
     if (num[0] <= 0) {
-      gDash.talk("DISPATCH", "Lost him. He just called in to say thanks.");
+      gSeat->dash.talk("DISPATCH", "Lost him. He just called in to say thanks.");
       streak = 0;
       level = 0;
       q->mission = false;
@@ -356,7 +356,7 @@ void Missions::street(float dt) {
         c->p = p;
         c->q = qaxis({0, 1, 0}, -d.yaw);
         c->v = c->w = {0, 0, 0};
-        gViewer.turn(d.yaw);
+        gSeat->viewer.turn(d.yaw);
       }
       traffic.last.x += 1e6f;
       raceStart(d.gate, d.laps, 12);
@@ -381,7 +381,7 @@ void Missions::street(float dt) {
       raced |= 1u << cnt;
       long p = first ? d.purse : d.purse / 3;
       places.pay(p);
-      gDash.say("FIRST PLACE", std::string(d.name) + "  $" + commas(p) + fmt("  in %d:%02d", (int)race.t / 60, (int)race.t % 60), 0xffc020, 4);
+      gSeat->dash.say("FIRST PLACE", std::string(d.name) + "  $" + commas(p) + fmt("  in %d:%02d", (int)race.t / 60, (int)race.t % 60), 0xffc020, 4);
       snd.play(SX_CHEER, .8f);
       quit("");
     } else
@@ -408,10 +408,10 @@ void Missions::cross(float dt) {
   }
   num[0] = 0;
   int e = raceStep(dt, "One lap of the pit. Follow the gates");
-  gDash.timer = race.t;
-  gDash.countName = "GATE";
-  gDash.count = race.at - 1;
-  gDash.countMax = race.last();
+  gSeat->dash.timer = race.t;
+  gSeat->dash.countName = "GATE";
+  gSeat->dash.count = race.at - 1;
+  gSeat->dash.countMax = race.last();
   if (e) {
     bool rec = best == 0 || race.t < best;
     const char *m = race.t < 62 ? "GOLD" : race.t < 75 ? "SILVER" : race.t < 95 ? "BRONZE" : "FINISHED";
@@ -419,7 +419,7 @@ void Missions::cross(float dt) {
     if (!rec) p /= 4;
     if (rec) best = race.t;
     places.pay(p);
-    gDash.say(fmt("%s  %.2f", m, race.t), rec ? "Best lap so far. $" + commas(p) : fmt("Your best is %.2f", best), 0xffc020, 4.5f);
+    gSeat->dash.say(fmt("%s  %.2f", m, race.t), rec ? "Best lap so far. $" + commas(p) : fmt("Your best is %.2f", best), 0xffc020, 4.5f);
     snd.play(SX_CHEER, .7f);
     quit("");
   }
@@ -430,16 +430,16 @@ void Missions::tricks(float dt) {
   if (fresh) {
     num[0] = d.time;
     num[1] = (float)sk8.score;
-    gDash.say(d.name, fmt("%s points in %.0f seconds", commas(d.score).c_str(), d.time), 0xff8ad0, 2.5f);
+    gSeat->dash.say(d.name, fmt("%s points in %.0f seconds", commas(d.score).c_str(), d.time), 0xff8ad0, 2.5f);
     sk8.recent.clear();
   }
   num[0] -= dt;
   long got = sk8.score - (long)num[1];
   bool open_ = sk8.cb.on;
-  gDash.timer = std::max(0.f, num[0]);
-  gDash.countName = "POINTS";
-  gDash.count = (int)got;
-  gDash.countMax = (int)d.score;
+  gSeat->dash.timer = std::max(0.f, num[0]);
+  gSeat->dash.countName = "POINTS";
+  gSeat->dash.count = (int)got;
+  gSeat->dash.countMax = (int)d.score;
   noGoal("Skate or ride: bank the points before the time is up");
   beacons.add(onLand(d.p), .6f, 0xff8ad0, false);
   if (got >= d.score) {
@@ -447,7 +447,7 @@ void Missions::tricks(float dt) {
     beaten |= 1u << cnt;
     long p = first ? d.pay : d.pay / 4;
     places.pay(p);
-    gDash.say("SPOT CLEARED", fmt("%s  %d/%d  $%s", d.name, __builtin_popcount(beaten), SPOT_N, commas(p).c_str()), 0xff8ad0, 4);
+    gSeat->dash.say("SPOT CLEARED", fmt("%s  %d/%d  $%s", d.name, __builtin_popcount(beaten), SPOT_N, commas(p).c_str()), 0xff8ad0, 4);
     if (first && __builtin_popcount(beaten) == SPOT_N) places.pay(5000, "Every spot in two states");
     snd.play(SX_CHEER, .8f);
     quit("");
@@ -468,16 +468,16 @@ void Missions::yard() {
   std::string l;
   for (auto &q : LIST)
     if (std::find(wanted.begin(), wanted.end(), q.kind) != wanted.end()) l += (l.empty() ? "" : ", ") + std::string(q.what);
-  if (gSeat->hero.veh < 0 && near2(onLand(WANTED.p), gSeat->hero.p, 3)) gDash.hint("Still wanted: " + l, .3f);
+  if (gSeat->hero.veh < 0 && near2(onLand(WANTED.p), gSeat->hero.p, 3)) gSeat->dash.hint("Still wanted: " + l, .3f);
   Vehicle *c = mine();
   if (!c) return;
   auto it = std::find(wanted.begin(), wanted.end(), c->kind);
   if (it == wanted.end()) return;
   beacons.add(onLand(NJ_YARD), 3, 0x4aa8ff);
-  gDash.hint("Lorraine wants this one. Park it in the yellow bay", .3f);
+  gSeat->dash.hint("Lorraine wants this one. Park it in the yellow bay", .3f);
   if (!at(NJ_YARD, 4.5f) || len(c->v) > 1) return;
   if (gSeat->hero.heat > 0) {
-    gDash.hint("\"Not with THEM behind you, hon!\"", .3f);
+    gSeat->dash.hint("\"Not with THEM behind you, hon!\"", .3f);
     return;
   }
   long p = (long)(c->s().value * .045f * (.4f + .6f * c->health));
@@ -489,7 +489,7 @@ void Missions::yard() {
     if (gSeat->hero.veh != i) cars.remove(i);
   });
   places.pay(p);
-  gDash.say("ADOPTED", fmt("$%s. %d left on the list", commas(p).c_str(), left), 0x4aa8ff, 4);
+  gSeat->dash.say("ADOPTED", fmt("$%s. %d left on the list", commas(p).c_str(), left), 0x4aa8ff, 4);
   static const char *w[] = {"He'll go to a good home, hon. A dentist.", "Look at those headlights. Like a puppy.",
                             "Did it cry when you started it? They do that.", "I'll tell it you said goodbye."};
   say(C_LORRAINE, w[r.i(4)]);

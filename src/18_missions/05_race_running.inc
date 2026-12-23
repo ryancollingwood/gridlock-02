@@ -39,8 +39,8 @@
         c->health = hp;
         player.enter(c->id);
       }
-      gViewer.turnAll(yaw);
-      gDash.say("LAST GATE", "Somebody fished it out", 0xffc020, 1.6f);
+      gSeat->viewer.turnAll(yaw);
+      gSeat->dash.say("LAST GATE", "Somebody fished it out", 0xffc020, 1.6f);
     });
   }
   // 0 on the way, 1 finished; race.place tells how. Rivals wait for a player who falls behind and hurry after one who leads.
@@ -57,12 +57,12 @@
       }
       for (int i = 3; i >= 1; i--)
         if (c > i && q.count <= i) {
-          gDash.say(std::to_string(i), "", 0xffc020, .8f);
+          gSeat->dash.say(std::to_string(i), "", 0xffc020, .8f);
           snd.play(SX_BELL, .5f, 0, .8f);
         }
       if (q.count <= 0) {
         own = false;
-        gDash.say("GO!", "", 0x7af08a, .9f);
+        gSeat->dash.say("GO!", "", 0x7af08a, .9f);
         snd.play(SX_BELL, .8f, 0, 1.4f);
       }
       for (auto &f : q.foe)
@@ -73,7 +73,7 @@
           c->in = VehCtl();
           c->in.hand = true;
         }
-      gDash.task = what;
+      gSeat->dash.task = what;
       return 0;
     }
     q.t += dt;
@@ -103,7 +103,7 @@
       // one who got stuck far behind and out of sight turns up again in the mirror: on the player's own trail, 140 meters back
       if (s < me && q.liftT <= 0 && q.trail.size() > 18 && len2(flat(c->p - gSeat->hero.p)) > 260 * 260) {
         const Race::Mark &w = q.trail[q.trail.size() - 18];
-        if (dot(flat(w.p - gSeat->hero.p), yawDir(gViewer.yaw)) < -40 && cars.nearest(w.p, 7) < 0) {
+        if (dot(flat(w.p - gSeat->hero.p), yawDir(gSeat->viewer.yaw)) < -40 && cars.nearest(w.p, 7) < 0) {
           c->p = w.p + vec3{0, .1f, 0};
           c->q = qaxis({0, 1, 0}, -atan2f(w.d.z, w.d.x));
           c->v = w.d * 18;
@@ -123,12 +123,12 @@
           f.place = ++q.home;
         }
       }
-      gDash.blip(c->p, 0xff6a3a, BI_ENEMY, true);
+      gSeat->dash.blip(c->p, 0xff6a3a, BI_ENEMY, true);
     }
     if (!q.foe.empty()) {
-      gDash.countName = "PLACE";
-      gDash.count = q.place;
-      gDash.countMax = (int)q.foe.size() + 1;
+      gSeat->dash.countName = "PLACE";
+      gSeat->dash.count = q.place;
+      gSeat->dash.countMax = (int)q.foe.size() + 1;
     }
     return q.over ? 1 : 0;
   }

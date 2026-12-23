@@ -26,7 +26,7 @@
     clean();
     cur = -1;
     restT = 2;
-    if (!why.empty()) gDash.say(why, shift ? "Earned $" + commas(shift) : "", 0xffc020, 3);
+    if (!why.empty()) gSeat->dash.say(why, shift ? "Earned $" + commas(shift) : "", 0xffc020, 3);
     shift = 0;
     streak = 0;
   }
@@ -41,20 +41,20 @@
   void sceneStep(float dt) {
     if (scene.empty()) return;
     if (gSeat->hero.veh >= 0) cars.v[gSeat->hero.veh].v *= .96f;
-    if (gKeys.ok && beatT > .3f) beatD = 0;
+    if (gSeat->keys.ok && beatT > .3f) beatD = 0;
     beatT += dt;
-    gKeys.ok = false;
+    gSeat->keys.ok = false;
     if (beatD > 0 && beatT < beatD) return;
     if (beatD > 0 || beatT > .02f + beatD) {
       if (beatD > 0 || beat > 0) {
-        gDash.line.clear();
-        gDash.lineT = 0;
+        gSeat->dash.line.clear();
+        gSeat->dash.lineT = 0;
       }
     }
     if (beat >= scene.size()) {
       scene.clear();
       face = true;
-      gDash.line.clear();
+      gSeat->dash.line.clear();
       if (after) {
         auto f = std::move(after);
         after = nullptr;
@@ -65,7 +65,7 @@
     const Beat &b = scene[beat++];
     beatT = 0;
     beatD = 1.2f + strlen(b.text) * .048f;
-    gDash.talk(CAST_NAME[b.who], b.text, beatD + .1f);
+    gSeat->dash.talk(CAST_NAME[b.who], b.text, beatD + .1f);
   }
   // After a scene and at the start of a second try he looks down the road he has to take.
   void look(vec3 to) {
@@ -81,7 +81,7 @@
     }
     if (len(w) < 1) return;
     const float y = atan2f(w.z, w.x);
-    gViewer.turn(y);
+    gSeat->viewer.turn(y);
     if (gSeat->hero.mode == PM_FOOT) player.face(y);
   }
   vec3 headOf(int who, vec3 *f = nullptr) const {

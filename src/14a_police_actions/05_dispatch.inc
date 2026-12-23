@@ -80,7 +80,7 @@ void Police::barricade(float left) {
     const size_t w = (size_t)(leg >> 1);
     const int far = std::max(1, (int)(len(p - gSeat->hero.p) / ST_P + .5f));
     static const char *N[] = {"", "one block", "two blocks", "three blocks", "four blocks", "five blocks"};
-    gDash.talk("DISPATCH", fmt("Roadblock is up%s%s, %s ahead of him.", w < gMap.road.size() ? " on " : "", w < gMap.road.size() ? gMap.road[w].name : "",
+    gSeat->dash.talk("DISPATCH", fmt("Roadblock is up%s%s, %s ahead of him.", w < gMap.road.size() ? " on " : "", w < gMap.road.size() ? gMap.road[w].name : "",
                                N[std::min(far, 5)]));
   }
   for (auto &m : a)
@@ -159,7 +159,7 @@ void Police::answer(vec3 p) {
   cars.v[m.car].siren = true;
   float s;
   if (int l = gMap.nearest(p, &s, {0, 0, 0}, false, 40); l >= 0) m.to = gMap.at(l, s);
-  gDash.talk("DISPATCH", r.chance(.5f) ? "We have a caller. Nearest car, please respond." : "Caller reports a disturbance. One unit, check it out.");
+  gSeat->dash.talk("DISPATCH", r.chance(.5f) ? "We have a caller. Nearest car, please respond." : "Caller reports a disturbance. One unit, check it out.");
 }
 void Police::dispatch(float dt) {
   const int st = gSeat->hero.stars();
@@ -256,7 +256,7 @@ void Police::dispatch(float dt) {
     if (w >= 0) heli.p = streets.at(2 * w, s);
     heli.p.y = gSeat->hero.p.y + 60;
     heli.beam = heli.via = gSeat->hero.p;
-    gDash.talk("AIR 4", "Air Four on station. We have eyes on him.");
+    gSeat->dash.talk("AIR 4", "Air Four on station. We have eyes on him.");
   }
 }
 

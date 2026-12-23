@@ -4,10 +4,6 @@
 //      and the safehouse, and the light that marks a spot in the street.
 // ============================================================================
 
-struct Keys {
-  bool act = false, retry = false, ok = false;
-};  // E, T and Return, pressed since the last tick
-static Keys gKeys;
 static float len2(vec3 a) { return dot(a, a); }
 static bool near2(vec3 a, vec3 b, float r, float h = 3) { return len2(flat(a - b)) < r * r && fabsf(a.y - b.y) < h; }
 static vec3 onLand(vec3 p) {
@@ -251,11 +247,11 @@ struct Places {
     earned += d;
     gEvents.push(EV_CASH, gSeat->hero.p, (float)d, -1, 0);
     snd.play(SX_CASH, .7f);
-    if (why) gDash.say("$" + commas(d), why, 0x7af08a, 2.4f);
+    if (why) gSeat->dash.say("$" + commas(d), why, 0x7af08a, 2.4f);
   }
   bool spend(long d) {
     if (gSeat->hero.cash < d) {
-      gDash.hint(fmt("That is $%s. You have $%s.", commas(d).c_str(), commas(gSeat->hero.cash).c_str()), 2.5f);
+      gSeat->dash.hint(fmt("That is $%s. You have $%s.", commas(d).c_str(), commas(gSeat->hero.cash).c_str()), 2.5f);
       snd.play(SX_CLICK, .6f, 0, .7f);
       return false;
     }
@@ -300,13 +296,13 @@ struct Places {
         vec3 l = qrot(qaxis({0, 1, 0}, s.yaw), gSeat->hero.p - s.p);
         if (len(flat(s.p - gSeat->hero.p)) > 9) sprayed = 0;
         if (gSeat->hero.veh < 0) {
-          if (fabsf(l.x) < 5.5f && fabsf(l.z) < 3) gDash.hint("Bring a car in. New color, new plates, no questions: $150", .2f);
+          if (fabsf(l.x) < 5.5f && fabsf(l.z) < 3) gSeat->dash.hint("Bring a car in. New color, new plates, no questions: $150", .2f);
           continue;
         }
         Vehicle &c = cars.v[gSeat->hero.veh];
         bool in = l.x < 2.6f && l.x > -4.2f && fabsf(l.z) < 2.3f && fabsf(l.y) < 2;
         if (!in || sprayed == c.gen || c.s().cls == VC_BICYCLE || c.wrecked) {
-          if (in && c.s().cls == VC_BICYCLE) gDash.hint("\"We don't do bicycles. Buy it some stickers.\"", .2f);
+          if (in && c.s().cls == VC_BICYCLE) gSeat->dash.hint("\"We don't do bicycles. Buy it some stickers.\"", .2f);
           continue;
         }
         if (len(c.v) > 1.2f) {
@@ -314,13 +310,13 @@ struct Places {
           continue;
         }
         if (c.s().half.x > 3) {
-          gDash.hint("\"That does not fit in here, pal. Something smaller.\"", .2f);
+          gSeat->dash.hint("\"That does not fit in here, pal. Something smaller.\"", .2f);
           continue;
         }
         if (!freebie) {
           const long price = std::min(150L, gSeat->hero.cash);
           if (price < 150)
-            gDash.talk("NO QUESTIONS", price > 0 ? "A hundred and fifty. You have that much? Fine. I'll take that much." : "No money? No questions.");
+            gSeat->dash.talk("NO QUESTIONS", price > 0 ? "A hundred and fifty. You have that much? Fine. I'll take that much." : "No money? No questions.");
           spend(price);
         }
         spray = i;
@@ -355,10 +351,10 @@ struct Places {
       c.v = c.w = {0, 0, 0};
       c.stolen = false;
       police.forgive();
-      gViewer.turn(s.yaw);
+      gSeat->viewer.turn(s.yaw);
     }
     if (sprayT > 3.1f) {
-      gDash.say(hue[hues].n, "New paint. New plates. Nobody saw anything.", hue[hues].c, 3);
+      gSeat->dash.say(hue[hues].n, "New paint. New plates. Nobody saw anything.", hue[hues].c, 3);
       snd.play(SX_BELL, .5f);
       sprayed = c.gen;
       spray = -1;
@@ -381,7 +377,7 @@ struct Places {
       case PU_BRIBE:
         police.forgiveStar();
         snd.play(SX_STAR, .7f, 0, .8f);
-        gDash.say("LOOK, SQUIRREL!", "One star forgets you", 0xffd84a, 2);
+        gSeat->dash.say("LOOK, SQUIRREL!", "One star forgets you", 0xffd84a, 2);
         break;
       default:
         break;
@@ -422,15 +418,15 @@ struct Places {
       back[i] = std::max(0.f, back[i] - dt);
       const Pick &q = PICKS[i];
       if (back[i] > 0 || len2(flat(q.p - gSeat->hero.p)) > 60 * 60) continue;
-      if (q.kind != PU_BRIBE || gSeat->hero.heat > 0) gDash.blip(q.p, PICK_COL[q.kind], q.kind >= PU_BAT && q.kind <= PU_SMG ? BI_GUN : BI_DOT);
+      if (q.kind != PU_BRIBE || gSeat->hero.heat > 0) gSeat->dash.blip(q.p, PICK_COL[q.kind], q.kind >= PU_BAT && q.kind <= PU_SMG ? BI_GUN : BI_DOT);
       if (!up || !near2(onLand(q.p), gSeat->hero.p, reach, 2.4f)) continue;
       if (q.price) {
-        if (i == buy && (gDash.tipT <= 0 || gDash.tip.compare(0, 7, "That is")))
-          gDash.hint(full(q.kind) ? std::string(label(q.kind)) + (q.kind == PU_FOOD ? ": you are not hungry" : ": you are wearing one")
+        if (i == buy && (gSeat->dash.tipT <= 0 || gSeat->dash.tip.compare(0, 7, "That is")))
+          gSeat->dash.hint(full(q.kind) ? std::string(label(q.kind)) + (q.kind == PU_FOOD ? ": you are not hungry" : ": you are wearing one")
                                   : fmt("E: %s, $%ld", label(q.kind), q.price),
                      .2f);
-        if (i == buy && gKeys.act && !full(q.kind) && spend(q.price)) {
-          gKeys.act = false;
+        if (i == buy && gSeat->keys.act && !full(q.kind) && spend(q.price)) {
+          gSeat->keys.act = false;
           take(q.kind);
           back[i] = 4;
         }
@@ -442,13 +438,13 @@ struct Places {
     for (int i = 0; i < TAPE_N; i++)
       if (!tape[i] && len2(flat(TAPES[i] - gSeat->hero.p)) < 45 * 45) {
         vec3 p = onLand(TAPES[i]);
-        if (fabsf(p.y - gSeat->hero.p.y) < 25) gDash.blip(p, PICK_COL[PU_TAPE], BI_DOT);
+        if (fabsf(p.y - gSeat->hero.p.y) < 25) gSeat->dash.blip(p, PICK_COL[PU_TAPE], BI_DOT);
         if (up && near2(p, gSeat->hero.p, reach + .2f, 2.6f)) {
           tape[i] = true;
           tapes++;
           pay(50 + 5 * tapes);
           snd.play(SX_TAPE, .7f, 0, 1.3f);
-          gDash.say(fmt("TAPE %d OF %d", tapes, TAPE_N),
+          gSeat->dash.say(fmt("TAPE %d OF %d", tapes, TAPE_N),
                     tapes == TAPE_N ? "That is the whole video. Mina is crying. In a good way."
                     : tapes == 1    ? "Somebody lost the summer's skate video. All sixty reels of it."
                                     : "",
@@ -481,23 +477,24 @@ struct Places {
       } else
         i++;
     }
-    for (int i = 0; i < SPRAY_N; i++) gDash.blip(SPRAY[i].p, 0x4aa8ff, BI_SPRAY, false, SPRAY[i].name);
-    for (auto &s : STALL) gDash.blip(s.p, 0xffa24a, BI_GUN, false, s.name);
-    gDash.blip(SAFE.p, 0x5fe07a, BI_FRIEND, false, SAFE.name);
+    for (int i = 0; i < SPRAY_N; i++) gSeat->dash.blip(SPRAY[i].p, 0x4aa8ff, BI_SPRAY, false, SPRAY[i].name);
+    for (auto &s : STALL) gSeat->dash.blip(s.p, 0xffa24a, BI_GUN, false, s.name);
+    gSeat->dash.blip(SAFE.p, 0x5fe07a, BI_FRIEND, false, SAFE.name);
     if (len2(flat(SAFE.p - gSeat->hero.p)) < 90 * 90) {
       vec3 p = onLand(SAFE.p);
       beacons.add(p, .7f, 0x5fe07a, false);
       if (up && gSeat->hero.veh < 0 && near2(p, gSeat->hero.p, 1.5f)) {
         if (gSeat->hero.heat > 0)
-          gDash.hint("Not with the police behind you. Your landlady has rules.", .2f);
+          gSeat->dash.hint("Not with the police behind you. Your landlady has rules.", .2f);
         else {
-          gDash.hint("E: go upstairs, sleep six hours", .2f);
-          if (gKeys.act) {
-            gKeys.act = false;
+          gSeat->dash.hint("E: go upstairs, sleep six hours", .2f);
+          if (gSeat->keys.act) {
+            gSeat->keys.act = false;
             dip([] {
               gEnv.hour = fmodf(gEnv.hour + 6, 24.f);
               gSeat->hero.healAll();
-              gDash.say(fmt("%d:%02d", (int)gEnv.hour % 12 ? (int)gEnv.hour % 12 : 12, (int)(fmodf(gEnv.hour, 1) * 60)) + (gEnv.hour < 12 ? " AM" : " PM"),
+              gSeat->dash.say(fmt("%d:%02d", (int)gEnv.hour % 12 ? (int)gEnv.hour % 12 : 12, (int)(fmodf(gEnv.hour,
+                  1) * 60)) + (gEnv.hour < 12 ? " AM" : " PM"),
                         "You slept. The city did not.", 0x5fe07a, 3);
             });
           }
@@ -513,9 +510,9 @@ struct Places {
             if ((q.kind == PR_HOTDOG || q.kind == PR_CART) && !q.broken && near2(q.p, gSeat->hero.p, 2.3f, 1.5f)) near_ = i;
           }
       if (near_ >= 0) {
-        gDash.hint(full(PU_FOOD) ? "Hot dog: you are not hungry" : "E: hot dog, $3. Breakfast, lunch, first aid.", .2f);
-        if (gKeys.act && !full(PU_FOOD) && spend(3)) {
-          gKeys.act = false;
+        gSeat->dash.hint(full(PU_FOOD) ? "Hot dog: you are not hungry" : "E: hot dog, $3. Breakfast, lunch, first aid.", .2f);
+        if (gSeat->keys.act && !full(PU_FOOD) && spend(3)) {
+          gSeat->keys.act = false;
           take(PU_FOOD);
         }
       }
@@ -594,7 +591,7 @@ struct Places {
       if (!ok) {
         landT = -1;
         camOn = false;
-        gDash.say("SO CLOSE", std::string(JUMPS[fly].name) + ": land it on your wheels", 0xff8a4a, 2.5f);
+        gSeat->dash.say("SO CLOSE", std::string(JUMPS[fly].name) + ": land it on your wheels", 0xff8a4a, 2.5f);
         fly = -1;
         return;
       }
@@ -631,7 +628,7 @@ struct Places {
     if (flyD > j.d * .9f || (j.wet && gSeat->hero.mode != PM_BOARD && waterY(gSeat->hero.p.x, gSeat->hero.p.z) > gSeat->hero.p.y - 3))
       landT = 0;
     else {
-      if (airT > .5f && flyD > j.d * .4f) gDash.say(fmt("%.0f FT", flyD * 3.28f), fmt("%s wants %.0f", j.name, j.d * 3.28f), 0xff8a4a, 2);
+      if (airT > .5f && flyD > j.d * .4f) gSeat->dash.say(fmt("%.0f FT", flyD * 3.28f), fmt("%s wants %.0f", j.name, j.d * 3.28f), 0xff8a4a, 2);
       fly = -1;
       camOn = false;
     }
@@ -653,11 +650,11 @@ struct Places {
       earned += d;
       snd.play(SX_CASH, .7f);
       snd.play(SX_CHEER, .8f);
-      gDash.say(fmt("%s  %d/%d", j.name, jumps, JUMP_N), fmt("%.0f ft, %.1f s in the air. $%s. Z: watch it again", flyD * 3.28f, airT, commas(d).c_str()),
+      gSeat->dash.say(fmt("%s  %d/%d", j.name, jumps, JUMP_N), fmt("%.0f ft, %.1f s in the air. $%s. Z: watch it again", flyD * 3.28f, airT, commas(d).c_str()),
                 0xffd84a, 4.5f);
       if (jumps == JUMP_N) pay(15000, "Every jump in two states");
     } else
-      gDash.say(j.name, fmt("%.0f ft, %.1f s", flyD * 3.28f, airT), 0xffd84a, 2);
+      gSeat->dash.say(j.name, fmt("%.0f ft, %.1f s", flyD * 3.28f, airT), 0xffd84a, 2);
   }
 
 };

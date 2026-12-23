@@ -2,7 +2,7 @@
 """Checks that the player's state is changed only by the code that owns it, and that gameplay does not reach for replays, cameras or the renderer.
 
 Everybody may read `gSeat->hero`. Outside the files below, use the functions of Hero (money, health, weapons), Police (wanted level) or Player (place and pose).
-Gameplay (SIM below) must not mention the recorder, the replay or the cameras: gPast and gViewer hold what it may know.
+Gameplay (SIM below) must not mention the recorder, the replay or the cameras: gPast and gSeat->viewer hold what it may know.
 Nor may it draw: that is done in src/18a_drawing/. Only the files that model cars and bikes (ART) may build meshes.
 This is a text search: it does not see changes made through a pointer or a reference with another name.
 """
@@ -46,7 +46,7 @@ def main():
         if name.startswith(SIM):
             for m in VIEW.finditer(text):
                 line = text.count("\n", 0, m.start()) + 1
-                print(f"{name}:{line}: gameplay uses {m[1]}; see gPast and gViewer")
+                print(f"{name}:{line}: gameplay uses {m[1]}; see gPast and gSeat->viewer")
                 bad += 1
             for m in [*RENDERER.finditer(text), *([] if name.startswith(ART) else MESHES.finditer(text))]:
                 line = text.count("\n", 0, m.start()) + 1

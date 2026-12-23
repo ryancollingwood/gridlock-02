@@ -452,8 +452,8 @@ struct Chart {
   vec3 wayTo{1e9f, 0, 0}, wayAsk{1e9f, 0, 0};
   size_t wayAt = 0;
   void routing(float dt, vec3 from, vec3 head) {
-    bool on = gDash.goalOn || gDash.pinOn;
-    vec3 to = gDash.goalOn ? gDash.goal : gDash.pin;
+    bool on = gSeat->dash.goalOn || gSeat->dash.pinOn;
+    vec3 to = gSeat->dash.goalOn ? gSeat->dash.goal : gSeat->dash.pin;
     wayT += dt;
     if (job.valid() && job.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
       way = job.get();
@@ -514,7 +514,7 @@ struct Chart {
     vb.clear();
     if (p.size() > 1) {
       band(p, 3.4f, 3.1f, Ink::C(0x1b1403));
-      band(p, 2.2f, 1.9f, Ink::C(gDash.goalOn ? WAY : 0xff5fa8));
+      band(p, 2.2f, 1.9f, Ink::C(gSeat->dash.goalOn ? WAY : 0xff5fa8));
     }
     rn = (GLsizei)vb.size();
     if (rn) {
@@ -582,9 +582,9 @@ struct Chart {
     ink.disc(cx, cy, r + 5, Ink::C(Ink::NIGHT));
     ink.disc(cx, cy, r, Ink::C(WATER));
     render(e, r - .5f);
-    if (gDash.search) {
-      vec2 q = e.to({gDash.searchAt.x, gDash.searchAt.z});
-      float R_ = gDash.searchR * e.k, d = len(q - e.mid);
+    if (gSeat->dash.search) {
+      vec2 q = e.to({gSeat->dash.searchAt.x, gSeat->dash.searchAt.z});
+      float R_ = gSeat->dash.searchR * e.k, d = len(q - e.mid);
       if (d < R_ + r) {
         int m = 40;
         for (int i = 0; i < m; i++) {
@@ -608,18 +608,18 @@ struct Chart {
     };
     for (auto &b : fixed)
       if (len(flat(b.p - s.pos)) < zoom * 1.5f) show(b, b.edge, 15);
-    for (auto &b : gDash.blips)
+    for (auto &b : gSeat->dash.blips)
       if (b.icon != BI_COP) show(b, b.edge, b.icon == BI_DOT ? 13 : 16);
-    for (auto &b : gDash.blips)
+    for (auto &b : gSeat->dash.blips)
       if (b.icon == BI_COP) show(b, b.edge, 14);
-    if (gDash.pinOn) {
-      vec2 q = e.to({gDash.pin.x, gDash.pin.z}), d = q - e.mid;
+    if (gSeat->dash.pinOn) {
+      vec2 q = e.to({gSeat->dash.pin.x, gSeat->dash.pin.z}), d = q - e.mid;
       if (len(d) > r - 5) q = e.mid + d * ((r - 5) / len(d));
       Ink::Fx k;
       k.ol = 1.8f;
       ink.icon(IC_PIN, q.x, q.y - 7, 20, Ink::C(0xff5fa8), k);
     }
-    if (gDash.goalOn) show({gDash.goal, 0xffc531, BI_GOAL, true, nullptr}, true, 18);
+    if (gSeat->dash.goalOn) show({gSeat->dash.goal, 0xffc531, BI_GOAL, true, nullptr}, true, 18);
     vec2 n_ = norm(vec2{-cosf(-PI / 2 - e.a), sinf(-PI / 2 - e.a)});
     float na = -PI / 2 + e.a;
     n_ = {cosf(na), sinf(na)};
@@ -690,8 +690,8 @@ struct Chart {
     look.y = z1 - z0 < 2 * hz ? (z0 + z1) * .5f : clampf(look.y, z0 + hz, z1 - hz);
     if ((click && !moved) || ok) {
       vec2 w = view().back(cur);
-      if (gDash.pinOn && len(view().to({gDash.pin.x, gDash.pin.z}) - cur) < 16) {
-        gDash.pinOn = false;
+      if (gSeat->dash.pinOn && len(view().to({gSeat->dash.pin.x, gSeat->dash.pin.z}) - cur) < 16) {
+        gSeat->dash.pinOn = false;
         flash = "PIN REMOVED";
         snd_ = 2;
       } else {
@@ -705,11 +705,11 @@ struct Chart {
           }
         };
         for (auto &b : fixed) near(b);
-        for (auto &b : gDash.blips)
+        for (auto &b : gSeat->dash.blips)
           if (b.icon != BI_COP) near(b);
         p.y = std::max(0.f, W.ground(p.x, p.z, 200).y);
-        gDash.pin = p;
-        gDash.pinOn = true;
+        gSeat->dash.pin = p;
+        gSeat->dash.pinOn = true;
         flash = "PIN SET";
         snd_ = 1;
       }
@@ -761,8 +761,8 @@ struct Chart {
       leg.push_back({b.icon, what[b.icon]});
       lc.push_back(b.col);
     };
-    if (gDash.goalOn) note({gDash.goal, 0xffc531, BI_GOAL, true, nullptr});
-    for (auto &b : gDash.blips) note(b);
+    if (gSeat->dash.goalOn) note({gSeat->dash.goal, 0xffc531, BI_GOAL, true, nullptr});
+    for (auto &b : gSeat->dash.blips) note(b);
     for (auto &b : fixed) note(b);
     const float lh = 62 + (leg.size() + 1) * 23.f, ly = 24;
     used.push_back({lx - 4, ly - 4, lw + 8, lh + 8});
@@ -772,7 +772,7 @@ struct Chart {
       vec2 q = eye.to({b.p.x, b.p.z});
       used.push_back({q.x - 11, q.y - 11, 22, 22});
     }
-    for (auto &b : gDash.blips) {
+    for (auto &b : gSeat->dash.blips) {
       vec2 q = eye.to({b.p.x, b.p.z});
       used.push_back({q.x - 11, q.y - 11, 22, 22});
     }
@@ -821,10 +821,10 @@ struct Chart {
     for (float z : {-600.f, 430.f}) road({RIVER_RD, z}, "RIVER RD", NJ_HW, -PI / 2, .04f);
     for (float z : {-300.f, 600.f}) road({EDR_X, z}, "EAST RIVER DR", EDR_HW, -PI / 2, .04f);
     // what is where
-    if (gDash.search) {
-      vec2 q = eye.to({gDash.searchAt.x, gDash.searchAt.z});
-      ink.disc(q.x, q.y, gDash.searchR * k, Ink::C(0xff4b3a, .13f));
-      ink.ring(q.x, q.y, gDash.searchR * k, 2, Ink::C(fmodf(t, 1) < .5f ? 0xff4b3a : 0x4b86ff, .9f));
+    if (gSeat->dash.search) {
+      vec2 q = eye.to({gSeat->dash.searchAt.x, gSeat->dash.searchAt.z});
+      ink.disc(q.x, q.y, gSeat->dash.searchR * k, Ink::C(0xff4b3a, .13f));
+      ink.ring(q.x, q.y, gSeat->dash.searchR * k, 2, Ink::C(fmodf(t, 1) < .5f ? 0xff4b3a : 0x4b86ff, .9f));
     }
     const Blip *hover = nullptr;
     float hd = 13;
@@ -839,10 +839,10 @@ struct Chart {
       }
     };
     for (auto &b : fixed) show(b, 18);
-    for (auto &b : gDash.blips) show(b, 18);
-    if (gDash.goalOn) show({gDash.goal, 0xffc531, BI_GOAL, true, nullptr}, 21);
-    if (gDash.pinOn) {
-      vec2 q = eye.to({gDash.pin.x, gDash.pin.z});
+    for (auto &b : gSeat->dash.blips) show(b, 18);
+    if (gSeat->dash.goalOn) show({gSeat->dash.goal, 0xffc531, BI_GOAL, true, nullptr}, 21);
+    if (gSeat->dash.pinOn) {
+      vec2 q = eye.to({gSeat->dash.pin.x, gSeat->dash.pin.z});
       Ink::Fx f;
       f.ol = 2;
       f.drop = 2;
@@ -901,7 +901,8 @@ struct Chart {
       const char *k, *d;
     };
     for (auto &e :
-         {K{"W A S D", "Move"}, K{"Q E", "Zoom"}, K{"ENTER", gDash.pinOn && len(eye.to({gDash.pin.x, gDash.pin.z}) - cur) < 16 ? "Remove pin" : "Set a pin"},
+         {K{"W A S D", "Move"}, K{"Q E", "Zoom"}, K{"ENTER", gSeat->dash.pinOn &&
+             len(eye.to({gSeat->dash.pin.x, gSeat->dash.pin.z}) - cur) < 16 ? "Remove pin" : "Set a pin"},
           K{"R", "Find me"}, K{"M", "Back"}}) {
       x += ink.keys(x, y, e.k, 13) + 8;
       ink.text(FN_BODY, 16, x, y, Ink::C(Ink::PAPER), e.d);

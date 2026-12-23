@@ -330,7 +330,7 @@ struct PlacesArt {
         R.inst(&booth, X);
         vec3 f = yawDir(SPRAY[i].yaw);
         if (near_(SPRAY[i].p, 90)) R.light(SPRAY[i].p + f * 1.f + vec3{0, 3.1f, 0}, {1.1f, 1.0f, .8f}, 8);
-        float h = places.spray == i && !gViewer.replaying ? places.shutter() : 0;
+        float h = places.spray == i && !gSeat->viewer.replaying ? places.shutter() : 0;
         if (h > .01f) R.inst(&door, X * mTrans({0, 2.9f * (1 - h), 0}));
       }
     for (auto &q : STALL)
@@ -342,7 +342,7 @@ struct PlacesArt {
     for (auto &q : RAMPS)
       if (near_(q.p, 420)) R.inst(&ramp, mAt(q.p, q.yaw));
     clearBeacons();
-    if (gViewer.replaying) return;
+    if (gSeat->viewer.replaying) return;
     if (!gunArt.gun[WP_BAT].n) gunArt.make();
     auto item = [&](int kind, vec3 p, float t, bool lying) {
       float h = lying ? 1.02f : .85f + .07f * sinf(t * 2.2f);

@@ -25,12 +25,12 @@ void Police::fly(float dt) {
     c.down = true;
     c.t = 0;
     fx.explode(c.p + vec3{0, 1.5f, 0}, .6f);
-    gDash.talk("AIR 4", "We're hit! Going down, going down!");
-    gDash.say("HELICOPTER DOWN", "The city would like a word about the bill.", 0xffb52e, 3);
+    gSeat->dash.talk("AIR 4", "We're hit! Going down, going down!");
+    gSeat->dash.say("HELICOPTER DOWN", "The city would like a word about the bill.", 0xffb52e, 3);
     return;
   }
   const bool dry = gSeat->hero.stars() == 4 && c.t > 40, away = gSeat->hero.stars() < 4 || gSeat->hero.dead || gSeat->hero.busted || dry;
-  if (dry && c.t - dt <= 40) gDash.talk("AIR 4", "Air Four, low on fuel. Heading back to the pad.");
+  if (dry && c.t - dt <= 40) gSeat->dash.talk("AIR 4", "Air Four, low on fuel. Heading back to the pad.");
   if (away && c.t > 3 && (c.p.y > gSeat->hero.p.y + 150 || (D > 160 && !W.clear(gSeat->hero.p + vec3{0, 2, 0}, c.p)))) {
     c.on = false;
     heliT = dry ? 70 : 8;
@@ -82,7 +82,8 @@ void Police::fly(float dt) {
   pt = damp(pt, clampf(dot(c.v, f) * .008f + dot(ac, f) * .025f, -.35f, .4f), 4, dt);
   rl = damp(rl, clampf(dot(c.v, rt) * .010f + dot(ac, rt) * .03f, -.35f, .35f), 4, dt);
   c.q = qmul(qaxis({0, 1, 0}, -c.yaw), qmul(qaxis({0, 0, 1}, -pt), qaxis({1, 0, 0}, rl)));
-  vec3 aim = unseen < 1.2f ? gSeat->hero.p + gSeat->hero.v * .25f : last + vec3{cosf(c.t * .9f), 0, sinf(c.t * 1.3f)} * std::min(30.f, gDash.searchR * .4f);
+  vec3 aim = unseen < 1.2f ? gSeat->hero.p + gSeat->hero.v * .25f : last + vec3{cosf(c.t * .9f), 0, sinf(c.t * 1.3f)} * std::min(30.f,
+      gSeat->dash.searchR * .4f);
   aim.y = gSeat->hero.p.y;
   vec3 m = aim - c.beam;
   c.beam += slower(m * (3.5f * dt), (gSeat->hero.stars() > 4 ? 26 : 21) * dt);

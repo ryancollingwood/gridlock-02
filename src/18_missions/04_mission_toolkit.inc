@@ -49,21 +49,21 @@ struct Missions {
     t = 0;
     enter = true;
   }
-  void say(int who, const char *s) { gDash.talk(CAST_NAME[who], s); }
+  void say(int who, const char *s) { gSeat->dash.talk(CAST_NAME[who], s); }
   void phone(int who, const char *s, float in = 0) { call.push_back({in, who, s}); }
-  void task(const std::string &s) { gDash.task = s; }
+  void task(const std::string &s) { gSeat->dash.task = s; }
   void goal(vec3 p, const std::string &s, float R = 3, bool light = true) {
-    gDash.task = s;
-    gDash.goalOn = true;
-    gDash.goal = p;
-    gDash.blip(p, 0xffd040, BI_GOAL, true);
+    gSeat->dash.task = s;
+    gSeat->dash.goalOn = true;
+    gSeat->dash.goal = p;
+    gSeat->dash.blip(p, 0xffd040, BI_GOAL, true);
     if (light) beacons.add(onLand(p), R, 0xffc030);
   }
-  static void hint_(const std::string &s, float d = 5) { gDash.hint(s, d); }
+  static void hint_(const std::string &s, float d = 5) { gSeat->dash.hint(s, d); }
   vec3 mine_right() const { return gSeat->hero.riding() && gSeat->hero.veh >= 0 ? cars.v[gSeat->hero.veh].right() : vec3{0, 0, 1}; }
   void noGoal(const std::string &s) {
-    gDash.task = s;
-    gDash.goalOn = false;
+    gSeat->dash.task = s;
+    gSeat->dash.goalOn = false;
   }
   bool at(vec3 p, float R) const { return near2(p, gSeat->hero.p, R, 5); }
   bool driving(int kind) const { return gSeat->hero.riding() && gSeat->hero.veh >= 0 && cars.v[gSeat->hero.veh].kind == kind; }
@@ -135,7 +135,7 @@ struct Missions {
     return m;
   }
   void show(int k, unsigned col, int icon, const char *name = nullptr) {
-    if (Vehicle *c = veh(k)) gDash.blip(c->p, col, icon, true, name);
+    if (Vehicle *c = veh(k)) gSeat->dash.blip(c->p, col, icon, true, name);
   }
   // Mission car k is where he should be: points him back to it when he is not aboard.
   bool atWheel(int k, const char *what) {
@@ -168,13 +168,13 @@ struct Missions {
           c->q = qaxis({0, 1, 0}, -atan2f(d.z, d.x));
           c->v = c->w = {0, 0, 0};
           snd.play(SX_THUD, .5f);
-          gDash.hint("Two pigeons and a tourist pull it out onto the road", 3);
+          gSeat->dash.hint("Two pigeons and a tourist pull it out onto the road", 3);
         }
       }  // wedged where he cannot climb in
-      gDash.task = what;
-      gDash.goalOn = true;
-      gDash.goal = c->p;
-      gDash.blip(c->p, 0x4aa8ff, BI_CAR, true);
+      gSeat->dash.task = what;
+      gSeat->dash.goalOn = true;
+      gSeat->dash.goal = c->p;
+      gSeat->dash.blip(c->p, 0x4aa8ff, BI_CAR, true);
       beacons.add(c->p, 1.4f, 0x4aa8ff);
     }
     return false;
@@ -191,16 +191,16 @@ struct Missions {
     beatT = 0;
     beatD = 0;
     after = std::move(then);
-    gDash.line.clear();
-    gDash.lineT = 0;
+    gSeat->dash.line.clear();
+    gSeat->dash.lineT = 0;
   }
   bool talking() const { return !scene.empty(); }
   // Sees the keys before the player does. True while his hands are tied.
   bool keys(const Input &in) {
     if (awake < 0) awake = 0;
-    if (in.hit[K_ACT]) gKeys.act = true;
-    if (in.hit[K_T]) gKeys.retry = true;
-    if (in.hit[K_OK] || in.hit[K_OLLIE] || in.hit[K_ENTER]) gKeys.ok = true;
+    if (in.hit[K_ACT]) gSeat->keys.act = true;
+    if (in.hit[K_T]) gSeat->keys.retry = true;
+    if (in.hit[K_OK] || in.hit[K_OLLIE] || in.hit[K_ENTER]) gSeat->keys.ok = true;
     if (talking() || places.busy() || own) return true;
     // F takes the car the job needs, also when something else is parked closer
     if (in.hit[K_ENTER] && player.sinceMode > .2f && reach(pull)) {
@@ -252,7 +252,7 @@ struct Missions {
       c->health = save.health;
       player.enter(c->id);
     }
-    gViewer.turnAll(save.yaw);
+    gSeat->viewer.turnAll(save.yaw);
     police.resume(save.heat);
   }
   void begin(int m, bool place, bool again = false) {
@@ -271,7 +271,7 @@ struct Missions {
       for (auto &c : car) c = Slot();
       race = Race();
       for (auto &d : drv) d = Driver();
-      gDash.clearJob();
+      gSeat->dash.clearJob();
       if (DEF[m].phone)
         act[0].on = false;
       else
@@ -296,7 +296,7 @@ struct Missions {
         sk8.respawn(gSeat->hero.p, 0);
       } else
         player.toFoot(Player::freeNear(onLand(p), p.y + .5f), wrapPi(d.yaw + PI));
-      gViewer.turnAll(gSeat->hero.yaw);
+      gSeat->viewer.turnAll(gSeat->hero.yaw);
       gSeat->hero.healAll();
       police.forgive();
       go_();
@@ -327,7 +327,7 @@ struct Missions {
     }
     scene.clear();
     own = false;
-    gDash.clearJob();
+    gSeat->dash.clearJob();
   }
   // It is done: the credits roll beside whatever he does next (Front::credits), the limousine comes home, and from now on the block pays rent.
   void finale() {
@@ -358,7 +358,7 @@ struct Missions {
     bool again = done >> m & 1;
     done |= 1u << m;
     places.pay(again ? d.pay / 4 : d.pay);
-    gDash.say("JOB DONE", std::string(d.name) + (again ? "  (again)  $" : "  $") + commas(again ? d.pay / 4 : d.pay), 0xffc020, 5);
+    gSeat->dash.say("JOB DONE", std::string(d.name) + (again ? "  (again)  $" : "  $") + commas(again ? d.pay / 4 : d.pay), 0xffc020, 5);
     snd.play(SX_PASSED, .75f);
     if (last) say(d.who, last);
     if (m == 11 && !again) finale();
@@ -374,7 +374,7 @@ struct Missions {
     cur = -1;
     story = false;
     restT = 5;
-    gDash.say(s ? "JOB BUNGLED" : "OVER", why, 0xff5a4a, 4);
+    gSeat->dash.say(s ? "JOB BUNGLED" : "OVER", why, 0xff5a4a, 4);
     snd.play(SX_FAILED, .65f);
     if (s) {
       failed = m;

@@ -35,7 +35,7 @@ void Police::clear() {
   evade = unseen = 0;
   calls.clear();
   armed = fought = 0;
-  gDash.search = false;
+  gSeat->dash.search = false;
   for (int i = 0; i < UNITS; i++)
     if (u[i].on && u[i].law && u[i].task != Squad::PATROL) {
       u[i].task = Squad::LEAVE;
@@ -153,12 +153,12 @@ void Police::watch(float dt) {
                                "Air support is on the way. Armored units, move in.",
                                "Every available unit. Stop him at any cost."};
     if (talkT <= 0) {
-      gDash.talk("DISPATCH", up[st]);
+      gSeat->dash.talk("DISPATCH", up[st]);
       talkT = 4;
     }
     if (static int told = 0; was == 0 && told < 3) {
       told++;
-      gDash.hint("Lose the police: get out of sight, then out of the circle on the map");
+      gSeat->dash.hint("Lose the police: get out of sight, then out of the circle on the map");
     }
     if (st >= 3) blockT = std::min(blockT, 5.f);
     if (st == 4)
@@ -172,14 +172,14 @@ void Police::watch(float dt) {
   const bool odd = gSeat->hero.riding() && gSeat->hero.veh >= 0 && known != cars.v[gSeat->hero.veh].gen + 1;
   if (unseen < 2.2f) known = gSeat->hero.riding() && gSeat->hero.veh >= 0 ? cars.v[gSeat->hero.veh].gen + 1 : 0;
   const float R = std::min(230.f, 48 + 24.f * st + 1.5f * unseen);
-  gDash.search = unseen > 1.2f;
-  gDash.searchAt = last;
-  gDash.searchR = R;
-  gDash.searchT = evade;
-  if (gDash.search) {
+  gSeat->dash.search = unseen > 1.2f;
+  gSeat->dash.searchAt = last;
+  gSeat->dash.searchR = R;
+  gSeat->dash.searchT = evade;
+  if (gSeat->dash.search) {
     evade += dt / (6 + 1.5f * st) * (len(flat(gSeat->hero.p - last)) > R ? 1.7f : .8f) * (odd ? 1.8f : 1.f);
     if (evade >= 1) {
-      if (talkT <= 0) gDash.talk("DISPATCH", "We lost him. All units, resume patrol.");
+      if (talkT <= 0) gSeat->dash.talk("DISPATCH", "We lost him. All units, resume patrol.");
       talkT = 6;
       clear();
     }

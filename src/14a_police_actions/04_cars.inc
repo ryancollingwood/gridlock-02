@@ -364,7 +364,7 @@ void Police::drive(int i, float dt) {
     if ((m.toT -= dt) <= 0 || len(flat(c.p - m.to)) < 14) {
       m.toT = 11;
       static std::vector<int> ln;
-      gMap.around(last, gDash.searchR * .8f, ln);
+      gMap.around(last, gSeat->dash.searchR * .8f, ln);
       m.to = last;
       if (!ln.empty() && (m.rank > 0 || m.t > 6))
         for (int q = 0; q < 6; q++) {

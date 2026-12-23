@@ -1098,7 +1098,7 @@ struct Skater {
     }
     if (towT >= 3 && towT - DT < 3 && (c.driver == DR_COP || c.kind == VK_POLICE)) {
       police.crime(1, 1, pos, true);
-      gDash.talk("RADIO", "Unit nine, you have a skateboarder. No, ON you.");
+      gSeat->dash.talk("RADIO", "Unit nine, you have a skateboarder. No, ON you.");
     }
     if (const float nag = 9 + (towGen % 5); towT >= nag && towT - DT < nag && c.driver == DR_CIVIL && c.kind != VK_POLICE) {
       static const char *say[] = {"Hey! HEY! This look like a ski lift to you?!",
@@ -1107,7 +1107,7 @@ struct Skater {
                                   "Get off! That's a lease!",
                                   "What am I, a tow truck?!",
                                   "My insurance does not cover you!"};
-      gDash.talk(c.kind == VK_CAB ? "CABBIE" : c.kind == VK_BUS ? "BUS DRIVER" : "DRIVER", say[towGen % 6]);
+      gSeat->dash.talk(c.kind == VK_CAB ? "CABBIE" : c.kind == VK_BUS ? "BUS DRIVER" : "DRIVER", say[towGen % 6]);
       noiseAt(SX_HORN, c.p + vec3{0, 1, 0}, .6f, 1);
     }
     static const struct {

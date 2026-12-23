@@ -164,16 +164,16 @@ struct Game {
   }
   // What pickups and jobs asked of the cameras. After every tick, and before the mouse has its say for wishes from outside a tick.
   void turnCameras() {
-    if (gViewer.turnOn) cam.yaw = gViewer.wantOn;
-    if (gViewer.turnOff) mcam.yaw = gViewer.wantOff;
-    gViewer.turnOn = gViewer.turnOff = false;
+    if (gSeat->viewer.turnOn) cam.yaw = gSeat->viewer.wantOn;
+    if (gSeat->viewer.turnOff) mcam.yaw = gSeat->viewer.wantOff;
+    gSeat->viewer.turnOn = gSeat->viewer.turnOff = false;
   }
   void tellViewer() {
-    gViewer.onBoard = cam.eye;
-    gViewer.offBoard = mcam.eye;
-    gViewer.yaw = cam.yaw;
-    gViewer.replaying = replay.on;
-    gViewer.replays = replay.started;
+    gSeat->viewer.onBoard = cam.eye;
+    gSeat->viewer.offBoard = mcam.eye;
+    gSeat->viewer.yaw = cam.yaw;
+    gSeat->viewer.replaying = replay.on;
+    gSeat->viewer.replays = replay.started;
   }
   // One 120 Hz step of the whole world.
   void tick(bool control) {
@@ -185,7 +185,7 @@ struct Game {
     gTime = (float)clock;
     gEnv.hour = fmodf(gEnv.hour + gEnv.rate * DT / 60, 24.f);
     gEvents.flip();
-    gDash.blips.clear();
+    gSeat->dash.blips.clear();
     tellViewer();
     player.lookAlong(norm(gSeat->hero.mode == PM_BOARD ? yawDir(cam.yaw) : yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0}));
     stuntStep(DT);
@@ -194,9 +194,9 @@ struct Game {
       sk8.step(k);
       player.followBoard();
       if (sk8.towCan >= 0)
-        gDash.hint("[E] Grab the bumper", .25f);
+        gSeat->dash.hint("[E] Grab the bumper", .25f);
       else if (sk8.tow >= 0 && sk8.towT < 4)
-        gDash.hint("[A] [D] Swing, [SPACE] jump, [E] let go", .25f);
+        gSeat->dash.hint("[A] [D] Swing, [SPACE] jump, [E] let go", .25f);
     }
     vec3 home = gSeat->hero.p;
     if (mode == TITLE) player.pretendAt(front.focus);  // on the title the city lives where the camera flies

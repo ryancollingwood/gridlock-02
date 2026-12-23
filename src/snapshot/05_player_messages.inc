@@ -76,4 +76,3 @@ struct Dash {
     meter = -1;
   }
 };
-static Dash gDash;

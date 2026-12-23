@@ -57,7 +57,7 @@ inline int Traffic::kindFor(int id) {
 }
 // Could the player notice something appearing at p? Behind him, round a corner or beyond reach he could not.
 inline bool Traffic::seen(vec3 p, float reach) {
-  const vec3 eye = gViewer.eye(), q = p + vec3{0, 1.2f, 0}, d = q - eye;
+  const vec3 eye = gSeat->eye(), q = p + vec3{0, 1.2f, 0}, d = q - eye;
   const float L = len(d);
   if (L > reach) return false;
   if (L < 16) return true;

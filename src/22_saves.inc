@@ -325,7 +325,7 @@ struct Saves {
       } else {
         last.clear();
         lastIdle.clear();
-        if (!told) gDash.say("NOT SAVED", "Your progress is not being kept.", 0xff5a4a, 6);
+        if (!told) gSeat->dash.say("NOT SAVED", "Your progress is not being kept.", 0xff5a4a, 6);
         told = true;
       }
     }

@@ -102,7 +102,7 @@ struct Moments {
   }
   static void pay(long cash, const std::string &a, const std::string &b, unsigned col = 0xffc020) {
     gSeat->hero.earn(cash);
-    gDash.say(a, b + (cash ? "  +" + money(cash) : ""), col, 3.2f);
+    gSeat->dash.say(a, b + (cash ? "  +" + money(cash) : ""), col, 3.2f);
     if (cash) snd.play(SX_CASH, .6f);
   }
   static void style(const std::string &name, float pts) {
@@ -485,7 +485,7 @@ struct Moments {
     const Moment *m = best();
     cueT += dt;
     if (m && !m->trick && m->id != seen && m->worth > .42f && t - m->t1 > -60 && t - m->t1 < 400) {
-      if (gDash.tipT <= 0 || gDash.tip.empty()) gDash.hint("Z: Replay: " + m->title, 4);
+      if (gSeat->dash.tipT <= 0 || gSeat->dash.tip.empty()) gSeat->dash.hint("Z: Replay: " + m->title, 4);
       seen = m->id;
       cueT = 0;
     }

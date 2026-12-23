@@ -115,7 +115,7 @@ static void stuntStep(float dt) {
     sk8.rec.valid = false;
     if (gSeat->hero.mode == PM_CAR && v >= 200) {
       gSeat->hero.earn(v / 10);
-      if (m > 1) gDash.say(fmt("STYLE x%d", m), "+$" + commas(v / 10), 0x7ae0ff, 2.6f);
+      if (m > 1) gSeat->dash.say(fmt("STYLE x%d", m), "+$" + commas(v / 10), 0x7ae0ff, 2.6f);
       snd.play(SX_CASH, .4f);
     }
     gEvents.push(EV_TRICK, gSeat->hero.p, (float)v, gSeat->hero.veh, 0);

@@ -11,13 +11,23 @@ import pathlib
 import re
 import sys
 
-NAMES = ("hero",)  # add a name when its global moves into struct Seat
-SEAT = "src/snapshot/04a_seat.inc"
+VALUES = {"hero": "hero", "gDash": "dash", "gViewer": "viewer", "gKeys": "keys"}  # old global: member of Seat; add a line when one moves
+POINTERS = {}  # the same for members that are pointers, because their types are defined after Seat
+SEAT = "src/snapshot/08_seat.inc"
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SKIP = r'R"(?P<tag>\w*)\(.*?\)(?P=tag)"|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\'|//[^\n]*'
-USE = re.compile(rf"(?P<skip>{SKIP})|(?<![\w.])(?<!->)(?P<name>{'|'.join(NAMES)})\b(?=\s*[.;,)&=\]])", re.S)
+USE = re.compile(rf"(?P<skip>{SKIP})|(?<![\w.])(?<!->)(?P<name>{'|'.join([*VALUES, *POINTERS])})\b(?=\s*[.;,)&=\]])(?P<dot>\.(?=\w))?", re.S)
 OWN = {"src/06_people/01_skeleton.inc"}  # Look has a member of its own called hero
+
+
+def moved(m):
+    if m["skip"]:
+        return m[0]
+    if m["name"] in VALUES:
+        return f"gSeat->{VALUES[m['name']]}" + (m["dot"] or "")
+    member = f"gSeat->{POINTERS[m['name']]}"
+    return member + "->" if m["dot"] else "*" + member
 
 
 def main():
@@ -28,7 +38,7 @@ def main():
         if name == SEAT or name in OWN:
             continue
         old = f.read_text(encoding="utf-8")
-        new = USE.sub(lambda m: m[0] if m["skip"] else "gSeat->" + m["name"], old)
+        new = USE.sub(moved, old)
         if new != old:
             n = new.count("gSeat->") - old.count("gSeat->")
             total += n

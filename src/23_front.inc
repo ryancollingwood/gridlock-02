@@ -542,8 +542,8 @@ struct Front {
       ink.text(FN_BODY, 17, x + 18, yy, C(Ink::PAPER), f[pick[i]].first);
       ink.text(FN_STEN, 20, x + w - 18, yy, C(0xffffff), f[pick[i]].second, 1);
     }
-    if (!gDash.task.empty()) {
-      auto l = ink.wrap(FN_BODY, 18, gDash.task, w - 60);
+    if (!gSeat->dash.task.empty()) {
+      auto l = ink.wrap(FN_BODY, 18, gSeat->dash.task, w - 60);
       float yy = y - 28 + h + 12, hh = 16 + l.size() * 22.f;
       ink.plate(x, yy, w, hh, .80f, 7);
       ink.stripes(x, yy, 9, hh, 0, 11, C(Ink::CAB), C(Ink::NIGHT));
@@ -791,9 +791,9 @@ SaveData Saves::take() const {
   d.coach[0] = hud.hint;
   d.coach[1] = (int)hud.did;
   d.coach[2] = (int)std::min(99.f, hud.prompts);
-  d.pinned = gDash.pinOn;
-  d.pin[0] = gDash.pin.x;
-  d.pin[1] = gDash.pin.z;
+  d.pinned = gSeat->dash.pinOn;
+  d.pin[0] = gSeat->dash.pin.x;
+  d.pin[1] = gSeat->dash.pin.z;
   d.mend();
   return d;
 }
@@ -866,11 +866,11 @@ void Saves::apply(const SaveData &d) {
   q.wipes = d.wipes;
   q.air = d.air;
   q.top = d.top;
-  gDash.big.clear();
-  gDash.line.clear();
-  gDash.bigT = gDash.lineT = gDash.tipT = 0;
-  gDash.pinOn = d.pinned;
-  gDash.pin = {d.pin[0], 0, d.pin[1]};
+  gSeat->dash.big.clear();
+  gSeat->dash.line.clear();
+  gSeat->dash.bigT = gSeat->dash.lineT = gSeat->dash.tipT = 0;
+  gSeat->dash.pinOn = d.pinned;
+  gSeat->dash.pin = {d.pin[0], 0, d.pin[1]};
   for (int i = 0; i < Hud::L_N; i++) {
     hud.book[i].done = d.known >> i & 1;
     hud.book[i].told = d.told[i];
@@ -893,5 +893,5 @@ void Saves::apply(const SaveData &d) {
   player.toFoot(Player::freeNear(onLand(p), p.y + .5f), 0);
   player.board = true;
   mcam.yaw = cam.yaw = gSeat->hero.yaw;
-  gViewer.turnOn = gViewer.turnOff = false;
+  gSeat->viewer.turnOn = gSeat->viewer.turnOff = false;
 }

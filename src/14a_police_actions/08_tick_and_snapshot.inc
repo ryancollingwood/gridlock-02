@@ -27,12 +27,12 @@ void Police::step(float dt) {
   if (gSeat->hero.heat > 0) {
     for (auto &m : u)
       if (m.on && m.law && (m.crew > 0 || m.task == Squad::BLOCK) && m.task != Squad::PATROL && len(cars.v[m.car].p - gSeat->hero.p) < 340)
-        gDash.blip(cars.v[m.car].p, red ? 0xff4038 : 0x4a8cff, BI_COP);
-    if (heli.on) gDash.blip(heli.p, red ? 0xffffff : 0x4a8cff, BI_COP);
+        gSeat->dash.blip(cars.v[m.car].p, red ? 0xff4038 : 0x4a8cff, BI_COP);
+    if (heli.on) gSeat->dash.blip(heli.p, red ? 0xffffff : 0x4a8cff, BI_COP);
   }
   for (auto &n : a)
     if (n.on && !n.out && (n.role == AR_THUG ? n.hostile : gSeat->hero.heat > 0 && n.job != Actor::BOARD) && len(n.p - gSeat->hero.p) < 160)
-      gDash.blip(n.p, n.role == AR_THUG ? 0xe03028 : 0x4a8cff, n.role == AR_THUG ? BI_ENEMY : BI_DOT);
+      gSeat->dash.blip(n.p, n.role == AR_THUG ? 0xe03028 : 0x4a8cff, n.role == AR_THUG ? BI_ENEMY : BI_DOT);
 }
 
 // ---- pictures ----

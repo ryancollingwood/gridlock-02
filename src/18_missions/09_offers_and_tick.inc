@@ -7,14 +7,14 @@ void Missions::offers(float dt) {
     }
     const Def &d = DEF[m];
     if (m && !(told >> m & 1)) {
-      if (callT <= 0 && restT <= 0 && gDash.line.empty()) {
+      if (callT <= 0 && restT <= 0 && gSeat->dash.line.empty()) {
         told |= 1u << m;
         phone(m == 1 ? C_MINA : d.who, d.call);
         callT = 14;
       }
       continue;
     }
-    gDash.blip(d.at, 0xffd040, BI_MISSION, true, d.name);
+    gSeat->dash.blip(d.at, 0xffd040, BI_MISSION, true, d.name);
     float D = len(flat(d.at - gSeat->hero.p));
     if (D > 150) {
       host[m].on = false;
@@ -40,12 +40,12 @@ void Missions::offers(float dt) {
     if (!free_ || restT > 0) continue;
     if (near2(spot, gSeat->hero.p, gSeat->hero.riding() ? 5.f : 1.7f) && len(gSeat->hero.v) < (gSeat->hero.riding() ? 1.5f : 6.f)) {
       if (d.phone && m) {
-        gDash.hint("E: answer the phone", .2f);
-        if (!gKeys.act || gSeat->hero.veh >= 0) continue;
-        gKeys.act = false;
+        gSeat->dash.hint("E: answer the phone", .2f);
+        if (!gSeat->keys.act || gSeat->hero.veh >= 0) continue;
+        gSeat->keys.act = false;
       }
       if (gSeat->hero.heat > 1) {
-        gDash.hint("\"Lose the police first. I'm a respectable criminal.\"", .3f);
+        gSeat->dash.hint("\"Lose the police first. I'm a respectable criminal.\"", .3f);
         continue;
       }
       begin(m, false);
@@ -63,18 +63,18 @@ void Missions::idle(float dt) {
   }
   yard();
   auto spot = [&](vec3 p, unsigned col, int icon, const char *name, const std::string &what, bool ok, const char *need_, float R = 3.2f) {
-    gDash.blip(p, col, icon, false, name);
+    gSeat->dash.blip(p, col, icon, false, name);
     if (len2(flat(p - gSeat->hero.p)) > 110 * 110) return false;
     vec3 q = onLand(p);
     beacons.add(q, 1, col, false);
     if (!near2(q, gSeat->hero.p, R, 3) || restT > 0) return false;
     if (!ok) {
-      gDash.hint(std::string(name) + ": " + need_, .2f);
+      gSeat->dash.hint(std::string(name) + ": " + need_, .2f);
       return false;
     }
-    gDash.hint("E: " + what, .2f);
-    if (!gKeys.act) return false;
-    gKeys.act = false;
+    gSeat->dash.hint("E: " + what, .2f);
+    if (!gSeat->keys.act) return false;
+    gSeat->keys.act = false;
     return true;
   };
   Vehicle *c = mine();
@@ -91,7 +91,7 @@ void Missions::idle(float dt) {
     }
   if ((done & 2) && bought < STOCK_N) {
     const auto &q = STOCK[bought];
-    if (!pitched && !bought && gSeat->hero.cash >= q.price && callT <= 0 && restT <= 0 && gDash.line.empty()) {
+    if (!pitched && !bought && gSeat->hero.cash >= q.price && callT <= 0 && restT <= 0 && gSeat->dash.line.empty()) {
       pitched = true;
       callT = 14;
       phone(C_MURRAY, "Kid! You have money! I can hear it! I sell cars now, one at a time. Tenth and 47th, look for the yellow sign.");
@@ -101,7 +101,7 @@ void Missions::idle(float dt) {
         places.spend(q.price)) {
       park(q.kind, q.col);
       bought++;
-      gDash.say("SOLD", fmt("One %s. No refunds", VEH[q.kind].name), 0xf5c22a, 3);
+      gSeat->dash.say("SOLD", fmt("One %s. No refunds", VEH[q.kind].name), 0xf5c22a, 3);
       say(C_MURRAY, q.line);
       return;
     }
@@ -119,9 +119,9 @@ void Missions::idle(float dt) {
     }
   if (c && (c->kind == VK_CAB || c->kind == VK_POLICE) && !c->wrecked && restT <= 0) {
     giftT = giftT < 0 ? 0 : giftT + dt;
-    if (giftT < 7) gDash.hint(c->kind == VK_CAB ? "E: start a taxi shift" : "E: answer police calls", .2f);
-    if (gKeys.act) {
-      gKeys.act = false;
+    if (giftT < 7) gSeat->dash.hint(c->kind == VK_CAB ? "E: start a taxi shift" : "E: answer police calls", .2f);
+    if (gSeat->keys.act) {
+      gSeat->keys.act = false;
       sideBegin(c->kind == VK_CAB ? TAXI : VIGIL);
       if (cur == VIGIL) level = 0;
       return;
@@ -139,10 +139,10 @@ void Missions::step(float dt) {
   sceneStep(dt);
   if (!call.empty()) {
     call.front().t -= dt;
-    if (call.front().t <= 0 && gDash.line.size() < 3) {
+    if (call.front().t <= 0 && gSeat->dash.line.size() < 3) {
       if (fabsf(gTime - rangT) > 5) snd.play(SX_PAGER, .5f);
       rangT = gTime;
-      gDash.talk(CAST_NAME[call.front().who], call.front().text);
+      gSeat->dash.talk(CAST_NAME[call.front().who], call.front().text);
       call.erase(call.begin());
     }
   }
@@ -168,16 +168,16 @@ void Missions::step(float dt) {
     }
     if (owns.size() > 1 && cur < 0 && gSeat->hero.mode == PM_FOOT && D < 7 && gift.i >= 0) {
       const size_t next = (pick + 1) % owns.size();
-      gDash.hint(fmt("E: swap it for your %s", VEH[owns[next].first].name), .2f);
-      if (gKeys.act) {
-        gKeys.act = false;
+      gSeat->dash.hint(fmt("E: swap it for your %s", VEH[owns[next].first].name), .2f);
+      if (gSeat->keys.act) {
+        gSeat->keys.act = false;
         snd.play(SX_DOOR);
         fetch(next);
         g = nullptr;
       }
     }
     if (g && (!owns.empty() || !(done & 2)))
-      gDash.blip(g->p, garageCol == 0x0c0d10 || garageCol == 0x17181c ? 0xc8ccd4 : garageCol, BI_CAR, false,
+      gSeat->dash.blip(g->p, garageCol == 0x0c0d10 || garageCol == 0x17181c ? 0xc8ccd4 : garageCol, BI_CAR, false,
                  !owns.empty() ? "Your ride" : "Somebody's Vesper GT");
   }
   if (roll >= 0 && (roll += dt) > 90) roll = -1;
@@ -191,8 +191,8 @@ void Missions::step(float dt) {
   }
   if (failT > 0 && cur < 0 && !gSeat->hero.dead && !gSeat->hero.busted) {
     failT -= dt;
-    gDash.hint(save.m == failed ? "T: try again from the last stop" : "T: try again", .2f);
-    if (gKeys.retry) {
+    gSeat->dash.hint(save.m == failed ? "T: try again from the last stop" : "T: try again", .2f);
+    if (gSeat->keys.retry) {
       failT = 0;
       begin(failed, true, true);
     }
@@ -203,7 +203,7 @@ void Missions::step(float dt) {
   fresh = enter;
   enter = false;
   pull = -1;
-  if (cur >= 0) gDash.clearJob();
+  if (cur >= 0) gSeat->dash.clearJob();
   if (cur >= 0 && cur < DEF_N)
     script(dt);
   else if (cur >= TAXI)
@@ -211,12 +211,12 @@ void Missions::step(float dt) {
   else
     idle(dt);
   if (police.cap <= 0 && gSeat->hero.heat > 0) police.clear();
-  if (face && gDash.goalOn && !talking()) {
+  if (face && gSeat->dash.goalOn && !talking()) {
     face = false;
-    look(gDash.goal);
+    look(gSeat->dash.goal);
   }
   if (!enter) t += dt;
   total += dt;
   for (auto &a : act) a.step(dt);
-  gKeys = Keys();
+  gSeat->keys = Keys();
 }

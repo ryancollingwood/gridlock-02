@@ -222,8 +222,8 @@ struct JobBot {
     if (!ride() && want >= 0 && cars.v[want].on && cars.v[want].mission && !cars.v[want].wrecked && gSeat->hero.mode == PM_FOOT) {
       W.stream(cars.v[want].p, {0, 0, 0}, true);
       player.enter(want);
-    } else if (gDash.goalOn) {
-      const vec3 g = gDash.goal;
+    } else if (gSeat->dash.goalOn) {
+      const vec3 g = gSeat->dash.goal;
       W.stream(g, {0, 0, 0}, true);
       if (Vehicle *c = ride()) {
         c->p = {g.x, W.ground(g.x, g.z, g.y + 3).y + .3f, g.z};

@@ -370,7 +370,7 @@ void Police::act(int k, float dt) {
           n.hold += dt * (hv < 1.5f ? 1.f : hv < 4.3f ? st < 2 ? .2f : hv > 3.2f ? .3f : .6f : -.8f);
           if (static int told = 0; h0 < .15f && n.hold >= .15f && told < 4) {
             told++;
-            gDash.hint("Keep moving or you get cuffed", 1.6f);
+            gSeat->dash.hint("Keep moving or you get cuffed", 1.6f);
           }
           if (n.hold > (car ? st < 2 ? 2.6f : st < 3 ? 2.f : 1.5f : st < 2 ? 1.4f : 1.15f) * grip) bust();
         } else

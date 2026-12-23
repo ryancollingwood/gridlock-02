@@ -14,7 +14,6 @@ struct Viewer {
   float yaw = 0, wantOn = 0, wantOff = 0;
   bool turnOn = false, turnOff = false, replaying = false;
   long replays = -1;
-  vec3 eye() const { return gSeat->hero.mode == PM_BOARD ? onBoard : offBoard; }
   void turn(float to) {
     wantOff = to;
     turnOff = true;
@@ -26,4 +25,3 @@ struct Viewer {
   }  // the one for skating as well
 };  // onBoard, offBoard: where he is seen from, by the camera for skating and by the one for everything else; yaw: where the first one looks. replaying: a replay
     // is on the screen; replays: number of the last one that was started
-static Viewer gViewer;
