@@ -1,6 +1,6 @@
 # Next steps
 
-Stages 0 and 1 of the [plan](REARCHITECTURE.md) are done. These are the tasks for stage 2, of which the first three are done. They are written so that each can be picked up on its own. Read [CONTRIBUTING.md](../CONTRIBUTING.md) first.
+Stages 0 and 1 of the [plan](REARCHITECTURE.md) are done. These are the tasks for stage 2, of which the first four are done. They are written so that each can be picked up on its own. Read [CONTRIBUTING.md](../CONTRIBUTING.md) first.
 
 **For every task:** one small change per commit, and `tests/compare.sh` must report no difference unless the task says otherwise.
 
@@ -15,7 +15,7 @@ Stages 0 and 1 of the [plan](REARCHITECTURE.md) are done. These are the tasks fo
 | ~~1. Move misplaced code~~ done | | |
 | ~~2. Remove unused code, fix `fov`~~ done | | |
 | ~~3. Give the player's state one owner~~ done | | |
-| 4. Stop gameplay from depending on replays and cameras | Medium | 1 |
+| ~~4. Stop gameplay from depending on replays and cameras~~ done | | |
 | 5. Separate simulation from drawing | Large | 1 |
 | 6. Give each layer a header | Medium | 1, 5 |
 | 7. Check dependencies automatically | Small | 6 |
@@ -41,18 +41,18 @@ Two things to know when adding more functions like these:
 - **Keep a formula in one expression.** The compiler merges a multiplication and an addition only within one expression, so passing in a finished product, as in `heal(rate * dt)`, can change the rounding. That is why `Police::warm` takes `rate` and `dt` separately.
 - **`Police::forgive` is not `Police::clear`.** The first only sets the wanted level to zero, and `watch` clears the rest on its next turn.
 
-## 4. Stop gameplay from depending on replays and cameras
+## 4. Stop gameplay from depending on replays and cameras: done
 
-| Where | What it does | Why it matters |
-| --- | --- | --- |
-| `15a_stunts/01_cars_against_people.inc`, `16_traffic/03_traffic_tick.inc` | Look up where people stood in the last **recorded** picture | The game cannot run without the recorder |
-| `Traffic::seen`, `16_traffic/02_population.inc` | Uses the camera's position to decide where cars may appear | Traffic depends on where you look; with two players there is no single camera |
-| `18_missions/`, `17_places.inc` | Turn the camera directly (`mcam.yaw`, `cam.yaw`) | Gameplay reaches up into presentation |
-| `18_missions/07_job_scripts.inc`, `17_places.inc` | Set the replay range themselves | The same |
+Simulation files no longer use `recd`, `replay`, `cam` or `mcam`, and `tests/ownership.py` fails if one does. Two values in `07a_shared_state/05_past_and_viewer.inc` take their place, and the game loop fills them in:
 
-Give the simulation its own copy of the last tick's positions, pass the viewer's position in as a value, and turn the camera and replay requests into messages like those in `gEvents` or `gDash`.
+- **`gPast`**: the world at the end of the last tick, the tick counter, and the oldest tick that can still be replayed.
+- **`gViewer`**: where the player is seen from, and whether a replay is on. Code that wants the camera turned calls `gViewer.turn` or `gViewer.turnAll`.
 
-**Done when** `recd`, `replay`, `cam` and `mcam` do not appear in simulation files, and the scenes compare as the same.
+Things to know:
+
+- **Camera wishes are carried out at the end of the tick**, and before the mouse is read for wishes from outside a tick. Applying them later than the mouse changed three pictures in the jobs scene.
+- **Jobs and pickups still fill in `sk8.last`**, the record of the last trick. It belongs to gameplay; the replay only reads it.
+- **There is still one viewer.** Two players would need one each.
 
 ## 5. Separate simulation from drawing
 
@@ -83,7 +83,7 @@ Look first at functions that other systems borrow from `Kit`: `furnish`, `plan`,
 
 ## 7. Check dependencies automatically
 
-Add a script to `tests/` that lists which layer each file is in and fails when a file uses the globals of a layer above it. A text search is enough, but skip comments and local variables: `R`, `W`, `front` and `cam` are also ordinary names.
+`tests/ownership.py` already does this for replays and cameras. Extend it, or add a script to `tests/` that lists which layer each file is in and fails when a file uses the globals of a layer above it. A text search is enough, but skip comments and local variables: `R`, `W`, `front` and `cam` are also ordinary names.
 
 **Done when** it passes, runs from `tests/run.sh`, and fails on a deliberately added violation.
 

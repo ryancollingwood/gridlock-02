@@ -38,7 +38,7 @@ A full build takes about 8 seconds, so there is no build system.
 | Behaviour, on purpose | `tests/run.sh` and `tests/run.sh asan`, then play the part you changed | All `ok` |
 | Threads, tile loading or audio hand-over | `tests/run.sh tsan` as well | All `ok` |
 
-Every `tests/run.sh` begins with `tests/ownership.py`, which fails if code outside `Hero`, `Police` and `Player` changes the player's state directly. The top of that file says what to use instead.
+Every `tests/run.sh` begins with `tests/ownership.py`, which fails if code outside `Hero`, `Police` and `Player` changes the player's state directly, or if gameplay uses the recorder, the replay or a camera. The top of that file says what to use instead.
 
 `tests/run.sh` takes one to three minutes, depending on the build. `tests/compare.sh` takes under two minutes, or just the time of two builds when the programs are identical.
 

@@ -1,6 +1,6 @@
 # Plan: restructuring GRIDLOCK '02
 
-Status, 2026-12-23: **stages 0 and 1 are done**, and so are the first three tasks of stage 2: moving misplaced code, removing unused code, and giving the player's state one owner. The tasks are written out in [NEXT_STEPS.md](NEXT_STEPS.md). Measurements were made on commit `145bb97` unless noted. Background is in [ARCHITECTURE.md](ARCHITECTURE.md) and [FINDINGS.md](FINDINGS.md).
+Status, 2026-12-23: **stages 0 and 1 are done**, and so are the first four tasks of stage 2: moving misplaced code, removing unused code, giving the player's state one owner, and freeing gameplay from replays and cameras. The tasks are written out in [NEXT_STEPS.md](NEXT_STEPS.md). Measurements were made on commit `145bb97` unless noted. Background is in [ARCHITECTURE.md](ARCHITECTURE.md) and [FINDINGS.md](FINDINGS.md).
 
 ## Recommendation
 
@@ -16,7 +16,7 @@ The aim is code that is easy to find your way around and safe to change. Faster 
 | The simulation is **repeatable**: six runs of one seed gave the same state fingerprint at all 60 checkpoints, at both `-O1` and `-O2` | Every later step can be compared exactly with the version before it |
 | The fingerprint notices a 0.001% change in gravity within two simulated seconds | It is sensitive enough to rely on |
 | `hero` is used about 1,190 times in 15 of 24 sections, and was assigned directly 59 times outside the player's own parts | The player's state was the main tangle; those assignments have since been replaced |
-| Missions, pickups and traffic use the recorder, the replay or the cameras directly. The menus (`front`) are **not** used by lower layers; an earlier version of this table said so because it counted local variables of the same name | Some gameplay depends on presentation, but less than first thought |
+| Missions, pickups and traffic used the recorder, the replay or the cameras directly; fixed in stage 2, task 4. The menus (`front`) are **not** used by lower layers; an earlier version of this table said so because it counted local variables of the same name | Some gameplay depends on presentation, but less than first thought |
 | 42 `Police` methods sat in the player section | Some code was simply in the wrong place; it has since been moved |
 | The world section is 23,000 lines, nearly a third of the file, almost all of it one struct (`Kit`, 22,301 lines) | It needs its own approach, below |
 

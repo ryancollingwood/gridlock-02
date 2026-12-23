@@ -22,7 +22,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 5 | The world | [`05_world.inc`](../src/05_world.inc) | 50 | `Kit` (builds geometry), `Tile`, `World W`, `EventBus gEvents` |
 | 6 | Characters | [`06_people.inc`](../src/06_people.inc) | 9 | `Skel`, `Look`, skinning, poses, clips |
 | 7 | Vehicles | [`07_vehicles.inc`](../src/07_vehicles.inc) | 15 | `VehSpec`, `Vehicle`, `Garage cars`, `CarArt` |
-| 7a | Shared state | [`07a_shared_state.inc`](../src/07a_shared_state.inc) | 4 | `Snap`, `Hero hero`, `Fx fx`, `Dash gDash` |
+| 7a | Shared state | [`07a_shared_state.inc`](../src/07a_shared_state.inc) | 5 | `Snap`, `Hero hero`, `Fx fx`, `Dash gDash`, `Past gPast`, `Viewer gViewer` |
 | 7b | Motorcycles and BMX | [`07b_bikes.inc`](../src/07b_bikes.inc) | 4 | `BikeGeo`, `BikeRig`, `BikeArt` |
 | 7c | Vehicles as obstacles | [`07c_vehicle_collision.inc`](../src/07c_vehicle_collision.inc) |  | what to bump into, stand on and shoot at |
 | 7d | Bodies | [`07d_bodies.inc`](../src/07d_bodies.inc) | 2 | `Ragdoll`, `npcSkel` |
@@ -80,6 +80,7 @@ All in `24_game.inc`. `main` → `Window::run`:
 - **Vehicle slots are reused.** Keep the index together with `gen` and check both. `VEH_MAX` is 72 and `Garage::spawn` returns -1 when full.
 - **Indices into `W.sol`, `W.rails` and `W.props` are valid only while their tile is loaded.**
 - **`Input::hit` is true for one tick**, and is cleared inside the tick loop.
+- **Gameplay does not touch the recorder, the replay or the cameras.** It reads the last tick from `gPast`, and reads the viewpoint and asks for camera turns through `gViewer`. `tests/ownership.py` checks this too.
 - **`gTime` rewinds during replay** and is restored by `endReplay`.
 - **`Game::sane` hides NaNs** by removing the affected car or person, or by moving the player back. When debugging physics, put a breakpoint there.
 
