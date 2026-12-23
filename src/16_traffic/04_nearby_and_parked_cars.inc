@@ -152,7 +152,7 @@ inline void Traffic::parked(vec3 c) {
       stray.pop_back();
       continue;
     }
-    if (v.driver == DR_PLAYER || v.mission || stray[i].car == gSeat->hero.veh || gSeat->player->target == stray[i].car) {
+    if (isPlayer(v.driver) || v.mission || stray[i].car == gSeat->hero.veh || gSeat->player->target == stray[i].car) {
       stray[i].t = gTime;
       i++;
       continue;
@@ -165,7 +165,7 @@ inline void Traffic::parked(vec3 c) {
       continue;
     }
     const bool own = v.stolen && !v.wrecked, many = stray.size() > (own ? 14u : v.wrecked ? 4u : 8u);
-    if (v.driver <= DR_CIVIL &&
+    if ((v.driver <= DR_CIVIL || isPlayer(v.driver)) &&
         ((own ? d > 260 && t > 90 : d > 110 && t > 6) || (many && (own ? d > 110 : d > 22) &&
                                                           t > (own         ? 90
                                                                : v.wrecked ? 15

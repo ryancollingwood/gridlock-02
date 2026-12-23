@@ -1390,7 +1390,7 @@ struct Hud {
       bool ride = nv >= 0 && nv < VEH_MAX && cars.v[nv].on && (s.mode == PM_FOOT || s.mode == PM_BOARD || s.mode == PM_SWIM) && !over;
       if (ride) {
         rideName = cars.v[nv].s().name;
-        stealing = cars.v[nv].driver > 0;
+        stealing = isOther(cars.v[nv].driver);
       }
       rideA = damp(rideA, ride ? 1.f : 0.f, 12, dt);
       if (rideA > .02f) {

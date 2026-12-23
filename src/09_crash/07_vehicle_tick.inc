@@ -21,7 +21,7 @@ inline void Garage::step(float dt) {
       if (c.soft && c.s().cls == VC_CAR) bendStep(c, {0, 0, 0}, dt);
       continue;
     }
-    bool asked = fabsf(c.in.thr) > .02f || (c.driver == DR_PLAYER && fabsf(c.in.steer) > .02f) || c.soft || c.in.jump;
+    bool asked = fabsf(c.in.thr) > .02f || (isPlayer(c.driver) && fabsf(c.in.steer) > .02f) || c.soft || c.in.jump;
     if (c.driver == DR_NONE) {
       c.in = VehCtl();
       c.in.hand = true;

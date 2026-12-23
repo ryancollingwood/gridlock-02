@@ -149,8 +149,8 @@ struct Game {
       }
       if (had[c.id] != c.gen) continue;
       c.mission = false;
-      if (c.driver == DR_PLAYER) c.driver = DR_NONE;
-      if (c.driver > DR_PLAYER) {
+      if (isPlayer(c.driver)) c.driver = DR_NONE;
+      if (isOther(c.driver)) {
         c.driver = DR_CIVIL;
         if (traffic.adopt(c.id, true)) continue;
         c.in = VehCtl();

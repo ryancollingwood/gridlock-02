@@ -28,7 +28,7 @@ struct Event {
   vec3 p;
   float mag;
   int who, by;
-};  // who: vehicle, pedestrian or prop index; by: 0 the player, -1 nobody in particular, else a DriverKind. mag: closing speed, points, seconds or dollars as
+};  // who: vehicle, pedestrian or prop index; by: a DriverKind, from DR_PLAYER on the players, -1 nobody in particular. mag: closing speed, points, seconds or dollars as
     // fits the type
 struct EventBus {
   std::vector<Event> now, last;

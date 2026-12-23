@@ -33,7 +33,7 @@
     k.jump = in.down[K_OLLIE];
     k.horn = in.down[K_HORN] && c.kind != VK_POLICE;
     if (in.hit[K_HORN] && c.kind == VK_POLICE) c.siren = !c.siren;
-    if (k.horn && in.hit[K_HORN]) gEvents.push(EV_HORN, c.p, 1, c.id, 0);
+    if (k.horn && in.hit[K_HORN]) gEvents.push(EV_HORN, c.p, 1, c.id, gSeat->driver());
     k.lean = two ? (in.down[K_MANUAL] || in.down[K_X] ? 1.f : air ? -go_ : 0) : 0;
     if (in.hit[K_RESET] && len(c.v) < 3 && c.up().y < .7f) {
       vec3 f = flat(c.fwd());
@@ -187,11 +187,11 @@
           fx.shards(c.at({c.s().half.x * .3f, c.s().cy + c.s().half.y * .6f, 0}), c.fwd() * 6, 40);
           thrown(c.fwd() * (e.mag * .62f) + vec3{0, 3.6f, 0}, c.right() * -2.5f);
         }
-      } else if (e.type == EV_PUNCH && e.who == PED_HERO && !gSeat->hero.dead) {
+      } else if (e.type == EV_PUNCH && e.who == gSeat->ped() && !gSeat->hero.dead) {
         gSeat->hero.hurt(e.mag * .02f);
         shake = std::max(shake, sat(e.mag * .12f));
         if (e.mag > 4 && gSeat->hero.veh < 0) thrown(norm(flat(gSeat->hero.p - e.p)) * (e.mag * .9f) + vec3{0, .8f, 0});
-      } else if (e.type == EV_JACK && e.by > 0 && e.who == gSeat->hero.veh && gSeat->hero.mode == PM_CAR) {
+      } else if (e.type == EV_JACK && isOther(e.by) && e.who == gSeat->hero.veh && gSeat->hero.mode == PM_CAR) {
         Vehicle &c = cars.v[gSeat->hero.veh];
         float s = sgn(dot(e.p - c.p, c.right()));
         thrown(c.v + c.right() * (3.2f * s) + vec3{0, .9f, 0});
@@ -259,7 +259,7 @@
         float close = dot(cv - gSeat->sk8->vel, f), own = dot(cv, f);
         if (close > 4 && own > 2.6f) {
           gSeat->hero.hurt(std::max(0.f, close - 5) * .03f);
-          gEvents.push(EV_PED_HIT, at, close, -2, c.driver);
+          gEvents.push(EV_PED_HIT, at, close, gSeat->ped(), c.driver);
           snd.play(SX_CRASH, .4f, 0, 1.2f);
           thrown(f * (own * 1.05f) + vec3{0, 1.4f + own * .15f, 0}, cross(f, vec3{0, 1, 0}) * -(1 + own * .2f));
           return;

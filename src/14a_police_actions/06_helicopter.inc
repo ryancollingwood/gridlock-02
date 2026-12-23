@@ -15,7 +15,7 @@ void Police::fly(float dt) {
     if (c.p.y < W.ground(c.p.x, c.p.z, c.p.y + 1).y + .8f || W.ray(c.p + vec3{0, 1, 0}, norm(c.v), 2.5f) < 2.5f) {
       fx.explode(c.p, 1.7f);
       noiseAt(SX_BOOM, c.p, 1.1f);
-      gEvents.push(EV_EXPLODE, c.p, 1, -1, 0);
+      gEvents.push(EV_EXPLODE, c.p, 1, -1, gSeat->driver());
       c.on = false;
       heliT = 70;
     }

@@ -44,7 +44,7 @@
     if (!n.on) return;
     hitT[i] = gTime;
     n.hp -= dmg;
-    n.by = 0;
+    n.by = gSeat->driver();
     float k = len(dv);
     vec3 from = n.p - norm(flat(dv)) * 1.2f;
     if (n.rag >= 0) {

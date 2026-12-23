@@ -8,7 +8,7 @@
     if (v > 3) {
       fx.splash({gSeat->hero.p.x, wy, gSeat->hero.p.z}, std::min(3.5f, 1 + v * .12f));
       snd.play(SX_SPLASH, std::min(1.f, .3f + v * .05f));
-      gEvents.push(EV_SPLASH, gSeat->hero.p, v, -1, 0);
+      gEvents.push(EV_SPLASH, gSeat->hero.p, v, -1, gSeat->driver());
     }
     vy = -std::min(v, 9.f) * .5f;
     ground = false;

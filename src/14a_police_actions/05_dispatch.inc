@@ -56,7 +56,7 @@ void Police::barricade(float left) {
     if (!::unseen(p + rt * o, 75)) return;  // all of it out of his sight, not only the middle
   for (auto &c : cars.v)
     if (c.on && len(c.p - p) < 11 + W_ * .3f) {
-      if (c.mission || c.driver == DR_PLAYER || !::unseen(c.p, 60)) return;
+      if (c.mission || isPlayer(c.driver) || !::unseen(c.p, 60)) return;
       cars.remove(c.id);
     }
   traffic.sweep(p, 11 + W_ * .3f);

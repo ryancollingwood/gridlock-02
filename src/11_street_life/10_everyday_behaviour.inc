@@ -29,7 +29,7 @@
       if (!c.on || v < 2.4f || len(c.p - me) > 95) continue;
       vec3 f = flat(c.v) / v, rt = side(f);
       const float hx = c.s().half.x, w = c.s().half.z + .38f;
-      const bool wild = c.driver == DR_PLAYER || c.driver == DR_NONE || c.driver == DR_RACER || c.driver == DR_COP;
+      const bool wild = isPlayer(c.driver) || c.driver == DR_NONE || c.driver == DR_RACER || c.driver == DR_COP;
       for (int i = 0; i < NPC_N; i++) {
         Npc &n = npc[i];
         if (!up(n) || fabsf(n.p.y - c.p.y) > 2.5f) continue;
@@ -63,7 +63,7 @@
           n.slide = n.dir * 1.2f;
           speak(n, L_DODGE, true);
           shout(n, .4f);
-          if (c.driver == DR_PLAYER) gEvents.push(EV_PED_SCARED, n.p, v, i, 0);
+          if (isPlayer(c.driver)) gEvents.push(EV_PED_SCARED, n.p, v, i, c.driver);
         } else if (wild && t < 1.5f && n.cool <= 0 && len(c.v) > 4) {
           vec3 out = rt * (fabsf(o) > .1f ? sgn(o) : 1.f);
           n.cool = 1.6f;
@@ -317,13 +317,13 @@
       n.limp = 0;
       return;
     }
-    if (n.mood && n.by == 0) {
+    if (n.mood && isPlayer(n.by)) {
       provoke(i, n.from);
       if (n.mode == M_FIGHT) return;
     }
     speak(n, L_RISE, true);
     resume(n);
-    if (n.mode == M_WALK && n.by == 0 && len(n.p - me) < 12 && n.limp <= 0) {
+    if (n.mode == M_WALK && isPlayer(n.by) && len(n.p - me) < 12 && n.limp <= 0) {
       n.dread = .2f;
       n.from = me;
       n.fuss = 7;

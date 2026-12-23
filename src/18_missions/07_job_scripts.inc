@@ -457,7 +457,7 @@ void Missions::script(float dt) {
           bool dead = car[i].i >= 0 && (!c || c->wrecked);
           if (c && !dead) c->health = std::max(.05f, c->health - rammed(i) * .06f);
           if (c && !dead && c->health < .5f && c->hitT > .3f) {
-            cars.explode(c->id, DR_PLAYER);
+            cars.explode(c->id, gSeat->driver());
             dead = true;
           }
           if (dead) {

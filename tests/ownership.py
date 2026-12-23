@@ -4,6 +4,7 @@
 Everybody may read `gSeat->hero`. Outside the files below, use the functions of Hero (money, health, weapons), Police (wanted level) or Player (place and pose).
 Gameplay (SIM below) must not mention the recorder, the replay or the cameras: gPast and gSeat->viewer hold what it may know.
 Nor may it draw: that is done in src/18a_drawing/. Only the files that model cars and bikes (ART) may build meshes.
+Nobody may compare a driver, or whoever did something, with a bare number: every player has one of their own (DriverKind, isPlayer, isOther).
 This is a text search: it does not see changes made through a pointer or a reference with another name.
 """
 import pathlib
@@ -19,6 +20,8 @@ ART = ("src/07_vehicles/", "src/07b_bikes/")
 RENDERER = re.compile(r"(?<![\w.])(R)\.\w")
 MESHES = re.compile(r"\b(GpuMesh|Mesh|MB|View)\b")
 PLAYER = ("src/14_player/",)  # everything else
+
+WHO = re.compile(r"\b(?:driver|drv|by|blame)\s*(?:(?:==|!=|>|<=)\s*0\b|(?:==|!=|<|<=|>|>=)\s*(?:-?[1-9]|DR_PLAYER\b))")  # >= 0 and < 0 ask if there is anybody
 
 OP = r"\s*(?:=(?!=)|[-+*/|&^]=|<<=|>>=|\+\+|--)"
 FIELD = r"\bhero\.(\w+)(?:\[[^]]*\])?(?:\.\w+)?"
@@ -43,6 +46,10 @@ def main():
                 line = text.count("\n", 0, m.start()) + 1
                 print(f"{name}:{line}: changes hero{'.' + field if field else ''} directly: {m[0].strip()}")
                 bad += 1
+        for m in WHO.finditer(text) if name != "src/snapshot/02_vehicles.inc" else ():
+            line = text.count("\n", 0, m.start()) + 1
+            print(f"{name}:{line}: compares with a bare number or with the first player only: {m[0]}")
+            bad += 1
         if name.startswith(SIM):
             for m in VIEW.finditer(text):
                 line = text.count("\n", 0, m.start()) + 1

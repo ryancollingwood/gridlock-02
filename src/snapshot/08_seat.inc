@@ -22,10 +22,22 @@ struct Seat {
   Player *player = nullptr;
   Skater *sk8 = nullptr;
   Moments *moments = nullptr;  // these three belong to the rules, which are defined later: see Seated
+  int no() const;                                // 0, 1, 2 ..
+  int driver() const { return DR_PLAYER + no(); }  // what vehicles and events call him: Vehicle::driver, Event::by
+  int ped() const { return PED_HERO + no(); }      // what Event::who calls him when he is on foot
   vec3 eye() const { return hero.mode == PM_BOARD ? viewer.onBoard : viewer.offBoard; }
 };
 static const int SEATS = 1;
 static Seat gSeats[SEATS], *gSeat = gSeats;
+inline int Seat::no() const { return int(this - gSeats); }
+static Seat &seatOf(int driver) { return gSeats[driver - DR_PLAYER]; }  // only if isPlayer(driver)
+// It is somebody's turn until the end of the block: { const Turn turn(seatOf(c.driver)); ... }
+struct Turn {
+  Seat *const before = gSeat;
+  explicit Turn(Seat &s) { gSeat = &s; }
+  ~Turn() { gSeat = before; }
+  Turn(const Turn &) = delete;
+};
 // One T for each seat, for types that are defined after Seat. Seated<Player> gPlayers(&Seat::player); makes them and tells every seat which one is its own.
 template <class T>
 struct Seated {

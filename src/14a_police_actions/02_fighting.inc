@@ -67,7 +67,7 @@ void Police::brawl(int k, vec3 h, float d, float dt) {
       hurtT = 0;
       gSeat->player->shake = std::max(gSeat->player->shake, .16f);
       snd.play(SX_PUNCH, .8f, 0, bat ? .8f : r.r(.95f, 1.1f));
-      gEvents.push(EV_PUNCH, h + vec3{0, 1.3f, 0}, 1, PED_HERO, n.role == AR_THUG ? DR_GANG : DR_COP);
+      gEvents.push(EV_PUNCH, h + vec3{0, 1.3f, 0}, 1, gSeat->ped(), n.role == AR_THUG ? DR_GANG : DR_COP);
       if (bat && r.chance(.22f) && gSeat->hero.mode == PM_FOOT) gSeat->player->thrown(e * 3.4f + vec3{0, .8f, 0});
     }
     if (n.swing > (bat ? .62f : n.blow == 2 ? .48f : .34f)) {
@@ -273,7 +273,7 @@ void Police::act(int k, float dt) {
       const Vehicle *c = n.unit >= 0 && m.on && cars.v[m.car].on && cars.v[m.car].gen == m.gen ? &cars.v[m.car] : nullptr;
       n.aim = damp(n.aim, 0, 8, dt);
       n.crouch = damp(n.crouch, 0, 8, dt);
-      if (!c || c->wrecked || c->driver == DR_PLAYER) {
+      if (!c || c->wrecked || isPlayer(c->driver)) {
         n.unit = -1;
         n.job = law ? Actor::HUNT : Actor::BEAT;
       } else {

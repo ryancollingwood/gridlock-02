@@ -2,11 +2,10 @@
 // Reads where everybody stood at the end of the last tick and reports who was struck. Whoever owns the person decides what happens to them; the car only feels
 // the weight.
 inline void Garage::people(float dt) {
-  static float quiet[NPC_ALL + 1] = {};
+  static float quiet[NPC_ALL + SEATS] = {};
   for (float &q : quiet) q = std::max(0.f, q - dt);
   if (!gPast.count) return;
   const Snap &s = gPast.now;
-  bool walking = (gSeat->hero.mode == PM_FOOT || gSeat->hero.mode == PM_BOARD) && !gSeat->hero.dead;
   for (int i : crash.act) {
     Shell &c = crash.sh[i];
     if (len(c.c->v) < .8f || !c.c->on) continue;
@@ -40,6 +39,7 @@ inline void Garage::people(float dt) {
       if (n.id < 0 || n.pose == PK_RAGDOLL || n.pose == PK_FALLEN || n.pose == PK_DRIVE || n.pose == PK_ENTER) continue;
       test(k, k, n.p);
     }
-    if (walking && gSeat->hero.veh != i) test(NPC_ALL, PED_HERO, gSeat->hero.p);
+    for (const Seat &q : gSeats)
+      if ((q.hero.mode == PM_FOOT || q.hero.mode == PM_BOARD) && !q.hero.dead && q.hero.veh != i) test(NPC_ALL + q.no(), q.ped(), q.hero.p);
   }
 }

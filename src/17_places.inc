@@ -245,7 +245,7 @@ struct Places {
   void pay(long d, const char *why = nullptr) {
     gSeat->hero.earn(d);
     earned += d;
-    gEvents.push(EV_CASH, gSeat->hero.p, (float)d, -1, 0);
+    gEvents.push(EV_CASH, gSeat->hero.p, (float)d, -1, gSeat->driver());
     snd.play(SX_CASH, .7f);
     if (why) gSeat->dash.say("$" + commas(d), why, 0x7af08a, 2.4f);
   }
@@ -535,7 +535,7 @@ struct Places {
       if (e.type == EV_PROP && e.who >= 0 && e.who < (int)W.props.size()) {
         const Prop &q = W.props[e.who];
         int k = q.kind;
-        bool his = e.by == 0 || len2(flat(e.p - gSeat->hero.p)) < 100;
+        bool his = e.by == gSeat->driver() || len2(flat(e.p - gSeat->hero.p)) < 100;
         if (!his) continue;
         int n = k == PR_METER                                                        ? 3
                 : k == PR_PHONE                                                      ? 4
@@ -548,7 +548,7 @@ struct Places {
         rage++;
         rageSum += 15 + 5 * std::min(rage, 20);
         rageT = 6;
-      } else if (e.type == EV_WRECKED && e.by == 0) {
+      } else if (e.type == EV_WRECKED && e.by == gSeat->driver()) {
         rage++;
         rageSum += 200;
         rageT = 8;

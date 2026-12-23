@@ -175,8 +175,8 @@
       vec3 at = down ? chestOf(bi) : life.npc[bi].p + vec3{0, leg ? 1.0f : 1.4f, 0};
       float k = bat ? 5.5f : leg ? 4.4f : clip == &CL_HOOK ? 4.2f : 1.6f;
       life.hit(bi, at, f * k + vec3{0, k * .22f, 0}, bat ? .5f : leg ? .3f : .15f);
-      gEvents.push(EV_PUNCH, at, k, bi, 0);
-      gEvents.push(EV_PED_HIT, at, k, bi, 0);
+      gEvents.push(EV_PUNCH, at, k, bi, gSeat->driver());
+      gEvents.push(EV_PED_HIT, at, k, bi, gSeat->driver());
       snd.play(SX_PUNCH, .8f, 0, bat ? .8f : 1);
       shake = std::max(shake, .10f);
       return;
@@ -184,15 +184,15 @@
     int c = -1;
     float t = carsRay(o, f, reach, &c);
     if (c >= 0) {
-      cars.hurt(c, o + f * t, f, bat ? .03f : .008f, 0);
+      cars.hurt(c, o + f * t, f, bat ? .03f : .008f, gSeat->driver());
       snd.play(SX_THUD, .7f, 0, bat ? 1.2f : 1);
-      gEvents.push(EV_PUNCH, o + f * t, 1, -1, 0);
+      gEvents.push(EV_PUNCH, o + f * t, 1, -1, gSeat->driver());
       shake = std::max(shake, .08f);
       return;
     }
     if (W.ray(o, f, reach, true) < reach) {
       snd.play(SX_THUD, .4f, 0, 1.4f);
-      gEvents.push(EV_PUNCH, o, .5f, -1, 0);
+      gEvents.push(EV_PUNCH, o, .5f, -1, gSeat->driver());
     }
   }
   void shoot() {
@@ -208,9 +208,9 @@
     d = norm(d + r.dir() * sp);
     snd.play(smg ? SX_SMG : SX_SHOT, .8f, 0, r.r(.96f, 1.04f));
     fx.flash(m, d);
-    gEvents.push(EV_SHOT, m, 1, -1, 0);
+    gEvents.push(EV_SHOT, m, 1, -1, gSeat->driver());
     shake = std::max(shake, smg ? .05f : .09f);
-    bullet(m, d, 90, smg ? .22f : .35f, 0, -1);
+    bullet(m, d, 90, smg ? .22f : .35f, gSeat->driver(), -1);
   }
 
   // What a bullet of his finds on a car besides sheet metal: a tyre, or the tank behind the back wheels, which does not take many.
@@ -260,7 +260,7 @@
           car = -1;
         }
       }
-    bool me = by != 0 && gSeat->hero.mode != PM_CAR && person(gSeat->hero.p, gSeat->hero.mode == PM_RAGDOLL ? .5f : 1.8f) < t;
+    bool me = by != gSeat->driver() && gSeat->hero.mode != PM_CAR && person(gSeat->hero.p, gSeat->hero.mode == PM_RAGDOLL ? .5f : 1.8f) < t;
     if (me) {
       t = person(gSeat->hero.p, 1.8f);
       if (t > 1e8f) t = 1;
@@ -277,7 +277,7 @@
       noiseAt(SX_PUNCH, at, .5f, .8f);
     } else if (car >= 0) {
       cars.hurt(car, at, d, dmg * .09f, by);
-      if (by == 0) softSpot(car, at, d);
+      if (isPlayer(by)) softSpot(car, at, d);
       fx.sparks(at, d * -3, 7);
       noiseAt(SX_RICO, at, .35f, r.r(.9f, 1.2f));
     } else if (t < range - .1f) {

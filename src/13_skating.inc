@@ -979,7 +979,7 @@ struct Skater {
     int b = -1;
     float bd = 9;
     for (auto &c : cars.v) {
-      if (!c.on || c.wrecked || c.driver == DR_NONE || c.driver == DR_PLAYER || c.s().cls != VC_CAR || fabsf(c.p.x - pos.x) > 9 || fabsf(c.p.z - pos.z) > 9 ||
+      if (!c.on || c.wrecked || c.driver == DR_NONE || isPlayer(c.driver) || c.s().cls != VC_CAR || fabsf(c.p.x - pos.x) > 9 || fabsf(c.p.z - pos.z) > 9 ||
           c.up().y < .85f || c.speed() < -.5f)
         continue;
       vec3 l = c.local(pos), h = c.s().half;
@@ -1038,7 +1038,7 @@ struct Skater {
     event(0);
     snd.play(SX_CLANK, .5f, 0, .55f);
     shake = std::max(shake, .12f);
-    if (hops == 1) cars.hurt(c.id, pos, {0, -1, 0}, .02f, DR_PLAYER);
+    if (hops == 1) cars.hurt(c.id, pos, {0, -1, 0}, .02f, gSeat->driver());
   }
   void letGo(const char *why = nullptr) {
     if (tow < 0) return;
@@ -1553,7 +1553,7 @@ struct Skater {
       bail("Went for a swim!");
       return;
     }
-    kickCones(pos, vel, DR_PLAYER);
+    kickCones(pos, vel, gSeat->driver());
     animate();
     look = norm(damp(look, norm(flat(vel) + yawDir(yaw) * .5f) + vec3{0, st == SK_AIR ? -.35f : -.10f, 0}, 9, DT));
   }

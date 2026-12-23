@@ -89,7 +89,7 @@ inline void Traffic::step(float dt, vec3 c) {
       a.on = false;
       continue;
     }
-    if (v.driver == DR_PLAYER || v.stolen || v.mission) {
+    if (isPlayer(v.driver) || v.stolen || v.mission) {
       slot[a.car] = 0;
       stray.push_back({a.car, a.gen, gTime});
       a.on = false;

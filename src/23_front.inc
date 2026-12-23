@@ -28,7 +28,7 @@ struct Tally {  // since the game was started
     cashWas = gSeat->hero.cash;
     if (gSeat->hero.riding()) top = std::max(top, len(gSeat->hero.v) * 2.237f);
     for (auto &e : gEvents.last) {
-      if (e.type == EV_ENTER && e.by == 0 && e.who >= 0 && (e.who != takenVeh || cars.v[e.who].gen != takenGen)) {
+      if (e.type == EV_ENTER && e.by == gSeat->driver() && e.who >= 0 && (e.who != takenVeh || cars.v[e.who].gen != takenGen)) {
         stolen++;
         takenVeh = e.who;
         takenGen = cars.v[e.who].gen;
@@ -37,7 +37,7 @@ struct Tally {  // since the game was started
         crashes++;
         hitT = 0;
       }
-      if (e.type == EV_WRECKED && e.by == 0) wrecks++;
+      if (e.type == EV_WRECKED && e.by == gSeat->driver()) wrecks++;
       if (e.type == EV_WASTED) wipes++;
       if (e.type == EV_BUSTED) busts++;
     }

@@ -59,7 +59,7 @@ static Look crewLook(uint32_t gen, int driver) {  // who drives this one: nothin
   l.skirt = false;
   if (l.topT == 3) l.topT = 2;
   if (l.hatT > 2) l.hatT = 0;
-  if (driver == DR_PLAYER) return skaterLook();
+  if (isPlayer(driver)) return skaterLook();
   if (driver == DR_COP) {
     l.fem = false;
     l.topT = 0;

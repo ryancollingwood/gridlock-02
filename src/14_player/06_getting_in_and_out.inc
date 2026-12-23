@@ -18,10 +18,10 @@
     float bd = 1e9f;
     for (auto &c : cars.v) {
       if (!carNear(c, gSeat->hero.p, 4)) continue;
-      if ((c.up().y < .35f && !twoWheels(c)) || c.wrecked || len(c.v) > 7.5f || (c.driver > 0 && c.kind == VK_BUS && len(c.v) > 5.5f)) continue;
+      if ((c.up().y < .35f && !twoWheels(c)) || c.wrecked || len(c.v) > 7.5f || (isOther(c.driver) && c.kind == VK_BUS && len(c.v) > 5.5f)) continue;
       vec3 l = c.local(gSeat->hero.p + vec3{0, .5f, 0}), h = c.s().half;
       float d = len(vec3{std::max(0.f, fabsf(l.x) - h.x), std::max(0.f, fabsf(l.y - c.s().cy) - h.y), std::max(0.f, fabsf(l.z) - h.z)});
-      if (d > (c.driver > 0 ? 3.2f : 3.6f)) continue;
+      if (d > (isOther(c.driver) ? 3.2f : 3.6f)) continue;
       vec3 to = c.at({clampf(l.x, -h.x, h.x), 0, clampf(l.z, -h.z, h.z)}) - gSeat->hero.p;
       d -= 1.6f * dot(norm(flat(to) + norm(flat(c.p - gSeat->hero.p)) * .3f),
                       norm(yawDir(gSeat->hero.yaw) + flat(gSeat->hero.look) * .5f));  // what he faces wins over what he brushes against
@@ -59,7 +59,7 @@
       snd.play(SX_DOOR, .6f);
     }  // boxed in on both sides: climb in from where he is
     oldMode = c.mode;
-    if (c.driver > 0) {
+    if (isOther(c.driver)) {
       c.mode = VM_SIM;
       c.in = VehCtl();
       c.in.brk = 1;
@@ -73,7 +73,7 @@
     if (target >= 0) {
       Vehicle &c = cars.v[target];
       c.door = 0;
-      if (c.driver > 0 && oldMode == VM_RAIL && c.lane >= 0)
+      if (isOther(c.driver) && oldMode == VM_RAIL && c.lane >= 0)
         c.mode = VM_RAIL;
       else if (c.driver < 0 && stage != S_OUT)
         c.mode = oldMode;
@@ -112,7 +112,7 @@
     o.kind = (int16_t)c.kind;
     o.steer = c.steer;
     o.lean = c.lean;
-    o.driver = 0;
+    o.driver = gSeat->driver();
     o.spinF = c.spin[0];
     o.spinR = c.spin[2];
     return riderSkel(o, look, 0);
@@ -156,7 +156,7 @@
     }
     Vehicle &c = cars.v[target];
     stT += dt;
-    const bool two = twoWheels(c), occ = c.driver > 0;
+    const bool two = twoWheels(c), occ = isOther(c.driver);
     vec3 dl = doorLocal(c, side), sp = c.at(dl);
     sp.y = floorAt(sp, c.p.y + .75f);
     float face = atan2f(c.p.z - sp.z, c.p.x - sp.x);
@@ -268,7 +268,7 @@
         vec3 w = c.at({c.s().door.x, c.s().cy + c.s().half.y * .6f, side * c.s().half.z * .9f});
         fx.shards(w, {0, 1, 0}, 26);
         alarm = {target, c.gen, 14};
-        gEvents.push(EV_CRASH, w, 2, target, 0);
+        gEvents.push(EV_CRASH, w, 2, target, gSeat->driver());
       }
       if (stT > .42f) {
         stage = S_OPEN;
@@ -306,7 +306,7 @@
         vec3 q = by(sd);
         if (!roomAt(q, target)) q = sp;
         vec3 o = c.right() * sd - c.fwd() * .45f;  // pushed out of his own door when somebody climbs in at the other
-        gEvents.push(EV_JACK, q, 0, target, 0);
+        gEvents.push(EV_JACK, q, 0, target, gSeat->driver());
         Skel seat = seated(c, who);
         life.eject(q, atan2f(o.z, o.x), who, &seat, c.v + o * (two ? 2.6f : 4.f) + vec3{0, .5f, 0}, target);
         emptyOut(c, -side);
@@ -404,7 +404,7 @@
       blend(.45f);
       ignoreCar = i;
       ignoreT = .6f;
-      gEvents.push(EV_EXIT, best, 0, i, 0);
+      gEvents.push(EV_EXIT, best, 0, i, gSeat->driver());
       return;
     }
     side = s;
@@ -416,7 +416,7 @@
     c.driver = DR_NONE;
     gSeat->hero.yaw = c.yaw();
     if (!twoWheels(c)) snd.play(SX_DOOR, .7f);
-    gEvents.push(EV_EXIT, c.p, 0, i, 0);
+    gEvents.push(EV_EXIT, c.p, 0, i, gSeat->driver());
   }
   void leaving() {
     Vehicle &c = cars.v[target];
@@ -469,7 +469,7 @@
       closeT = .4f;
     }
     gSeat->hero.hurt(std::max(0.f, v - 9) * .007f);
-    gEvents.push(EV_EXIT, c.p, v, i, 0);
+    gEvents.push(EV_EXIT, c.p, v, i, gSeat->driver());
     thrown(c.v * .94f + out * (two ? 1.8f : 3.1f) + vec3{0, .8f, 0}, cross(vec3{0, 1, 0}, norm(flat(c.v))) * std::min(7.f, v * .45f) + vec3{0, r.r(-2, 2), 0},
            i);
   }

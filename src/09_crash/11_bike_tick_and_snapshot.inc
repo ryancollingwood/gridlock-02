@@ -200,8 +200,12 @@
   }
 };
 static void bikeStep(Vehicle &c, float dt) {
-  BikeSim(c, gBikes[c.id], dt).run();
-  if (gSeat->bikeKeys.id == c.id) memset(gSeat->bikeKeys.in.hit, 0, sizeof gSeat->bikeKeys.in.hit);
+  {
+    const Turn turn(isPlayer(c.driver) ? seatOf(c.driver) : *gSeat);  // his tricks count for him
+    BikeSim(c, gBikes[c.id], dt).run();
+  }
+  for (Seat &q : gSeats)
+    if (q.bikeKeys.id == c.id) memset(q.bikeKeys.in.hit, 0, sizeof q.bikeKeys.in.hit);
 }
 static int bikeFlags(const Vehicle &c) {  // Snap::flags for whoever rides it
   const Bike &b = gBikes[c.id];

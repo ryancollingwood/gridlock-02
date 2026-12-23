@@ -400,7 +400,7 @@
           n.a += dt;
           if (a0 < AT[k] && n.a >= AT[k] && on && d < 1.25f && fabsf(dy) < 1) {
             float f = k == 3 ? 4.2f : k == 2 ? 3 : 1.4f;
-            gEvents.push(EV_PUNCH, me + vec3{0, 1.35f, 0} + norm(to) * .15f, f, PED_HERO, DR_CIVIL);
+            gEvents.push(EV_PUNCH, me + vec3{0, 1.35f, 0} + norm(to) * .15f, f, gSeat->ped(), DR_CIVIL);
             noiseAt(SX_PUNCH, me, .6f, r.r(.9f, 1.1f));
           }
           if (n.a > LEN[k] + .1f) {

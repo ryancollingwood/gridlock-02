@@ -111,7 +111,7 @@ static void printWorld(Print &o, const View &v) {
   o.add(v.eye), o.add(v.at), o.add(v.fov);
   for (auto &c : cars.v)
     if (c.on) {
-      o.add(c.id), o.add(c.gen), o.add(c.kind), o.add(c.mode), o.add(c.driver), o.add(c.p), o.add(c.v), o.add(c.w), o.add(c.q), o.add(c.health), o.add(c.broken);
+      o.add(c.id), o.add(c.gen), o.add(c.kind), o.add(c.mode), o.add(isPlayer(c.driver) ? c.driver - DR_PLAYER : c.driver), o.add(c.p), o.add(c.v), o.add(c.w), o.add(c.q), o.add(c.health), o.add(c.broken);
       for (vec3 d : c.d) o.add(d);
     }
   for (auto &n : life.npc)

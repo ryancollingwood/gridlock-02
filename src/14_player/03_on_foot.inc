@@ -48,7 +48,7 @@
         if (close > 3.4f && own > 2.4f) {
           bool two = c.s().cls != VC_CAR;
           gSeat->hero.hurt(std::max(0.f, close - 4) * (two ? .018f : .030f));
-          gEvents.push(EV_PED_HIT, at, close, -2, c.driver);
+          gEvents.push(EV_PED_HIT, at, close, gSeat->ped(), c.driver);
           shake = std::max(shake, sat(close / 12));
           vec3 v = f * (own * 1.05f) + flat(cv) * .25f + vec3{0, 1.2f + own * .16f, 0};
           vec3 sp = cross(f, vec3{0, 1, 0}) * -(.8f + own * .22f);
@@ -68,7 +68,7 @@
     return false;
   }
   void walkOn(float dt) {  // one step of the body through the world: walls, floors, kerbs, drops
-    kickCones(gSeat->hero.p, hv, DR_PLAYER);
+    kickCones(gSeat->hero.p, hv, gSeat->driver());
     vec3 p0 = gSeat->hero.p, p = p0 + hv * dt, n;
     if (plat >= 0) {
       Vehicle &c = cars.v[plat];

@@ -4,7 +4,7 @@ int Police::witness(vec3 p) {  // 0: nobody saw it, 1: passers-by, 2: the police
   for (auto &n : a)
     if (n.on && !n.out && n.role != AR_THUG && len(n.p - p) < 55 && W.clear(eye(n), p + vec3{0, 1.2f, 0})) return 2;
   for (auto &c : cars.v)
-    if (c.on && c.kind == VK_POLICE && c.driver > 0 && len(c.p - p) < 70 && W.clear(c.p + vec3{0, 1.3f, 0}, p + vec3{0, 1.2f, 0})) return 2;
+    if (c.on && c.kind == VK_POLICE && isOther(c.driver) && len(c.p - p) < 70 && W.clear(c.p + vec3{0, 1.3f, 0}, p + vec3{0, 1.2f, 0})) return 2;
   return life.witness(p, 34) > 0;
 }
 void Police::crime(float stars, int least, vec3 p, bool certain) {
@@ -51,7 +51,7 @@ void Police::clear() {
 }
 void Police::hear() {
   for (auto &e : gEvents.last) {
-    const bool me = e.by == 0;
+    const bool me = isPlayer(e.by);
     const Vehicle *c = e.who >= 0 && e.who < VEH_MAX ? &cars.v[e.who] : nullptr;
     auto once = [&](int k, float t) {
       if (crimeT[k] > 0) return false;
@@ -63,7 +63,7 @@ void Police::hear() {
       const bool gun = me && armed > 9.5f, car = gTime - n.struck > .03f;
       if (!n.on) continue;
       if (car) {
-        vec3 v = e.by == 0 && gSeat->hero.riding() ? gSeat->hero.v : norm(flat(n.p - e.p) + vec3{.01f, 0, 0}) * e.mag;
+        vec3 v = isPlayer(e.by) && gSeat->hero.riding() ? gSeat->hero.v : norm(flat(n.p - e.p) + vec3{.01f, 0, 0}) * e.mag;
         hit(e.who - NPC_N, n.p + vec3{0, .7f, 0}, norm(flat(v) + vec3{.001f, 0, 0}) * e.mag + vec3{0, .15f * e.mag, 0},
             std::max(0.f, e.mag - 2.5f) * (e.by == DR_COP && n.role != AR_THUG ? .015f : .07f));
       }

@@ -150,7 +150,7 @@ struct Player {
   // Straight into the seat; the harness and missions use it.
   void enter(int i) {
     Vehicle &c = cars.v[i];
-    if (c.driver > 0) gEvents.push(EV_JACK, c.p, 0, i, 0);
+    if (isOther(c.driver)) gEvents.push(EV_JACK, c.p, 0, i, gSeat->driver());
     target = i;
     takeWheel();
     wire = 0;
@@ -158,7 +158,7 @@ struct Player {
   void takeWheel() {
     Vehicle &c = cars.v[target];
     c.stolen = true;
-    c.driver = DR_PLAYER;
+    c.driver = gSeat->driver();
     c.mode = VM_SIM;
     c.lane = -1;
     c.locked = false;
@@ -171,7 +171,7 @@ struct Player {
     act = A_MOVE;
     aiming = false;
     aimW = 0;
-    gEvents.push(EV_ENTER, c.p, jacked, target, 0);
+    gEvents.push(EV_ENTER, c.p, jacked, target, gSeat->driver());
     jacked = false;
     target = -1;
   }

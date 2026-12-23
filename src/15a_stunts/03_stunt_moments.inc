@@ -132,7 +132,7 @@ struct Moments {
     for (auto &e : gEvents.last) {
       if (e.type == EV_CRASH && e.who >= 0 && e.mag > 7) {
         Vehicle &c = cars.v[e.who];
-        bool mine = e.who == me, cop = !mine && c.kind == VK_POLICE && c.driver == DR_COP && (e.by == DR_PLAYER || c.blame == DR_PLAYER);
+        bool mine = e.who == me, cop = !mine && c.kind == VK_POLICE && c.driver == DR_COP && (e.by == gSeat->driver() || c.blame == gSeat->driver());
         if (!mine && !cop) continue;
         if (mine && hitT > 1.2f) nhit = 0, roll = 0;
         int with = -1;
@@ -195,21 +195,21 @@ struct Moments {
         }
         if (e.mag < 9) continue;
         beat({BT_HIT, t, t, t + 150, e.mag, e.p, mine ? -1 : e.who, with}, w, n, "", mine);
-      } else if (e.type == EV_EXPLODE && (e.by == DR_PLAYER || len(e.p - gSeat->hero.p) < 45))
-        beat({BT_BOOM, t, t, t + 170, 30, e.p, e.who, -1}, .85f + (e.by == DR_PLAYER ? .15f : 0),
+      } else if (e.type == EV_EXPLODE && (e.by == gSeat->driver() || len(e.p - gSeat->hero.p) < 45))
+        beat({BT_BOOM, t, t, t + 170, 30, e.p, e.who, -1}, .85f + (e.by == gSeat->driver() ? .15f : 0),
              e.who == me                                     ? "BLOWN UP"
              : e.who >= 0 && cars.v[e.who].kind == VK_POLICE ? "TAKEDOWN"
                                                              : "KABOOM");
-      else if (e.type == EV_WRECKED && e.who >= 0 && e.by == DR_PLAYER && cars.v[e.who].kind == VK_POLICE && !lastOf(BT_BOOM, t - 5))
+      else if (e.type == EV_WRECKED && e.who >= 0 && e.by == gSeat->driver() && cars.v[e.who].kind == VK_POLICE && !lastOf(BT_BOOM, t - 5))
         beat({BT_HIT, t, t, t + 150, 20, e.p, e.who, -1}, .8f, "TAKEDOWN");
-      else if (e.type == EV_BAIL && e.by == DR_PLAYER)
+      else if (e.type == EV_BAIL && e.by == gSeat->driver())
         beat({BT_THROWN, t, t, t + 200, 12 + e.mag, e.p, -1, e.who}, .62f + .3f * sat(e.mag / 22), "THROWN OFF", "SLAM", true);
-      else if (e.type == EV_SPLASH && e.who >= 0 && (e.who == me || (hitT < 4 && e.by == DR_PLAYER)) && e.mag > 4 && !lastOf(BT_SPLASH, t - 240)) {
+      else if (e.type == EV_SPLASH && e.who >= 0 && (e.who == me || (hitT < 4 && e.by == gSeat->driver())) && e.mag > 4 && !lastOf(BT_SPLASH, t - 240)) {
         if (air.on && air.land < 0 && air.veh == e.who && t - air.t0 > 80)
           beat({BT_LEAP, air.t0, std::max(air.t0 + 36, std::min(air.topT, t - 40)), t, 18, air.p0, -1, -1}, .6f,
                fmt("%.0f m JUMP", len(flat(e.p - air.p0))));  // off a pier: the flight belongs to it
         beat({BT_SPLASH, t, t, t + 200, 10 + e.mag, e.p, len(e.p - gSeat->hero.p) < 7 ? -1 : e.who, -1}, .7f, "INTO THE WATER", "", true);
-      } else if (e.type == EV_PED_HIT && (e.who == PED_HERO || e.who == -2) && e.mag > 4 && !lastOf(BT_THROWN, t - 120)) {
+      } else if (e.type == EV_PED_HIT && e.who == gSeat->ped() && e.mag > 4 && !lastOf(BT_THROWN, t - 120)) {
         int w = cars.nearest(e.p, 3);
         beat({BT_THROWN, t, t, t + 200, 10 + e.mag, e.p, -1, w}, .6f + .3f * sat(e.mag / 20), w >= 0 ? "HIT BY " + a_(cars.v[w].kind) : "RUN OVER", "SLAM",
              true);
@@ -219,9 +219,9 @@ struct Moments {
       const char *n = "THROUGH THE WINDSHIELD";
       for (auto *l : {&gEvents.last, &gEvents.now})
         for (auto &e : *l)
-          if (e.type == EV_EXIT && e.by == DR_PLAYER)
+          if (e.type == EV_EXIT && e.by == gSeat->driver())
             n = "JUMPED OUT";
-          else if (e.type == EV_JACK && e.by > 0)
+          else if (e.type == EV_JACK && isOther(e.by))
             n = "DRAGGED OUT";
       beat({BT_THROWN, t, t, t + 200, 28, gSeat->hero.p, -1, -1}, n[0] == 'T' ? .95f : .7f, n, "SLAM", true);
     }
@@ -321,7 +321,7 @@ struct Moments {
       if (good && car) {
         pay(cash, n, d);
         style(name, S * 5);
-        gEvents.push(EV_AIR, c.p, T, id, 0);
+        gEvents.push(EV_AIR, c.p, T, id, gSeat->driver());
       }
       beat({BT_LEAP, t0,
             (T > .5f ? clampf((float)topT, t0 + T * 30, t0 + T * 84) : (t0 + land) / 2) > 0 ? (long)clampf((float)topT, t0 + T * 30, t0 + T * 84) : t0, land,
@@ -392,7 +392,7 @@ struct Moments {
       missT = 0;
       const char *n = q.face ? "HEAD-ON MISS" : q.gap < .3f ? "PAINT SCRAPER" : "NEAR MISS";
       style(n, (q.gap < .3f ? 120.f : 70.f) * (q.face ? 2 : 1));
-      gEvents.push(EV_NEARMISS, gSeat->hero.p, q.gap, o.id, 0);
+      gEvents.push(EV_NEARMISS, gSeat->hero.p, q.gap, o.id, gSeat->driver());
       float w = .22f + .10f * std::min(4, misses) + (q.face ? .16f : 0) + (q.gap < .3f ? .06f : 0);
       beat({BT_MISS, q.t, q.t, q.t + 60, 5 + q.rel * .2f, o.p, -1, o.id}, w, misses > 2 ? fmt("%d NEAR MISSES", misses) : n);
     }
@@ -478,7 +478,7 @@ struct Moments {
     if (open && lastOf(BT_HIT, 0) && (now.tag.empty() || now.tag[0] == '$')) {
       float cost = 0;
       for (auto &c : cars.v)
-        if (c.on && health[c.id] > c.health && (c.id == gSeat->hero.veh || c.driver == DR_PLAYER || c.blame == DR_PLAYER || c.hitT < 6))
+        if (c.on && health[c.id] > c.health && (c.id == gSeat->hero.veh || c.driver == gSeat->driver() || c.blame == gSeat->driver() || c.hitT < 6))
           cost += c.s().value * (health[c.id] - c.health) * .8f;
       if (cost > 100) now.tag = money((long)(cost / 50) * 50) + " DAMAGE";
     }

@@ -79,7 +79,7 @@ int Police::room() {
       n++;
       continue;
     }
-    if (c.mission || c.driver == DR_PLAYER || c.id == gSeat->hero.veh || c.stolen) continue;
+    if (c.mission || isPlayer(c.driver) || c.id == gSeat->hero.veh || c.stolen) continue;
     float d = len(c.p - gSeat->hero.p);
     if (d > bd && ::unseen(c.p, 60)) {
       bd = d;
@@ -185,7 +185,7 @@ void Police::getOut(int i) {
 void Police::drive(int i, float dt) {
   Squad &m = u[i];
   Vehicle &c = cars.v[m.car];
-  if (!c.on || c.gen != m.gen || c.driver == DR_PLAYER) {
+  if (!c.on || c.gen != m.gen || isPlayer(c.driver)) {
     m.on = false;
     for (auto &n : a)
       if (n.on && n.unit == i) n.unit = -1;

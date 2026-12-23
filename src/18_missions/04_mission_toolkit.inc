@@ -130,7 +130,7 @@ struct Missions {
     float m = 0;
     if (veh(k))
       for (auto &e : gEvents.last)
-        if (e.type == EV_CRASH && ((e.who == car[k].i && e.by == DR_PLAYER) || (e.who == gSeat->hero.veh && len2(flat(e.p - cars.v[car[k].i].p)) < 16)))
+        if (e.type == EV_CRASH && ((e.who == car[k].i && isPlayer(e.by)) || (e.who == gSeat->hero.veh && len2(flat(e.p - cars.v[car[k].i].p)) < 16)))
           m = std::max(m, e.mag);
     return m;
   }
@@ -163,7 +163,7 @@ struct Missions {
         if (l >= 0) {
           vec3 d, q = gMap.at(l, s, &d);
           for (auto &o : cars.v)
-            if (o.on && !o.mission && o.driver != DR_PLAYER && len2(o.p - q) < 40) cars.remove(o.id);
+            if (o.on && !o.mission && !isPlayer(o.driver) && len2(o.p - q) < 40) cars.remove(o.id);
           c->p = q + vec3{0, .2f, 0};
           c->q = qaxis({0, 1, 0}, -atan2f(d.z, d.x));
           c->v = c->w = {0, 0, 0};
@@ -316,7 +316,7 @@ struct Missions {
       if (s.i >= 0 && cars.v[s.i].on && cars.v[s.i].gen == s.gen) {
         Vehicle &c = cars.v[s.i];
         c.mission = false;
-        if (c.driver > 0) {
+        if (isOther(c.driver)) {
           c.driver = DR_NONE;
           c.in = VehCtl();
           c.in.brk = 1;

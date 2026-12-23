@@ -17,7 +17,7 @@ inline void Traffic::hear(vec3) {
           if (a.car >= 0 && a.v < 1.5f && d < 32 && VEH[a.kind].cls == VC_CAR && a.kind != VK_BUS && a.drv == DR_CIVIL && r.chance(d < 14 ? .22f : .06f))
             getOut(a, 1);
         }
-    } else if (e.type == EV_HORN && e.by == DR_PLAYER) {
+    } else if (e.type == EV_HORN && isPlayer(e.by)) {
       const vec3 f = yawDir(gSeat->hero.yaw);
       for (auto &a : ag)
         if (a.on && a.st == T_DRIVE) {
@@ -123,7 +123,7 @@ inline void Traffic::crashed(int i, float dt) {
     a.wait += dt;
     const float dazed = 1.0f + (a.gen % 13) * .16f + sat(c.hitV / 14) * 1.5f;
     if (a.wait < dazed) return;
-    const bool him = c.blame == DR_PLAYER && len(gSeat->hero.p - c.p) < 24;
+    const bool him = isPlayer(c.blame) && len(gSeat->hero.p - c.p) < 24;
     if (him && c.hitV > 3 && (a.gen >> 3) % 100 < 30 && a.kind != VK_BUS && VEH[a.kind].cls == VC_CAR) {
       getOut(a, (a.gen >> 6) % 3 == 0);
       return;
@@ -215,7 +215,7 @@ inline bool Traffic::rejoin(Agent &a) {
   return true;
 }
 inline bool Traffic::adopt(int car, bool steer) {
-  if (car < 0 || !cars.v[car].on || cars.v[car].driver < DR_CIVIL || slot[car]) return false;
+  if (car < 0 || !cars.v[car].on || !isOther(cars.v[car].driver) || slot[car]) return false;
   for (auto &a : ag)
     if (!a.on) {
       Vehicle &c = cars.v[car];

@@ -124,7 +124,7 @@ struct BikeSim {  // one tick of one bike
   float lost = 0;
   int over = -1;  // lost: speed that knocking things over cost this tick; over: the vehicle it hit hardest
   BikeSim(Vehicle &v, Bike &bb, float d)
-      : c(v), b(bb), s(v.s()), g(BIKE[bikeIdx(v.kind)]), t(BTUNE[bikeIdx(v.kind)]), k(bikeIdx(v.kind)), bmx(k == 3), me(v.driver == DR_PLAYER), dt(d) {}
+      : c(v), b(bb), s(v.s()), g(BIKE[bikeIdx(v.kind)]), t(BTUNE[bikeIdx(v.kind)]), k(bikeIdx(v.kind)), bmx(k == 3), me(isPlayer(v.driver)), dt(d) {}
   bool hit(int key) const { return me && gSeat->bikeKeys.id == c.id && gSeat->bikeKeys.in.hit[key]; }
   bool down(int key) const { return me && gSeat->bikeKeys.id == c.id && gSeat->bikeKeys.in.down[key]; }
   vec3 F() const { return yawDir(b.yaw); }
