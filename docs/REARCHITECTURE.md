@@ -24,12 +24,12 @@ Usage counts come from a text search. Short names such as `R` and `W` are also u
 
 ## Long-term goals
 
-Set by the repository owner on 2026-12-23. They are directions to keep open, **not current work**.
+Set by the repository owner on 2026-12-23. They were directions to keep open when this was written; multiplayer has since begun, see [`MULTIPLAYER.md`](MULTIPLAYER.md).
 
 | Goal | What stands in the way today | What it changes in this plan |
 | --- | --- | --- |
 | New or different levels | Manhattan is built into the code: the street grid is constants and formulas, `Kit` has code for particular places, and jobs use fixed coordinates | In stage 2, keep city-specific data and code apart from the general map, streaming and building code |
-| Multiplayer | There is one global `hero`, and police, traffic, crowd, missions and tile loading all assume a single player. Replays rewind the global clock | In stage 2, giving `hero` one owner matters more. Avoid adding new code that assumes one player. The `Sim` object in stage 4 becomes a prerequisite |
+| Multiplayer | There is one global `hero`, and police, traffic, crowd, missions and tile loading all assume a single player. Replays rewind the global clock | In stage 2, giving `hero` one owner matters more. Avoid adding new code that assumes one player. The later plan in [`MULTIPLAYER.md`](MULTIPLAYER.md) uses a seat for each player and does not need the `Sim` object |
 | Windows and Linux | Window and input use Cocoa, sound output uses Core Audio, and signs and lettering use Core Text and Core Graphics with macOS fonts | Stage 3 becomes necessary. Put these behind a small `platform` layer. OpenGL 4.1 itself is available on both systems |
 
 Two cautions:
@@ -37,7 +37,7 @@ Two cautions:
 - **Repeatable is not the same as identical everywhere.** Results matched across runs on one Mac. Different systems and compilers may round differently, so multiplayer should not rely on every machine computing the same result unless that is tested first.
 - **All three goals move well away from upstream's single file**, so taking later upstream updates would become impractical.
 
-If they are taken up, the order that wastes least work is: other systems, then levels, then multiplayer. Multiplayer is by far the largest.
+The order that wastes least work would be other systems, then levels, then multiplayer, by far the largest. The owner chose to make multiplayer playable between Macs first, because it holds the most unknowns.
 
 ## Would Rust help with other systems?
 
@@ -135,7 +135,7 @@ Turn the fragments into ordinary `.cpp` files, with shared globals declared `ext
 
 | Change | Do it when |
 | --- | --- |
-| Put the globals in one `Sim` object | Multiplayer work begins, or you want tests that reset cleanly |
+| Put the globals in one `Sim` object | You want tests that reset cleanly, or several cities in one process |
 | Break up the 1,000-line mission `switch` into one function per job | You are adding or changing jobs |
 | Put a narrow interface in front of OpenGL, then write a Metal version | Apple announces removal of OpenGL. Windows and Linux do not need this |
 

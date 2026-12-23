@@ -103,7 +103,7 @@ Things to know:
 
 ## Keeping the long-term goals possible
 
-New levels, multiplayer and other operating systems are goals, **not current work**. While doing the tasks above, avoid making them harder.
+Multiplayer has begun, and so has a map of Melbourne. Other operating systems follow as part of the multiplayer plan. Avoid making any of them harder.
 
 ### New or different levels
 
@@ -124,6 +124,6 @@ Direct use of macOS is limited to `03_text.inc` (lettering and drawing), `08_aud
 
 ### Multiplayer
 
-It needs one state object instead of globals, no single `hero`, and tasks 3 to 5 finished.
+Under way since 2026-12-23, on the branch `multiplayer`: see [`MULTIPLAYER.md`](MULTIPLAYER.md).
 
-**For now:** pass the player or vehicle into new functions instead of reading `hero` inside them, when that is just as easy. Do not assume two computers will calculate the same result; that has only been shown for one machine.
+**In all other work:** in code about the player use `gSeat->hero`; in code about the city, do not add new places that assume there is one player. Do not assume two computers will calculate the same result; that has only been shown for one machine.
