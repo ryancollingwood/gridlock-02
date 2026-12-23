@@ -253,6 +253,14 @@ static void testGame(const std::string &mode, int seed, float seconds) {
   while (!snd.settled()) std::this_thread::sleep_for(std::chrono::milliseconds(2));  // or which sounds are ready would depend on the day
   FILE *trace = nullptr;
   if (const char *to = getenv("TRACE"); to && !(trace = fopen(to, "w"))) check(false, "the trace can be written");
+  if (trace) {  // tiles join the world in the order in which they are finished, and sounds and pictures follow that order: with one loading thread it is fixed
+    W.shut();
+    for (auto &t : W.tile)
+      if (t->state == Tile::LIVE) W.drop(*t);
+    W.stop = false;
+    W.pool.emplace_back([] { W.run(); });
+    W.stream(hero.p, {0, 0, 0}, true);
+  }
   front.leave();
   game.mode = Game::PLAY;
   game.in = Input();
@@ -312,7 +320,7 @@ static void testGame(const std::string &mode, int seed, float seconds) {
     }
 
     const auto t0 = std::chrono::steady_clock::now();
-    if (trace && !W.hold) W.stream(hero.p, hero.v, true);  // otherwise the picture shows how far the loading threads have come
+    if (trace) W.stream(W.hold ? game.shown.pos : hero.p, W.hold ? vec3() : hero.v, true);  // or the picture would show how far the loading thread has come
     const View v = game.advance(F);
     game.mix();
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();

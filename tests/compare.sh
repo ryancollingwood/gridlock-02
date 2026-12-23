@@ -3,7 +3,7 @@
 #   tests/compare.sh              the working copy against the last commit
 #   tests/compare.sh <commit>     the working copy against that commit
 # When both compile to the same program nothing needs playing; ALWAYS_PLAY=1 does it all the same.
-# World and sound must match exactly. Now and then a single picture differs between two runs of one program, so 1 in 100 may.
+# World, sound and picture must match exactly.
 # The harness of the working copy is used for both. Compare only on one machine: other compilers may round differently.
 cd "$(dirname "$0")/.." || exit 1
 ref=${1:-HEAD}
@@ -55,10 +55,8 @@ for s in "${scenes[@]}"; do
       line+="  $what INCOMPLETE" failed=1
     elif [ "$count" -eq 0 ]; then
       line+="  $what same"
-    elif [ $what = picture ] && [ $((count * 100)) -le "$lines" ]; then
-      line+="  $what same but for $((count)) of $((lines))"
     else
-      line+="  $what DIFFERS from $first s" failed=1
+      line+="  $what DIFFERS from $first s ($count of $((lines)))" failed=1
     fi
     col=$((col + 1))
   done
