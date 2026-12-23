@@ -2,7 +2,7 @@
 
 The plan for 8 or more people in one shared city: free roam first, then races and contests, fighting, and jobs together. Decided with the repository owner on 2026-12-23.
 
-**Where it stands:** milestone 1 is done: everything that belongs to a player is in a `Seat`. There is one seat, and the game plays as before. Melbourne is merged, and milestone 2 has begun.
+**Where it stands:** milestone 1 is done: everything that belongs to a player is in a `Seat`. Alone, the game plays as before. Melbourne is merged. Of milestone 2, up to eight players share one city inside one program (steps 1 to 3, without the police); steps 4 and 5 are open.
 
 ## Decisions
 
@@ -36,8 +36,8 @@ In the harness, on one Mac, 60 seconds each of `play`, `drive` and `chase`:
 
 `Seat` ([`08_seat.inc`](../src/snapshot/08_seat.inc)) holds what belongs to one person. `gSeat` points to the one whose turn it is.
 
-- Code about *the player* uses `gSeat->hero`. The tick will go through the seats and set `gSeat` for each.
-- Code about *the city* (traffic, crowd, police, parked cars, jobs) runs once and must say which seats it means: the nearest, any, or all.
+- Code about *the player* uses `gSeat->hero`. The tick goes through the seats and sets `gSeat` for each (`Game::act`).
+- Code about *the city* (traffic, crowd, police, parked cars, jobs) runs once and must say which seats it means: the nearest, any, or all. `seats()` are those with somebody in them; `nearestSeat(p)` and `fromSeats(p)` find the closest.
 - With one seat the game must stay **identical**. `tests/compare.sh` checks that for every commit.
 
 What a seat holds:
@@ -50,6 +50,7 @@ What a seat holds:
 
 Rules for new code:
 
+- **There are 8 seats, and `gTaken` of them are in use:** 1, until `Game::join(p)` lets somebody in. Never loop over `gSeats` itself.
 - **Outside a tick `gSeat` is the player in front of this screen.** Camera, HUD and menus rely on it.
 - **`Turn` hands the turn over for a block:** `{ const Turn turn(seatOf(c.driver)); ... }`. `bikeStep` uses it, so that tricks count for the rider.
 - **Never compare a driver with a bare number.** Players are `DR_PLAYER + seat`. Ask `isPlayer(x)`, `isOther(x)` (somebody, but not a player) or `x == gSeat->driver()`. `>= 0` and `< 0` still ask whether there is anybody. `tests/ownership.py` checks this.
@@ -68,17 +69,32 @@ Each one leaves a working game.
 - [x] Hidden state: the skater's `Rig`, the combo on a bike, the last safe place, how long since a car struck him
 - [x] Which player: `DR_PLAYER` and `PED_HERO` are the first of a range
 
-**Still about one player, for milestone 2:** `Places` (the landlady, the paint shop, unique jumps), `Police` (one search, one wanted level at a time), `Missions`, `Game::nobodys`, the cameras, the statistics in `Front`, and every use of `gSeat` in the traffic, crowd, parked cars and police.
+**Still about one player:** `Places` (the landlady, the paint shop, unique jumps), `Police` (one search, one wanted level at a time), `Missions`, the snapshot, the cameras and the statistics in `Front`.
 
 **Done when** all scenes compare as identical.
 
 ### 2. Several players in one process, without a network (large)
 
-1. A `party` scene in the harness: 2, 4 and 8 bots, together and spread across the city.
-2. `World::stream` takes a list of places. The host does not upload pictures of tiles that only others need.
-3. Traffic, crowd, parked cars and police work around several seats. `unseen()` asks all of them, so nothing appears in front of anybody.
+1. [x] A `party` scene in the harness (`harness party <seed> <seconds> <players>`): every second player drives about far away, the others press random keys close to the first.
+2. [x] The city loads around everybody (`World::all`). Tiles that only others need are `bare`: solid, but not on the graphics chip.
+3. Several seats at once:
+   - [x] Traffic, trams, parked cars. One player who jumps elsewhere no longer resets the streets of the rest.
+   - [x] Crowd. `Life` keeps a `Circle` for each player. Everybody deals with the nearest player; players who stand together share one crowd.
+   - [x] `unseen()` and the other questions about sight ask everybody.
+   - [ ] Police, places (pickups, paint shops, stalls), jobs, pigeons and debris still know only the first player.
 4. Raise the limits (72 vehicles, 72 passers-by) in steps, measuring each time, and share them out fairly. The recorder and the 8 and 16 bit indexes must follow.
 5. Each player has their own wanted level. The number of police is capped for the whole city.
+
+**Measured on 2026-12-24,** eight players for ten simulated minutes, `-O2`:
+
+| City | Average picture | 1 in 1,000 longer than | Worst | Cars around a driver | People around a driver |
+| --- | --- | --- | --- | --- | --- |
+| New York | 0.49 ms | 5.2 ms | 18 ms | 20 to 23 | 10 to 16 |
+| Melbourne | 0.58 ms | 2.8 ms | 225 ms | 50 to 55 | 13 to 17 |
+
+The average is far below the aim of 5 ms, so there is room for step 4: New York spreads its 560 drivers thinly over eight places. The 225 ms picture has not been looked into. It may be a player who wakes up in hospital, because the game then waits for the tiles there; that would stop everybody. These times leave out drawing, and the jumps that the test itself makes.
+
+**For now nobody can take a car that another player sits in.** Whether that is allowed belongs to milestone 6.
 
 **Done when** 8 spread-out bots run for 10 simulated minutes without sanitizer errors. Aim: under 5 ms on average per picture on the host, and none above 16 ms once loading is over.
 

@@ -23,7 +23,7 @@
       e = e / L;
       for (float t = std::min(.8f, L * .5f); t < L - .2f; t += 1.9f) {
         vec3 m = a + e * t;
-        if (((int)floorf(m.x * 3) * 7 + (int)floorf(m.z * 3) * 13) % 3 == 0 || len(m - me) > 70 || sites.size() > 90) continue;
+        if (((int)floorf(m.x * 3) * 7 + (int)floorf(m.z * 3) * 13) % 3 == 0 || beyond(m, 70) || sites.size() > 90u * gTaken) continue;
         bool tight = false;
         for (auto &s : sites) tight |= len(s.p - m) < 1.1f;
         if (tight) continue;
@@ -45,6 +45,12 @@
       }
     }
   }
+  bool about(const Tile &t, float R) const {
+    if (gTaken == 1) return t.dist(me) < R;
+    for (const Seat &s : seats())
+      if (t.dist(s.hero.p) < R) return true;
+    return false;
+  }
   void survey() {
     std::vector<Site> old;
     old.swap(sites);
@@ -53,7 +59,7 @@
     auto put = [&](int k, vec3 p, float yaw) { sites.push_back({k, p, yaw}); };
     const float R = 92;
     for (auto &t : W.tile)
-      if (t->state == Tile::LIVE && t->dist(me) < R) {
+      if (t->state == Tile::LIVE && about(*t, R)) {
         for (int i = t->rail0; i < t->rail0 + t->nrail; i++) {
           const Rail &q = W.rails[i];
           if (!q.name || q.p.size() < 2 || q.p[0].y < -100) continue;
@@ -64,7 +70,7 @@
           }
           if (q.p.size() != 2) continue;
           vec3 f = norm(q.p[1] - q.p[0]), m = (q.p[0] + q.p[1]) * .5f;
-          if (len(m - me) > R) continue;
+          if (beyond(m, R)) continue;
           if (!strcmp(q.name, "Park Bench") || !strcmp(q.name, "Dugout Bench")) {
             vec3 b = m + side(f) * .20f;
             for (float o : {-.55f, .45f}) put(ST_SEAT, b + f * o, toYaw(side(f) * -1.f));
@@ -85,7 +91,7 @@
         }
         for (int i = t->prop0; i < t->prop0 + t->nprop; i++) {
           const Prop &q = W.props[i];
-          if (q.broken || len(q.p - me) > R) continue;
+          if (q.broken || beyond(q.p, R)) continue;
           vec3 f = yawDir(q.yaw), s = side(f);
           if (q.kind == PR_PHONE)
             put(ST_BOOTH, q.p + f * .74f, wrapPi(q.yaw + PI));
@@ -181,7 +187,7 @@
     for (auto &n : folk()) sat_ += n.on && n.site >= 0 && n.mode == M_SIT;
     for (size_t k = 0; k < sites.size(); k++) {
       Site &s = sites[k];
-      if (s.who >= 0 || (s.cool > 0 && (s.cool -= 1) > 0) || !free_(s.p)) continue;
+      if (s.who >= 0 || (s.cool > 0 && (s.cool -= 1.f / gTaken) > 0) || !free_(s.p)) continue;
       if (s.kind == ST_VEND) {
         if (h < 6 || (h > 23 && busy < .5f)) continue;
         int i = settle(s.p, s.yaw, M_STAND, AC_VEND);

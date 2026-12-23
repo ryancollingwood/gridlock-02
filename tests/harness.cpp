@@ -200,7 +200,9 @@ struct Chauffeur {
       const Lane *l = nullptr;
       while (!l || l->link || l->len < 40) l = &gMap.lane[r.i((int)gMap.lane.size())];
       vec3 d, p = gMap.at((int)(l - &gMap.lane[0]), 15, &d);
+      const int old = c ? c->id : -1;
       jumpTo(p, p.y + 1);
+      cars.remove(old);  // or he would leave one at every jump, and in the end there is no slot for the next
       for (auto &o : cars.v)
         if (o.on && !o.mission && !isPlayer(o.driver) && len(o.p - p) < 9) cars.remove(o.id);
       const int i = cars.spawn(kind++ % VK_N, p + vec3{0, .3f, 0}, atan2f(d.z, d.x));
@@ -450,11 +452,13 @@ struct TramWatch {
 // The others at the party. The one at this screen drives as well, so that everybody he meets is met by somebody else too.
 struct Guests {
   Chauffeur chauffeur[SEATS];
+  int loose[SEATS] = {};  // pictures in a row in which he sat in something without driving it: one that has thrown him off keeps him for a tick
   float around[SEATS] = {}, people[SEATS] = {}, hurt = 0;
   int looks = 0, ends = 0;
   bool wasOver[SEATS] = {};
   static bool drives(const Seat &s) { return s.no() % 2 == 0; }
   void arrive(int players) {
+    for (int i = 0; i < SEATS; i++) chauffeur[i].kind = i * 2;  // so that some of them soon ride a motorbike
     while (gTaken < players) check(Game::join(gSeat->hero.p + turned({1, 0, 0}, (float)gTaken) * 6.f), "there is a seat for everybody");
   }
   void step(int f, Rng &r, float dt) {
@@ -480,9 +484,12 @@ struct Guests {
       check(tileReady(s.hero.p), who + "has ground under him");
       if (s.hero.riding()) {
         const Vehicle &c = cars.v[s.hero.veh];
-        check(c.on && c.driver == s.driver(), who + "drives his own vehicle");
+        int &n = loose[s.no()];
+        n = c.on && c.driver == s.driver() ? 0 : n + 1;
+        check(n < 3, who + fmt("drives his own vehicle: slot %d is %s, driver %d", s.hero.veh, c.on ? "on" : "off", c.driver));
         check(!in[s.hero.veh]++, who + "is alone at the wheel");
-      }
+      } else
+        loose[s.no()] = 0;
     }
     if (f % 120 != 119) return;
     looks++;
@@ -492,6 +499,8 @@ struct Guests {
     }
   }
   void report() const {
+    for (const Seat &s : seats())
+      if (looks >= 25) check(around[s.no()] > 8 * looks && people[s.no()] > 3 * looks, fmt("player %d has people and traffic around him", s.no()));
     for (const Seat &s : seats())
       printf("player %d, %s: on average %.0f cars and %.0f people around him\n", s.no(), drives(s) ? "driving" : "on foot", around[s.no()] / std::max(1, looks),
              people[s.no()] / std::max(1, looks));

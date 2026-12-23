@@ -248,6 +248,9 @@
   void hear(float dt, bool bailed) {
     if (bailed && !wasBailed) gasp(me, L_GASP);
     wasBailed = bailed;
+    news(dt);
+  }
+  void news(float dt) {  // the same for everybody
     calling -= dt;
     for (const Event &e : gEvents.last) switch (e.type) {
         case EV_SHOT:

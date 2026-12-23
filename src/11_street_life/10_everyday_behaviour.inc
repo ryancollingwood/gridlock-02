@@ -26,7 +26,7 @@
   void threats(float dt) {
     for (auto &c : cars.v) {
       float v = len(flat(c.v));
-      if (!c.on || v < 2.4f || len(c.p - me) > 95) continue;
+      if (!c.on || v < 2.4f || beyond(c.p, 95)) continue;
       vec3 f = flat(c.v) / v, rt = side(f);
       const float hx = c.s().half.x, w = c.s().half.z + .38f;
       const bool wild = isPlayer(c.driver) || c.driver == DR_NONE || c.driver == DR_RACER || c.driver == DR_COP;

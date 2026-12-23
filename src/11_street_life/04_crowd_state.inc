@@ -1,5 +1,15 @@
 static void lawHit(int i, vec3 at, vec3 dv, float dmg);  // an officer or gangster is struck: see the police module
-struct Life {
+// What the crowd knows about one player and keeps for him.
+struct Circle {
+  vec3 me{1e6f, 0, 1e6f}, mv, seenAt{1e6f, 0, 1e6f}, poolAt{1e6f, 0, 1e6f};  // where he is and how he moves; where the sites and the walks were last listed
+  float spd = 0, rIn = 60, rOut = 130, wantIn = 30, wantFar = 100, share = 1;  // rIn: people live within, rOut: figures within. share: so much of what he
+                                                                               // wants he gets, because there are others
+  std::vector<std::pair<float, int>> pool;                                     // running length of the walks near him
+  int count = 0, figs = 0;
+  bool wasBailed = false;
+};
+// The members of Circle are those of the player whom the crowd is dealing with at the moment: turnTo() changes that. Outside step() it is the first.
+struct Life : Circle {
   enum Mode {
     M_WALK,
     M_GO,
@@ -88,13 +98,15 @@ struct Life {
   Rng r{4242};
   WalkNet net;
   std::vector<Site> sites;
-  std::vector<std::pair<float, int>> pool;
+  Circle others[SEATS];
+  int whose = 0;
+  bool fell[SEATS] = {};  // who has come off his board and lies there: set by the game loop before step()
+  int ranInto[SEATS];      // step() writes here whom each player ran into, or -1
   int ids = 0;
-  long tick = 0;  // pool: running length of the walks near the player
-  vec3 me{1e6f, 0, 1e6f}, mv, seenAt{1e6f, 0, 1e6f}, poolAt{1e6f, 0, 1e6f}, nestAt{1e6f, 0, 1e6f};
-  float spd = 0, hitT[NPC_N] = {}, hushT = 0, fightT = 0, gawkT = 0, calling = 0, wingT = -9;
-  int seenVer = -1, count = 0;
-  bool wasBailed = false;
+  long tick = 0;
+  vec3 nestAt{1e6f, 0, 1e6f};
+  float hitT[NPC_N] = {}, hushT = 0, fightT = 0, gawkT = 0, calling = 0, wingT = -9;
+  int seenVer = -1;
   const char *heard[32] = {};
   int heardAt = 0;
   struct Call {
@@ -111,6 +123,18 @@ struct Life {
   };
   Span<Npc> folk() { return {npc, npc + NPC_N}; }
   Span<const Npc> folk() const { return {npc, npc + NPC_N}; }  // passers-by only: the slots behind them mirror the police module's people
+  void turnTo(int k) {
+    if (k == whose) return;
+    others[whose] = std::move(static_cast<Circle &>(*this));
+    static_cast<Circle &>(*this) = std::move(others[k]);
+    whose = k;
+  }
+  bool beyond(vec3 p, float R) const {  // further than R from every player
+    if (gTaken == 1) return len(p - me) > R;
+    for (const Seat &s : seats())
+      if (len(p - s.hero.p) <= R) return false;
+    return true;
+  }
   void init() {
     for (int &i : ragOf) i = -1;
     net.build();

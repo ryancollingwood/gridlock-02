@@ -248,10 +248,13 @@ struct Game {
     lots.step();
     police.step(DT);
     cars.step(DT);
-    int h = life.step(DT, gSeat->hero.p, gSeat->hero.v, gSeat->hero.mode == PM_BOARD && gSeat->sk8->st == SK_BAIL);
-    if (h >= 0 && gSeat->hero.mode == PM_BOARD) {
-      gSeat->sk8->bump(flat(life.npc[h].p - gSeat->sk8->pos));
-    }
+    for (const Seat &s : seats()) life.fell[s.no()] = s.hero.mode == PM_BOARD && s.sk8->st == SK_BAIL;
+    life.step(DT);
+    for (Seat &s : seats())
+      if (const int h = life.ranInto[s.no()]; h >= 0 && s.hero.mode == PM_BOARD) {
+        const Turn turn(s);
+        s.sk8->bump(flat(life.npc[h].p - s.sk8->pos));
+      }
     if (mode == TITLE)
       gSeat->player->pretendAt(home);
     else
