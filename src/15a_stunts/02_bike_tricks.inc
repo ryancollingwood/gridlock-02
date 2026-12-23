@@ -113,7 +113,7 @@ static void stuntStep(float dt) {
     sk8.bank();
     sk8.rec.valid = false;
     if (hero.mode == PM_CAR && v >= 200) {
-      hero.cash += v / 10;
+      hero.earn(v / 10);
       if (m > 1) gDash.say(fmt("STYLE x%d", m), "+$" + commas(v / 10), 0x7ae0ff, 2.6f);
       snd.play(SX_CASH, .4f);
     }

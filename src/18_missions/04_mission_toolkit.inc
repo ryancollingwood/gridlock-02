@@ -299,7 +299,7 @@ struct Missions {
       } else
         player.toFoot(Player::freeNear(onLand(p), p.y + .5f), wrapPi(d.yaw + PI));
       mcam.yaw = cam.yaw = hero.yaw;
-      hero.hp = 1;
+      hero.healAll();
       hero.heat = 0;
       go_();
       if (save.m == m) resume();

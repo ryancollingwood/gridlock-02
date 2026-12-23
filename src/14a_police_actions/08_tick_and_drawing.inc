@@ -19,7 +19,10 @@ void Police::step(float dt) {
   if (hero.hp < hp0 - 1e-4f) hurtT = 0;
   hurtT += dt;
   hp0 = hero.hp;
-  if (hurtT > 9 && hero.hp > 0 && hero.hp < .5f && !hero.dead) hp0 = hero.hp = std::min(.5f, hero.hp + .035f * dt);  // he gets his breath back, up to half
+  if (hurtT > 9 && hero.hp > 0 && hero.hp < .5f && !hero.dead) {
+    hero.catchBreath(dt);
+    hp0 = hero.hp;
+  }
   const bool red = fmodf(gTime, .7f) < .35f;
   if (hero.heat > 0) {
     for (auto &m : u)

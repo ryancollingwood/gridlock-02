@@ -101,7 +101,7 @@ struct Moments {
     return nullptr;
   }
   static void pay(long cash, const std::string &a, const std::string &b, unsigned col = 0xffc020) {
-    hero.cash += cash;
+    hero.earn(cash);
     gDash.say(a, b + (cash ? "  +" + money(cash) : ""), col, 3.2f);
     if (cash) snd.play(SX_CASH, .6f);
   }

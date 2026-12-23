@@ -577,7 +577,7 @@ struct Places {
 
   // ---- money, and what it says about it ----
   void pay(long d, const char *why = nullptr) {
-    hero.cash += d;
+    hero.earn(d);
     earned += d;
     gEvents.push(EV_CASH, hero.p, (float)d, -1, 0);
     snd.play(SX_CASH, .7f);
@@ -589,7 +589,7 @@ struct Places {
       snd.play(SX_CLICK, .6f, 0, .7f);
       return false;
     }
-    hero.cash -= d;
+    hero.spend(d);
     spent += d;
     snd.play(SX_CASH, .6f);
     return true;
@@ -701,11 +701,11 @@ struct Places {
   void take(int kind) {
     switch (kind) {
       case PU_FOOD:
-        hero.hp = std::min(1.f, hero.hp + .4f);
+        hero.heal(.4f);
         snd.play(SX_CATCH, .6f, 0, 1.3f);
         break;
       case PU_ARMOR:
-        hero.armor = 1;
+        hero.wearArmor();
         snd.play(SX_RELOAD, .6f, 0, .8f);
         break;
       case PU_BRIBE:
@@ -718,9 +718,7 @@ struct Places {
     }
     int w = kind == PU_BAT ? WP_BAT : kind == PU_PISTOL ? WP_PISTOL : kind == PU_SMG ? WP_SMG : 0;
     if (w) {
-      if (!hero.has[w]) hero.weapon = w;
-      hero.has[w] = true;
-      hero.ammo[w] = std::min(400, hero.ammo[w] + (w == WP_BAT ? 1 : w == WP_PISTOL ? 34 : 90));
+      hero.arm(w, w == WP_BAT ? 1 : w == WP_PISTOL ? 34 : 90);
       snd.play(SX_RELOAD, .7f);
     }
   }
@@ -801,7 +799,7 @@ struct Places {
       }
       bool got = up && c.t > .35f && near2(c.p, hero.p, reach + .3f, 2);
       if (got) {
-        hero.cash += c.amt;
+        hero.earn(c.amt);
         earned += c.amt;
         snd.play(SX_CASH, .35f, 0, 1.4f);
       }
@@ -826,7 +824,7 @@ struct Places {
             gKeys.act = false;
             dip([] {
               gEnv.hour = fmodf(gEnv.hour + 6, 24.f);
-              hero.hp = 1;
+              hero.healAll();
               gDash.say(fmt("%d:%02d", (int)gEnv.hour % 12 ? (int)gEnv.hour % 12 : 12, (int)(fmodf(gEnv.hour, 1) * 60)) + (gEnv.hour < 12 ? " AM" : " PM"),
                         "You slept. The city did not.", 0x5fe07a, 3);
             });
@@ -979,7 +977,7 @@ struct Places {
       jump[fly] = true;
       jumps++;
       long d = 500 + 100 * jumps;
-      hero.cash += d;
+      hero.earn(d);
       earned += d;
       snd.play(SX_CASH, .7f);
       snd.play(SX_CHEER, .8f);

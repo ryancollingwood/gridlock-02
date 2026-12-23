@@ -1,4 +1,5 @@
-// The player, as every other system sees them. p, v and yaw are right in every mode.
+// The player, as every other system sees them. p, v and yaw are right in every mode. Everybody may read all of it. To change something, other systems call the
+// functions below, those of Police for heat, or those of Player for where he is and what he does; tests/ownership.py checks that.
 enum Weapon { WP_FISTS, WP_BAT, WP_PISTOL, WP_SMG, WP_N };
 struct Hero {
   PMode mode = PM_BOARD;
@@ -27,5 +28,17 @@ struct Hero {
       gEvents.push(EV_WASTED, p);
     }
   }
+  void heal(float a) { hp = std::min(1.f, hp + a); }
+  void healAll() { hp = 1; }
+  void healTo(float least) { hp = std::max(hp, least); }
+  void catchBreath(float dt) { hp = std::min(.5f, hp + .035f * dt); }  // up to half
+  void wearArmor() { armor = 1; }
+  void earn(long d) { cash += d; }
+  void spend(long d) { cash -= d; }  // the caller makes sure that he has it
+  void arm(int w, int rounds) {
+    if (!has[w]) weapon = w;
+    has[w] = true;
+    ammo[w] = std::min(400, ammo[w] + rounds);
+  }  // a new kind of weapon goes straight into his hand
 };
 static Hero hero;

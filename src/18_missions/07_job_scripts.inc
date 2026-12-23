@@ -207,7 +207,7 @@ void Missions::script(float dt) {
                [this] {
                  long cut = (long)((1 - num[2]) * 1500);
                  if (cut > 40) {
-                   hero.cash -= std::min(hero.cash, cut);
+                   hero.spend(std::min(hero.cash, cut));
                  }
                  if (Vehicle *c = veh(1)) {
                    if (hero.veh == c->id) player.exit();
@@ -261,7 +261,7 @@ void Missions::script(float dt) {
           }
           if (cnt == N) {
             long tip = (long)num[0] * 10;
-            hero.cash += tip;
+            hero.earn(tip);
             phone(C_MO, "All five! With time left! I'm putting your picture on the wall. Do you have a picture?", 1.5f);
             pass();
           } else
@@ -407,7 +407,7 @@ void Missions::script(float dt) {
             W.stream(p, {0, 0, 0}, true);
             player.toFoot(p, PI);
             mcam.yaw = PI;
-            hero.hp = std::max(hero.hp, .7f);
+            hero.healTo(.7f);
             next(1);
           });
           st = 6;
@@ -1001,7 +1001,7 @@ void Missions::script(float dt) {
             return;
           }
           if (num[2] == 2)
-            hero.hp = std::max(hero.hp, .3f);
+            hero.healTo(.3f);
           else if (!atWheel(0, "Get back in the limousine"))
             break;
           if (num[2] == 0 && near2(AT_TURN, hero.p, 34, 8)) {
@@ -1032,7 +1032,7 @@ void Missions::script(float dt) {
           gDash.say("SPLASH", "Officially, he drowned. Officially, so did the limousine.", 0xffc020, 4);
           say(C_LOTT, "He's gone. The deed is gone. It's all at the bottom of the... what do you mean, a FREEZER BAG?");
         }
-        hero.hp = std::max(hero.hp, .4f);
+        hero.healTo(.4f);
         hero.heat = 0;
         noGoal("Hold your breath");
         if (t > 7) {
@@ -1042,7 +1042,7 @@ void Missions::script(float dt) {
             W.stream(p, {0, 0, 0}, true);
             player.toFoot(p, PI / 2);
             mcam.yaw = PI / 2;
-            hero.hp = 1;
+            hero.healAll();
             act[0].put(C_MINA, DEF[11].at, -PI / 2);
             act[1].put(C_MURRAY, DEF[11].at + vec3{1.4f, 0, .5f}, -PI / 2);
             act[2].put(C_MO, DEF[11].at + vec3{-1.4f, 0, .4f}, -PI / 2);
