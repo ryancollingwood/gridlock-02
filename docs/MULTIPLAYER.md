@@ -2,7 +2,7 @@
 
 The plan for 8 or more people in one shared city: free roam first, then races and contests, fighting, and jobs together. Decided with the repository owner on 2026-12-23.
 
-**Where it stands:** milestone 1 is done: everything that belongs to a player is in a `Seat`. Alone, the game plays as before. Melbourne is merged. Of milestone 2, up to eight players share one city inside one program (steps 1 to 3, without the police); steps 4 and 5 are open.
+**Where it stands:** milestone 1 is done: everything that belongs to a player is in a `Seat`. Alone, the game plays as before. Melbourne is merged. Up to eight players share one city inside one program, each with traffic, people and police of their own, and can do jobs together. Of milestone 2, only the places (pickups, paint shops) are open.
 
 ## Decisions
 
@@ -86,17 +86,17 @@ Each one leaves a working game.
    - [x] `unseen()` and the other questions about sight ask everybody.
    - [x] Police. `Police::hunt` keeps what is known about each player: where he was last seen, the search, the reports. Every officer, car and helicopter has a `prey` and acts during that player's turn, so `gSeat` is the one he is after and `his()` what is known about him.
    - [ ] Places (pickups, paint shops, stalls), pigeons and debris still know only the first player.
-4. Raise the limits (72 vehicles, 72 passers-by) in steps, measuring each time, and share them out fairly. The recorder and the 8 and 16 bit indexes must follow.
+4. [x] Limits. The lists have a fixed length, and `vehicleSlots()`, `personSlots()`, `figureSlots()` and `Traffic::agents()` say how much of them is in use: for one player as before, and more for each other one. With eight: 156 vehicles, 156 passers-by, 600 distant figures and 980 drivers. More than 999 drivers need other numbers in `Traffic::Ob::who`.
 5. [x] Each player has their own wanted level. The whole city has 14 police cars for one player and two more for each other one, up to 28, and shares them among those who are wanted. There is one helicopter. `harness hunted <seed> <seconds> <players>` tries it.
 
-**Measured on 2026-12-24,** eight players for ten simulated minutes, `-O2`:
+**Measured on 2026-12-24,** eight players for one simulated minute, `-O2`, with other tests running at the same time:
 
-| City | Average picture | 1 in 1,000 longer than | Worst | Cars around a driver | People around a driver |
-| --- | --- | --- | --- | --- | --- |
-| New York | 0.49 ms | 5.2 ms | 18 ms | 20 to 23 | 10 to 16 |
-| Melbourne | 0.58 ms | 2.8 ms | 225 ms | 50 to 55 | 13 to 17 |
+| City | Average picture | 1 in 100 longer than | Cars around a driver | People around a driver |
+| --- | --- | --- | --- | --- |
+| New York | 1.07 ms | 3.5 ms | 33 to 40 | 20 to 35 |
+| Melbourne | 0.81 ms | 1.6 ms | 56 to 65 | 24 to 43 |
 
-The average is far below the aim of 5 ms, so there is room for step 4: New York spreads its 560 drivers thinly over eight places. The 225 ms picture has not been looked into. It may be a player who wakes up in hospital, because the game then waits for the tiles there; that would stop everybody. These times leave out drawing, and the jumps that the test itself makes.
+Before the limits were raised, a driver in New York had 21 to 25 cars and 6 to 15 people around him. These times leave out drawing.
 
 **For now nobody can take a car that another player sits in.** Whether that is allowed belongs to milestone 6.
 
@@ -135,9 +135,23 @@ Reuse the race code in `18_missions/02` and `05`: anyone opens a race, others jo
 
 ### 7. Jobs together (large)
 
-- `Missions` gets a list of members. "The player is there" becomes *any* or *all* members, stage by stage.
-- `07_job_scripts.inc` is reviewed job by job, one commit each.
-- Dialogue and goals go to members only. A job fails when all of them are dead or arrested.
+The rules work inside one program, brought forward on 2026-12-24 (`18_missions/10_jobs_together.inc`):
+
+- **Asking.** Whoever stands beside somebody with a job presses E. Everybody is asked, and 30 seconds run. T joins, T again leaves. When all have accepted it begins after 3 seconds.
+- **The police.** Whoever is wanted can neither propose nor join, and an acceptance is void as soon as he is wanted. Once he has lost them he can press T again.
+- **The start.** Those who have accepted are taken there. The place is loaded while the countdown runs.
+- **The job.** There is one at a time. The scripts were written for one player: with several they speak to the `boss` of the moment, who is whoever sits in the car that the job is about, or else whoever is clearly nearest to the goal. So each of them can move it on. `tellAll` passes tasks, goals and messages on to the others. In a race, and when points for tricks count, the boss stays the same.
+- **The end.** Everybody in it gets the full pay. Whoever is killed or arrested is out, and when nobody is left the job has failed. T asks everybody again.
+- Conversations do not stop anybody: they are heard on the way.
+- The story belongs to the host: jobs done count in the host's saved game.
+
+`harness crew` plays these rules, and `harness jobs <seed> <seconds> 4` every job and quest with four players.
+
+Open:
+
+- [ ] Personal jobs, which one player does alone: street races, skate spots, cab and police shifts. With several players they are not offered yet.
+- [ ] Reviewing the scripts one by one: what could the others do meanwhile? In a race they only watch.
+- [ ] The host's story jobs that need a first job done: today a new game offers only the block party.
 
 ## Tests
 

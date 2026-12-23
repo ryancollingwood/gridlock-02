@@ -20,7 +20,12 @@
   void script(float dt);
   void side(float dt);
   void offers(float dt);
+  void ask(int m, const char *name);
   void idle(float dt);
+  void before(float dt);
+  void pager(float dt);
+  void home(float dt);
+  void work(float dt);
   void sideBegin(int kind, int n = 0);
   void quit(const std::string &why) {
     clean();

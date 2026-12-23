@@ -341,6 +341,7 @@ struct Places {
   bool freebie = false;
   float dipT = -1;
   std::function<void()> dipDo;
+  int dipFor = 0;  // seat number of whoever it is done to; the screen goes dark only for the first
   long spent = 0, earned = 0;
   int hues = 0;
   // the jump he is in the middle of
@@ -378,7 +379,7 @@ struct Places {
   // ---- money, and what it says about it ----
   void pay(long d, const char *why = nullptr) {
     gSeat->hero.earn(d);
-    earned += d;
+    if (gSeat->front()) earned += d;
     gEvents.push(EV_CASH, gSeat->hero.p, (float)d, -1, gSeat->driver());
     snd.play(SX_CASH, .7f);
     if (why) gSeat->dash.say("$" + commas(d), why, 0x7af08a, 2.4f);
@@ -398,10 +399,11 @@ struct Places {
     if (dipT < 0) {
       dipT = 0;
       dipDo = std::move(f);
+      dipFor = gSeat->no();
     }
   }
-  float dark() const { return dipT < 0 ? 0 : dipT < .5f ? smooth(0, .4f, dipT) : 1 - smooth(.55f, 1.05f, dipT); }
-  bool busy() const { return spray >= 0 || (dipT >= 0 && dipT < .6f); }  // nobody drives just now
+  float dark() const { return dipT < 0 || dipFor ? 0 : dipT < .5f ? smooth(0, .4f, dipT) : 1 - smooth(.55f, 1.05f, dipT); }
+  bool busy() const { return spray >= 0 || (dipT >= 0 && dipT < .6f && !dipFor); }  // nobody drives just now
 
   static void mend(Vehicle &c) {
     c.health = 1;
@@ -536,6 +538,7 @@ struct Places {
       if (a < .45f && dipT >= .45f && dipDo) {
         auto f = std::move(dipDo);
         dipDo = nullptr;
+        const Turn turn(gSeats[dipFor]);
         f();
       }
       if (dipT > 1.1f) dipT = -1;

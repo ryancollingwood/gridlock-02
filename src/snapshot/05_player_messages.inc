@@ -67,6 +67,11 @@ struct Dash {
     tip = t;
     tipT = dur;
   }  // "Press F to get in"
+  void age(float dt) {  // for a player at another screen: what he has had time to read goes. Here the HUD does that
+    if (!line.empty() && (lineT += dt) > line.front().dur) line.pop_front(), lineT = 0;
+    if (!big.empty() && (bigT += dt) > big.front().dur) big.pop_front(), bigT = 0;
+    tipT = std::max(0.f, tipT - dt);
+  }
   void clearJob() {
     goalOn = false;
     task.clear();

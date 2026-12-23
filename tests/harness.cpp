@@ -7,6 +7,8 @@
 //   harness jobs  [seed] [seconds]    a simple bot plays the twelve jobs in turn, for at most `seconds` each
 //   harness audio [seed] [seconds]    random play with the radio and the mixer on threads of their own (for the thread sanitizer)
 //   harness party [seed] [seconds] [players]   several players in one city: every second one drives far away, the others press random keys near the first
+//   harness jobs [seed] [seconds] [players]    the same with several players in every job
+//   harness crew [seed] [seconds]              six players are asked to join one job
 //   harness hunted [seed] [seconds] [players]  the same, and all but one are wanted by the police
 //
 // A last argument `melbourne` plays there instead of in New York; `jobs` are then the eight quests, twice each.
@@ -230,7 +232,7 @@ struct JobBot {
     if (game.mode != Game::PLAY || missions.cur < 0) return;
     const int m = missions.cur;
     seen[m] |= 1u << missions.st;
-    t = missions.st == stage ? t + dt : 0;
+    t = missions.st == stage && m == job ? t + dt : 0;
     total = m == job ? total + dt : 0;
     job = m;
     stage = missions.st;
@@ -315,6 +317,7 @@ struct QuestBot {
     }
     if (missions.talking() && f % 20 == 0) gSeat->in.hit[K_OK] = true;
     if (missions.talking() || places.busy() || gSeat->hero.dead || gSeat->hero.busted) return;
+    if (missions.invitation.m >= 0) return;
     if (missions.cur < 0) {
       if (flop == 1) flop = 2;
       if (flop == 2) {  // T starts the one he bungled again, the same as it was
@@ -327,7 +330,7 @@ struct QuestBot {
       const vec3 p = missions.post[q] + yawDir(missions.postYaw[q]) * 1.5f;
       jumpTo(p, p.y + .5f);
       gSeat->hero.v = {0, 0, 0};
-      gSeat->in.hit[K_ACT] = round > 0;
+      gSeat->in.hit[K_ACT] = round > 0 || gTaken > 1;
       return;
     }
     if (missions.st != stage) {
@@ -537,6 +540,167 @@ struct Guests {
     }
   }
 };
+// Six players and one job for all: who may propose it, who gets in, where they are taken, who is paid, and when it fails.
+struct CrewTest {
+  int stage = 0, m = 0;
+  float t = 0;
+  long cash[SEATS] = {};
+  vec3 was[SEATS];
+  static vec3 where(int m) { return melbourne() ? missions.post[m] + yawDir(missions.postYaw[m]) * 1.5f : DEF[m].at + yawDir(DEF[m].yaw) * 1.5f; }
+  static void put(int k, vec3 p) {
+    const Turn turn(gSeats[k]);
+    jumpTo(p, p.y + 1);
+    gSeat->hero.v = {0, 0, 0};
+  }
+  static void press(int k, int key) { gSeats[k].in.hit[key] = true; }
+  void next() { stage++, t = 0; }
+  void step(float dt) {
+    if (game.mode != Game::PLAY) return;
+    t += dt;
+    for (Seat &s : seats()) s.hero.hp = s.hero.dead ? s.hero.hp : 1;
+    const bool asked = missions.invitation.m >= 0;
+    switch (stage) {
+      case 0:  // player 1 stands beside whoever has the job, and is wanted
+        m = melbourne() ? 0 : 1;
+        if (!melbourne()) missions.done |= 1, missions.told |= 3;
+        put(1, where(m));
+        missions.restT = 0;
+        next();
+        break;
+      case 1:
+        gSeats[1].hero.heat = 1;
+        press(1, K_ACT);
+        check(!asked, "whoever is wanted cannot propose a job");
+        if (t > 1) next();
+        break;
+      case 2: {
+        const Turn turn(gSeats[1]);
+        police.clear();
+        put(1, where(m));
+        next();
+        break;
+      }
+      case 3:
+        if (t > .5f) press(1, K_ACT);
+        if (asked) {
+          check(missions.invitation.m == m && missions.invitation.yes == 2, "the one who proposes it is in");
+          check(missions.cur < 0, "it does not begin at once");
+          gSeats[3].hero.heat = 1;
+          next();
+        }
+        check(t < 5, "a job can be proposed");
+        break;
+      case 4:  // 2 and 5 accept, 3 is wanted, 4 says nothing, 0 changes his mind
+        if (t - dt <= 0)
+          for (int k : {0, 2, 3, 5}) press(k, K_T);
+        gSeats[3].hero.heat = t < 6 ? 1 : gSeats[3].hero.heat;
+        if (t > 1) {
+          check(missions.invitation.yes == 0b100111, "those who accept are in, whoever is wanted is not");
+          check(gSeats[4].dash.tip.find("T: join") != std::string::npos &&
+                    gSeats[3].dash.tip.find("Lose the police") != std::string::npos, "everybody is told what to do");
+          press(0, K_T);
+          next();
+        }
+        break;
+      case 5:
+        if (t - dt <= 1 && t > 1) gSeats[5].hero.heat = 2;  // too late for 5
+        if (t > 6) {
+          const Turn turn(gSeats[3]);
+          police.clear();
+          press(3, K_T);  // 3 has lost them
+          next();
+        }
+        break;
+      case 6:
+        if (asked) {
+          if (t > .2f) check(missions.invitation.yes == 0b001110, "an acceptance is void once he is wanted, and good once he is not");
+          check(missions.cur < 0, "nothing begins before the countdown ends");
+          for (Seat &s : seats()) was[s.no()] = s.hero.p;
+          check(t < 31, "the countdown ends");
+          break;
+        }
+        check(missions.cur >= 0 && missions.crew == 0b001110, "it begins with those who have accepted");
+        check(t > 15, "everybody has had time to answer");
+        for (Seat &s : seats()) {
+          cash[s.no()] = s.hero.cash;
+          const float D = len(flat(s.hero.p - where(m)));
+          if (missions.in(s))
+            check(D < 14 && s.hero.mode == PM_FOOT && tileReady(s.hero.p), fmt("player %d is taken to the start (%.0f m)", s.no(), D));
+          else
+            check(len(s.hero.p - was[s.no()]) < 3, fmt("player %d stays where he is", s.no()));
+        }
+        next();
+        break;
+      case 7:  // no second job beside it; all of the crew know what to do, and nobody else
+        if (t > 3) {
+          const Turn turn(gSeats[0]);
+          missions.propose(melbourne() ? 1 : 0);
+          check(missions.invitation.m < 0, "there is one job at a time");
+          for (const Seat &s : seats())
+            check(s.dash.task.empty() == !missions.in(s), fmt("player %d %s", s.no(), missions.in(s) ? "is told the task" : "is left alone"));
+          next();
+        }
+        break;
+      case 8: {  // 3, who did not propose it, does the work
+        const Dash &d = gSeats[3].dash;
+        if (melbourne() && missions.cur >= 0) {
+          if ((int)(t / dt) % 40 == 0 && d.goalOn) put(3, d.goal);
+          check(t < 60, "one of the others can finish it");
+          break;
+        }
+        if (missions.cur >= 0 && t > 1) {
+          if (Vehicle *c = missions.veh(0)) {
+            const Turn turn(gSeats[3]);
+            if (gSeat->hero.veh < 0) gSeat->player->enter(c->id);
+          } else if (d.goalOn)
+            put(3, d.goal);
+          if (missions.st < 2) {
+            check(t < 30, "one of the others can take the car that the job is about");
+            break;
+          }
+          check(missions.boss == 3, "the job follows whoever sits in its car");
+          const Turn turn(gSeats[missions.boss]);
+          missions.pass();
+        }
+        if (missions.cur < 0) next();
+        break;
+      }
+      case 9: {
+        const long paid = gSeats[1].hero.cash - cash[1];
+        for (const Seat &s : seats())
+          check(missions.in(s) ? s.hero.cash - cash[s.no()] == paid && paid > 0 : s.hero.cash == cash[s.no()],
+                fmt("player %d gets what is due to him", s.no()));
+        const Turn turn(gSeats[2]);
+        missions.restT = 0;
+        for (Seat &s : seats()) s.hero.heat = 0;
+        missions.propose(melbourne() ? 0 : 1);
+        for (int k : {0, 1, 3, 4, 5}) press(k, K_T);
+        next();
+        break;
+      }
+      case 10:  // when all have accepted there is nothing to wait for
+        check(t < 5, "it begins early when everybody is in");
+        if (missions.cur < 0) break;
+        check(missions.crew == 0b111111, "all six are in");
+        next();
+        break;
+      case 11:  // they are lost one by one
+        for (Seat &s : seats())
+          if (t > 1 + s.no() && !s.hero.dead && missions.in(s) && missions.cur >= 0) {
+            check(missions.cur >= 0, "it goes on while one of them stands");
+            s.hero.hurt(9);
+            break;
+          }
+        if (missions.cur < 0) {
+          check(t > 5.9f, fmt("it fails when the last one is down (after %.1f s)", t));
+          next();
+        }
+        check(t < 12, "it fails when nobody is left");
+        break;
+      default: break;
+    }
+  }
+};
 static void testGame(const std::string &mode, int seed, float seconds, int players = 1) {
   GLuint fb = 0;
   if (!openGL(fb)) {
@@ -602,11 +766,13 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
     });
   }
 
-  const bool party = mode == "party" || mode == "hunted";
+  const bool together = mode == "crew";
+  CrewTest crew;
+  const bool party = mode == "party" || mode == "hunted" || together;
   Guests guests;
   const bool hunted = mode == "hunted";
   guests.hunted = hunted;
-  if (party) guests.arrive(players);
+  if (party || ((jobs || quests) && players > 1)) guests.arrive(together ? 6 : players);
   double worst = 0, sum = 0;
   std::vector<float> took;
   for (int f = 0; f < frames; f++) {
@@ -614,7 +780,10 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
     gSeat->in.mx = r.chance(.2f) ? r.r(-40, 40) : 0;
     if (game.mode == Game::PAUSE) game.mode = Game::PLAY;
     if (audio && f % 200 == 0) snd.tune(f / 200 % ST_N);
-    if (party) {
+    if (together) {
+      gSeat->in = Input();
+      crew.step(F);
+    } else if (party) {
       if (game.mode == Game::PLAY) guests.step(f, r, F);
     } else if (drive) {
       if (f % 300 == 299) snd.tune(1 + f / 300 % (ST_N - 1));
@@ -628,10 +797,17 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
         if (game.mode == Game::REPLAY) game.endReplay();
         missions.begin(f / per, true);
       }
+      if (gTaken > 1 && f % per < 60) missions.crew = (1u << gTaken) - 1;  // everybody is in, as after Missions::start
+      for (Seat &s : seats())
+        if (!s.front()) s.hero.hp = 1;  // the bot sees to the first
+      const Turn turn(gSeats[missions.boss]);
       bot.step(f, F);
 #ifdef GRIDLOCK_CITIES
     } else if (quests) {
       if (qbot.over()) break;
+      for (Seat &s : seats())
+        if (!s.front() && missions.invitation.m >= 0 && !(missions.invitation.yes >> s.no() & 1)) s.in.hit[K_T] = f % 4 == 0;
+      const Turn turn(gSeats[missions.boss]);
       qbot.step(f, F);
 #endif
     } else if (f % 900 == 899 && game.mode == Game::PLAY) {
@@ -717,6 +893,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
     if (CITY_TWO) check(census.people / n > 10 && census.moving / n > 10, "there are people and traffic in Melbourne");
   }
   if (party) {
+    if (together) check(crew.stage == 12, fmt("all steps of the shared job were played, not only %d", crew.stage));
     guests.report();
     std::sort(took.begin(), took.end());
     printf("one picture in a hundred took longer than %.1f ms, one in a thousand longer than %.1f ms\n", took[took.size() * 99 / 100], took[took.size() * 999 / 1000]);
@@ -734,10 +911,10 @@ int main(int c, char **v) {
 #endif
   if (mode == "saves")
     testSaves();
-  else if (mode == "hunted" || mode == "play" || mode == "drive" || mode == "chase" || mode == "jobs" || mode == "audio" || mode == "party")
-    testGame(mode, c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : mode == "jobs" ? 90 : 60, c > 4 && atoi(v[4]) ? std::min(SEATS, atoi(v[4])) : SEATS);
+  else if (mode == "crew" || mode == "hunted" || mode == "play" || mode == "drive" || mode == "chase" || mode == "jobs" || mode == "audio" || mode == "party")
+    testGame(mode, c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : mode == "jobs" ? 90 : 60, c > 4 && atoi(v[4]) ? std::min(SEATS, atoi(v[4])) : mode == "jobs" ? 1 : SEATS);
   else {
-    fprintf(stderr, "usage: harness saves | play|drive|chase|jobs|audio|party|hunted [seed] [seconds] [players] [melbourne]\n");
+    fprintf(stderr, "usage: harness saves | play|drive|chase|jobs|audio|party|hunted|crew [seed] [seconds] [players] [melbourne]\n");
     return 2;
   }
   printf("%s: %s\n", mode.c_str(), failures ? fmt("%d checks FAILED", failures).c_str() : "ok");

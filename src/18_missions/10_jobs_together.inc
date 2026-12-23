@@ -1,0 +1,188 @@
+// ---- one job for everybody ----
+// With several players a job is not begun by walking up to somebody. Whoever does so proposes it, and everybody is asked; a countdown runs, and at its end
+// those who have accepted are taken to where it starts. There is one job at a time. Whoever is wanted has to lose the police first: he can neither propose
+// nor accept, and an acceptance is void once he is wanted.
+void Missions::ask(int m, const char *name) {
+  if (gSeat->hero.heat > 0) {
+    gSeat->dash.hint("Lose the police first. Nobody works with that behind him", .3f);
+    return;
+  }
+  gSeat->dash.hint(std::string("E: ask everybody to join ") + name, .2f);
+  if (!gSeat->keys.act) return;
+  gSeat->keys.act = false;
+  propose(m);
+}
+void Missions::propose(int m) {
+  if (cur >= 0 || invitation.m >= 0) return;
+  invitation = {m, NOTICE, 1u << gSeat->no(), melbourne() ? post[m] : DEF[m].at};
+  failT = 0;
+  for (Seat &s : seats())
+    if (&s != gSeat) s.dash.say(nameOf(m), "Everybody is asked to join", 0xffc020, 3);
+  snd.play(SX_PAGER, .5f);
+}
+void Missions::invite(float dt) {
+  if (invitation.m < 0) return;
+  invitation.left -= dt;
+  bool all = true;
+  for (Seat &s : seats()) {
+    const uint32_t me = 1u << s.no();
+    const bool well = !s.hero.dead && !s.hero.busted, wanted_ = s.hero.heat > 0;
+    if (wanted_ || !well)
+      invitation.yes &= ~me;
+    else if (s.keys.retry)
+      invitation.yes ^= me;
+    s.keys.retry = false;
+    const bool yes = invitation.yes & me;
+    all &= yes;
+    if (!well) continue;
+    const std::string when = fmt("%s starts in %d. ", nameOf(invitation.m), std::max(1, (int)ceilf(invitation.left)));
+    s.dash.hint(when + (wanted_ ? "Lose the police to join" : yes ? "You are in. T: stay out" : "T: join, and be taken there"), .2f);
+  }
+  if (all) invitation.left = std::min(invitation.left, 3.f);  // no need to wait for anybody
+  if (invitation.left > 0) return;
+  const Invitation q = invitation;
+  invitation = Invitation();
+  if (q.yes) {
+    start(q.m, q.yes);
+    return;
+  }
+  restT = 3;
+  for (Seat &s : seats()) s.dash.say("CALLED OFF", std::string(nameOf(q.m)) + ": nobody was free", 0xff5a4a, 3);
+}
+void Missions::start(int m, uint32_t who) {
+  crew = who;
+  boss = __builtin_ctz(who);
+  const Turn turn(gSeats[boss]);
+  if (melbourne())
+    questBegin(m);
+  else
+    begin(m, false);
+  const float yaw = melbourne() ? postYaw[m] : DEF[m].yaw;
+  const vec3 f = yawDir(yaw), p = (melbourne() ? post[m] : DEF[m].at) + f * (!melbourne() && DEF[m].phone ? .9f : 2.f);
+  if (!tileReady(p)) W.stream(p, {0, 0, 0}, true);  // it was loaded while they were asked: see Game::whereabouts
+  int k = 0;
+  for (Seat &s : seats()) {
+    if (!in(s)) continue;
+    const Turn his(s);
+    const float side = (k + 1) / 2 * (k & 1 ? 1.2f : -1.2f);  // next to each other along the pavement
+    k++;
+    s.player->toFoot(Player::freeNear(onLand(p + vec3{-f.z, 0, f.x} * side), p.y + .5f), wrapPi(yaw + PI));
+    s.player->board = true;
+    s.viewer.turnAll(s.hero.yaw);
+    s.viewer.look = yawDir(s.hero.yaw);
+    s.hero.healAll();
+    s.dash.tipT = 0;
+    s.dash.say(nameOf(m), k > 1 || (who & (who - 1)) ? "You are all in this together" : "You are on your own", 0xffc020, 3);
+  }
+}
+// Whom the scripts mean by "the player": whoever sits in the car that the job is about, or else whoever is clearly nearest to where it goes on. What counts
+// for one person only (a race, points for tricks) stays with him.
+void Missions::chooseBoss() {
+  if (!(crew >> boss & 1)) boss = __builtin_ctz(crew);
+  const bool his = own || places.dipT >= 0 || (race.gate.size() && !race.over) || (cur == 0) || (cur == QUEST && quest == Q_SKATE && st > 1);
+  if (his) return;
+  auto works = [&](const Seat &s) {
+    if (!s.hero.riding() || s.hero.veh < 0) return false;
+    for (int k = 0; k < 12; k++)
+      if (veh(k) && s.hero.veh == car[k].i) return true;
+    return false;
+  };
+  if (works(gSeats[boss])) return;
+  const Dash &d = gSeats[boss].dash;
+  float best = d.goalOn ? len(d.goal - gSeats[boss].hero.p) * .6f : 0;
+  int b = boss;
+  for (const Seat &s : seats()) {
+    if (!in(s)) continue;
+    if (works(s)) {
+      boss = s.no();
+      return;
+    }
+    if (const float l = len(d.goal - s.hero.p); d.goalOn && l < best) best = l, b = s.no();
+  }
+  boss = b;
+}
+// Runs f in the boss's turn, and tells the others in `whom` what it told him.
+template <class F>
+void Missions::tellAll(uint32_t whom, F &&f) {
+  const Turn turn(gSeats[boss]);
+  Dash &d = gSeat->dash;
+  const size_t blips = d.blips.size(), lines = d.line.size(), bigs = d.big.size();
+  const std::string tip = d.tip;
+  const float tipT = d.tipT;
+  f();
+  for (Seat &s : seats()) {
+    if (&s == gSeat || !(whom >> s.no() & 1)) continue;
+    Dash &o = s.dash;
+    o.goalOn = d.goalOn;
+    o.goal = d.goal;
+    o.task = d.task;
+    o.timer = d.timer;
+    o.countName = d.countName;
+    o.count = d.count;
+    o.countMax = d.countMax;
+    o.meter = d.meter;
+    o.meterName = d.meterName;
+    for (size_t i = blips; i < d.blips.size(); i++) o.blip(d.blips[i].p, d.blips[i].col, d.blips[i].icon, d.blips[i].edge, d.blips[i].name);
+    for (size_t i = lines; i < d.line.size(); i++) o.talk(d.line[i].who, d.line[i].text, d.line[i].dur);
+    for (size_t i = bigs; i < d.big.size(); i++) o.say(d.big[i].a, d.big[i].b, d.big[i].col, d.big[i].dur);
+    if (d.tipT != tipT || d.tip != tip) o.hint(d.tip, d.tipT);
+  }
+}
+void Missions::together(float dt) {
+  const uint32_t everybody = (1u << gTaken) - 1;
+  before(dt);
+  home(dt);
+  for (const Seat &s : seats()) {
+    const Turn turn(gSeats[s.no()]);
+    police.his().cap = 5;
+    police.his().grip = 1;
+  }
+  if (cur >= 0) {
+    const uint32_t were = crew;
+    for (Seat &s : seats())
+      if (in(s) && (s.hero.dead || s.hero.busted)) {
+        crew &= ~(1u << s.no());
+        s.dash.clearJob();
+        if (crew) s.dash.say("OUT OF THE JOB", "The others carry on", 0xff5a4a, 3);
+      }
+    if (!crew) {
+      crew = were;  // they are the ones to be told
+      tellAll(crew, [&] { fail("Nobody is left standing."); });
+    }
+  }
+  if (cur >= 0) {
+    chooseBoss();
+    const uint32_t they = crew;
+    tellAll(they, [&] {
+      if (after) {
+        auto f = std::move(after);
+        after = nullptr;
+        f();
+      }
+      pager(dt);
+      if (cur >= 0) work(dt);
+      for (const Seat &s : seats())
+        if (they >> s.no() & 1) police.hunt[s.no()].cap = police.his().cap, police.hunt[s.no()].grip = police.his().grip;
+    });
+    for (Seat &s : seats())
+      if (const Turn turn(s); cur >= 0 && in(s) && police.his().cap <= 0 && s.hero.heat > 0) police.clear();
+    police.marked = cur >= 0 ? crew : everybody;
+  } else {
+    boss = 0;
+    police.marked = everybody;
+    failT = std::max(0.f, failT - dt);
+    for (Seat &s : seats())
+      if (failT > 0 && failed >= 0 && invitation.m < 0 && in(s) && !s.hero.dead && !s.hero.busted) {
+        const Turn turn(s);
+        s.dash.hint(s.hero.heat > 0 ? "Lose the police to try again" : "T: ask everybody to try again", .2f);
+        if (!s.keys.retry || s.hero.heat > 0) continue;
+        s.keys.retry = false;
+        propose(failed == QUEST ? quest : failed);
+      }
+    tellAll(everybody, [&] { pager(dt); });
+    work(dt);  // what is on offer
+    invite(dt);
+  }
+  for (auto &a : act) a.step(dt);
+  for (Seat &s : seats()) s.keys = Keys();
+}

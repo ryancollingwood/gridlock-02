@@ -34,7 +34,7 @@
       car[0] = Slot();
       gSeat->player->toFoot(onLand(p), yaw);
       for (auto &c : cars.v)
-        if (c.on && !c.mission && len2(c.p - p) < 100) cars.remove(c.id);
+        if (c.on && !c.mission && !Player::anyone(c.id) && len2(c.p - p) < 100) cars.remove(c.id);
       if (Vehicle *c = need(0, kind, p, yaw, col)) {
         c->health = hp;
         gSeat->player->enter(c->id);

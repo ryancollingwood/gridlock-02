@@ -18,7 +18,8 @@ void Missions::offers(float dt) {
       }
       continue;
     }
-    gSeat->dash.blip(d.at, 0xffd040, BI_MISSION, true, d.name);
+    for (Seat &s : seats()) s.dash.blip(d.at, 0xffd040, BI_MISSION, true, d.name);
+    const Turn turn(nearestSeat(d.at));
     float D = len(flat(d.at - gSeat->hero.p));
     if (D > 150) {
       host[m].on = false;
@@ -41,8 +42,12 @@ void Missions::offers(float dt) {
     }
     bool free_ = gSeat->hero.mode == PM_FOOT || (gSeat->hero.mode == PM_BOARD && gSeat->sk8->st == SK_GROUND) || gSeat->hero.riding();
     vec3 spot = d.phone ? p : p + yawDir(d.yaw) * 1.5f;
-    if (!free_ || restT > 0) continue;
+    if (!free_ || restT > 0 || invitation.m >= 0) continue;
     if (near2(spot, gSeat->hero.p, gSeat->hero.riding() ? 5.f : 1.7f) && len(gSeat->hero.v) < (gSeat->hero.riding() ? 1.5f : 6.f)) {
+      if (gTaken > 1) {
+        ask(m, d.name);
+        continue;
+      }
       if (d.phone && m) {
         gSeat->dash.hint("E: answer the phone", .2f);
         if (!gSeat->keys.act || gSeat->hero.veh >= 0) continue;
@@ -60,7 +65,8 @@ void Missions::offers(float dt) {
 void Missions::idle(float dt) {
   offers(dt);
   if (cur >= 0) return;
-  if (!melbourne() && gStory && awake > 2.2f && !(done & 1) && !(told & 1)) {
+  const bool alone = gTaken == 1;  // races, tricks and shifts are for one player: with several they have to wait until there are personal jobs
+  if (alone && !melbourne() && gStory && awake > 2.2f && !(done & 1) && !(told & 1)) {
     told |= 1;
     begin(0, false);
     return;
@@ -82,7 +88,7 @@ void Missions::idle(float dt) {
     return true;
   };
   Vehicle *c = mine();
-  if (done & 2)
+  if ((done & 2) && alone)
     for (int i = 0; i < RACE_N; i++) {
       const RaceDef &d = RACES[i];
       bool ok = c && (c->kind == d.kind || (d.kind == VK_SPORT && c->kind == VK_MUSCLE) || (d.kind == VK_MUSCLE && c->kind == VK_SPORT) ||
@@ -110,6 +116,7 @@ void Missions::idle(float dt) {
       return;
     }
   }
+  if (!alone) return;
   if (!melbourne() && spot(LAP_AT, 0xff8a4a, BI_JOB, "THE PIT", best > 0 ? fmt("one lap (best %.2f)", best) : "one lap against the clock", c && c->s().cls != VC_CAR,
            "bring anything with two wheels", 5)) {
     sideBegin(CROSS);
@@ -134,14 +141,15 @@ void Missions::idle(float dt) {
     giftT = -1;
 }
 
-void Missions::step(float dt) {
+void Missions::before(float dt) {
   beacons.list.clear();
   if (awake >= 0) awake += dt;
   restT = std::max(0.f, restT - dt);
   callT = std::max(0.f, callT - dt);
   places.step(dt);
   trams.power = !(melbourne() && cur == QUEST && quest == Q_BUS);  // Norm is right: there is not a tram moving
-  sceneStep(dt);
+}
+void Missions::pager(float dt) {
   if (!call.empty()) {
     call.front().t -= dt;
     if (call.front().t <= 0 && gSeat->dash.line.size() < 3) {
@@ -151,6 +159,8 @@ void Missions::step(float dt) {
       call.erase(call.begin());
     }
   }
+}
+void Missions::home(float dt) {
   // something fast at the barricade, with the keys in it: somebody's at first, later whatever he owns
   if (!giftGone && !melbourne()) {
     static const vec3 at_{74.5f, 1, -3.4f};
@@ -191,6 +201,16 @@ void Missions::step(float dt) {
     if (h >= 8 && dawn < 8) places.pay(500, "Rent. Four parking spaces, honest work");
     dawn = h;
   }
+}
+void Missions::step(float dt) {
+  if (gTaken > 1) {
+    together(dt);
+    return;
+  }
+  before(dt);
+  sceneStep(dt);
+  pager(dt);
+  home(dt);
   if (cur >= 0 && (gSeat->hero.dead || gSeat->hero.busted)) {
     fail(gSeat->hero.dead ? "You got flattened. Clean the sidewalk later." : "You got arrested. The trial took four minutes.");
   }
@@ -205,6 +225,11 @@ void Missions::step(float dt) {
         begin(failed, true, true);
     }
   }
+  work(dt);
+  for (auto &a : act) a.step(dt);
+  gSeat->keys = Keys();
+}
+void Missions::work(float dt) {
   police.his().cap = cur < 0 ? 5.f : 0.f;
   police.his().grip = 1;
   traffic.ease = cur == STREET ? .2f : cur == TAXI || cur == VIGIL ? .45f : 1.f;
@@ -225,6 +250,4 @@ void Missions::step(float dt) {
   }
   if (!enter) t += dt;
   total += dt;
-  for (auto &a : act) a.step(dt);
-  gSeat->keys = Keys();
 }

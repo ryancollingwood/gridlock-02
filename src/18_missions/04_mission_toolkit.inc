@@ -39,6 +39,34 @@ struct Missions {
     const char *text;
   };
   std::vector<Call> call;
+  // ---- several players: one job at a time for the whole city ----
+  // The scripts below speak of one player. With several it is the boss of the moment, one of the crew: gSeat is he while they run, and what they tell him the
+  // others are told too. See 10_jobs_together.inc.
+  uint32_t crew = 1;  // who is in the job: a bit for each seat
+  int boss = 0;
+  struct Invitation {
+    int m = -1;  // the job, or the quest in Melbourne; -1: there is none
+    float left = 0;
+    uint32_t yes = 0;
+    vec3 at;
+  } invitation;
+  static constexpr float NOTICE = 30;  // seconds to make up one's mind
+  bool in(const Seat &s) const { return crew >> s.no() & 1; }
+  void pay(long d, const char *why = nullptr) {  // the same for everybody in the job
+    for (Seat &s : seats())
+      if (in(s)) {
+        const Turn turn(s);
+        places.pay(d, s.no() == boss ? why : nullptr);
+      }
+  }
+  const char *nameOf(int m) const { return melbourne() ? QUESTS[m].name : DEF[m].name; }
+  void propose(int m);
+  void invite(float dt);
+  void start(int m, uint32_t who);
+  void chooseBoss();
+  void together(float dt);
+  template <class F>
+  void tellAll(uint32_t whom, F &&f);
   float ring = 0;
   Look dex;
 
@@ -83,13 +111,13 @@ struct Missions {
     if (car[k].i >= 0 || len2(flat(p - gSeat->hero.p)) > 140 * 140 || !Driver::loaded(p)) return nullptr;
     p = onLand(p);
     for (auto &c : cars.v)
-      if (c.on && c.id != gSeat->hero.veh && !c.mission && len(c.p - p) < VEH[kind].half.x + c.s().half.x + .6f) cars.remove(c.id);
+      if (c.on && !Player::anyone(c.id) && !c.mission && len(c.p - p) < VEH[kind].half.x + c.s().half.x + .6f) cars.remove(c.id);
     int i = cars.spawn(kind, p, yaw, VM_PARKED, col);
     if (i < 0) {
       int far = -1;
       float fd = 60;
       for (auto &c : cars.v)
-        if (c.on && !c.mission && c.id != gSeat->hero.veh && c.driver != DR_COP) {
+        if (c.on && !c.mission && !Player::anyone(c.id) && c.driver != DR_COP) {
           float d = len(c.p - gSeat->hero.p);
           if (d > fd) {
             fd = d;
@@ -188,6 +216,11 @@ struct Missions {
       face = true;
       return;
     }
+    if (gTaken > 1) {  // nobody is held up: they hear it on the way
+      for (auto &q : b) gSeat->dash.talk(CAST_NAME[q.who], q.text);
+      after = std::move(then);
+      return;
+    }
     with = slot;
     scene = std::move(b);
     beat = 0;
@@ -204,7 +237,7 @@ struct Missions {
     if (in.hit[K_ACT]) gSeat->keys.act = true;
     if (in.hit[K_T]) gSeat->keys.retry = true;
     if (in.hit[K_OK] || in.hit[K_OLLIE] || in.hit[K_ENTER]) gSeat->keys.ok = true;
-    if (talking() || places.busy() || own) return true;
+    if (talking() || (places.busy() && gSeat->front()) || (own && boss == gSeat->no())) return true;
     // F takes the car the job needs, also when something else is parked closer
     if (in.hit[K_ENTER] && gSeat->player->sinceMode > .2f && reach(pull)) {
       gSeat->player->beginEnter(pull);
@@ -250,7 +283,7 @@ struct Missions {
     W.stream(save.p, {0, 0, 0}, true);
     gSeat->player->toFoot(save.p, save.yaw);
     for (auto &c : cars.v)
-      if (c.on && len2(c.p - save.p) < 100) cars.remove(c.id);
+      if (c.on && !Player::anyone(c.id) && len2(c.p - save.p) < 100) cars.remove(c.id);
     if (Vehicle *c = need(save.slot, save.kind, save.p + vec3{0, .3f, 0}, save.yaw, save.col)) {
       c->health = save.health;
       gSeat->player->enter(c->id);
@@ -325,11 +358,12 @@ struct Missions {
           c.in = VehCtl();
           c.in.brk = 1;
         }
-        if (len(c.p - gSeat->hero.p) > 130) cars.remove(s.i);
+        if (len(c.p - nearestSeat(c.p).hero.p) > 130) cars.remove(s.i);
       }
       s = Slot();
     }
     scene.clear();
+    after = nullptr;
     own = false;
     gSeat->dash.clearJob();
   }
@@ -351,7 +385,7 @@ struct Missions {
     giftGone = false;
     if (gift.i >= 0 && cars.v[gift.i].on && cars.v[gift.i].gen == gift.gen) {
       cars.v[gift.i].mission = false;
-      if (gift.i != gSeat->hero.veh) cars.remove(gift.i);
+      if (!Player::anyone(gift.i)) cars.remove(gift.i);
     }
     gift = Slot();
   }
@@ -361,7 +395,7 @@ struct Missions {
     int m = cur;
     bool again = done >> m & 1;
     done |= 1u << m;
-    places.pay(again ? d.pay / 4 : d.pay);
+    pay(again ? d.pay / 4 : d.pay);
     gSeat->dash.say("JOB DONE", std::string(d.name) + (again ? "  (again)  $" : "  $") + commas(again ? d.pay / 4 : d.pay), 0xffc020, 5);
     snd.play(SX_PASSED, .75f);
     if (last) say(d.who, last);

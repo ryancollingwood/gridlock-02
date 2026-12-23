@@ -184,7 +184,7 @@ void Missions::questPass() {
   quests[quest] = std::min(quests[quest] + 1, 9999);
   int n = 0;
   for (int k : quests) n += k > 0;
-  places.pay(p);
+  pay(p);
   gSeat->dash.say("QUEST DONE", first ? fmt("%s  $%s  (%d of %d)", d.name, commas(p).c_str(), n, (int)QUEST_N) : fmt("%s, round %d  $%s", d.name,
       quests[quest], commas(p).c_str()),
             0xffc020, 5);
@@ -212,7 +212,8 @@ void Missions::questOffers(float dt) {
       continue;
     }
     const bool again = quests[q] > 0;
-    gSeat->dash.blip(post[q], again ? 0xffa050 : 0xffd040, again ? BI_JOB : BI_MISSION, !again, QUESTS[q].name);
+    for (Seat &s : seats()) s.dash.blip(post[q], again ? 0xffa050 : 0xffd040, again ? BI_JOB : BI_MISSION, !again, QUESTS[q].name);
+    const Turn turn(nearestSeat(post[q]));
     const float D = len(flat(post[q] - gSeat->hero.p));
     if (D > 150) {
       host[q].on = false;
@@ -229,8 +230,12 @@ void Missions::questOffers(float dt) {
     const vec3 spot = h.p + yawDir(postYaw[q]) * 1.5f;
     beacons.add(spot, .9f, again ? 0xff8a4a : 0xffc030, !again);
     const bool free_ = gSeat->hero.mode == PM_FOOT || (gSeat->hero.mode == PM_BOARD && gSeat->sk8->st == SK_GROUND) || gSeat->hero.riding();
-    if (!free_ || restT > 0 || !near2(spot, gSeat->hero.p, gSeat->hero.riding() ? 5.f : 1.9f) ||
+    if (!free_ || restT > 0 || invitation.m >= 0 || !near2(spot, gSeat->hero.p, gSeat->hero.riding() ? 5.f : 1.9f) ||
         len(gSeat->hero.v) > (gSeat->hero.riding() ? 1.5f : 6.f)) continue;
+    if (gTaken > 1) {
+      ask(q, QUESTS[q].name);
+      continue;
+    }
     if (gSeat->hero.heat > 1) {
       gSeat->dash.hint("\"Lose the police first, mate.\"", .3f);
       continue;
@@ -303,7 +308,7 @@ void Missions::questStep(float dt) {
         static const char *ta[] = {"You legend.", "Is that oat? I said oat. It's fine. Is it?", "Still steaming! Tell Gio I forgive him.",
                                    "I ordered this in the nineties.", "Finally. I had to speak to a colleague."};
         gSeat->dash.talk("CUSTOMER", ta[(cnt + quests[quest]) % 5]);
-        places.pay(10 + (long)(20 * gSeat->dash.meter), "Tip");
+        pay(10 + (long)(20 * gSeat->dash.meter), "Tip");
         leaves(a, gSeat->hero.p);
         if (++cnt == n) {
           questPass();

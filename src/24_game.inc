@@ -179,6 +179,7 @@ struct Game {
     for (Seat &s : seats()) W.all.push_back({s.hero.p, s.hero.v});
     for (Seat &s : seats())  // where he will wake up: loaded while he lies there, or everybody would have to wait for it
       if (s.hero.dead || s.hero.busted) W.all.push_back({Player::refuge(s.hero.p, s.hero.busted).p, {0, 0, 0}});
+    if (missions.invitation.m >= 0) W.all.push_back({missions.invitation.at, {0, 0, 0}});  // where the next job starts
   }
   // Lets one more person in, on foot near p. Returns the seat, or nullptr when all are taken.
   static Seat *join(vec3 p) {
@@ -240,7 +241,8 @@ struct Game {
       if (!s.front()) {
         const Turn turn(s);
         tellOther();
-        act(s.in, norm(s.viewer.look));
+        s.dash.age(DT);
+        act(missions.keys(s.in) ? none : s.in, norm(s.viewer.look));
         memset(s.in.hit, 0, sizeof s.in.hit);
       }
     vec3 home = gSeat->hero.p;
