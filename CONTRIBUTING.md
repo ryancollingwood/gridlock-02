@@ -22,12 +22,14 @@ A full build takes about 8 seconds, so there is no build system.
 
 ## How the source is laid out
 
-`gridlock.cpp` includes the sections in `src/`, in order. A letter, as in `14a_police_actions`, marks a section taken out of the numbered one before it; the numbers match the headings in the code. A large section is a list of includes for the parts in its folder, each with a remark saying what is in it. To find something, read those lists or search `src/`.
+`gridlock.cpp` includes three layer headers and then the sections in `src/`, in order. A letter, as in `14a_police_actions`, marks a section taken out of the numbered one before it; the numbers match the headings in the code. A large section is a list of includes for the parts in its folder, each with a remark saying what is in it. To find something, read those lists or search `src/`.
 
 - **It is all one compilation.** A part can use only what is included before it. Code that needs something later is declared early and defined later; for example, `Police` is declared in `src/12_police.inc` and its functions are in `src/14a_police_actions/`.
 - **Some parts are pieces of one struct**, marked `inside struct …`. They do not make sense alone, and editors may show false errors in them.
 - **Section files that list parts contain only includes.** Put code and comments in the parts.
 - To add a part, create the file and add its include line where it belongs. `tools/join.py` joins everything into one file and stops with an error if an included part is missing.
+
+- **`core.h`, `city.h` and `snapshot.h` come first** and stand on their own. The comment at the top of each lists what it offers. A new part there may use only what the header includes; `tests/headers.sh` checks it.
 
 ## Which check to run
 
@@ -38,7 +40,7 @@ A full build takes about 8 seconds, so there is no build system.
 | Behaviour, on purpose | `tests/run.sh` and `tests/run.sh asan`, then play the part you changed | All `ok` |
 | Threads, tile loading or audio hand-over | `tests/run.sh tsan` as well | All `ok` |
 
-Every `tests/run.sh` begins with `tests/ownership.py`, which fails if code outside `Hero`, `Police` and `Player` changes the player's state directly, or if gameplay draws or uses the recorder, the replay or a camera. The top of that file says what to use instead.
+Every `tests/run.sh` begins with two quick checks. `tests/headers.sh` fails if a layer header no longer compiles alone. `tests/ownership.py` fails if code outside `Hero`, `Police` and `Player` changes the player's state directly, or if gameplay draws or uses the recorder, the replay or a camera. The top of that file says what to use instead.
 
 `tests/run.sh` takes one to three minutes, depending on the build. `tests/compare.sh` takes under two minutes, or just the time of two builds when the programs are identical.
 

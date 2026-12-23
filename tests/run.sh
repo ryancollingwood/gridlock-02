@@ -12,6 +12,7 @@ case $kind in
   *) echo "usage: tests/run.sh [release|asan|tsan]" >&2; exit 2 ;;
 esac
 ./ownership.py || exit 1
+./headers.sh || exit 1
 mkdir -p build
 bin=build/harness-$kind
 echo "building $bin"

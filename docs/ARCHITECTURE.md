@@ -15,14 +15,16 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 
 | # | Section | File | Parts | Main types and globals |
 | --- | --- | --- | --- | --- |
-| 1 | Core math | [`01_core.inc`](../src/01_core.inc) |  | `vec3`, `quat`, `mat4`, `Rng`, `Input`, `gTime` |
-| 2 | Renderer | [`02_render.inc`](../src/02_render.inc) | 14 | `Mesh`, `MB` (mesh builder), GLSL sources, `Renderer R`, `Env gEnv` |
+| | **Core** | [`core.h`](../src/core.h) | 4 | `vec3`, `quat`, `mat4`, `Rng`, `Input`, `gTime`, `Env gEnv`, `EventBus gEvents` |
+| | **City** | [`city.h`](../src/city.h) | 7 | `RoadMap gMap`, terrain, `Solid`, `Prop`, `CityPlan`, `ParkPlan`, `Tile`, `World W` |
+| | **Snapshot** | [`snapshot.h`](../src/snapshot.h) | 7 | `Skel`, `VehS`, `Snap`, `Hero hero`, `Dash gDash`, `Past gPast`, `Viewer gViewer`, `Recorder recd` |
+| 2 | Renderer | [`02_render.inc`](../src/02_render.inc) | 14 | `Mesh`, `MB` (mesh builder), GLSL sources, `Renderer R` |
 | 3 | Signage and text | [`03_text.inc`](../src/03_text.inc) |  | `Paint`, `Atlas gAtlas`, `UI ui` |
-| 4 | The map | [`04_map.inc`](../src/04_map.inc) |  | `RoadMap gMap`, blocks, roads, lanes, signals, terrain |
-| 5 | The world | [`05_world.inc`](../src/05_world.inc) | 50 | `Kit` (builds geometry), `Tile`, `World W`, `EventBus gEvents` |
-| 6 | Characters | [`06_people.inc`](../src/06_people.inc) | 9 | `Skel`, `Look`, skinning, poses, clips |
+| 4a | Printing for vehicles | [`04a_vehicle_printing.inc`](../src/04a_vehicle_printing.inc) |  | `CarSigns`, `LawSigns`: plates, liveries, badges, dials |
+| 5 | The world | [`05_world.inc`](../src/05_world.inc) | 48 | `Kit` (builds geometry), `TileArt`, `PropArt`, loading of tiles, `drawCity` |
+| 6 | Characters | [`06_people.inc`](../src/06_people.inc) | 9 | `Look`, `solveBody`, skinning, poses, clips |
 | 7 | Vehicles | [`07_vehicles.inc`](../src/07_vehicles.inc) | 15 | `VehSpec`, `Vehicle`, `Garage cars`, `CarShapes`, `CarArt` |
-| 7a | Shared state | [`07a_shared_state.inc`](../src/07a_shared_state.inc) | 5 | `Snap`, `Hero hero`, `Fx fx`, `Dash gDash`, `Past gPast`, `Viewer gViewer` |
+| 7a | Effects | [`07a_effects.inc`](../src/07a_effects.inc) |  | `Fx fx`: sparks, smoke, fire, tyre marks |
 | 7b | Motorcycles and BMX | [`07b_bikes.inc`](../src/07b_bikes.inc) | 4 | `BikeGeo`, `BikeRig`, `BikeArt` |
 | 7c | Vehicles as obstacles | [`07c_vehicle_collision.inc`](../src/07c_vehicle_collision.inc) |  | what to bump into, stand on and shoot at |
 | 7d | Bodies | [`07d_bodies.inc`](../src/07d_bodies.inc) | 2 | `Ragdoll`, `npcSkel` |
@@ -39,7 +41,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 14b | Skater pose | [`14b_skater_pose.inc`](../src/14b_skater_pose.inc) |  | `Skater::animate` |
 | 14c | Parked lots | [`14c_parked_lots.inc`](../src/14c_parked_lots.inc) |  | `Lots` |
 | 14d | Punctures | [`14d_puncture.inc`](../src/14d_puncture.inc) |  | `FlatTyres::puncture` |
-| 15 | Replay and camera | [`15_replay.inc`](../src/15_replay.inc) | 6 | `Recorder recd`, `Replay replay`, `ChaseCam cam`, `ModeCam mcam` |
+| 15 | Replay and camera | [`15_replay.inc`](../src/15_replay.inc) | 5 | `Replay replay`, `ChaseCam cam`, `ModeCam mcam` |
 | 15a | Stunts | [`15a_stunts.inc`](../src/15a_stunts.inc) | 3 | `Garage::people`, bike tricks, `Moments` |
 | 16 | Traffic | [`16_traffic.inc`](../src/16_traffic.inc) | 8 | `Traffic` functions |
 | 17 | Things to find | [`17_places.inc`](../src/17_places.inc) |  | `Places places`, pickups, stunt jumps |
@@ -52,7 +54,25 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 23 | Front end | [`23_front.inc`](../src/23_front.inc) |  | `Tally`, `Front front` |
 | 24 | Game loop and window | [`24_game.inc`](../src/24_game.inc) |  | `Game game`, `Pacer`, `Window window`, `main` |
 
+The first three are **layers with a header**. Everything numbered may use all of them. The rest keep the numbers of the original file; 1 and 4 went into the layers, and so did some parts, so a few numbers are missing.
+
 Sections with parts are folders; the section file lists each part and what is in it. Nearly a third of the code is `Kit` (`05_world/02` to `47`), the geometry and sign painting for the city.
+
+## The three headers
+
+Read these first: the comment at the top of each lists what the layer offers.
+
+| Header | May use | Answers |
+| --- | --- | --- |
+| `core.h` | The C++ library | What is a vector, what time is it, what just happened? |
+| `city.h` | `core.h` | Where is the road, what stands here, can I see that far, is this tile loaded? |
+| `snapshot.h` | `core.h` | Where is everybody now, and where were they up to 30 seconds ago? |
+
+Each compiles alone, without the renderer, OpenGL or any other Apple library. `tests/headers.sh` checks that.
+
+- **The city's plan is not its geometry.** `CityPlan` and `ParkPlan` say what stands where, and need nothing loaded. `Kit` inherits from `CityPlan` and builds from it, so the two cannot disagree. Traffic, crowds and the map on the screen ask the plan directly.
+- **`World` is declared in `city.h`, but tiles are built in section 5.** `init`, `stream`, `prepare`, `commit` and `drop` are defined in `05_world/48_world_streaming.inc`, and so is `CityPlan::dealShop`, in part 47, because it picks from the painted shop signs. How a tile looks is in `TileArt`, which the header only names.
+- **`fx` and `snd` have no header.** They are one-way outboxes too, but both do work of their own: particles ask the loaded city about the ground, and sounds use the sound card.
 
 ## Startup
 
@@ -75,7 +95,7 @@ All in `24_game.inc`. `main` → `Window::run`:
 
 ### Rules to keep when changing things
 
-- **`Snap` (`07a_shared_state/01_world_snapshot.inc`) is the boundary between simulation and drawing.** Live view and replay both draw from it. Anything that moves and must appear in replays belongs there. `Recorder` static-asserts the order of its arrays.
+- **`Snap` (`snapshot/03_world_snapshot.inc`) is the boundary between simulation and drawing.** Live view and replay both draw from it. Anything that moves and must appear in replays belongs there. `Recorder` static-asserts the order of its arrays.
 - **`hero` is read by everybody and changed only by its owners.** Money, health and weapons change through functions of `Hero`, the wanted level through `Police`, place and direction through `Player`. `tests/ownership.py` checks this.
 - **Events last one tick.** Push with `gEvents.push`; read `gEvents.last`, never `now`. The queue drops events past 256 per tick.
 - **Vehicle slots are reused.** Keep the index together with `gen` and check both. `VEH_MAX` is 72 and `Garage::spawn` returns -1 when full.
@@ -125,7 +145,7 @@ Metres; x is east, z is south, y is up. 47th Street is z = 0. Manhattan covers 3
 | A job's giver, place, pay or prerequisites | `DEF` in `18_missions/03_job_list.inc` |
 | What happens in a job | `Missions::script` in `18_missions/07_job_scripts.inc` |
 | Vehicle handling | `VEH` in `07_vehicles/01_vehicle_specs.inc` and `Feel` in `09_crash/01_hulls_and_contacts.inc` |
-| Key bindings | `mapKey` in `24_game.inc` and `enum Key` in `01_core.inc` |
+| Key bindings | `mapKey` in `24_game.inc` and `enum Key` in `core/01_maths_and_input.inc` |
 | Wanted level | `Police::watch` in `14a_police_actions/03_wanted_level.inc`, and `Police::raise` |
 | Pickups | `PICKS` and `Places` in `17_places.inc` |
 | Radio stations | `ST_NAME` and `Band` in `08_audio/08_station_tunes.inc` |

@@ -1,6 +1,6 @@
 # Plan: restructuring GRIDLOCK '02
 
-Status, 2026-12-23: **stages 0 and 1 are done**, and so are the first four tasks of stage 2: moving misplaced code, removing unused code, giving the player's state one owner, and freeing gameplay from replays and cameras. The tasks are written out in [NEXT_STEPS.md](NEXT_STEPS.md). Measurements were made on commit `145bb97` unless noted. Background is in [ARCHITECTURE.md](ARCHITECTURE.md) and [FINDINGS.md](FINDINGS.md).
+Status, 2026-12-23: **stages 0 and 1 are done**, and so are the first six tasks of stage 2: moving misplaced code, removing unused code, giving the player's state one owner, freeing gameplay from replays and cameras, separating simulation from drawing, and giving the first three layers a header. The tasks are written out in [NEXT_STEPS.md](NEXT_STEPS.md). Measurements were made on commit `145bb97` unless noted. Background is in [ARCHITECTURE.md](ARCHITECTURE.md) and [FINDINGS.md](FINDINGS.md).
 
 ## Recommendation
 
@@ -76,9 +76,9 @@ Each layer may use only the layers above it in this table.
 
 | Layer | Contents | Today's sections |
 | --- | --- | --- |
-| `core` | Maths, random numbers, input, time, events | 1, `EventBus` |
-| `city` | Roads, blocks, terrain, collision, tile loading | 4, the `World` part of 5 |
-| `snapshot` | `Snap`, the recorder, and messages to screen and sound | parts of 7 and 15 |
+| `core` | Maths, random numbers, input, time, events | `core.h` |
+| `city` | Roads, blocks, terrain, collision, tile loading | `city.h`; the building of tiles is in 5 |
+| `snapshot` | `Snap`, the recorder, and messages to the screen | `snapshot.h` |
 | `sim` | Player, skating, vehicles, crashes, traffic, crowd, police, missions, pickups | 9 to 14, 16 to 18, parts of 6 and 7 |
 | `present` | Renderer, city geometry, characters, HUD, map, audio, cameras, replay editing | 2, 3, 6, 8, 15, 18a, 19 to 21, most of 5 |
 | `app` | Saves, menus, game loop, window | 22 to 24 |

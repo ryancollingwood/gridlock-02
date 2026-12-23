@@ -1,6 +1,6 @@
 # Next steps
 
-Stages 0 and 1 of the [plan](REARCHITECTURE.md) are done. These are the tasks for stage 2, of which the first five are done. They are written so that each can be picked up on its own. Read [CONTRIBUTING.md](../CONTRIBUTING.md) first.
+Stages 0 and 1 of the [plan](REARCHITECTURE.md) are done. These are the tasks for stage 2, of which the first six are done. They are written so that each can be picked up on its own. Read [CONTRIBUTING.md](../CONTRIBUTING.md) first.
 
 **For every task:** one small change per commit, and `tests/compare.sh` must report no difference unless the task says otherwise.
 
@@ -17,10 +17,10 @@ Stages 0 and 1 of the [plan](REARCHITECTURE.md) are done. These are the tasks fo
 | ~~3. Give the player's state one owner~~ done | | |
 | ~~4. Stop gameplay from depending on replays and cameras~~ done | | |
 | ~~5. Separate simulation from drawing~~ done | | |
-| 6. Give each layer a header | Medium | |
-| 7. Check dependencies automatically | Small | 6 |
+| ~~6. Give each layer a header~~ done | | |
+| 7. Check dependencies automatically | Small | |
 
-This is a sensible place to stop: the remaining tasks pay off mainly if the long-term goals are taken up.
+This is a sensible place to stop: the remaining task and stage 3 pay off mainly if the long-term goals are taken up.
 
 ## 1. Move misplaced code: done
 
@@ -43,7 +43,7 @@ Two things to know when adding more functions like these:
 
 ## 4. Stop gameplay from depending on replays and cameras: done
 
-Simulation files no longer use `recd`, `replay`, `cam` or `mcam`, and `tests/ownership.py` fails if one does. Two values in `07a_shared_state/05_past_and_viewer.inc` take their place, and the game loop fills them in:
+Simulation files no longer use `recd`, `replay`, `cam` or `mcam`, and `tests/ownership.py` fails if one does. Two values in `snapshot/06_past_and_viewer.inc` take their place, and the game loop fills them in:
 
 - **`gPast`**: the world at the end of the last tick, the tick counter, and the oldest tick that can still be replayed.
 - **`gViewer`**: where the player is seen from, and whether a replay is on. Code that wants the camera turned calls `gViewer.turn` or `gViewer.turnAll`.
@@ -67,17 +67,24 @@ Things to know:
 - **Drawing still reads the live simulation** for some things that are not in `Snap`, such as parked cars and pickups. Drawing on another thread or computer would need those in the snapshot.
 - **The replay's camera planner still reads the sun's direction from the renderer.** It chooses camera angles and is not part of the simulation.
 
-## 6. Give each layer a header
+## 6. Give each layer a header: done
 
-Start with `core`, then `city`, then `snapshot`. A header lists what a layer offers; code that uses the layer should need nothing else from it.
+`src/core.h`, `src/city.h` and `src/snapshot.h` each list at the top what the layer offers. They compile without the rest of the game, and `tests/headers.sh`, which `tests/run.sh` starts first, fails if one no longer does or takes in a layer it may not use. [ARCHITECTURE.md](ARCHITECTURE.md#the-three-headers) describes them.
 
-Look first at functions that other systems borrow from `Kit`: `furnish`, `plan`, `kerbSpots` and `signalHeads`. Traffic and the city plan use them. They describe the city rather than draw it, so they belong in `city`.
+What moved, besides whole sections:
 
-**Done when** each of the three layers has a header and the scenes compare as the same.
+- **The plan of the city left `Kit`**: lots, corners, signal heads, kerbs and parking spaces are in `CityPlan`, the paths of the park in `ParkPlan`.
+- **`World` no longer holds meshes.** They are in `TileArt` and `PropArt`, and `drawCity` draws them.
+- **The recorder came from the replay section**; cutting and filming replays stayed there.
+
+Things to know:
+
+- **The parts are still `.inc` files with `static` globals**, meant for one compilation. Two `.cpp` files that include the same header would each get their own `gMap` and `hero`. That is work for stage 3.
+- **Tile loading is only half in the layer.** `city.h` declares it, section 5 defines it. A program with `city.h` alone can ask the plan and the map, but cannot load tiles.
 
 ## 7. Check dependencies automatically
 
-`tests/ownership.py` already does this for replays, cameras and the renderer. Extend it, or add a script to `tests/` that lists which layer each file is in and fails when a file uses the globals of a layer above it. A text search is enough, but skip comments and local variables: `R`, `W`, `front` and `cam` are also ordinary names.
+`tests/headers.sh` already does this for `core`, `city` and `snapshot`, and `tests/ownership.py` for replays, cameras and the renderer. What is left is `sim`, `present` and `app`. Extend `ownership.py`, or add a script to `tests/` that lists which layer each file is in and fails when a file uses the globals of a layer above it. A text search is enough, but skip comments and local variables: `R`, `W`, `front` and `cam` are also ordinary names.
 
 **Done when** it passes, runs from `tests/run.sh`, and fails on a deliberately added violation.
 
@@ -89,7 +96,7 @@ New levels, multiplayer and other operating systems are goals, **not current wor
 
 City-specific facts are spread over:
 
-- `src/04_map.inc`: the street grid, coastlines, bridge, park and New Jersey, as constants and formulas
+- `src/city/01_map.inc`, `04_lot_plans.inc` and `06_park_paths.inc`: the street grid, coastlines, bridge, park and New Jersey, as constants and formulas
 - `src/05_world/`: parts 19 to 47 are nearly all particular places; parts 02 to 18 are mostly general city building
 - `src/02_render/11_mirror_and_buffers.inc`: water heights chosen by map position
 - `src/18_missions/03_job_list.inc`, `src/18_missions/08_side_work.inc` and `src/17_places.inc`: positions of jobs, routes and pickups
@@ -98,7 +105,7 @@ City-specific facts are spread over:
 
 ### Other operating systems
 
-Direct use of macOS is limited to `03_text.inc` (lettering and drawing), `08_audio/11_mixer.inc` and `08_audio/13_sound_diary_and_output.inc` (sound output), `22_saves.inc` (home folder), `24_game.inc` (window, keys, clock), `19_ink.inc`, and a few drawing calls in `04_map.inc` and five painting parts of `05_world/`.
+Direct use of macOS is limited to `03_text.inc` (lettering and drawing), `08_audio/11_mixer.inc` and `08_audio/13_sound_diary_and_output.inc` (sound output), `22_saves.inc` (home folder), `24_game.inc` (window, keys, clock), `19_ink.inc`, and a few drawing calls in `04a_vehicle_printing.inc` and five painting parts of `05_world/`.
 
 **For now:** do not add macOS calls anywhere else. Draw through `Paint`. `Mixer::render` already takes plain buffers; keep it that way.
 

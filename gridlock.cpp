@@ -28,8 +28,10 @@
 //    M city map        P or ESC pause     CMD F full screen
 //
 //  SECTIONS, in this order. Each is a file in src/; the large ones list their parts there.
-//    core math - renderer and shaders - lettering - the map - the world (streets,
-//    landmarks, bridge, New Jersey) and its streaming - people - vehicles - sound -
+//    First three layers with a header that says what they offer: core (maths, time,
+//    events) - city (map, collision) - snapshot (where everybody is). Then:
+//    renderer and shaders - lettering - the world (streets, landmarks, bridge, New
+//    Jersey) and its streaming - people - vehicles - sound -
 //    crash physics - two-wheelers - crowd - traffic - police - skating - the player -
 //    replays - pickups - jobs - screens and saved progress - game loop and window
 // ============================================================================
