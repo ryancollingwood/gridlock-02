@@ -4,24 +4,6 @@
 //     and one pool. Bodies are soft: a lattice of nodes bends when they hit.
 // ============================================================================
 
-enum VehKind {
-  VK_CAB,
-  VK_SEDAN,
-  VK_COMPACT,
-  VK_SPORT,
-  VK_MUSCLE,
-  VK_SUV,
-  VK_LIMO,
-  VK_POLICE,
-  VK_VAN,
-  VK_TRUCK,
-  VK_BUS,
-  VK_SPORTBIKE,
-  VK_CHOPPER,
-  VK_SCOOTER,
-  VK_BMX,
-  VK_N
-};
 enum VehClass { VC_CAR, VC_MOTO, VC_BICYCLE };
 struct VehSpec {
   const char *name;

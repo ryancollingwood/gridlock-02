@@ -1,31 +1,8 @@
-enum VehPart {
-  VP_BUMP_F,
-  VP_BUMP_R,
-  VP_HOOD,
-  VP_TRUNK,
-  VP_DOOR_FL,
-  VP_DOOR_FR,
-  VP_DOOR_RL,
-  VP_DOOR_RR,
-  VP_GLASS_F,
-  VP_GLASS_R,
-  VP_GLASS_L,
-  VP_GLASS_RT,
-  VP_WHEEL_FL,
-  VP_WHEEL_FR,
-  VP_WHEEL_RL,
-  VP_WHEEL_RR,
-  VP_LAMP_L,
-  VP_LAMP_R,
-  VP_N
-};                                            // *_FL: front, left (-z)
 enum VehMode { VM_PARKED, VM_RAIL, VM_SIM };  // asleep at the kerb; placed by the traffic system along a lane; full physics
-enum VehLight { VL_HEAD = 1, VL_BRAKE = 2, VL_LEFT = 4, VL_RIGHT = 8, VL_REVERSE = 16, VL_SIREN = 32, VL_HORN = 64, VL_FIRE = 128, VL_TAXI = 256 };
 struct VehCtl {
   float thr = 0, brk = 0, steer = 0, lean = 0;
   bool hand = false, horn = false, jump = false;
 };  // thr -1..1 (negative reverses), steer -1..1 (positive turns right), lean -1..1 forward/back on two wheels
-enum DriverKind { DR_NONE = -1, DR_PLAYER = 0, DR_CIVIL = 1, DR_COP = 2, DR_RACER = 3, DR_GANG = 4 };
 struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits them, and a driverless SIM car that has come to rest goes back to PARKED
   bool on = false;
   int kind = 0, id = 0;
@@ -74,29 +51,3 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
   float speed() const { return dot(v, fwd()); }
   vec3 cg() const { return at({0, s().cgY, 0}); }
 };
-static const int VEH_MAX = 72, PED_HERO = 1000;  // PED_HERO: `who` of an EV_PED_HIT that struck the player; anyone else is an index into Snap::npc
-
-// What the replay needs to redraw a vehicle.
-struct VehS {
-  vec3 p;
-  quat q;
-  vec3 col;
-  float steer = 0, spinF = 0, spinR = 0, susp[4] = {}, lean = 0, rpm = 0, burn = 0, slide = 0, door = 0,
-        ex[10] = {};  // burn: 0 clean .. 1 burnt out (flames show while VL_FIRE is lit); slide: tyres sliding, 0..1
-  float thr = 0;
-  int8_t gear = 0;
-  bool engine = false;  // for the ears: thr -1..1, gear -1 when the car runs on rails and has none
-  int16_t kind = -1, dent = -1, pose = 0;
-  uint32_t gen = 0, broken = 0, loose = 0;
-  int lights = 0;
-  int8_t driver = -1;
-};
-struct DebS {
-  vec3 p;
-  quat q;
-  int16_t mesh = -1, dent = -1;
-  vec3 col;
-};  // a flying piece: mesh >= 0 is a PropKind, 100 + kind * VP_N + part is a car part. p, q place the mesh as it is modelled: a prop by its foot, a car part in
-    // the body frame of its car. dent: the shape a car part was torn off in, for inst()
-static const int DEB_N = 40;
-

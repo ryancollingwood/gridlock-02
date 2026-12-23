@@ -58,6 +58,7 @@
 
 #include "src/core.h"
 #include "src/city.h"
+#include "src/snapshot.h"
 
 #include "src/02_render.inc"
 #include "src/03_text.inc"
@@ -65,7 +66,7 @@
 #include "src/05_world.inc"
 #include "src/06_people.inc"
 #include "src/07_vehicles.inc"
-#include "src/07a_shared_state.inc"
+#include "src/07a_effects.inc"
 #include "src/07b_bikes.inc"
 #include "src/07c_vehicle_collision.inc"
 #include "src/07d_bodies.inc"

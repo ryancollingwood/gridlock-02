@@ -1,22 +1,4 @@
-// ---- the soft body: LX x LY x LZ nodes spread over the body box; d is how far each has moved, in the body frame ----
-struct Dent {
-  vec3 d[LN];
-};  // stored in a ring so that replays show the exact shape at any moment
-struct DentPool {
-  static const int N = 6000;
-  std::vector<Dent> d;
-  int at = 0;
-  long puts = 0;
-  void init() { d.resize(N); }
-  int put(const vec3 *s) {
-    int i = at;
-    at = (at + 1) % N;
-    puts++;
-    memcpy(d[i].d, s, sizeof(Dent));
-    return i;
-  }
-};
-static DentPool gDents;
+// ---- the soft body: LX x LY x LZ nodes spread over the body box, see Dent in src/snapshot ----
 static vec3 latticeRest(const VehSpec &s, int i, int j, int k) {
   return {lerp(-s.half.x, s.half.x, (float)i / (LX - 1)), s.cy + lerp(-s.half.y, s.half.y, (float)j / (LY - 1)),
           lerp(-s.half.z, s.half.z, (float)k / (LZ - 1))};

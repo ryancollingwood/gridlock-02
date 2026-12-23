@@ -11,9 +11,9 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-HERO = "src/07a_shared_state/02_hero.inc"
+HERO = "src/snapshot/04_hero.inc"
 OWNERS = {"heat": ("src/12_police.inc", "src/14a_police_actions/")}  # field: who may change it
-SIM = ("src/07", "src/09_", "src/10_", "src/11", "src/12_", "src/13_", "src/14", "src/15a_", "src/16_", "src/17_", "src/18_")
+SIM = ("src/core/", "src/city/", "src/snapshot/", "src/07", "src/09_", "src/10_", "src/11", "src/12_", "src/13_", "src/14", "src/15a_", "src/16_", "src/17_", "src/18_")
 VIEW = re.compile(r"\b(recd|replay|cam|mcam)\.\w")
 ART = ("src/07_vehicles/", "src/07b_bikes/")
 RENDERER = re.compile(r"(?<![\w.])(R)\.\w")

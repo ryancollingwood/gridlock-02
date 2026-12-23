@@ -1,6 +1,6 @@
-#include "07_vehicles/01_vehicle_specs.inc"  // VehKind and VEH: size, mass, power and price of each kind
-#include "07_vehicles/02_soft_body.inc"  // Dent lattice, and where suspension and damage put the wheels
-#include "07_vehicles/03_vehicle_state.inc"  // Vehicle (one live vehicle), VehS and DebS (as recorded)
+#include "07_vehicles/01_vehicle_specs.inc"  // VEH: size, mass, power and price of each kind
+#include "07_vehicles/02_soft_body.inc"  // shape of the lattice, and where suspension and damage put the wheels
+#include "07_vehicles/03_vehicle_state.inc"  // Vehicle: one live vehicle
 #include "07_vehicles/04_body_surfaces.inc"  // BodySkin and Pen: smooth surfaces that car panels are cut from
 #include "07_vehicles/05_car_panels.inc"  // CarModel; inside struct CarBuild: doors, wings, lids, glasshouse
 #include "07_vehicles/06_car_lamps_and_bumpers.inc"  // inside struct CarBuild: lamps, bumpers, fascia, grilles

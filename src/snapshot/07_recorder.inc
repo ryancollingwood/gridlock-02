@@ -1,10 +1,3 @@
-// ============================================================================
-//  15. REPLAY + CAMERA
-//     Every simulation tick is recorded. Z turns the last trick into a short
-//     edit: the run is split into beats, each beat gets the clearest of many
-//     planned camera moves, and time ramps in and out of slow motion.
-// ============================================================================
-
 // The last half minute of the world, tick by tick. Little of a Snap changes from one tick to the next, so every person, bird, vehicle, loose piece and limp
 // body is stored on its own, when it has changed, in one ring of bytes; a tick is a table saying where the newest version of each lies. Whatever is far from
 // the player is stored every fourth tick only. Everything in Snap before npc[] and after far[] is kept as it is, so new fields there need nothing here.

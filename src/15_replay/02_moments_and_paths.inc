@@ -1,3 +1,10 @@
+// ============================================================================
+//  15. REPLAY + CAMERA
+//     Every simulation tick is recorded. Z turns the last trick into a short
+//     edit: the run is split into beats, each beat gets the clearest of many
+//     planned camera moves, and time ramps in and out of slow motion.
+// ============================================================================
+
 static vec3 rightOf(vec3 d) { return {-d.z, 0, d.x}; }
 
 // ---- something worth seeing again ----
