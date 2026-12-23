@@ -55,50 +55,6 @@
     add(44, 60, 11, 45, 0x9c8a70, 0xc8bca4, 3, 0, false);
     return o;
   }
-  // The rest of the two blocks: a row on 48th Street, thin fronts on 46th against the backs of the plaza's buildings, and the avenue corners.
-  static std::vector<Lot> skateLots(int n) {
-    std::vector<Lot> o;
-    Rng r(n * 11 + 3);
-    Poly all = {{-75, n == 47 ? -64.5f : 11.f}, {75, n == 47 ? -64.5f : 11.f}, {75, n == 47 ? -11.5f : 64.5f}, {-75, n == 47 ? -11.5f : 64.5f}};
-    std::vector<Side> yard;
-    for (auto &s : sides(all))
-      if (!(s.st >= 0 && s.st == 47) && !(n == 47 && s.n.y > .9f) && !(n == 46 && s.n.y < -.9f)) yard.push_back(s);
-    auto put = [&](float x0, float x1, float z0, float z1, int use) { o.push_back(makeLot({{x0, z0}, {x1, z0}, {x1, z1}, {x0, z1}}, use, yard, r)); };
-    auto row = [&](float x0, float x1, float z0, float z1, const char *mix) {
-      float x = x0;
-      while (x < x1 - .1f) {
-        int u = useOf(mix[r.i((int)strlen(mix))]);
-        float w = usual(u) * r.r(.9f, 1.15f), e = x + w;
-        if (x1 - e < 6) e = x1;
-        put(x, e, z0, z1, u);
-        x = e;
-      }
-    };
-    if (n == 47) {
-      for (float s : {-1.f, 1.f}) {
-        float a = s < 0 ? -75.f : 51.f;
-        put(a, a + 24, -40.6f, -27.6f, US_TENEMENT);
-        put(a, a + 24, -48.6f, -40.6f, US_TENEMENT);
-        put(a, a + 24, -64.5f, -48.6f, s < 0 ? US_LOFT : US_TENEMENT);
-      }
-      row(-51, 51, -64.5f, -47.5f, "TTTTWTL");
-    } else {
-      row(-44, 44, 59.1f, 64.5f, "T");
-      for (float s : {-1.f, 1.f}) {
-        float a = s < 0 ? -75.f : 44.f;
-        put(a, a + 31, 45.1f, 54, US_TENEMENT);
-        put(a, a + 31, 54, 64.5f, US_TENEMENT);
-      }
-    }
-    expose(o);
-    return o;
-  }
-  static std::vector<Spot> skateCars() {
-    std::vector<Spot> o;
-    for (float x : {-60.f, -50.f, -39.f, -32.5f, 27.f, 35.f, 56.f}) o.push_back({{x, 0, -4.85f}, PI, x == -50 || x == 35 ? 2 : 0});
-    for (float x : {-64.f, -54.f, 49.f, 57.f, 64.f}) o.push_back({{x, 0, 4.85f}, 0, x == -64 ? 2 : 0});
-    return o;
-  }  // both kerbs of the closed street
   // Shops and windows for the walls of the old corner buildings that now stand on an avenue.
   void dress(vec3 o, vec3 r, float w, float H, unsigned wall, unsigned trim, int style, int seed) {
     Lot l;

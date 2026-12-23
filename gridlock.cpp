@@ -57,9 +57,11 @@
 #include <unistd.h>
 
 #include "src/core.h"
+#include "src/city.h"
+
 #include "src/02_render.inc"
 #include "src/03_text.inc"
-#include "src/04_map.inc"
+#include "src/04a_vehicle_printing.inc"
 #include "src/05_world.inc"
 #include "src/06_people.inc"
 #include "src/07_vehicles.inc"

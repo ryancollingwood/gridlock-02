@@ -1,7 +1,7 @@
   // ---- the East Side landmarks and Central Park ----------------------------
   // Every landmark is one function that draws both versions. `nr` (near) adds relief, street-level detail, props and solids; outline, heights and colours are
   // shared, so the swap is hard to see.
-  struct East {
+  struct East : ParkPlan {
     Kit &k;
     const bool nr;
     MB m;

@@ -195,13 +195,13 @@ inline void Traffic::survey() {
 inline void Traffic::init() {
   survey();
   const int nb = (int)gMap.block.size();
-  std::vector<std::vector<Kit::Spot>> raw(nb);
+  std::vector<std::vector<CityPlan::Spot>> raw(nb);
   std::vector<std::vector<vec3>> shelter(nb);
-  std::vector<std::vector<Kit::Item>> rack(nb);
+  std::vector<std::vector<CityPlan::Item>> rack(nb);
   World::parallel(nb, [&](int i) {
     const Block &b = gMap.block[i];
-    Kit::kerbSpots(b, raw[i]);
-    for (auto &q : Kit::furnish(b, Kit::plan(b)).item)
+    CityPlan::kerbSpots(b, raw[i]);
+    for (auto &q : CityPlan::furnish(b, CityPlan::plan(b)).item)
       if (q.kind == PR_SHELTER)
         shelter[i].push_back(q.p);
       else if (q.kind == PR_BIKERACK)

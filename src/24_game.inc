@@ -421,7 +421,7 @@ struct Game {
     R.insts.clear();
     R.lights.clear();
     tellViewer();
-    W.draw(v.eye, norm(v.at - v.eye));
+    drawCity(v.eye, norm(v.at - v.eye));
     lanternLights(v.eye);
     static Mesh m;
     m.clear();

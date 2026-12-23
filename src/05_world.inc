@@ -1,4 +1,3 @@
-#include "05_world/01_solids_and_props.inc"  // surfaces, solids, rails, emitters, shops, the prop table
 #include "05_world/02_kit_core.inc"  // inside struct Kit: fields, collision, building blocks, shape helpers, Sheet
 #include "05_world/03_prop_art.inc"  // inside struct Kit: sign packing; painted art for props and the old street
 #include "05_world/04_street_furniture.inc"  // inside struct Kit: lamps, benches, trees, ramps, food cart, subway stairs
@@ -8,12 +7,11 @@
 #include "05_world/08_detailed_buildings.inc"  // inside struct Kit: facades, windows, fire escapes, storefronts, stoops, party walls
 #include "05_world/09_old_street.inc"  // inside struct Kit: the original block: plaza, skate park, street, houses
 #include "05_world/10_city_art.inc"  // inside struct Kit: shop, show and hotel names; painted signs and road markings
-#include "05_world/11_corners_and_signals.inc"  // inside struct Kit: pavement outlines, street corners, traffic signals, corner lamps
-#include "05_world/12_lot_plans.inc"  // inside struct Kit: pure data: kerb spots, building lots, ground-floor modules
+#include "05_world/11_corners_and_signals.inc"  // inside struct Kit: pads, signal housings, corner posts
 #include "05_world/13_ground_floors.inc"  // inside struct Kit: wall helpers; shops, lobbies, docks, garages, theatres, banks
 #include "05_world/14_upper_floors_and_roofs.inc"  // inside struct Kit: light fire escapes, roofs, raising a building, roof billboards
 #include "05_world/15_open_lots.inc"  // inside struct Kit: plaza furniture, pocket parks, parking lots, building sites
-#include "05_world/16_sidewalks_and_roads.inc"  // inside struct Kit: what stands on sidewalks, parking spaces, pavement, roadway
+#include "05_world/16_sidewalks_and_roads.inc"  // inside struct Kit: pavement, roadway, what stands on it
 #include "05_world/17_old_street_surroundings.inc"  // inside struct Kit: lots and walls round the old street, near and far
 #include "05_world/18_city_blocks_and_map_edge.inc"  // inside struct Kit: prop prototypes, whole blocks near and far, map edge
 #include "05_world/19_west_side_toolkit.inc"  // inside struct Kit: west side walls, masses, signs, marquees, masonry, kerbs
@@ -45,5 +43,6 @@
 #include "05_world/45_jersey_low_bank.inc"  // inside struct Kit: marina, cranes, export terminal, rail cars, distant horizon
 #include "05_world/46_east_river_front.inc"  // inside struct Kit: East River shore, council building, its fountain
 #include "05_world/47_jersey_and_river_art.inc"  // inside struct Kit: painted road signs and names; far water; Kit ends
-#include "05_world/48_world_streaming.inc"  // tiles, slots, World: queries, props, loading, workers, drawing
+#include "05_world/48_world_streaming.inc"  // TileArt, PropArt; building, loading and dropping tiles; the global W
+#include "05_world/49_city_drawing.inc"  // drawCity(): the loaded tiles and their props
 #include "05_world/50_lantern_lights.inc"  // light pools under the lantern posts nearest the camera

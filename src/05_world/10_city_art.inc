@@ -450,14 +450,3 @@
         p.text(big[k][2], F_MARK, 26, k == 2 ? 160 : 210, k == 2 ? 28 : 74, a, 360);
       });
   }
-  // Shops that suit a trade list, dealt without repeats: the same order for a block every time, different next door.
-  static int dealShop(const char *trades, int &hand, int salt) {
-    const auto &f = fascias();
-    int n = (int)f.size();
-    for (int k = 0; k < n * 2; k++) {
-      int i = (hand + salt * 29) % n;
-      hand += 37;
-      if (strchr(trades, f[i].trade)) return i;
-    }
-    return 0;  // 37 shares no factor with the list length
-  }

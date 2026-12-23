@@ -238,10 +238,6 @@
           }
       }
     }
-    static int surface(float x, float z) {
-      int f = raster().at(x, z);
-      return f & ROAD ? SF_ASPHALT : f & PATH ? SF_CONCRETE : SF_GRASS;
-    }
     bool block(const Block &b) {
       switch (b.special) {
         case BK_ROCK:
@@ -288,9 +284,6 @@
   bool eastFar(const Block &b) { return East(*this, false).block(b); }
   void parkNear(float x0, float x1, float z0, float z1) { East(*this, true).park({x0, x1, z0, z1}); }
   void parkFar(float x0, float x1, float z0, float z1) { East(*this, false).park({x0, x1, z0, z1}); }
-  static int parkSurf(float x, float z) {
-    return East::surface(x, z);
-  }  // what the park is paved with at a point: roads asphalt, paths concrete, the rest grass
   bool specialNear(const Block &b) {
     if (b.special == BK_SKATE) {
       if (b.n == 46) {

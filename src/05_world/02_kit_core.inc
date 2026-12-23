@@ -1,4 +1,11 @@
-struct Kit {
+// ============================================================================
+//  5. THE WORLD
+//     The city is cut into tiles. Worker threads build a tile's mesh, solids,
+//     grindable edges and props with a Kit; the World keeps the tiles around
+//     the player loaded and answers every question about the ground and walls.
+// ============================================================================
+
+struct Kit : CityPlan {
   Mesh mesh, glass;
   std::vector<Solid> sol;
   std::vector<Rail> rails;
@@ -10,22 +17,7 @@ struct Kit {
 
   // ---- collision ----
   int solid(SolidType t, vec3 c, vec3 h, float yaw, float y0, float ya, float yb, int surf, bool thin = false) {
-    Solid s;
-    s.t = t;
-    s.cx = c.x;
-    s.cz = c.z;
-    s.hx = h.x;
-    s.hz = h.z;
-    s.cs = cosf(yaw);
-    s.sn = sinf(yaw);
-    s.y0 = y0;
-    s.ya = ya;
-    s.yb = yb;
-    s.surf = surf;
-    s.thin = thin;
-    float w = 2 * h.x, H = yb - ya;
-    s.R = t == SOL_QUARTER ? (w * w + H * H) / (2 * H) : 0;
-    sol.push_back(s);
+    sol.push_back(makeSolid(t, c, h, yaw, y0, ya, yb, surf, thin));
     return (int)sol.size() - 1;
   }
   int solidBox(vec3 lo, vec3 hi, int surf, bool thin = false) {

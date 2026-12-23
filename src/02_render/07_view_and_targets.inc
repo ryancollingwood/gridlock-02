@@ -28,10 +28,6 @@ struct View {
   float low = 0;
   bool live = false;
 };  // live: the camera behind the player. What moves in between it and keep, or the point low metres below, is drawn thin
-struct Puddle {
-  float x, z, r, sq;
-};
-static std::vector<Puddle> gPuddles;  // laid by the city; the renderer mirrors in them and wheels splash through them
 struct PartV {
   float px, py, pz, s;
   uint8_t c[4];

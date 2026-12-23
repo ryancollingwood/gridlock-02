@@ -1,10 +1,4 @@
-// ============================================================================
-//  5. THE WORLD
-//     The city is cut into tiles. Worker threads build a tile's mesh, solids,
-//     grindable edges and props with a Kit; the World keeps the tiles around
-//     the player loaded and answers every question about the ground and walls.
-// ============================================================================
-
+// ---- what can be stood on, bumped into, ground along or knocked over ----
 enum Surf { SF_ASPHALT, SF_CONCRETE, SF_WOOD, SF_METAL, SF_BRICK, SF_GRASS, SF_DIRT, SF_WATER };
 enum SolidType { SOL_BOX, SOL_WEDGE, SOL_QUARTER, SOL_CYL, SOL_POLY };
 struct Solid {
@@ -135,6 +129,25 @@ struct Solid {
     return t0;
   }
 };
+// A solid from its middle c, half sizes h and heading. It reaches from y0 up to ya, or slopes up to yb.
+static Solid makeSolid(SolidType t, vec3 c, vec3 h, float yaw, float y0, float ya, float yb, int surf, bool thin = false) {
+  Solid s;
+  s.t = t;
+  s.cx = c.x;
+  s.cz = c.z;
+  s.hx = h.x;
+  s.hz = h.z;
+  s.cs = cosf(yaw);
+  s.sn = sinf(yaw);
+  s.y0 = y0;
+  s.ya = ya;
+  s.yb = yb;
+  s.surf = surf;
+  s.thin = thin;
+  float w = 2 * h.x, H = yb - ya;
+  s.R = t == SOL_QUARTER ? (w * w + H * H) / (2 * H) : 0;
+  return s;
+}
 struct Rail {
   std::vector<vec3> p;
   std::vector<float> d;
@@ -244,3 +257,7 @@ static const PropDef PROPS[PR_COUNT] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"S
                                         {"SCAFFOLD", 160, 1.6f, 3.5f, true}, {"NEWSSTAND", 0, 2, 2.6f, true},    {"FOOD CART", 260, 1.2f, 2.3f, true},
                                         {"PLANTER", 90, .5f, 1.1f, true},    {"TOLL ARM", 9, 1.6f, 1.2f, true}};
 
+struct Puddle {
+  float x, z, r, sq;
+};
+static std::vector<Puddle> gPuddles;  // laid by the city; the renderer mirrors in them and wheels splash through them

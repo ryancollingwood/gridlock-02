@@ -156,24 +156,6 @@
     hold(m, {gx - 3.7f, 0, -.2f}, {gx - 3.5f, 7, 0}, SF_METAL);
     (void)salt;
   }
-  static std::vector<Spot> stalls(const Lot &l) {  // two rows of cars nose to the side walls
-    std::vector<Spot> o;
-    int e = -1;
-    for (size_t i = 0; i < l.p.size(); i++)
-      if (l.face[i] >= FC_STREET && e < 0) e = (int)i;
-    if (e < 0) return o;
-    vec2 a = l.p[e], b = l.p[(e + 1) % l.p.size()], d = norm(b - a), n{-d.y, d.x};
-    float w = len(b - a), D = 0;
-    for (vec2 q : l.p) D = std::max(D, dot(a - q, n));
-    for (int s = 0; s < (w < 14 ? 1 : 2); s++)
-      for (float z = 6; z < D - 2; z += 2.75f) {
-        vec2 q = a + d * (s ? w - 3 : 3) - n * z;
-        if (!inside(l.p, q + d * 2.f) || !inside(l.p, q - d * 2.f)) continue;
-        float yaw = atan2f(d.y, d.x) + (s ? 0 : PI);
-        o.push_back({{q.x, CURB, q.y}, yaw, 3});
-      }
-    return o;
-  }
   // Steel frame going up behind a plywood fence, with a tower crane.
   static Finish yelRail() { return S(0xe0a818, M_METAL, .5f); }
   void site(const Lot &l) {

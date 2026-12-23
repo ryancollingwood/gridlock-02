@@ -1,0 +1,310 @@
+// ---- the loaded city ---------------------------------------------------------
+struct TileArt;
+enum TileKind { TK_BLOCK, TK_SHORE, TK_EAST, TK_PARK, TK_EDGE_N, TK_EDGE_S, TK_BRIDGE, TK_JERSEY, TK_WATER };
+struct Tile {
+  enum State { EMPTY, QUEUED, BUILT, LIVE };
+  int id = 0;
+  TileKind kind = TK_BLOCK;
+  int a = 0, b = 0;
+  float x0 = 0, x1 = 0, z0 = 0, z1 = 0;
+  std::atomic<int> state{EMPTY};  // a, b: which block, street or cell of its kind
+  std::unique_ptr<TileArt> art;  // how it looks
+  int sol0 = 0, nsol = 0, rail0 = 0, nrail = 0, prop0 = 0, nprop = 0;
+  std::vector<Emitter> emit;
+  vec4 fountain{0, 0, 0, 0};
+  float d = 0, swap = -9;
+  bool going = false;  // swap: when its near and far looks last changed places; going: on the way back to the far one
+  Tile();
+  ~Tile();
+  float dist(vec3 p) const {
+    float dx = std::max({x0 - p.x, 0.f, p.x - x1}), dz = std::max({z0 - p.z, 0.f, p.z - z1});
+    return sqrtf(dx * dx + dz * dz);
+  }
+};
+// Hands out runs of consecutive slots, so indices into the shared arrays stay valid while a tile is loaded.
+struct Slots {
+  std::vector<std::pair<int, int>> gap;
+  int top = 0;
+  int take(int n) {
+    if (n <= 0) return 0;
+    for (auto &g : gap)
+      if (g.second >= n) {
+        int a = g.first;
+        g.first += n;
+        g.second -= n;
+        return a;
+      }
+    int a = top;
+    top += n;
+    return a;
+  }
+  void give(int a, int n) {
+    if (n <= 0) return;
+    gap.push_back({a, n});
+    std::sort(gap.begin(), gap.end());
+    std::vector<std::pair<int, int>> o;
+    for (auto &g : gap) {
+      if (!g.second) continue;
+      if (!o.empty() && o.back().first + o.back().second == g.first)
+        o.back().second += g.second;
+      else
+        o.push_back(g);
+    }
+    if (!o.empty() && o.back().first + o.back().second == top) {
+      top = o.back().first;
+      o.pop_back();
+    }
+    gap.swap(o);
+  }
+};
+
+struct World {
+  static constexpr float GC = 8, PAD = 1.3f, NEAR_R = 150, DROP_R = 230, SWAP = .7f;
+  static const int GX = 512, GZ = 340;  // collision cells; NEAR_R: tiles closer than this are built in full, and dropped beyond DROP_R; SWAP: seconds in which
+                                        // one look melts into the other
+  std::vector<Solid> sol;
+  std::vector<Rail> rails;
+  std::vector<Prop> props;
+  std::vector<Emitter> emit;
+  Slots sSol, sRail, sProp;
+  std::vector<std::vector<int>> cell, rcell;
+  mutable std::vector<uint32_t> mark;
+  mutable uint32_t stamp = 0;
+  std::vector<std::unique_ptr<Tile>> tile;
+  vec3 fountain{-17, 0, 18.5f};
+  float fountainR = 3.7f, fountainY = .42f;
+  int version = 0;
+  int live = 0;  // version changes whenever the loaded set does
+
+  // ---- queries. Indices into sol, rails and props stay valid while their tile is loaded ----
+  static int cx(float x) { return std::max(0, std::min(GX - 1, (int)floorf((x + 2060) / GC))); }
+  static int cz(float z) { return std::max(0, std::min(GZ - 1, (int)floorf((z + 1480) / GC))); }
+  // Calls fn(index, solid) for every solid whose footprint may come within r of (x, z); fn returns true to stop.
+  template <class F>
+  void near(float x, float z, float r, F &&fn) const {
+    if (r <= PAD) {
+      for (int i : cell[cz(z) * GX + cx(x)])
+        if (fn(i, sol[i])) return;
+      return;
+    }
+    stamp++;
+    int a0 = cx(x - r), a1 = cx(x + r), b0 = cz(z - r), b1 = cz(z + r);
+    for (int b = b0; b <= b1; b++)
+      for (int a = a0; a <= a1; a++)
+        for (int i : cell[b * GX + a])
+          if (mark[i] != stamp) {
+            mark[i] = stamp;
+            if (fn(i, sol[i])) return;
+          }
+  }
+  template <class F>
+  void railsNear(float x, float z, float r, F &&fn) const {  // fn(index, rail)
+    std::vector<int> seen;
+    int a0 = cx(x - r), a1 = cx(x + r), b0 = cz(z - r), b1 = cz(z + r);
+    for (int b = b0; b <= b1; b++)
+      for (int a = a0; a <= a1; a++)
+        for (int i : rcell[b * GX + a])
+          if (std::find(seen.begin(), seen.end(), i) == seen.end()) {
+            seen.push_back(i);
+            fn(i, rails[i]);
+          }
+  }
+  std::vector<int> list(vec3 p, float r) const {
+    std::vector<int> o;
+    near(p.x, p.z, r, [&](int i, const Solid &) {
+      o.push_back(i);
+      return false;
+    });
+    return o;
+  }
+  std::vector<int> railList(vec3 p, float r) const {
+    std::vector<int> o;
+    railsNear(p.x, p.z, r, [&](int i, const Rail &) { o.push_back(i); });
+    return o;
+  }
+  // The highest surface at (x, z) that is not above yMax; the land itself when nothing stands there.
+  Ground ground(float x, float z, float yMax) const {
+    Ground g{terrainY(x, z), terrainN(x, z), inPark(x, z) ? ParkPlan::surface(x, z) : terrainFlat(x, z) ? SF_ASPHALT : SF_DIRT, -1};
+    for (int i : cell[cz(z) * GX + cx(x)]) {
+      const Solid &s = sol[i];
+      float u, v;
+      if (!s.local(x, z, u, v)) continue;
+      float sl, y = s.top(u, &sl);
+      if (y <= yMax && y > g.y && !cone(s)) {
+        g.y = y;
+        g.surf = s.surf;
+        g.id = i;
+        g.n = sl != 0 ? norm(vec3{-sl * s.cs, 1, -sl * s.sn}) : vec3{0, 1, 0};
+      }
+    }
+    return g;
+  }
+  bool cone(const Solid &s) const {
+    return s.prop >= 0 && props[s.prop].kind == PR_CONE;
+  }  // only cars feel traffic cones; whoever walks or rolls into one kicks it over
+  // Push a vertical capsule out of anything taller than a step. Returns the summed push direction. r up to 1.3 m.
+  bool collide(vec3 &p, float r, float step, float height, vec3 &nOut, int ignore = -1, int *who = nullptr) const {
+    bool hit = false;
+    nOut = {0, 0, 0};
+    for (int i : cell[cz(p.z) * GX + cx(p.x)]) {
+      const Solid &s = sol[i];
+      if (i == ignore || s.y0 > p.y + height || cone(s)) continue;
+      float u, v;
+      if (!s.local(p.x, p.z, u, v, r) || s.top(clampf(u, -s.hx, s.hx)) <= p.y + step) continue;
+      vec2 w;
+      if (!s.push(p.x, p.z, r, w)) continue;
+      vec3 q{w.x, 0, w.y};
+      p += q;
+      nOut += q;
+      hit = true;
+      if (who) *who = i;
+    }
+    if (hit) nOut = norm(nOut);
+    return hit;
+  }
+  float ray(vec3 o, vec3 d, float maxT, bool all = false,
+            int *who = nullptr) const {  // distance to the first solid along a ray; thin things only when all is set. The land is not included
+    float best = maxT;
+    stamp++;
+    float hx = fabsf(d.x) > 1e-6f ? GC / fabsf(d.x) : 1e9f, hz = fabsf(d.z) > 1e-6f ? GC / fabsf(d.z) : 1e9f;
+    int a = cx(o.x), b = cz(o.z);
+    float gx = (o.x + 2060) / GC, gz = (o.z + 1480) / GC, tx = d.x > 0 ? (floorf(gx) + 1 - gx) * hx : (gx - floorf(gx)) * hx,
+          tz = d.z > 0 ? (floorf(gz) + 1 - gz) * hz : (gz - floorf(gz)) * hz, t = 0;
+    for (int guard = 0; guard < 1200; guard++) {
+      for (int i : cell[b * GX + a])
+        if (mark[i] != stamp) {
+          mark[i] = stamp;
+          const Solid &s = sol[i];
+          if ((s.thin && !all) || s.yb < s.y0) continue;
+          float h = s.hit(o, d, best);
+          if (h < best) {
+            best = h;
+            if (who) *who = i;
+          }
+        }
+      t = std::min(tx, tz);
+      if (t > best) break;
+      if (tx < tz) {
+        a += d.x > 0 ? 1 : -1;
+        tx += hx;
+      } else {
+        b += d.z > 0 ? 1 : -1;
+        tz += hz;
+      }
+      if (a < 0 || b < 0 || a >= GX || b >= GZ) break;
+    }
+    return best;
+  }
+  // As ray, but the land counts too.
+  float sight(vec3 o, vec3 d, float maxT, bool all = false) const {
+    float t = ray(o, d, maxT, all);
+    if (d.y > -.02f && terrainFlat(o.x, o.z) && terrainFlat(o.x + d.x * t, o.z + d.z * t)) return t;
+    for (float s = 0; s < t; s += std::max(.5f, t / 40)) {
+      vec3 p = o + d * s;
+      if (p.y < terrainY(p.x, p.z)) return s;
+    }
+    return t;
+  }
+  bool clear(vec3 a, vec3 b) const {
+    vec3 e = b - a;
+    float L = len(e);
+    return L < .01f || ray(a, e / L, L) >= L - .02f;
+  }
+
+  // ---- props ----
+  // Takes a broken prop out of the world; whoever knocked it down spawns the flying piece.
+  void breakProp(int i) {
+    Prop &q = props[i];
+    if (q.broken) return;
+    q.broken = true;
+    q.brokenAt = gTime;
+    for (int k = 0; k < q.nsol; k++) {
+      Solid &s = sol[q.sol0 + k];
+      s.y0 = 1e6f;
+      s.ya = s.yb = -1e6f;
+    }
+    for (int k = 0; k < q.nrail; k++)
+      for (auto &p : rails[q.rail0 + k].p) p.y = -1e6f;
+  }
+  // Puts a solid of its own into the world, for good: it belongs to no tile.
+  void add(const Solid &s) {
+    int i = sSol.take(1);
+    if (sSol.top > (int)sol.size()) sol.resize(sSol.top);
+    mark.resize(sol.size(), 0);
+    sol[i] = s;
+    vec2 q = s.reach();
+    for (int b = cz(s.cz - q.y - PAD); b <= cz(s.cz + q.y + PAD); b++)
+      for (int a = cx(s.cx - q.x - PAD); a <= cx(s.cx + q.x + PAD); a++) cell[b * GX + a].push_back(i);
+  }
+  template <class F>
+  static void eachCellOf(const Rail &r, std::vector<std::vector<int>> &g, F &&f) {
+    int last = -1;
+    for (float s = 0;; s += GC * .45f) {
+      vec3 p = r.at(std::min(s, r.total));
+      int c = cz(p.z) * GX + cx(p.x);
+      if (c != last) f(g[c]);
+      last = c;
+      if (s >= r.total) break;
+    }
+  }
+  template <class F>
+  void eachCell(const Rail &r, F &&f) {
+    eachCellOf(r, rcell, f);
+  }
+
+  // ---- loading. The code is in 05_world/48_world_streaming.inc, where tiles are built ----
+  // Builds the map and everything that is needed from the start. show: told now and then how far it has come.
+  void init(const std::function<void(float)> &show);
+  // Keeps the right tiles loaded around p; v lets it look ahead. Call once per frame. With block set it finishes everything in range before returning.
+  void stream(vec3 p, vec3 v, bool block = false);
+  void prepare(Tile &t) const;  // everything a worker can do for a tile without touching the World
+  void commit(Tile &t);
+  void drop(Tile &t);
+  void relist();
+  void addTile(TileKind k, int a, int b, float x0, float x1, float z0, float z1);
+  void listTiles();
+
+  // ---- workers ----
+  bool hold = false;
+  std::vector<std::thread> pool;
+  std::mutex mx;
+  std::condition_variable cv;
+  std::deque<Tile *> jobs;
+  bool stop = false;
+  int workers = 1;
+  void run() {
+    for (;;) {
+      Tile *t;
+      {
+        std::unique_lock<std::mutex> l(mx);
+        cv.wait(l, [&] { return stop || !jobs.empty(); });
+        if (stop) return;
+        t = jobs.front();
+        jobs.pop_front();
+      }
+      prepare(*t);
+    }
+  }
+  void shut() {
+    {
+      std::lock_guard<std::mutex> l(mx);
+      stop = true;
+    }
+    cv.notify_all();
+    for (auto &t : pool) t.join();
+    pool.clear();
+  }
+  ~World() { shut(); }  // whichever way the program ends
+  template <class F>
+  static void parallel(int n, F &&f) {
+    int k = std::max(1, (int)std::thread::hardware_concurrency());
+    std::atomic<int> at{0};
+    std::vector<std::thread> v;
+    for (int i = 0; i < k; i++)
+      v.emplace_back([&] {
+        for (int j; (j = at++) < n;) f(j);
+      });
+    for (auto &t : v) t.join();
+  }
+};
+extern World W;

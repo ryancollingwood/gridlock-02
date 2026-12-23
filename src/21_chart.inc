@@ -155,8 +155,8 @@ struct Chart {
     }
     cut({0, 0}, 1e9f);
     // blocks and what stands on them
-    std::vector<std::vector<Kit::Lot>> lots(gMap.block.size());
-    World::parallel((int)gMap.block.size(), [&](int i) { lots[i] = Kit::plan(gMap.block[i]); });
+    std::vector<std::vector<CityPlan::Lot>> lots(gMap.block.size());
+    World::parallel((int)gMap.block.size(), [&](int i) { lots[i] = CityPlan::plan(gMap.block[i]); });
     for (size_t i = 0; i < gMap.block.size(); i++) {
       const Block &b = gMap.block[i];
       if (b.special == BK_PARK) continue;

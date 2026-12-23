@@ -392,13 +392,13 @@ static void drawVehicles(const Snap &s, const View &vw) {
     if (d.mesh < 0 || len(d.p - vw.eye) > 130) continue;
     mat4 X = mTrans(d.p) * mQuat(d.q);
     if (R.thin = 0; vw.live && len(d.p - vw.eye) < 16) {
-      const GpuMesh *m = d.mesh < PR_COUNT                                       ? &W.propMesh[d.mesh]
+      const GpuMesh *m = d.mesh < PR_COUNT                                       ? &propArt.mesh[d.mesh]
                          : d.mesh >= 100 && (d.mesh - 100) / VP_N < VK_SPORTBIKE ? &A.lod[(d.mesh - 100) / VP_N][0].part[(d.mesh - 100) % VP_N]
                                                                                  : nullptr;
       if (m && m->n && len(m->h) > .35f) R.thin = (int)(3 * inTheWay(d.p, d.q, m->c, m->h, vw, true, [&](float) { return m->c.y + m->h.y; }) + .5f);
     }
     if (d.mesh < 100) {
-      if (d.mesh < PR_COUNT) R.inst(&W.propMesh[d.mesh], X);
+      if (d.mesh < PR_COUNT) R.inst(&propArt.mesh[d.mesh], X);
       continue;
     }
     int k = (d.mesh - 100) / VP_N, i = (d.mesh - 100) % VP_N;

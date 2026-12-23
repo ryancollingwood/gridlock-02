@@ -238,3 +238,14 @@
     horizon();
   }
 };
+// Shops that suit a trade list, dealt without repeats: the same order for a block every time, different next door.
+inline int CityPlan::dealShop(const char *trades, int &hand, int salt) {
+  const auto &f = Kit::fascias();
+  int n = (int)f.size();
+  for (int k = 0; k < n * 2; k++) {
+    int i = (hand + salt * 29) % n;
+    hand += 37;
+    if (strchr(trades, f[i].trade)) return i;
+  }
+  return 0;  // 37 shares no factor with the list length
+}

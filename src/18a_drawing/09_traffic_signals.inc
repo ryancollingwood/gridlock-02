@@ -1,9 +1,9 @@
 // ---- signals -----------------------------------------------------------------
-// Lamps in the housings of Kit::signalHeads, as instances of a few small meshes. They depend on the time alone, so a replay shows them as they were.
+// Lamps in the housings of CityPlan::signalHeads, as instances of a few small meshes. They depend on the time alone, so a replay shows them as they were.
 struct SignalArt {
   enum { LAMP = 0, HAND = 3, MAN = 4 };
   GpuMesh m[5];
-  std::vector<std::vector<Kit::SignalHead>> head;
+  std::vector<std::vector<CityPlan::SignalHead>> head;
   void init() {
     static const unsigned lit[] = {0x2ee68a, 0xffb81c, 0xff2a14};
     for (int i = 0; i < 3; i++) {
@@ -48,7 +48,7 @@ struct SignalArt {
     }
     head.resize(gMap.node.size());
     for (size_t i = 0; i < head.size(); i++)
-      if (gMap.node[i].signal) Kit::signalHeads((int)i, head[i]);
+      if (gMap.node[i].signal) CityPlan::signalHeads((int)i, head[i]);
   }
 };
 static SignalArt signalArt;

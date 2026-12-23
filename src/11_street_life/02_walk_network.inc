@@ -292,7 +292,7 @@ struct WalkNet {
       tie(last, 45, TOWN, 1 << DECK);
     }
     // Central Park
-    const auto &ways = Kit::East::ways();
+    const auto &ways = ParkPlan::ways();
     size_t first = node.size();
     for (auto &w : ways) {
       std::vector<vec3> p;
