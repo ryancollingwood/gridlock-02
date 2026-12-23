@@ -6,17 +6,23 @@
     tools/join.py src/05_world.inc     one section with everything it includes
 
 Every line of the form  #include "some/part.inc"  // remark  is replaced by the text of that part, unchanged. The remark is dropped, so it can describe the
-part. Parts are looked up next to the file that names them, as the compiler does. System headers in <...> stay as they are.
+part. A header (.h) is put in once, where it is first named, without its #pragma once. Parts are looked up next to the file that names them, as the
+compiler does. System headers in <...> stay as they are.
 """
 import os
 import re
 import sys
 
-PART = re.compile(r'^[ \t]*#include "([^"]+\.inc)"[ \t]*(//.*)?$')
+PART = re.compile(r'^[ \t]*#include "([^"]+\.(?:inc|h))"[ \t]*(//.*)?$')
 
 
-def join(path, inside=()):
+def join(path, inside=(), seen=None):
     path = os.path.normpath(path)
+    seen = set() if seen is None else seen
+    if path.endswith(".h"):
+        if path in seen:
+            return ""
+        seen.add(path)
     if path in inside:
         sys.exit(f"join: {path} includes itself")
     try:
@@ -29,7 +35,7 @@ def join(path, inside=()):
     out = []
     for line in [l + "\n" for l in text[:-1].split("\n")]:
         m = PART.match(line.rstrip("\n"))
-        out.append(join(os.path.join(os.path.dirname(path), m[1]), inside + (path,)) if m else line)
+        out.append(join(os.path.join(os.path.dirname(path), m[1]), inside + (path,), seen) if m else "" if line == "#pragma once\n" else line)
     return "".join(out)
 
 

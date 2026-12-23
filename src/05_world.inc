@@ -46,5 +46,4 @@
 #include "05_world/46_east_river_front.inc"  // inside struct Kit: East River shore, council building, its fountain
 #include "05_world/47_jersey_and_river_art.inc"  // inside struct Kit: painted road signs and names; far water; Kit ends
 #include "05_world/48_world_streaming.inc"  // tiles, slots, World: queries, props, loading, workers, drawing
-#include "05_world/49_events.inc"  // event types and the EventBus
 #include "05_world/50_lantern_lights.inc"  // light pools under the lantern posts nearest the camera
