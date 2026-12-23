@@ -8,7 +8,7 @@ struct Garage {
     for (int i = 0; i < VEH_MAX; i++) v[i].id = i;
   }
   int spawn(int kind, vec3 p, float yaw, VehMode m = VM_PARKED, vec3 col = {-1, 0, 0}) {  // returns the index, or -1 when the pool is full
-    for (int i = 0; i < VEH_MAX; i++)
+    for (int i = 0; i < vehicleSlots(); i++)
       if (!v[i].on) {
         Vehicle n;
         n.on = true;
@@ -24,6 +24,11 @@ struct Garage {
         return i;
       }
     return -1;
+  }
+  int vacant() const {  // so many more fit in
+    int n = vehicleSlots();
+    for (auto &c : v) n -= c.on;
+    return n;
   }
   void remove(int i) {
     if (i >= 0) v[i].on = false;

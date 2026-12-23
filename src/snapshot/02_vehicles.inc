@@ -43,7 +43,7 @@ enum VehLight { VL_HEAD = 1, VL_BRAKE = 2, VL_LEFT = 4, VL_RIGHT = 8, VL_REVERSE
 enum DriverKind { DR_NONE = -1, DR_CIVIL = 1, DR_COP = 2, DR_RACER = 3, DR_GANG = 4, DR_PLAYER = 16 };
 static bool isPlayer(int driver) { return driver >= DR_PLAYER; }
 static bool isOther(int driver) { return driver > DR_NONE && driver < DR_PLAYER; }  // somebody, but not a player
-static const int VEH_MAX = 72, PED_HERO = 1000;  // PED_HERO + n: `who` of an EV_PED_HIT that struck the player in seat n; anyone else is an index into Snap::npc
+static const int VEH_MAX = 156, PED_HERO = 1000;  // PED_HERO + n: `who` of an EV_PED_HIT that struck the player in seat n; anyone else is an index into Snap::npc
 
 // ---- the soft body: LX x LY x LZ nodes spread over the body box; d is how far each has moved, in the body frame ----
 struct Dent {

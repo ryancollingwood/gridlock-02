@@ -77,7 +77,7 @@ int Police::room() {
   float bd = 60;
   for (auto &c : cars.v) {
     if (!c.on) {
-      n++;
+      n += c.id < vehicleSlots();
       continue;
     }
     if (c.mission || isPlayer(c.driver) || Player::anyone(c.id) || c.stolen) continue;

@@ -89,8 +89,8 @@
   void chatter() {
     if (hushT > 0) return;
     hushT = r.r(1.6f, 4.2f);
-    for (int k = 0, i0 = r.i(NPC_N); k < NPC_N; k++) {
-      Npc &n = npc[(i0 + k) % NPC_N];
+    for (int k = 0, i0 = r.i(personSlots()); k < personSlots(); k++) {
+      Npc &n = npc[(i0 + k) % personSlots()];
       if (!up(n) || upset(n) || n.sayT > 0 || n.puppet) continue;
       float d = len(n.p - me);
       if (d > 17) continue;

@@ -31,6 +31,12 @@ struct Seat {
 static const int SEATS = 8;
 static Seat gSeats[SEATS], *gSeat = gSeats;
 static int gTaken = 1;  // so many seats have somebody in them, from the first on: see Game::join
+// The more people play, the fuller the city may be: they are in different places, and each wants streets around him. So many slots of the lists are in use, from
+// the first on; the constants are how long the lists are.
+static int slotsFor(int one, int more, int most) { return std::min(most, one + more * (gTaken - 1)); }
+static int vehicleSlots() { return slotsFor(72, 12, VEH_MAX); }  // of `cars`
+static int personSlots() { return slotsFor(72, 12, NPC_N); }     // passers-by in Life::npc
+static int figureSlots() { return slotsFor(320, 40, FAR_N); }    // people far away, Life::fig
 struct Party {
   Seat *begin() const { return gSeats; }
   Seat *end() const { return gSeats + gTaken; }

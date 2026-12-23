@@ -10,7 +10,7 @@
   vec3 spot(const WalkNet::Link &l, float s, float lat) const { return l.p + l.d * s + side(l.d) * lat; }
   static float figPhase(int kit, float s, float scale) { return kit & (FG_JOG | FG_RUN) ? s * TAU / strideOf(kit & FG_RUN ? 4.5f : 3.1f) : s * 4.75f / scale; }
   int blank() const {
-    for (int i = 0; i < FAR_N; i++)
+    for (int i = 0; i < figureSlots(); i++)
       if (fig[i].link < 0) return i;
     return -1;
   }
@@ -262,7 +262,7 @@
       staff(false);
       keepClothes();
     }
-    review((int)(tick % NPC_N));
+    review((int)(tick % personSlots()));
     invite();
     figures(dt);
   }
@@ -291,7 +291,7 @@
     }
   }
   void invite() {
-    if (count < wantIn * share * .7f && count < NPC_N - 4 && arrive(false) >= 0) count++;
+    if (count < wantIn * share * .7f && count < personSlots() - 4 && arrive(false) >= 0) count++;
     if (figs < wantFar * share)
       for (int k = 0; k < (spd > 8 ? 4 : 2); k++) newcomer(false);
   }
@@ -313,7 +313,7 @@
       in += wantIn / near;
       far += wantFar / near;
     }
-    const float f = std::min({1.f, (NPC_N - 6) / std::max(1.f, in), (FAR_N - 14) / std::max(1.f, far)});
+    const float f = std::min({1.f, (personSlots() - 6) / std::max(1.f, in), (figureSlots() - 14) / std::max(1.f, far)});
     for (const Seat &s : seats()) {
       turnTo(s.no());
       share = f;
@@ -376,7 +376,7 @@
       invite();
     }
     {
-      const int i = (int)(tick % NPC_N);
+      const int i = (int)(tick % personSlots());
       turnTo(nearestSeat(npc[i].p).no());
       review(i);
     }

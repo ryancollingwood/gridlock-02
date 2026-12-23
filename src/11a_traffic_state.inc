@@ -4,9 +4,11 @@
 // of that border and the streets stay full as far as one can see. Parked cars work the same way: every legal space has its car for good, and only the nearest
 // ones are real. The code is in 16_traffic.
 struct Traffic {
-  static const int AG = 560, KEEP = 14,
-                   FAR_N = 30 * 29;  // agents; slots of `cars` left to others; far records kept, 30 a second for as long as a replay can reach back
+  static const int AG = 980,
+                   FAR_N = 30 * 29;  // agents, fewer than 1000 because of Ob::who; far records kept, 30 a second for as long as a replay can reach back
   static const int WALKER = 3000, TRAM = 4000;  // from here on `who` of an Ob is a tram
+  static int agents() { return slotsFor(560, 60, AG); }  // so many of them are in use
+  static int keep() { return 14 + 2 * (gTaken - 1); }  // slots of `cars` left to others
   static constexpr float SIGHT = 300, GONE = 330, INF = 1e9f;
   static const uint32_t PARKED = 0x40000000;               // agents appear in the open no nearer than SIGHT; PARKED + index is the gen of a parked car
   enum Stage : uint8_t { T_DRIVE, T_HIT, T_BACK };         // on the lane; knocked off it, physics has the car; steering back to it

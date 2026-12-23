@@ -9,7 +9,7 @@ inline float Traffic::ahead(vec3 p, float t) {
 inline void Traffic::promote() {
   int other = 0;
   for (auto &v : cars.v) other += v.on && !slot[v.id];
-  const int room = std::max(0, VEH_MAX - KEEP - other), most = std::max(0, room - std::min(kerb, room / 3));
+  const int room = std::max(0, vehicleSlots() - keep() - other), most = std::max(0, room - std::min(kerb, room / 3));
   static std::vector<std::pair<float, int>> o;
   o.clear();
   for (int i = 0; i < AG; i++) {
@@ -48,9 +48,7 @@ inline void Traffic::promote() {
     if (left-- <= 0 || e.first >= 1e4f) break;
     Agent &a = ag[e.second];
     if (a.car >= 0) continue;
-    int free_ = 0;
-    for (auto &v : cars.v) free_ += !v.on;
-    if (free_ <= KEEP) break;
+    if (cars.vacant() <= keep()) break;
     if (a.at != tick) {
       move(e.second, (tick - a.at) * DT);
       a.at = tick;
@@ -95,7 +93,7 @@ inline void Traffic::parked() {
       else if (slot[v.id] < PARKED)
         moving++;
     }
-  const int room = std::max(0, VEH_MAX - KEEP - other), most = std::max(0, std::min(room - moving, std::max(room / 3, 6)));
+  const int room = std::max(0, vehicleSlots() - keep() - other), most = std::max(0, std::min(room - moving, std::max(room / 3, 6)));
   static std::vector<std::pair<float, int>> o;
   o.clear();
   for (int i : near_) {
@@ -140,9 +138,7 @@ inline void Traffic::parked() {
   for (size_t e = 0; e < o.size() && (int)e < most; e++) {
     Spot &k = spot[o[e].second];
     if (k.car >= 0 || o[e].first >= 70) continue;
-    int free_ = 0;
-    for (auto &v : cars.v) free_ += !v.on;
-    if (free_ <= KEEP) break;
+    if (cars.vacant() <= keep()) break;
     const vec3 p = k.p;
     const float R = VEH[k.kind].half.x;
     bool taken = false;

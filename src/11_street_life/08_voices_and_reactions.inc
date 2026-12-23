@@ -223,8 +223,8 @@
   // Somebody saw it, and somebody has a telephone.
   void report(vec3 at, float R, float share) {
     if (calling > 0) return;
-    for (int k = 0, i0 = r.i(NPC_N); k < NPC_N; k++) {
-      int i = (i0 + k) % NPC_N;
+    for (int k = 0, i0 = r.i(personSlots()); k < personSlots(); k++) {
+      int i = (i0 + k) % personSlots();
       Npc &n = npc[i];
       if (!up(n) || n.puppet || n.vendor || n.mode == M_COWER || n.mode == M_FIGHT || n.mode == M_SIT || n.look.hold || n.kit) continue;
       float d = len(n.p - at);

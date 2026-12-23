@@ -90,7 +90,7 @@ inline bool Traffic::put(int id, float s, bool open) {
     return fabsf(e.y) < 4 && fabsf(dot(e, d)) < sp.half.x + hx + 2.2f && fabsf(dot(e, rt)) < sp.half.z + hz + .35f;
   };
   int slot_ = -1;
-  for (int i = 0; i < AG; i++) {
+  for (int i = 0; i < agents(); i++) {
     const Agent &o = ag[i];
     if (!o.on) {
       if (slot_ < 0) slot_ = i;
@@ -265,7 +265,7 @@ inline void Traffic::coverage(bool now) {
       }
     }
   }
-  const float most = AG * .9f;
+  const float most = agents() * .9f;
   if (sum > most)
     for (auto &q : act) q.want *= most / sum;
 }
@@ -294,7 +294,7 @@ inline void Traffic::refill() {
       break;
     }
   }
-  Agent &a = ag[tick % AG];
+  Agent &a = ag[tick % agents()];
   if (!a.on || a.st != T_DRIVE) return;
   const float d = fromSeats(a.p);
   const bool clean = a.car < 0 || (!cars.v[a.car].mission && !cars.v[a.car].stolen);

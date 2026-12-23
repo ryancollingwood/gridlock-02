@@ -109,7 +109,7 @@ struct Lots {
         }
       } else if (h.gone) {
         if (d > 320) h.gone = false;
-      } else if (vec3 p; d < 125 && n < VEH_MAX - 12 && place(s, p)) {
+      } else if (vec3 p; d < 125 && n < vehicleSlots() - 12 && place(s, p)) {
         h.car = cars.spawn(s.kind, p, s.yaw);
         if (h.car >= 0) {
           h.gen = cars.v[h.car].gen;

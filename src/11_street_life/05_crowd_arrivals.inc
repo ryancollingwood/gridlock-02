@@ -138,7 +138,7 @@
     return false;
   }
   int slot() const {
-    for (int i = NPC_N; i-- > 0;)
+    for (int i = personSlots(); i-- > 0;)
       if (!npc[i].on) return i;
     return -1;
   }
@@ -184,9 +184,9 @@
     for (rIn = 74; rIn > 34 && mass(rIn) > 58; rIn -= 4) {
     }
     wantIn = std::min(60.f, mass(rIn));
-    for (rOut = 150; rOut > 90 && mass(rOut) - wantIn > FAR_N - 14; rOut -= 6) {
+    for (rOut = 150; rOut > 90 && mass(rOut) - wantIn > 320 - 14; rOut -= 6) {
     }
-    wantFar = std::min(FAR_N - 14.f, mass(rOut) - wantIn);
+    wantFar = std::min(320 - 14.f, mass(rOut) - wantIn);
     pool.clear();
     float sum = 0;
     for (auto &u : v)
