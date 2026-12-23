@@ -305,7 +305,7 @@ void Missions::vigil(float dt) {
       q->in.brk = 1;
       q->driver = DR_NONE;
       q->mission = false;
-      hero.heat = 0;
+      police.forgive();
       next(2);
       return;
     }

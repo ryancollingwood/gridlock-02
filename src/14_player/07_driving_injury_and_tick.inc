@@ -155,7 +155,7 @@
     hero.deadT = 0;
     hero.hp = 1;
     hero.armor = 0;
-    hero.heat = 0;
+    police.forgive();
     hero.stamina = 1;
     hero.cash -= std::min(hero.cash / 2, std::max(100L, std::min(500L, hero.cash / 10)));
     for (int i = 1; i < WP_N; i++) {

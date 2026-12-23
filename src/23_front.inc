@@ -847,7 +847,7 @@ void Saves::apply(const SaveData &d) {
   places.rageSum = 0;
   police.clear();
   hero.dead = hero.busted = false;
-  hero.deadT = hero.heat = hero.aim = 0;
+  hero.deadT = hero.aim = 0;
   hero.hp = hero.stamina = 1;
   hero.cash = d.cash;
   hero.armor = d.armor;

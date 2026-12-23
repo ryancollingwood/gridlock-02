@@ -89,7 +89,7 @@ void Missions::script(float dt) {
       } else if (st == 2) {
         if (fresh) {
           keep();
-          hero.heat = std::max(hero.heat, 1.f);
+          police.wantAtLeast(1);
           snd.play(SX_BELL, 1, 0, .7f);
           places.freebie = true;
           say(C_LOTT, "Attention. A customer is leaving WITHOUT VALIDATING. Security!");
@@ -484,7 +484,7 @@ void Missions::script(float dt) {
                                     "Four! My mother is waving from the window. Wave back, hon.", "One left. Make it count. Make it ACCORDION."};
           if (n <= 5) say(C_LORRAINE, w[n - 1]);
           snd.play(SX_CHEER, .5f);
-          if (cnt == 0) hero.heat = std::max(hero.heat, 1.f);
+          if (cnt == 0) police.wantAtLeast(1);
           num[0] += 10;
         }
         cnt = n;
@@ -601,7 +601,7 @@ void Missions::script(float dt) {
       } else if (st == 6) {
         if (fresh) {
           keep();
-          hero.heat = std::max(hero.heat, 2.f);
+          police.wantAtLeast(2);
           say(C_DOT, "Forty-one thousand. And he had MINTS, Bea. The good ones.");
           say(C_BEA, "Lose the policemen, dear. We tee off at bingo at four.");
           num[0] = 0;
@@ -748,7 +748,7 @@ void Missions::script(float dt) {
         if (num[4] == 0) {
           keep();
           num[4] = 1;
-          hero.heat = std::max(hero.heat, 1.f);
+          police.wantAtLeast(1);
           say(C_MURRAY, "It JINGLES! I can hear it from here! My lot, 45th Street. Turn SLOWLY, it's nine tons!");
         }
         gDash.meter = sat(c->health / .75f);
@@ -936,7 +936,7 @@ void Missions::script(float dt) {
           return;
         }
         tough(c, .5f, num[4]);
-        if (hero.heat < police.cap) hero.heat = std::min(police.cap, hero.heat + dt * (st == 2 ? .05f : .5f));
+        police.warm(st == 2 ? .05f : .5f, dt);
         for (int i = 1; i < 4; i++)
           if (Vehicle *e = veh(i))
             if (!e->wrecked)
@@ -953,7 +953,7 @@ void Missions::script(float dt) {
           if (num[5] == 0 && (!near2(AT_LIMO, hero.p, 38, 9) || t > 30)) {
             num[5] = 1;
             police.cap = CAP[cur];
-            hero.heat = std::max(hero.heat, 2.f);
+            police.wantAtLeast(2);
           }  // the hunt is on once he is out of the lot, whose only gate they would block
           for (int i = 1; i < 3; i++)
             if (num[5] > 0 && veh(i) && !(cnt >> i & 1)) {
@@ -1027,13 +1027,13 @@ void Missions::script(float dt) {
       } else if (st == 5) {
         if (fresh) {
           own = false;
-          hero.heat = 0;
+          police.forgive();
           snd.play(SX_CHEER, 1);
           gDash.say("SPLASH", "Officially, he drowned. Officially, so did the limousine.", 0xffc020, 4);
           say(C_LOTT, "He's gone. The deed is gone. It's all at the bottom of the... what do you mean, a FREEZER BAG?");
         }
         hero.healTo(.4f);
-        hero.heat = 0;
+        police.forgive();
         noGoal("Hold your breath");
         if (t > 7) {
           places.dip([this] {

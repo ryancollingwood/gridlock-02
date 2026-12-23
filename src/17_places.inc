@@ -684,7 +684,7 @@ struct Places {
       c.q = qaxis({0, 1, 0}, -s.yaw);
       c.v = c.w = {0, 0, 0};
       c.stolen = false;
-      hero.heat = 0;
+      police.forgive();
       mcam.yaw = s.yaw;
     }
     if (sprayT > 3.1f) {
@@ -709,7 +709,7 @@ struct Places {
         snd.play(SX_RELOAD, .6f, 0, .8f);
         break;
       case PU_BRIBE:
-        hero.heat = std::max(0.f, ceilf(hero.heat - .01f) - 1);
+        police.forgiveStar();
         snd.play(SX_STAR, .7f, 0, .8f);
         gDash.say("LOOK, SQUIRREL!", "One star forgets you", 0xffd84a, 2);
         break;
