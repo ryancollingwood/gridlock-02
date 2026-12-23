@@ -85,6 +85,7 @@
 #include "src/14b_skater_pose.inc"
 #include "src/14c_parked_lots.inc"
 #include "src/14d_puncture.inc"
+#include "src/14e_beats.inc"
 #include "src/15_replay.inc"
 #include "src/15a_stunts.inc"
 #include "src/16_traffic.inc"

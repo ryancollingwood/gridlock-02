@@ -1,5 +1,4 @@
 // ---- the board: deck with kicks and concave, grip, graphic, trucks, wheels ----
-static const float DECK_Y = .105f, BOARD_HALF = .405f;
 static void buildBoard(MB &m, vec4 graphic) {
   const int N = 26, K = 8;
   auto prof = [](float x) {

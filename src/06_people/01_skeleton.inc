@@ -6,7 +6,19 @@
 // ============================================================================
 
 static const float THIGH = .43f, SHIN = .42f, UARM = .28f, FARM = .27f, ANKLE = .082f;
+static const float DECK_Y = .105f, BOARD_HALF = .405f;  // the skateboard: height of the deck, half its length
 
+static float curve(const float (*t)[2], int n, float x) {  // smooth lookup in a table of (x, y)
+  if (x <= t[0][0]) return t[0][1];
+  for (int i = 1; i < n; i++)
+    if (x <= t[i][0]) {
+      float h = t[i][0] - t[i - 1][0], u = (x - t[i - 1][0]) / h;
+      auto sl = [&](int k) { return k <= 0 || k >= n - 1 ? 0.f : (t[k + 1][1] - t[k - 1][1]) / (t[k + 1][0] - t[k - 1][0]); };
+      float a = t[i - 1][1], b = t[i][1], ma = i == 1 ? (b - a) / h : sl(i - 1), mb = i == n - 1 ? (b - a) / h : sl(i), u2 = u * u, u3 = u2 * u;
+      return a * (2 * u3 - 3 * u2 + 1) + ma * h * (u3 - 2 * u2 + u) + b * (3 * u2 - 2 * u3) + mb * h * (u3 - u2);
+    }
+  return t[n - 1][1];
+}
 struct Look {
   vec3 skin, top, pants, shoe, hair, hat;
   int hatT = 0, topT = 0, hairT = 0, bag = 0;

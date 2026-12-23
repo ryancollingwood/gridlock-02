@@ -6,7 +6,7 @@
 // ============================================================================
 
 static Look crewOf(const Vehicle &c) {
-  if (c.s().cls == VC_CAR) return CarArt::crewLook(c.gen, c.driver);
+  if (c.s().cls == VC_CAR) return crewLook(c.gen, c.driver);
   VehS o;
   o.gen = c.gen;
   o.kind = (int16_t)c.kind;
