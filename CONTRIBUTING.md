@@ -22,9 +22,9 @@ A full build takes about 8 seconds, so there is no build system.
 
 ## How the source is laid out
 
-`gridlock.cpp` includes the 24 sections in `src/`, in order. A large section is a list of includes for the parts in its folder, each with a remark saying what is in it. To find something, read those lists or search `src/`.
+`gridlock.cpp` includes the sections in `src/`, in order. A letter, as in `14a_police_actions`, marks a section taken out of the numbered one before it; the numbers match the headings in the code. A large section is a list of includes for the parts in its folder, each with a remark saying what is in it. To find something, read those lists or search `src/`.
 
-- **It is all one compilation.** A part can use only what is included before it. Code that needs something later is declared early and defined later; for example, `Police` is declared in `src/12_police.inc` and its functions are in `src/14_player/`.
+- **It is all one compilation.** A part can use only what is included before it. Code that needs something later is declared early and defined later; for example, `Police` is declared in `src/12_police.inc` and its functions are in `src/14a_police_actions/`.
 - **Some parts are pieces of one struct**, marked `inside struct …`. They do not make sense alone, and editors may show false errors in them.
 - **Section files that list parts contain only includes.** Put code and comments in the parts.
 - To add a part, create the file and add its include line where it belongs. `tools/join.py` joins everything into one file and stops with an error if an included part is missing.

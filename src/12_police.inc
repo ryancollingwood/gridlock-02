@@ -1,7 +1,7 @@
 // ============================================================================
 //  12. POLICE AND ARMED PEOPLE
 //      Wanted stars, officers on foot and in cars, roadblocks, a helicopter,
-//      and the gangsters that missions call in. The code is in 14_player, parts 10 to 17.
+//      and the gangsters that missions call in. The code is in 14a_police_actions.
 // ============================================================================
 static const int LAW_N = NPC_ALL - NPC_N;
 enum ActorRole { AR_COP, AR_SWAT, AR_THUG };

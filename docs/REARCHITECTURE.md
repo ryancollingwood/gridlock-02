@@ -1,6 +1,6 @@
 # Plan: restructuring GRIDLOCK '02
 
-Status, 2026-12-23: **stages 0 and 1 are done.** Stage 2 has not started; its tasks are written out in [NEXT_STEPS.md](NEXT_STEPS.md). Measurements were made on commit `145bb97` unless noted. Background is in [ARCHITECTURE.md](ARCHITECTURE.md) and [FINDINGS.md](FINDINGS.md).
+Status, 2026-12-23: **stages 0 and 1 are done**, and so is the first task of stage 2, moving misplaced code. The tasks are written out in [NEXT_STEPS.md](NEXT_STEPS.md). Measurements were made on commit `145bb97` unless noted. Background is in [ARCHITECTURE.md](ARCHITECTURE.md) and [FINDINGS.md](FINDINGS.md).
 
 ## Recommendation
 
@@ -17,7 +17,7 @@ The aim is code that is easy to find your way around and safe to change. Faster 
 | The fingerprint notices a 0.001% change in gravity within two simulated seconds | It is sensitive enough to rely on |
 | `hero` is used about 1,190 times in 15 of 24 sections, and assigned directly 59 times outside the player's own parts | The player's state is the main tangle |
 | Missions, pickups and traffic use the recorder, the replay or the cameras directly. The menus (`front`) are **not** used by lower layers; an earlier version of this table said so because it counted local variables of the same name | Some gameplay depends on presentation, but less than first thought |
-| 42 `Police` methods sit in the player section | Some code is simply in the wrong place |
+| 42 `Police` methods sat in the player section | Some code was simply in the wrong place; it has since been moved |
 | The world section is 23,000 lines, nearly a third of the file, almost all of it one struct (`Kit`, 22,301 lines) | It needs its own approach, below |
 
 Usage counts come from a text search. Short names such as `R` and `W` are also used for local variables, so treat the counts as approximate.

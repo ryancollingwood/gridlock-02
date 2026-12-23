@@ -1,6 +1,6 @@
 # Next steps
 
-Stages 0 and 1 of the [plan](REARCHITECTURE.md) are done. These are the tasks for stage 2, written so that each can be picked up on its own. Read [CONTRIBUTING.md](../CONTRIBUTING.md) first.
+Stages 0 and 1 of the [plan](REARCHITECTURE.md) are done. These are the tasks for stage 2, of which the first is done. They are written so that each can be picked up on its own. Read [CONTRIBUTING.md](../CONTRIBUTING.md) first.
 
 **For every task:** one small change per commit, and `tests/compare.sh` must report no difference unless the task says otherwise.
 
@@ -12,7 +12,7 @@ Stages 0 and 1 of the [plan](REARCHITECTURE.md) are done. These are the tasks fo
 
 | Task | Size | Needs |
 | --- | --- | --- |
-| 1. Move misplaced code | Small | |
+| ~~1. Move misplaced code~~ done | | |
 | 2. Remove unused code, fix `fov` | Small | |
 | 3. Give the player's state one owner | Medium | |
 | 4. Stop gameplay from depending on replays and cameras | Medium | 1 |
@@ -22,24 +22,9 @@ Stages 0 and 1 of the [plan](REARCHITECTURE.md) are done. These are the tasks fo
 
 Tasks 1 to 3 are worth doing even if you stop there.
 
-## 1. Move misplaced code
+## 1. Move misplaced code: done
 
-These parts are in a folder that does not describe them:
-
-| Part | Contains | Belongs with |
-| --- | --- | --- |
-| `14_player/10_…` to `17_…` | What the police and gangsters do | Police |
-| `14_player/18_skater_pose.inc` | `Skater::animate` | Skating |
-| `14_player/19_harbour.inc`, `20_parked_lots.inc` | Boats, parked lots | The world |
-| `15_replay/07_…` to `09_…` | Cars hitting people, bike tricks, stunt rewards: all gameplay | A section of their own |
-| `11_street_life/15_traffic_state.inc` | `struct Traffic` | Traffic |
-| `07_vehicles/16_…` to `19_…`, `25_…`, `26_…` | `Snap`, `Hero`, effects, messages, limp bodies, poses | Sections of their own |
-
-**Keep the order of the text.** These functions stand where they do because they use things defined before them. So do not move the police functions up into `12_police.inc`. Give them a new section file and include it from `gridlock.cpp` at the same point.
-
-`Police::tyres` (`14_player/16_tyre_punctures.inc`) is a rule for every vehicle, not only for the police. Moving it out of `Police` changes code, so do that in its own commit.
-
-**Done when** `tests/compare.sh` says the compiled programs are identical, and comments that name moved files are correct.
+Police functions, the skater's pose, the harbour and parked lots, stunts, the shared state (`Snap`, `Hero`, effects, messages), bikes, vehicle collision and limp bodies now have sections of their own, marked with a letter. The order of the text did not change, so neither did the program.
 
 ## 2. Remove unused code, fix `fov`
 
@@ -66,7 +51,7 @@ Do not invent a general setter for each field; that would hide the problem rathe
 To find them:
 
 ```sh
-grep -rnE '\bhero\.\w+(\[[^]]*\])? *(=[^=]|\+=|-=|\*=|\+\+|--)' src | grep -v 'src/14_player/0'
+grep -rnE '\bhero\.\w+(\[[^]]*\])? *(=[^=]|\+=|-=|\*=|\+\+|--)' src | grep -v 'src/14_player/'
 ```
 
 The count is from that search. It misses changes made through a reference or a function call.
@@ -77,7 +62,7 @@ The count is from that search. It misses changes made through a reference or a f
 
 | Where | What it does | Why it matters |
 | --- | --- | --- |
-| `15_replay/07_cars_against_people.inc`, `16_traffic/03_traffic_tick.inc` | Look up where people stood in the last **recorded** picture | The game cannot run without the recorder |
+| `15a_stunts/01_cars_against_people.inc`, `16_traffic/03_traffic_tick.inc` | Look up where people stood in the last **recorded** picture | The game cannot run without the recorder |
 | `Traffic::seen`, `16_traffic/02_population.inc` | Uses the camera's position to decide where cars may appear | Traffic depends on where you look; with two players there is no single camera |
 | `18_missions/`, `17_places.inc` | Turn the camera directly (`mcam.yaw`, `cam.yaw`) | Gameplay reaches up into presentation |
 | `18_missions/07_job_scripts.inc`, `17_places.inc` | Set the replay range themselves | The same |
@@ -91,7 +76,7 @@ Give the simulation its own copy of the last tick's positions, pass the viewer's
 The draw functions already work mainly from `Snap`, but they sit inside the same structs as the rules. Move them out one struct at a time, easiest first:
 
 1. `Player`: `makeGuns`, `draw`, `sight` (`14_player/09_player_drawing.inc`)
-2. `Police::draw` (`14_player/17_police_tick_and_drawing.inc`)
+2. `Police::draw` (`14a_police_actions/08_tick_and_drawing.inc`)
 3. `Garage::draw` (`09_crash/13_vehicle_drawing.inc`)
 4. `Places::draw` (`17_places.inc`), and the drawing in `Missions` and its cast
 5. `Life::draw` (`11_street_life/14_crowd_tick_and_drawing.inc`)
@@ -101,7 +86,7 @@ Traps:
 - **`bikeWrite` changes state while writing a snapshot** (`09_crash/11_bike_tick_and_snapshot.inc`). It also runs from `bikeSnap`, so calling it more or less often changes the result.
 - **Poses are used by the simulation too:** the player's snapshot calls `riderSkel` from `09_crash/12_riders.inc`. Separate the poses from the drawing there first.
 - **`tearOff` takes the size of a broken part from drawing data** (`carArt`, `09_crash/03_wreckage.inc`).
-- **`Fx` does both jobs** (`07_vehicles/18_particle_effects.inc`): `sim` writes into the renderer's puddles and `emitQuads` empties its own list.
+- **`Fx` does both jobs** (`07a_shared_state/03_particle_effects.inc`): `sim` writes into the renderer's puddles and `emitQuads` empties its own list.
 
 **Done when** no simulation file mentions the renderer `R`, and the scenes compare as the same.
 

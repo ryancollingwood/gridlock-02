@@ -64,7 +64,7 @@ Times are simulated seconds. "Random play" means random key presses, with telepo
 
 - `09_crash/04_impulses.inc`, null `b`: `h.level` is set only for contacts between two cars, so `b` exists.
 - `09_crash/10_bike_rails_and_walls.inc`, uninitialised rail index: `findRail` returns true only after filling in its result.
-- `14_player/11_police_fighting.inc`, uninitialised `net`: it is a reference to `life.net`, captured by a lambda.
+- `14a_police_actions/02_fighting.inc`, uninitialised `net`: it is a reference to `life.net`, captured by a lambda.
 
 ### Repeating the runtime checks
 

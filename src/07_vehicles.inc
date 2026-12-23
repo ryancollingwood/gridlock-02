@@ -13,14 +13,3 @@
 #include "07_vehicles/13_car_wheels.inc"  // tyres and wheel styles
 #include "07_vehicles/14_car_art.inc"  // CarArt: finished car meshes on the GPU; seated drivers
 #include "07_vehicles/15_garage.inc"  // Garage: the pool of all vehicles (global cars)
-#include "07_vehicles/16_world_snapshot.inc"  // Snap: one instant of the world; mixSnap() blends two
-#include "07_vehicles/17_hero.inc"  // Hero: the player as other systems see them; weapons
-#include "07_vehicles/18_particle_effects.inc"  // Fx: sparks, smoke, fire, tyre marks, contact shadows
-#include "07_vehicles/19_player_messages.inc"  // Dash: radar blips, objectives and messages to the player
-#include "07_vehicles/20_bike_geometry.inc"  // BikeGeo and BikeRig: where the parts of a bike are
-#include "07_vehicles/21_bike_kit.inc"  // BikeKit: tubes, wheels, chains, levers; printed stickers
-#include "07_vehicles/22_sportbike_and_chopper.inc"  // inside struct BikeArt: init(), sports bike, chopper
-#include "07_vehicles/23_scooter_and_bmx.inc"  // inside struct BikeArt: scooter, BMX, draw()
-#include "07_vehicles/24_vehicle_collision.inc"  // bodies to bump into, stand on and shoot at
-#include "07_vehicles/25_ragdoll.inc"  // Ragdoll: limp bodies and getting up again
-#include "07_vehicles/26_npc_poses.inc"  // npcSkel(): the pose of anybody in Snap::npc

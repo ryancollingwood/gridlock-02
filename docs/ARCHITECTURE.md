@@ -21,15 +21,24 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 4 | The map | [`04_map.inc`](../src/04_map.inc) |  | `RoadMap gMap`, blocks, roads, lanes, signals, terrain |
 | 5 | The world | [`05_world.inc`](../src/05_world.inc) | 50 | `Kit` (builds geometry), `Tile`, `World W`, `EventBus gEvents` |
 | 6 | Characters | [`06_people.inc`](../src/06_people.inc) | 9 | `Skel`, `Look`, skinning, poses, clips |
-| 7 | Vehicles | [`07_vehicles.inc`](../src/07_vehicles.inc) | 26 | `VehSpec`, `Vehicle`, `Garage cars`, `Snap`, `Hero hero`, `Fx fx`, `Dash gDash` |
+| 7 | Vehicles | [`07_vehicles.inc`](../src/07_vehicles.inc) | 15 | `VehSpec`, `Vehicle`, `Garage cars`, `CarArt` |
+| 7a | Shared state | [`07a_shared_state.inc`](../src/07a_shared_state.inc) | 4 | `Snap`, `Hero hero`, `Fx fx`, `Dash gDash` |
+| 7b | Motorcycles and BMX | [`07b_bikes.inc`](../src/07b_bikes.inc) | 4 | `BikeGeo`, `BikeRig`, `BikeArt` |
+| 7c | Vehicles as obstacles | [`07c_vehicle_collision.inc`](../src/07c_vehicle_collision.inc) |  | what to bump into, stand on and shoot at |
+| 7d | Bodies | [`07d_bodies.inc`](../src/07d_bodies.inc) | 2 | `Ragdoll`, `npcSkel` |
 | 8 | Audio | [`08_audio.inc`](../src/08_audio.inc) | 14 | `Foley`, `Noises`, `Band`, `Radio`, `Mixer`, `Audio snd`, `Ears ears` |
 | 9 | Driving and crashing | [`09_crash.inc`](../src/09_crash.inc) | 13 | `Shell`, `Contacts`, `Crash crash`, `BikeSim` |
 | 10 | Computer drivers | [`10_drivers.inc`](../src/10_drivers.inc) |  | `Streets streets`, `Pilot` |
-| 11 | Street life | [`11_street_life.inc`](../src/11_street_life.inc) | 15 | `WalkNet`, `Life life`, the `Traffic` declaration |
-| 12 | Police and armed people | [`12_police.inc`](../src/12_police.inc) |  | `Actor`, `Squad`, `Police police` |
+| 11 | Street life | [`11_street_life.inc`](../src/11_street_life.inc) | 14 | `WalkNet`, `Life life` |
+| 11a | Traffic, declared | [`11a_traffic_state.inc`](../src/11a_traffic_state.inc) |  | `Traffic traffic`; its functions are in 16 |
+| 12 | Police and armed people | [`12_police.inc`](../src/12_police.inc) |  | `Actor`, `Squad`, `Police police`; its functions are in 14a |
 | 13 | Skating | [`13_skating.inc`](../src/13_skating.inc) |  | `Skater sk8`, `DT` |
-| 14 | The player | [`14_player.inc`](../src/14_player.inc) | 20 | `Player player`; most `Police` functions are here too, in parts 10 to 17 |
-| 15 | Replay and camera | [`15_replay.inc`](../src/15_replay.inc) | 9 | `Recorder recd`, `Replay replay`, `ChaseCam cam`, `ModeCam mcam` |
+| 14 | The player | [`14_player.inc`](../src/14_player.inc) | 9 | `Player player` |
+| 14a | What the police do | [`14a_police_actions.inc`](../src/14a_police_actions.inc) | 8 | `Police` functions |
+| 14b | Skater pose | [`14b_skater_pose.inc`](../src/14b_skater_pose.inc) |  | `Skater::animate` |
+| 14c | Harbour and parked lots | [`14c_harbour_and_lots.inc`](../src/14c_harbour_and_lots.inc) | 2 | `Harbor`, `Lots` |
+| 15 | Replay and camera | [`15_replay.inc`](../src/15_replay.inc) | 6 | `Recorder recd`, `Replay replay`, `ChaseCam cam`, `ModeCam mcam` |
+| 15a | Stunts | [`15a_stunts.inc`](../src/15a_stunts.inc) | 3 | `Garage::people`, bike tricks, `Moments` |
 | 16 | Traffic | [`16_traffic.inc`](../src/16_traffic.inc) | 9 | `Traffic` functions |
 | 17 | Things to find | [`17_places.inc`](../src/17_places.inc) |  | `Places places`, pickups, stunt jumps |
 | 18 | Missions | [`18_missions.inc`](../src/18_missions.inc) | 9 | `DEF` (the job table), `Missions missions` |
@@ -63,7 +72,7 @@ All in `24_game.inc`. `main` → `Window::run`:
 
 ### Rules to keep when changing things
 
-- **`Snap` (`07_vehicles/16_world_snapshot.inc`) is the boundary between simulation and drawing.** Live view and replay both draw from it. Anything that moves and must appear in replays belongs there. `Recorder` static-asserts the order of its arrays.
+- **`Snap` (`07a_shared_state/01_world_snapshot.inc`) is the boundary between simulation and drawing.** Live view and replay both draw from it. Anything that moves and must appear in replays belongs there. `Recorder` static-asserts the order of its arrays.
 - **Events last one tick.** Push with `gEvents.push`; read `gEvents.last`, never `now`. The queue drops events past 256 per tick.
 - **Vehicle slots are reused.** Keep the index together with `gen` and check both. `VEH_MAX` is 72 and `Garage::spawn` returns -1 when full.
 - **Indices into `W.sol`, `W.rails` and `W.props` are valid only while their tile is loaded.**
@@ -111,7 +120,7 @@ Metres; x is east, z is south, y is up. 47th Street is z = 0. Manhattan covers 3
 | What happens in a job | `Missions::script` in `18_missions/07_job_scripts.inc` |
 | Vehicle handling | `VEH` in `07_vehicles/01_vehicle_specs.inc` and `Feel` in `09_crash/01_hulls_and_contacts.inc` |
 | Key bindings | `mapKey` in `24_game.inc` and `enum Key` in `01_core.inc` |
-| Wanted level | `Police::watch` in `14_player/12_police_wanted_level.inc`, and `Police::raise` |
+| Wanted level | `Police::watch` in `14a_police_actions/03_wanted_level.inc`, and `Police::raise` |
 | Pickups | `PICKS` and `Places` in `17_places.inc` |
 | Radio stations | `ST_NAME` and `Band` in `08_audio/08_station_tunes.inc` |
 

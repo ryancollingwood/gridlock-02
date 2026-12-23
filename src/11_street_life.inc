@@ -12,4 +12,3 @@
 #include "11_street_life/12_pigeons.inc"  // inside struct Life: where flocks settle and how they fly up
 #include "11_street_life/13_distant_crowd.inc"  // inside struct Life: far figures, promotion to people and back
 #include "11_street_life/14_crowd_tick_and_drawing.inc"  // inside struct Life: step, write to the snapshot, draw
-#include "11_street_life/15_traffic_state.inc"  // struct Traffic: fields and declarations, the code is in 16_traffic
