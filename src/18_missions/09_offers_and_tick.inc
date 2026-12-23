@@ -205,8 +205,8 @@ void Missions::step(float dt) {
         begin(failed, true, true);
     }
   }
-  police.cap = cur < 0 ? 5.f : 0.f;
-  police.grip = 1;
+  police.his().cap = cur < 0 ? 5.f : 0.f;
+  police.his().grip = 1;
   traffic.ease = cur == STREET ? .2f : cur == TAXI || cur == VIGIL ? .45f : 1.f;
   fresh = enter;
   enter = false;
@@ -218,7 +218,7 @@ void Missions::step(float dt) {
     side(dt);
   else
     idle(dt);
-  if (police.cap <= 0 && gSeat->hero.heat > 0) police.clear();
+  if (police.his().cap <= 0 && gSeat->hero.heat > 0) police.clear();
   if (face && gSeat->dash.goalOn && !talking()) {
     face = false;
     look(gSeat->dash.goal);

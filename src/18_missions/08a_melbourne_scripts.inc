@@ -250,8 +250,8 @@ void Missions::questStep(float dt) {
   const QuestDef &d = QUESTS[quest];
   const QuestPlan &P = plan;
   const int n = (int)P.at.size();
-  police.cap = st >= 2 ? CAP[quest] : 0;
-  police.grip = 3;
+  police.his().cap = st >= 2 ? CAP[quest] : 0;
+  police.his().grip = 3;
   traffic.ease = EASE[quest];
   nurse(.45f);
   auto intro = [&](std::vector<Beat> b) {

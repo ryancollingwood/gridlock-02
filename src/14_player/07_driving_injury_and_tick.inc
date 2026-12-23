@@ -171,7 +171,7 @@
       gSeat->hero.ammo[i] = 0;
     }
     gSeat->hero.weapon = WP_FISTS;
-    W.stream(q.p, {0, 0, 0}, true);
+    if (gTaken == 1 || !tileReady(q.p)) W.stream(q.p, {0, 0, 0}, true);  // with several players it is there already: see Game::whereabouts
     vec3 p = freeNear(q.p, q.p.y + 1.2f);
     toFoot(p, q.yaw);
     board = true;

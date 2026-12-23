@@ -14,6 +14,7 @@ struct Actor {  // slot k is person NPC_N + k for everybody else (life.npc, Snap
     FLEE
   };  // walking his round or standing about; after the player; back to his car; keeping to a spot and shooting from there; running for his life
   bool on = false, hostile = false, out = false;
+  int prey = 0;  // seat number of the player he has to do with: see Police::pick
   int id = 0, role = AR_COP, job = BEAT, unit = -1, weapon = WP_PISTOL, rag = -1, turn = 0, blow = 0, shots = 0,
       block = -1;  // out: he will not get up again. unit: the car he belongs to. turn: which way round he goes about an obstacle
   vec3 p, v, post, dir, at;
@@ -28,6 +29,7 @@ struct Actor {  // slot k is person NPC_N + k for everybody else (life.npc, Snap
 struct Squad {  // a car with people in it who act together
   enum Task { PATROL, CHASE, BLOCK, LEAVE, CROOK, ANSWER };
   bool on = false, law = true, boots = false;
+  int prey = 0;  // as in Actor
   int car = -1, crew = 2, task = CHASE, rank = 0, weapon = WP_PISTOL, foe = -1;
   uint32_t gen = 0;
   Pilot pilot;
@@ -37,12 +39,30 @@ struct Squad {  // a car with people in it who act together
 };
 struct Chopper {
   bool on = false, down = false;
+  int prey = 0;
   vec3 p, v, beam, via;
   quat q;
   float yaw = 0, hp = 1, rotor = 0, t = 0, think = 0, fire = 3;
 };
+// What the police know about one player, and what they have in store for him. How much he is wanted is Hero::heat.
+struct Hunt {
+  struct Report {
+    float t, stars;
+    int least;
+    vec3 p;
+  };
+  std::vector<Report> calls;
+  vec3 last, heroV;
+  float unseen = 0, evade = 0, shown = 0, armed = 0, fought = 0, crimeT[4] = {}, spawnT = 0, blockT = 12, heliT = 0, rankT = 0, hurtT = 0, hp0 = 1, talkT = 0,
+        beatT = 0;
+  uint32_t known = 0;
+  int shooters = 0, melee = 0, quick = 0;
+  float cap = 5, grip = 1;  // last: where he was last seen; unseen: seconds ago; evade: 0..1 of the way to being forgotten; armed, fought: seconds left of "he
+                            // has a gun", "he hits back"; known: the car they look for; quick: cars that come at once, after them a lost one takes its time to
+                            // be replaced. Set by a running job every tick: cap: no more stars than this; grip: how many times longer an arrest takes
+};
 struct Police {
-  static const int UNITS = 14, STRIPS = 4;
+  static const int UNITS = 28, STRIPS = 4;
   Actor a[LAW_N];
   Squad u[UNITS];
   Ragdoll rag[RAG_ALL - RAG_N];
@@ -51,24 +71,18 @@ struct Police {
   LawS::Strip strip[STRIPS];
   float stripT[STRIPS] = {};
   Rng r{9111};
-  Look faces[64];
+  Look faces[64];  // looks by person number, so that a replay can still show who has left
+  Hunt hunt[SEATS];
+  uint32_t marked = 1;  // whom gangsters are after: a bit for each seat
   int ids = 0;
-  struct Report {
-    float t, stars;
-    int least;
-    vec3 p;
-  };
-  std::vector<Report> calls;
-  vec3 last, heroV;
-  float unseen = 0, evade = 0, shown = 0, armed = 0, fought = 0, crimeT[4] = {}, spawnT = 0, blockT = 12, heliT = 0, rankT = 0, crookT = 140, answerT = 0,
-        hurtT = 0, hp0 = 1, talkT = 0, beatT = 0;
-  uint32_t known = 0;
-  int shooters = 0, melee = 0, quick = 0;
+  float crookT = 140, answerT = 0;
   long tick = 0;
-  float cap = 5, grip = 1;  // faces: looks by person number, so that a replay can still show who has left. last: where he was last seen; unseen: seconds ago;
-                            // evade: 0..1 of the way to being forgotten; armed, fought: seconds left of "he has a gun", "he hits back"; known: the car they
-                            // look for; quick: cars that come at once, after them a lost one takes its time to be replaced. Set by a running job every tick:
-                            // cap: no more stars than this; grip: how many times longer an arrest takes
+
+  // Officers, cars and the helicopter each deal with one player at a time, their prey, and act during his turn: gSeat is he, and his() what is known about him.
+  Hunt &his() { return hunt[gSeat->no()]; }
+  int pick(vec3 p, int now, bool law) const;                                 // the player whom somebody at p should deal with; now: the one he has
+  static int units() { return std::min((int)UNITS, 14 + 2 * (gTaken - 1)); }  // so many cars and officers the whole city can send
+  static int officers() { return std::min(LAW_N, 26 + 4 * (gTaken - 1)); }
 
   // ---- for everyone else ----
   void init() {
@@ -79,7 +93,7 @@ struct Police {
   void crime(
       float stars, int least, vec3 p,
       bool certain = false);  // something the law minds: adds stars (fewer the more there are), at least `least`, if anybody saw it; certain: no witness needed
-  void raise(float stars, int least) { gSeat->hero.heat = std::max(gSeat->hero.heat, std::min(cap,
+  void raise(float stars, int least) { gSeat->hero.heat = std::max(gSeat->hero.heat, std::min(his().cap,
       std::max(gSeat->hero.heat + stars / (1 + .45f * gSeat->hero.heat), least - .7f))); }
   void clear();  // resprayed, changed, forgiven: nobody looks for him any more
   // The wanted level (Hero::heat, 0..5 stars) changes only here. These change the number alone; watch() sees it on its next turn and, at zero, clears the rest.
@@ -87,7 +101,7 @@ struct Police {
   void forgiveStar() { gSeat->hero.heat = std::max(0.f, ceilf(gSeat->hero.heat - .01f) - 1); }
   void wantAtLeast(float stars) { gSeat->hero.heat = std::max(gSeat->hero.heat, stars); }  // whatever cap says
   void warm(float rate, float dt) {
-    if (gSeat->hero.heat < cap) gSeat->hero.heat = std::min(cap, gSeat->hero.heat + dt * rate);
+    if (gSeat->hero.heat < his().cap) gSeat->hero.heat = std::min(his().cap, gSeat->hero.heat + dt * rate);
   }  // more and more wanted, stars per second
   void resume(float stars) { gSeat->hero.heat = stars; }  // back to how things stood when a job was saved
   int thug(vec3 p, float yaw, int weapon, const Look &k, bool hostile = true,
@@ -133,6 +147,7 @@ struct Police {
   void drive(int i, float dt);
   void getOut(int i);
   void dispatch(float dt);
+  void elsewhere(float dt);
   bool spot(float r0, float r1, int side, vec3 &p, float &yaw);
   bool adopt();
   int room();
@@ -142,6 +157,8 @@ struct Police {
   void stroll(Actor &n, float d, float dt);
   void spikes(float dt);
   void fly(float dt);
+  void recover(float dt);
+  void blips();
   int insiders(int i) const {
     int n = 0;
     for (auto &q : a) n += q.on && !q.out && q.unit == i;

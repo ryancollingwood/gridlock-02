@@ -64,7 +64,7 @@ void Police::brawl(int k, vec3 h, float d, float dt) {
     if (t0 < at && n.swing >= at && d < reach + .45f && fabsf(gSeat->hero.p.y - n.p.y) < 1.1f && !gSeat->hero.dead && gSeat->hero.mode != PM_CAR) {
       float hurt = bat ? .085f : n.blow == 2 ? .06f : .035f;
       gSeat->hero.hurt(hurt * (n.role == AR_THUG ? 1.f : .8f));
-      hurtT = 0;
+      his().hurtT = 0;
       gSeat->player->shake = std::max(gSeat->player->shake, .16f);
       snd.play(SX_PUNCH, .8f, 0, bat ? .8f : r.r(.95f, 1.1f));
       gEvents.push(EV_PUNCH, h + vec3{0, 1.3f, 0}, 1, gSeat->ped(), n.role == AR_THUG ? DR_GANG : DR_COP);
@@ -77,8 +77,8 @@ void Police::brawl(int k, vec3 h, float d, float dt) {
     }
     return;
   }
-  const bool mine = melee < 2;
-  if (d < 6) melee += mine;
+  const bool mine = his().melee < 2;
+  if (d < 6) his().melee += mine;
   vec3 ring = h - turned(e, sinf(gTime * .35f + k * 2.4f) * 1.0f) * (mine ? reach * .85f : 2.7f);
   n.yaw = lerpAng(n.yaw, atan2f(e.z, e.x), 1 - expf(-(d < 4 ? 9 : 0) * dt));
   go(n, d > 4 ? h : ring, d > 4 ? (n.role == AR_THUG ? 5.4f : 5.7f) : mine ? 3 : 1.8f, dt, d > 4);
@@ -140,8 +140,8 @@ void Police::shootout(int k, vec3 h, float d, float dt) {
   n.pitch = damp(n.pitch, atan2f(m.y - eye(n).y + .1f, std::max(1.f, d)), 9, dt);
   n.at = m;
   n.fire -= dt;
-  if (n.aim > .85f && n.fire <= 0 && shooters < most[std::min(5, gSeat->hero.stars())] + (n.role == AR_THUG) && !gSeat->hero.dead && !gSeat->hero.busted &&
-      gSeat->hero.mode != PM_RAGDOLL) {
+  if (n.aim > .85f && n.fire <= 0 && his().shooters < most[std::min(5, gSeat->hero.stars())] + (n.role == AR_THUG) && !gSeat->hero.dead &&
+      !gSeat->hero.busted && gSeat->hero.mode != PM_RAGDOLL) {
     n.open = lineFree(eye(n) - vec3{0, .24f, 0}, m, NPC_N + k);
     if (!n.open) {
       n.fire = .4f;
@@ -156,7 +156,7 @@ void Police::shootout(int k, vec3 h, float d, float dt) {
       if (n.block >= 0 && r.chance(.5f)) n.duck = r.r(.9f, 1.7f);
     }
   }
-  if (n.fire < 1.0f && n.aim > .5f && n.open) shooters++;
+  if (n.fire < 1.0f && n.aim > .5f && n.open) his().shooters++;
 }
 
 // His round: along the pavement, now and then a stop to look about. Never over the road, and never standing in it.
@@ -240,8 +240,8 @@ void Police::act(int k, float dt) {
       n.sees = d < (law ? 32.f + 4 * gSeat->hero.stars() : 60.f) && W.clear(eye(n), h + vec3{0, 1.1f, 0});
       if (n.sees) {
         n.lost = 0;
-        bool odd = gSeat->hero.riding() && gSeat->hero.veh >= 0 && known != cars.v[gSeat->hero.veh].gen + 1;
-        if (law && wantd && (!odd || d < 14 || unseen < 1)) spotted();
+        bool odd = gSeat->hero.riding() && gSeat->hero.veh >= 0 && his().known != cars.v[gSeat->hero.veh].gen + 1;
+        if (law && wantd && (!odd || d < 14 || his().unseen < 1)) spotted();
       }
     }
     if (d > 115 && ::unseen(n.p, 30)) {
@@ -311,8 +311,8 @@ void Police::act(int k, float dt) {
         stroll(n, d, dt);
     } else {
       const int st = law ? gSeat->hero.stars() : 0;
-      const bool deadly = n.gun() && (law ? st >= 3 || (armed > 0 && st >= 2) : true), moving = gSeat->hero.riding() && hv > 5.5f;
-      vec3 to = n.sees || !law || unseen < 1.5f ? h : last;
+      const bool deadly = n.gun() && (law ? st >= 3 || (his().armed > 0 && st >= 2) : true), moving = gSeat->hero.riding() && hv > 5.5f;
+      vec3 to = n.sees || !law || his().unseen < 1.5f ? h : his().last;
       Squad *m = n.unit >= 0 ? &u[n.unit] : nullptr;
       if (m && m->on && n.job == Actor::HUNT && ((moving && d > 14) || d > 60)) {
         n.job = Actor::BOARD;
@@ -323,7 +323,7 @@ void Police::act(int k, float dt) {
         n.job = Actor::FLEE;
         say(n, "I'm outta here!");
       }
-      const bool down = gSeat->hero.mode == PM_RAGDOLL || gSeat->hero.hp < .22f, grab = law && (!deadly || (down && d < 7)) && !(fought > 0 && !down &&
+      const bool down = gSeat->hero.mode == PM_RAGDOLL || gSeat->hero.hp < .22f, grab = law && (!deadly || (down && d < 7)) && !(his().fought > 0 && !down &&
           gSeat->hero.mode != PM_CAR);
       if (law && !deadly && !grab) {
         int w = n.weapon;
@@ -372,7 +372,7 @@ void Police::act(int k, float dt) {
             told++;
             gSeat->dash.hint("Keep moving or you get cuffed", 1.6f);
           }
-          if (n.hold > (car ? st < 2 ? 2.6f : st < 3 ? 2.f : 1.5f : st < 2 ? 1.4f : 1.15f) * grip) bust();
+          if (n.hold > (car ? st < 2 ? 2.6f : st < 3 ? 2.f : 1.5f : st < 2 ? 1.4f : 1.15f) * his().grip) bust();
         } else
           n.hold = std::max(0.f, n.hold - dt * 2);
       }

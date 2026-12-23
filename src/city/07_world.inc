@@ -311,7 +311,8 @@ struct World {
   struct Place {
     vec3 p, v;
   };
-  std::vector<Place> all;  // where the players are, the one at this screen first; empty while he is alone. stream() keeps the tiles around all of them
+  // Where the players are and soon will be, the one at this screen first; empty while he is alone.
+  std::vector<Place> all;  // stream() keeps the tiles around all of them
   void upload(Tile &t);
   void prepare(Tile &t) const;  // everything a worker can do for a tile without touching the World
   void commit(Tile &t);

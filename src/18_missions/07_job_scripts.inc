@@ -5,11 +5,11 @@ void Missions::script(float dt) {
   // needs some road.
   static const float CAP[DEF_N] = {0, 1, 1, 0, 0, 0, 1, 2, 2, 0, 0, 4}, GRIP[DEF_N] = {1, 6, 5, 1, 1, 1, 3, 6, 6, 1, 1, 5},
                      EASE[DEF_N] = {1, .45f, .5f, .45f, .4f, 1, 1, .45f, .4f, .35f, 1, .45f};
-  police.cap = (cur == 1 && st != 2) || (cur == 2 && (st < 2 || (st == 2 && t < 15))) || (cur == 7 && (st < 5 || num[2] > 0)) ||
+  police.his().cap = (cur == 1 && st != 2) || (cur == 2 && (st < 2 || (st == 2 && t < 15))) || (cur == 7 && (st < 5 || num[2] > 0)) ||
                        (cur == 8 && (st < 3 || num[4] > 1)) || (cur == 11 && (st < 2 || (st == 2 && num[5] == 0) || (st == 4 && num[2] > 0)))
                    ? 0.f
                    : CAP[cur];
-  police.grip = GRIP[cur];
+  police.his().grip = GRIP[cur];
   traffic.ease = (cur == 4 && gSeat->hero.p.x < -300) || (cur == 9 && gSeat->hero.p.x < -60) ? .1f : EASE[cur];
   const vec3 yellow = rgb(0xf5c518), boot = rgb(0xe0b010);
   nurse(cur == 11 ? .18f : cur == 4 || cur == 9 ? .3f : .45f);
@@ -953,7 +953,7 @@ void Missions::script(float dt) {
           need(2, VK_VAN, {80, 1, 74}, -PI / 2, yellow);
           if (num[5] == 0 && (!near2(AT_LIMO, gSeat->hero.p, 38, 9) || t > 30)) {
             num[5] = 1;
-            police.cap = CAP[cur];
+            police.his().cap = CAP[cur];
             police.wantAtLeast(2);
           }  // the hunt is on once he is out of the lot, whose only gate they would block
           for (int i = 1; i < 3; i++)

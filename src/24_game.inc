@@ -175,8 +175,10 @@ struct Game {
   }
   static void whereabouts() {  // tells the city whom to load for
     W.all.clear();
-    if (gTaken > 1)
-      for (Seat &s : seats()) W.all.push_back({s.hero.p, s.hero.v});
+    if (gTaken == 1) return;
+    for (Seat &s : seats()) W.all.push_back({s.hero.p, s.hero.v});
+    for (Seat &s : seats())  // where he will wake up: loaded while he lies there, or everybody would have to wait for it
+      if (s.hero.dead || s.hero.busted) W.all.push_back({Player::refuge(s.hero.p, s.hero.busted).p, {0, 0, 0}});
   }
   // Lets one more person in, on foot near p. Returns the seat, or nullptr when all are taken.
   static Seat *join(vec3 p) {

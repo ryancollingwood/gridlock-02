@@ -11,7 +11,10 @@ The plan for 8 or more people in one shared city: free roam first, then races an
 | Connection | Home network first |
 | Order | Playable between Macs, then the Windows and Linux port, then the other ways of playing |
 | Host | One player's game runs the city; the session ends when they quit |
-| Jobs | One job at a time in the city; anyone may join it, and all who joined are paid |
+| Jobs | Global: one job at a time in the city. Everybody is asked, a countdown runs, and those who accept are teleported to where the job starts. All who joined are paid |
+| Jobs and the police | Whoever is wanted has to lose the police before starting or joining a job |
+| Personal jobs | Later |
+| Next (2026-12-24) | 1. police for everybody, each with a wanted level of their own; 2. fuller streets; 3. global jobs |
 | Progress | Everyone brings their own money and weapons, and keeps what they earn |
 
 ## What was measured
@@ -69,7 +72,7 @@ Each one leaves a working game.
 - [x] Hidden state: the skater's `Rig`, the combo on a bike, the last safe place, how long since a car struck him
 - [x] Which player: `DR_PLAYER` and `PED_HERO` are the first of a range
 
-**Still about one player:** `Places` (the landlady, the paint shop, unique jumps), `Police` (one search, one wanted level at a time), `Missions`, the snapshot, the cameras and the statistics in `Front`.
+**Still about one player:** `Places` (the landlady, the paint shop, unique jumps), `Missions`, the snapshot, the cameras and the statistics in `Front`.
 
 **Done when** all scenes compare as identical.
 
@@ -81,9 +84,10 @@ Each one leaves a working game.
    - [x] Traffic, trams, parked cars. One player who jumps elsewhere no longer resets the streets of the rest.
    - [x] Crowd. `Life` keeps a `Circle` for each player. Everybody deals with the nearest player; players who stand together share one crowd.
    - [x] `unseen()` and the other questions about sight ask everybody.
-   - [ ] Police, places (pickups, paint shops, stalls), jobs, pigeons and debris still know only the first player.
+   - [x] Police. `Police::hunt` keeps what is known about each player: where he was last seen, the search, the reports. Every officer, car and helicopter has a `prey` and acts during that player's turn, so `gSeat` is the one he is after and `his()` what is known about him.
+   - [ ] Places (pickups, paint shops, stalls), pigeons and debris still know only the first player.
 4. Raise the limits (72 vehicles, 72 passers-by) in steps, measuring each time, and share them out fairly. The recorder and the 8 and 16 bit indexes must follow.
-5. Each player has their own wanted level. The number of police is capped for the whole city.
+5. [x] Each player has their own wanted level. The whole city has 14 police cars for one player and two more for each other one, up to 28, and shares them among those who are wanted. There is one helicopter. `harness hunted <seed> <seconds> <players>` tries it.
 
 **Measured on 2026-12-24,** eight players for ten simulated minutes, `-O2`:
 

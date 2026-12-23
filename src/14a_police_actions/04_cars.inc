@@ -1,8 +1,8 @@
 // ---- cars ----
 int Police::unit(int kind, vec3 p, float yaw, int crew, int task) {
   int i = 0;
-  while (i < UNITS && u[i].on) i++;
-  if (i == UNITS) return -1;
+  while (i < units() && u[i].on) i++;
+  if (i == units()) return -1;
   if (kind == VK_VAN)
     while (((cars.gens + 1) * 2654435761u) >> 17 & 3) cars.gens++;  // a plain van without a plumber's name on it
   int c = cars.spawn(kind, p, yaw, task == Squad::BLOCK ? VM_PARKED : VM_SIM, kind == VK_POLICE ? vec3{-1, 0, 0} : vec3{.016f, .018f, .024f});
@@ -16,6 +16,7 @@ int Police::unit(int kind, vec3 p, float yaw, int crew, int task) {
   for (float &w : v.wv) w = 11 / v.s().wheelR;
   Squad n;
   n.on = true;
+  n.prey = gSeat->no();
   n.car = c;
   n.gen = v.gen;
   n.crew = crew;
@@ -37,8 +38,8 @@ int Police::gang(int kind, vec3 p, float yaw, int crew, int weapon) {
   return u[i].car;
 }
 void Police::enlist(int car, int crew) {
-  for (auto &q : u)
-    if (!q.on) {
+  for (int i = 0; i < units(); i++)
+    if (Squad &q = u[i]; !q.on) {
       Squad n;
       n.on = true;
       n.law = false;
@@ -79,8 +80,8 @@ int Police::room() {
       n++;
       continue;
     }
-    if (c.mission || isPlayer(c.driver) || c.id == gSeat->hero.veh || c.stolen) continue;
-    float d = len(c.p - gSeat->hero.p);
+    if (c.mission || isPlayer(c.driver) || Player::anyone(c.id) || c.stolen) continue;
+    float d = len(c.p - nearestSeat(c.p).hero.p);
     if (d > bd && ::unseen(c.p, 60)) {
       bd = d;
       b = c.id;
@@ -95,7 +96,8 @@ int Police::room() {
 // A place on the road between r0 and r1 metres from the player that he cannot see. side: 1 on the way he is going, -1 behind him and heading the same way, 0
 // anywhere.
 bool Police::spot(float r0, float r1, int side, vec3 &p, float &yaw) {
-  const vec3 o = gSeat->hero.heat > 0 && unseen > 1.2f ? gSeat->hero.p + slower(last - gSeat->hero.p, std::max(20.f, 100 - 14.f * gSeat->hero.stars()))
+  const vec3 o = gSeat->hero.heat > 0 && his().unseen > 1.2f
+                     ? gSeat->hero.p + slower(his().last - gSeat->hero.p, std::max(20.f, 100 - 14.f * gSeat->hero.stars()))
                                                 : gSeat->hero.p;  // reinforcements are sent more or less to where he was seen, the fewer stars the more
   static std::vector<int> ln;
   gMap.around(o, r1, ln);
@@ -123,14 +125,15 @@ bool Police::spot(float r0, float r1, int side, vec3 &p, float &yaw) {
 }
 bool Police::adopt() {  // a cruiser on its rounds joins in
   for (auto &c : cars.v)
-    if (c.on && c.kind == VK_POLICE && c.mode == VM_RAIL && !c.mission && len(c.p - (unseen < 1.2f ? gSeat->hero.p : last)) < 130) {
+    if (c.on && c.kind == VK_POLICE && c.mode == VM_RAIL && !c.mission && len(c.p - (his().unseen < 1.2f ? gSeat->hero.p : his().last)) < 130) {
       bool mine = false;
       for (auto &q : u) mine |= q.on && q.car == c.id;
       if (mine) continue;
-      for (auto &q : u)
-        if (!q.on) {
+      for (int i = 0; i < units(); i++)
+        if (Squad &q = u[i]; !q.on) {
           Squad n;
           n.on = true;
+          n.prey = gSeat->no();
           n.car = c.id;
           n.gen = c.gen;
           n.task = Squad::CHASE;
@@ -253,7 +256,7 @@ void Police::drive(int i, float dt) {
     m.t = 0;
   }
   if (m.task == Squad::PATROL || m.task == Squad::LEAVE) {
-    if (st > 0 && m.law && (len(c.p - gSeat->hero.p) < 60 || unseen < 1)) {
+    if (st > 0 && m.law && (len(c.p - gSeat->hero.p) < 60 || his().unseen < 1)) {
       m.task = Squad::CHASE;
       c.siren = true;
       m.pilot.reset();
@@ -351,21 +354,21 @@ void Police::drive(int i, float dt) {
   }
 
   // after the player
-  static const float cap[] = {20, 21, 25, 29, 33, 42};
-  top = clampf(hv * (st > 4 ? 1.12f : 1.f) + 3 + std::min(d, 110.f) * (st > 4 ? .18f : .07f), 16, cap[st]);
+  static const float fastest[] = {20, 21, 25, 29, 33, 42};
+  top = clampf(hv * (st > 4 ? 1.12f : 1.f) + 3 + std::min(d, 110.f) * (st > 4 ? .18f : .07f), 16, fastest[st]);
   if (!m.law) top = clampf(hv + 5, 18, 34);
-  const bool hot = !m.law || unseen < 1.2f;
+  const bool hot = !m.law || his().unseen < 1.2f;
   const float vis = m.law ? 40.f + 4 * st : 200;
   if ((i + tick) % 26 == 0 && d < vis) {
-    const bool odd = car && known != cars.v[gSeat->hero.veh].gen + 1;
+    const bool odd = car && his().known != cars.v[gSeat->hero.veh].gen + 1;
     if (m.law && (!odd || d < 16) && W.clear(c.p + vec3{0, 1.3f, 0}, gSeat->hero.p + vec3{0, 1.1f, 0})) spotted();
   }
   if (!hot) {  // searching: from one road inside the circle to the next
     if ((m.toT -= dt) <= 0 || len(flat(c.p - m.to)) < 14) {
       m.toT = 11;
       static std::vector<int> ln;
-      gMap.around(last, gSeat->dash.searchR * .8f, ln);
-      m.to = last;
+      gMap.around(his().last, gSeat->dash.searchR * .8f, ln);
+      m.to = his().last;
       if (!ln.empty() && (m.rank > 0 || m.t > 6))
         for (int q = 0; q < 6; q++) {
           int l = ln[(size_t)r.i((int)ln.size())];
@@ -394,9 +397,9 @@ void Police::drive(int i, float dt) {
                                           : Pilot::BEHIND;
     m.still = 0;
     // whoever sits beside the driver shoots from the window
-    if (m.crew > 1 && m.weapon >= WP_PISTOL && st >= 3 && d < 24 && (m.fire -= dt) <= 0 && shooters < st - 1 && !gSeat->hero.dead &&
+    if (m.crew > 1 && m.weapon >= WP_PISTOL && st >= 3 && d < 24 && (m.fire -= dt) <= 0 && his().shooters < st - 1 && !gSeat->hero.dead &&
         gSeat->hero.mode != PM_RAGDOLL) {
-      shooters++;
+      his().shooters++;
       const bool tyre = st >= 4 && m.law;
       float s = c.local(gSeat->hero.p).z > 0 ? 1.f : -1.f;
       vec3 o = c.at({.25f, c.s().cy + c.s().half.y * .55f, s * (c.s().half.z + .32f)}), to = mark(tyre);

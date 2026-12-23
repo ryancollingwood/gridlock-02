@@ -7,6 +7,7 @@
 //   harness jobs  [seed] [seconds]    a simple bot plays the twelve jobs in turn, for at most `seconds` each
 //   harness audio [seed] [seconds]    random play with the radio and the mixer on threads of their own (for the thread sanitizer)
 //   harness party [seed] [seconds] [players]   several players in one city: every second one drives far away, the others press random keys near the first
+//   harness hunted [seed] [seconds] [players]  the same, and all but one are wanted by the police
 //
 // A last argument `melbourne` plays there instead of in New York; `jobs` are then the eight quests, twice each.
 //
@@ -454,7 +455,8 @@ struct Guests {
   Chauffeur chauffeur[SEATS];
   int loose[SEATS] = {};  // pictures in a row in which he sat in something without driving it: one that has thrown him off keeps him for a tick
   float around[SEATS] = {}, people[SEATS] = {}, hurt = 0;
-  int looks = 0, ends = 0;
+  int looks = 0, ends = 0, chased[SEATS] = {}, wantedFor[SEATS] = {}, mostCars = 0, mostMen = 0;
+  bool hunted = false;  // everybody is wanted, each for a different number of stars, player 1 for nothing
   bool wasOver[SEATS] = {};
   static bool drives(const Seat &s) { return s.no() % 2 == 0; }
   void arrive(int players) {
@@ -472,6 +474,12 @@ struct Guests {
       } else {
         if (f % 12 == 0) press(r);
         if (f % 1200 == 1199) jumpTo(gSeats[0].hero.p, gSeats[0].hero.p.y + 4);  // back to the first one
+      }
+      if (hunted) {
+        const int stars = s.no() == 1 ? 0 : 1 + s.no() * 3 % 5;
+        if (!stars && s.hero.heat > 0) police.clear();
+        if (stars && !over && f > 300) police.wantAtLeast((float)stars);
+        if (s.hero.hp < .3f && s.no() % 3) s.hero.hp = 1;  // two out of three do not die
       }
       if (!s.front()) s.viewer.look = yawDir(s.hero.yaw) + vec3{0, -.1f, 0};
     }
@@ -493,6 +501,19 @@ struct Guests {
     }
     if (f % 120 != 119) return;
     looks++;
+    int cars_ = 0, men = 0;
+    for (auto &u : police.u) cars_ += u.on;
+    for (auto &a : police.a) men += a.on;
+    mostCars = std::max(mostCars, cars_);
+    mostMen = std::max(mostMen, men);
+    for (const Seat &s : seats()) {
+      if (s.hero.heat <= 0) continue;
+      wantedFor[s.no()]++;
+      bool any = false;
+      for (auto &u : police.u) any |= u.on && u.law && u.prey == s.no() && u.crew > 0 && len(cars.v[u.car].p - s.hero.p) < 200;
+      for (auto &a : police.a) any |= a.on && !a.out && a.role != AR_THUG && a.prey == s.no() && len(a.p - s.hero.p) < 100;
+      chased[s.no()] += any;
+    }
     for (const Seat &s : seats()) {
       for (auto &a : traffic.ag) around[s.no()] += a.on && len(flat(a.p - s.hero.p)) < 150;
       for (int i = 0; i < NPC_N; i++) people[s.no()] += life.npc[i].on && len(flat(life.npc[i].p - s.hero.p)) < 80;
@@ -504,7 +525,16 @@ struct Guests {
     for (const Seat &s : seats())
       printf("player %d, %s: on average %.0f cars and %.0f people around him\n", s.no(), drives(s) ? "driving" : "on foot", around[s.no()] / std::max(1, looks),
              people[s.no()] / std::max(1, looks));
-    printf("arrested or killed %d times\n", ends);
+    printf("arrested or killed %d times; at most %d police cars and %d officers\n", ends, mostCars, mostMen);
+    if (!hunted) return;
+    for (const Seat &s : seats()) {
+      const int n = s.no();
+      printf("player %d: wanted for %d s, somebody after him for %d s\n", n, wantedFor[n] * 2, chased[n] * 2);
+      if (n == 1)
+        check(!wantedFor[n], "whoever has done nothing is not wanted for what the others do");
+      else if (wantedFor[n] > 10)
+        check(chased[n] * 2 > wantedFor[n], fmt("the police come for player %d", n));
+    }
   }
 };
 static void testGame(const std::string &mode, int seed, float seconds, int players = 1) {
@@ -572,8 +602,10 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
     });
   }
 
-  const bool party = mode == "party";
+  const bool party = mode == "party" || mode == "hunted";
   Guests guests;
+  const bool hunted = mode == "hunted";
+  guests.hunted = hunted;
   if (party) guests.arrive(players);
   double worst = 0, sum = 0;
   std::vector<float> took;
@@ -702,10 +734,10 @@ int main(int c, char **v) {
 #endif
   if (mode == "saves")
     testSaves();
-  else if (mode == "play" || mode == "drive" || mode == "chase" || mode == "jobs" || mode == "audio" || mode == "party")
+  else if (mode == "hunted" || mode == "play" || mode == "drive" || mode == "chase" || mode == "jobs" || mode == "audio" || mode == "party")
     testGame(mode, c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : mode == "jobs" ? 90 : 60, c > 4 && atoi(v[4]) ? std::min(SEATS, atoi(v[4])) : SEATS);
   else {
-    fprintf(stderr, "usage: harness saves | play|drive|chase|jobs|audio|party [seed] [seconds] [players] [melbourne]\n");
+    fprintf(stderr, "usage: harness saves | play|drive|chase|jobs|audio|party|hunted [seed] [seconds] [players] [melbourne]\n");
     return 2;
   }
   printf("%s: %s\n", mode.c_str(), failures ? fmt("%d checks FAILED", failures).c_str() : "ok");

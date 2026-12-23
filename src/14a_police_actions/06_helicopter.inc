@@ -17,7 +17,7 @@ void Police::fly(float dt) {
       noiseAt(SX_BOOM, c.p, 1.1f);
       gEvents.push(EV_EXPLODE, c.p, 1, -1, gSeat->driver());
       c.on = false;
-      heliT = 70;
+      his().heliT = 70;
     }
     return;
   }
@@ -33,10 +33,10 @@ void Police::fly(float dt) {
   if (dry && c.t - dt <= 40) gSeat->dash.talk("AIR 4", "Air Four, low on fuel. Heading back to the pad.");
   if (away && c.t > 3 && (c.p.y > gSeat->hero.p.y + 150 || (D > 160 && !W.clear(gSeat->hero.p + vec3{0, 2, 0}, c.p)))) {
     c.on = false;
-    heliT = dry ? 70 : 8;
+    his().heliT = dry ? 70 : 8;
     return;
   }
-  const vec3 who = unseen < 1.2f ? gSeat->hero.p : last;
+  const vec3 who = his().unseen < 1.2f ? gSeat->hero.p : his().last;
   if ((c.think -= dt) <= 0) {
     c.think = .4f;
     float s = 0;
@@ -82,12 +82,13 @@ void Police::fly(float dt) {
   pt = damp(pt, clampf(dot(c.v, f) * .008f + dot(ac, f) * .025f, -.35f, .4f), 4, dt);
   rl = damp(rl, clampf(dot(c.v, rt) * .010f + dot(ac, rt) * .03f, -.35f, .35f), 4, dt);
   c.q = qmul(qaxis({0, 1, 0}, -c.yaw), qmul(qaxis({0, 0, 1}, -pt), qaxis({1, 0, 0}, rl)));
-  vec3 aim = unseen < 1.2f ? gSeat->hero.p + gSeat->hero.v * .25f : last + vec3{cosf(c.t * .9f), 0, sinf(c.t * 1.3f)} * std::min(30.f,
+  vec3 aim = his().unseen < 1.2f ? gSeat->hero.p + gSeat->hero.v * .25f : his().last + vec3{cosf(c.t * .9f), 0, sinf(c.t * 1.3f)} * std::min(30.f,
       gSeat->dash.searchR * .4f);
   aim.y = gSeat->hero.p.y;
   vec3 m = aim - c.beam;
   c.beam += slower(m * (3.5f * dt), (gSeat->hero.stars() > 4 ? 26 : 21) * dt);
-  if (gSeat->hero.stars() >= 5 && D < 75 && unseen < 1 && !gSeat->hero.dead && !gSeat->hero.busted && gSeat->hero.mode != PM_RAGDOLL && (c.fire -= dt) <= 0) {
+  if (gSeat->hero.stars() >= 5 && D < 75 && his().unseen < 1 && !gSeat->hero.dead && !gSeat->hero.busted
+      && gSeat->hero.mode != PM_RAGDOLL && (c.fire -= dt) <= 0) {
     c.fire = fmodf(c.t, 6) < 1.6f ? .16f : 1.1f;
     vec3 o = c.p + rt * (dot(e, rt) > 0 ? 1.3f : -1.3f) + vec3{0, 1, 0}, to2 = mark(r.chance(.3f)) + r.dir() * r.r(.3f, 1.9f);
     if (W.clear(o, to2)) {

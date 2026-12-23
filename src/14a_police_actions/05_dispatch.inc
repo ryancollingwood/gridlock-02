@@ -9,7 +9,7 @@ void Police::barricade(float left) {
   vec3 d, f = norm(flat(gSeat->hero.v));
   streets.at(2 * w, s, &d);
   if (fabsf(dot(d, f)) < .8f) {
-    blockT = .3f;
+    his().blockT = .3f;
     return;
   }
   int leg = 2 * w + (dot(d, f) < 0);
@@ -106,7 +106,7 @@ void Police::barricade(float left) {
   strip[k].yaw = atan2f(rt.z, rt.x);
   strip[k].half = all ? gap * .5f + .9f : gap * .3f;  // at three stars a steady hand can pass beside it
   stripT[k] = 40;
-  blockT = gSeat->hero.stars() >= 5 ? 19 : gSeat->hero.stars() == 4 ? 34 : 42;
+  his().blockT = gSeat->hero.stars() >= 5 ? 19 : gSeat->hero.stars() == 4 ? 34 : 42;
 }
 // Somebody else is having a bad day: a getaway car with a cruiser behind it goes past.
 void Police::crooks() {
@@ -161,12 +161,36 @@ void Police::answer(vec3 p) {
   if (int l = gMap.nearest(p, &s, {0, 0, 0}, false, 40); l >= 0) m.to = gMap.at(l, s);
   gSeat->dash.talk("DISPATCH", r.chance(.5f) ? "We have a caller. Nearest car, please respond." : "Caller reports a disturbance. One unit, check it out.");
 }
+// What happens in the city without a player's doing, near one of them.
+void Police::elsewhere(float dt) {
+  if ((crookT -= dt) <= 0) {
+    crookT = r.r(260, 480);
+    const Turn turn(gTaken > 1 ? gSeats[r.i(gTaken)] : *gSeat);
+    if (gSeat->hero.stars() == 0 && !gSeat->hero.busted) {
+      crooks();
+      bool ok = false;
+      for (auto &q : u) ok |= q.on && q.task == Squad::CROOK;
+      if (!ok) crookT = 12;
+    }
+  }
+  if ((answerT -= dt) <= 0 && !life.calls.empty()) {
+    const Life::Call q = life.calls.back();
+    life.calls.clear();
+    const Turn turn(nearestSeat(q.p));
+    const int st = gSeat->hero.stars();
+    if (st == 0 && !gSeat->hero.busted && gTime - q.t < 30)
+      answer(q.p);
+    else if (st > 0 && his().unseen > 1.2f && len(q.p - gSeat->hero.p) < 40)
+      his().last = q.p, his().evade = std::max(0.f, his().evade - .25f);
+  }  // while he is being looked for a call tells them where he was
+}
+// Sends what the player whose turn it is has earned.
 void Police::dispatch(float dt) {
   const int st = gSeat->hero.stars();
-  spawnT -= dt;
-  heliT -= dt;
-  if ((beatT -= dt) <= 0) {
-    beatT = 1.2f;
+  his().spawnT -= dt;
+  his().heliT -= dt;
+  if ((his().beatT -= dt) <= 0) {
+    his().beatT = 1.2f;
     int n = 0;
     for (auto &q : a) n += q.on && !q.out && q.role != AR_THUG && q.unit < 0 && len(q.p - gSeat->hero.p) < 110;
     if (n < (st < 2 ? 2 : 0) && !gSeat->hero.busted) {
@@ -193,52 +217,40 @@ void Police::dispatch(float dt) {
       }
     }
   }
-  if ((crookT -= dt) <= 0) {
-    crookT = r.r(260, 480);
-    if (st == 0 && !gSeat->hero.busted) {
-      crooks();
-      bool ok = false;
-      for (auto &q : u) ok |= q.on && q.task == Squad::CROOK;
-      if (!ok) crookT = 12;
-    }
-  }
-  if ((answerT -= dt) <= 0 && !life.calls.empty()) {
-    const Life::Call q = life.calls.back();
-    life.calls.clear();
-    if (st == 0 && !gSeat->hero.busted && gTime - q.t < 30)
-      answer(q.p);
-    else if (st > 0 && unseen > 1.2f && len(q.p - gSeat->hero.p) < 40)
-      last = q.p, evade = std::max(0.f, evade - .25f);
-  }  // while he is being looked for a call tells them where he was
+  if (gSeat->front()) elsewhere(dt);
   if (gSeat->hero.busted || gSeat->hero.dead) return;
-  if ((rankT -= dt) <= 0) {
-    rankT = .3f;
+  if ((his().rankT -= dt) <= 0) {
+    his().rankT = .3f;
     std::vector<std::pair<float, int>> q;
     for (int i = 0; i < UNITS; i++)
-      if (u[i].on && u[i].law && u[i].task == Squad::CHASE && u[i].crew > 0 && u[i].foe < 0) q.push_back({len(cars.v[u[i].car].p - gSeat->hero.p), i});
+      if (u[i].on && u[i].law && u[i].task == Squad::CHASE && u[i].prey == gSeat->no() && u[i].crew > 0 && u[i].foe < 0)
+        q.push_back({len(cars.v[u[i].car].p - gSeat->hero.p), i});
     std::sort(q.begin(), q.end());
     for (size_t i = 0; i < q.size(); i++) u[q[i].second].rank = (int)i;
   }
   if (st == 0) return;
-  blockT -= dt * (unseen < 1.5f);
+  his().blockT -= dt * (his().unseen < 1.5f);
   static const int cars_[] = {0, 1, 2, 3, 4, 7}, suvs[] = {0, 0, 0, 0, 1, 2}, vans[] = {0, 0, 0, 0, 0, 2};
-  int n = unseen > 5 ? std::max(0, cars_[st] - 3) : 0, big = 0, van = 0;
+  int hunted = 0;
+  for (const Seat &s : seats()) hunted += s.hero.heat > 0;
+  const int most = hunted < 2 ? cars_[st] : std::min(cars_[st], std::max(2, (units() - 4) / hunted));  // there are only so many for all of them
+  int n = his().unseen > 5 ? std::max(0, cars_[st] - 3) : 0, big = 0, van = 0;
   for (auto &q : u)
-    if (q.on && q.law && q.task == Squad::CHASE) {
+    if (q.on && q.law && q.task == Squad::CHASE && q.prey == gSeat->no()) {
       n += q.crew > 0 || insiders((int)(&q - u)) > 0;
       big += cars.v[q.car].kind == VK_SUV;
       van += cars.v[q.car].kind == VK_VAN;
     }
-  if (spawnT <= 0) {
-    spawnT = .5f;
-    if (n < cars_[st]) {
+  if (his().spawnT <= 0) {
+    his().spawnT = .5f;
+    if (n < most) {
       vec3 p;
       float yaw;
       if (adopt())
-        spawnT = 1.5f;
+        his().spawnT = 1.5f;
       else if (room() > 1) {
         const float hv = gSeat->hero.riding() ? len(gSeat->hero.v) : 0;
-        const int side = hv < 8 || unseen > 1.2f ? 0 : quick > 0 && r.chance(.5f) ? -1 : 1;
+        const int side = hv < 8 || his().unseen > 1.2f ? 0 : his().quick > 0 && r.chance(.5f) ? -1 : 1;
         if (!spot(side < 0 ? 44 : 75, side < 0 ? 95 : 145, side, p, yaw)) return;
         int k = van < vans[st] ? VK_VAN : big < suvs[st] ? VK_SUV : VK_POLICE;
         int i = unit(k, p, yaw, k == VK_VAN ? 4 : 2, Squad::CHASE);
@@ -247,19 +259,20 @@ void Police::dispatch(float dt) {
           c.v = c.fwd() * std::min(hv + 3, 32.f);
           for (float &w : c.wv) w = len(c.v) / c.s().wheelR;
         }
-        quick--;
-        spawnT = (quick > 0 ? 1.f : st > 4 ? 3.f : (float)(12 - st)) * r.r(.7f, 1.5f);
+        his().quick--;
+        his().spawnT = (his().quick > 0 ? 1.f : st > 4 ? 3.f : (float)(12 - st)) * r.r(.7f, 1.5f);
       }
     }
   }
-  if (st >= 3 && blockT <= 0 && gSeat->hero.riding() && len(gSeat->hero.v) > 9) {
-    blockT = .8f;
+  if (st >= 3 && his().blockT <= 0 && gSeat->hero.riding() && len(gSeat->hero.v) > 9) {
+    his().blockT = .8f;
     for (float left : {std::min(170.f, 95 + len(gSeat->hero.v) * 2.2f), 268.f, 330.f})
-      if (blockT < 1) barricade(left);
+      if (his().blockT < 1) barricade(left);
   }
-  if (st >= 4 && !heli.on && heliT <= 0) {
+  if (st >= 4 && !heli.on && his().heliT <= 0) {
     heli = Chopper();
     heli.on = true;
+    heli.prey = gSeat->no();
     vec3 e = turned({1, 0, 0}, r.r(-PI, PI)) * 190.f;
     heli.p = gSeat->hero.p + e;
     float s;
