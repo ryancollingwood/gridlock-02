@@ -321,7 +321,14 @@ static void testGame(const std::string &mode, int seed, float seconds) {
 
     const auto t0 = std::chrono::steady_clock::now();
     if (trace) W.stream(W.hold ? game.shown.pos : hero.p, W.hold ? vec3() : hero.v, true);  // or the picture would show how far the loading thread has come
+    std::vector<bool> had;
+    for (auto &t : W.tile) had.push_back(t->state == Tile::LIVE);
     const View v = game.advance(F);
+    if (trace) {  // a tile asked for just now fades in from this moment, whether or not the loading thread has already finished it
+      W.stream(W.hold ? game.shown.pos : hero.p, W.hold ? vec3() : hero.v, true);
+      for (size_t i = 0; i < W.tile.size(); i++)
+        if (W.tile[i]->state == Tile::LIVE && !had[i]) W.tile[i]->swap = gTime;
+    }
     game.mix();
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     sum += ms;

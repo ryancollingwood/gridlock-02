@@ -136,4 +136,4 @@ Defining `GAME_TEST` before including `gridlock.cpp` removes `Window` and `main`
 
 `tests/run.sh` runs all of its scenes, and `tests/compare.sh` compares two versions of the game; [CONTRIBUTING.md](../CONTRIBUTING.md) explains when to use which. Logs and binaries go to `tests/build/`, which git ignores. The top of `harness.cpp` lists the single scenes.
 
-The same scene with the same seed always gives the same result, sound included, so a fault found in a test can be repeated exactly. The harness makes that possible by loading tiles with one thread and waiting for them, by waiting for the start-up sounds and for the route on the radar, and by switching off the renderer's automatic quality control.
+The same scene with the same seed always gives the same result, sound included, so a fault found in a test can be repeated exactly. The harness makes that possible by loading tiles with one thread and waiting for them, by waiting for the start-up sounds and for the route on the radar, by starting the fade of a new tile at a fixed moment, and by switching off the renderer's automatic quality control.
