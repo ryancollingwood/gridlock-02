@@ -1,6 +1,6 @@
 // ============================================================================
 //  8. AUDIO
-//     Every sound is synthesised by this file. One-shots, voices and the 48-bar
+//     Every sound is synthesised by the program. One-shots, voices and the 48-bar
 //     boom-bap tape are rendered into memory by worker threads at start-up;
 //     engines, tyres, sirens, wheels, grinds, water, weather and the city are
 //     generated live in the Core Audio callback, which never locks, allocates

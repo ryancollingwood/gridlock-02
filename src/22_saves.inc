@@ -276,7 +276,7 @@ struct Saves {
   void keep(SaveData &d) const;
   void options() const;
   void apply(const SaveData &d);
-  std::array<long, 10> marks() const;  // 83_progress.inc, once the menus are known
+  std::array<long, 10> marks() const;  // in 23_front.inc, once the menus are known
   void resume() {
     apply(held);
     start(true);

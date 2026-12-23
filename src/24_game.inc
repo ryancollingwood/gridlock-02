@@ -213,7 +213,7 @@ struct Game {
     recd.push(cur);
     fx.step(cur, DT);
   }
-  // Hands the audio thread everything that can be heard from the camera at this moment (45h_ears).
+  // Hands the audio thread everything that can be heard from the camera at this moment (Ears in 08_audio/14_ears.inc).
   void mix() {
     const bool rp = mode == REPLAY && replay.on, brd = shown.mode == PM_BOARD;
     const vec3 eye = rp ? replay.eye : brd ? cam.eye : mcam.oldEye;

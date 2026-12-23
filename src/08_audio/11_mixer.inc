@@ -1,5 +1,5 @@
 // ---- everything the ear needs to know ----------------------------------------
-// Filled once a picture from the Snap on screen (45g_ears) and handed to the audio thread whole.
+// Filled once a picture from the Snap on screen (14_ears.inc) and handed to the audio thread whole.
 struct Scene {
   // on the board: speed over the ground, which ground, grinding, flying
   float roll = 0, grind = 0, grindMetal = 1, air = 0;

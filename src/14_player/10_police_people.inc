@@ -1,4 +1,4 @@
-// ---- police and gangsters: how they act (what they are is in 53_police.inc) ----
+// ---- police and gangsters: how they act (what they are is in 12_police.inc) ----
 static float pilotRisk(int slot, vec3 &p, vec3 &v) {
   if (slot > NPC_ALL) return -1;
   if (slot == NPC_ALL) {
