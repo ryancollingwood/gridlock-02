@@ -12,7 +12,7 @@ struct Moments {
   struct Air {
     bool on = false;
     long t0 = 0, topT = 0, land = -1;
-    vec3 p0;
+    vec3 p0, landP;
     float y0 = 0, top = 0, roll = 0, flip = 0, turn = 0, off = 0, down = 0;
     int veh = -1;
     bool hurt = false;
@@ -57,7 +57,7 @@ struct Moments {
   }
   // Adds one beat, to the moment going on or to a new one.
   void beat(const Beat &q, float worth, const std::string &title, const std::string &tag = "", bool bad = false) {
-    const long t = recd.count - 1;
+    const long t = gPast.count - 1;
     if (open && t - last > 200) close();
     if (!open) {
       now = Moment();
@@ -126,7 +126,7 @@ struct Moments {
   }
 
   void news(float dt) {
-    const long t = recd.count - 1;
+    const long t = gPast.count - 1;
     hitT += dt;
     const int me = hero.riding() ? hero.veh : -1;
     for (auto &e : gEvents.last) {
@@ -228,7 +228,7 @@ struct Moments {
   }
   // Jumps, spins and rolls of a car, and long flights on a motorcycle. A car that lies on its roof or side has landed too.
   void flight(float dt) {
-    const long t = recd.count - 1;
+    const long t = gPast.count - 1;
     const int id = hero.riding() ? hero.veh : -1;
     if (id < 0 || cars.v[id].s().cls == VC_BICYCLE) {
       air = Air();
@@ -244,7 +244,7 @@ struct Moments {
       vec3 g = c.cg(), h = c.s().half;
       down = g.y - W.ground(g.x, g.z, g.y).y < fabsf(c.up().y) * h.y + fabsf(c.right().y) * h.z + fabsf(c.fwd().y) * h.x + .15f;
     }
-    const bool off = car ? wheels == 0 && !down : !(recd.now.flags & SNF_GROUND) && c.contact[0] + c.contact[2] == 0;
+    const bool off = car ? wheels == 0 && !down : !(gPast.now.flags & SNF_GROUND) && c.contact[0] + c.contact[2] == 0;
     if (!air.on) {
       if (off) {
         if (air.off == 0) {
@@ -282,6 +282,7 @@ struct Moments {
       air.down += dt;
       if (air.down < .05f) return;
       air.land = t;
+      air.landP = gPast.now.pos;
       air.down = 0;
       air.hurt = hitT < .1f;
       return;
@@ -293,8 +294,8 @@ struct Moments {
       return;
     }
     if (air.down < .7f) return;
-    const float T = (air.land - air.t0) / 120.f, dist = len(flat(recd.head(air.land).pos - air.p0)), high = air.top - air.p0.y,
-                drop = air.p0.y - recd.head(air.land).pos.y;
+    const float T = (air.land - air.t0) / 120.f, dist = len(flat(air.landP - air.p0)), high = air.top - air.p0.y,
+                drop = air.p0.y - air.landP.y;
     const int rolls = (int)((fabsf(air.roll) + 1.2f) / TAU), flips = (int)((fabsf(air.flip) + 1.2f) / TAU), turns = (int)(fabsf(air.turn) / PI + .15f);
     const bool good = c.up().y > .6f && !air.hurt && hitT > .5f && !c.wrecked && !hero.dead;
     const float up = c.up().y;
@@ -329,7 +330,7 @@ struct Moments {
     }
   }
   void drift(float dt) {
-    const long t = recd.count - 1;
+    const long t = gPast.count - 1;
     bool on = false;
     float ang = 0, sp = 0;
     if (hero.mode == PM_CAR) {
@@ -359,7 +360,7 @@ struct Moments {
     beat({BT_SLIDE, a, mid, std::min(b, mid + 190), 6 + q.dist * .1f, hero.p, -1, -1}, .30f + .35f * sat(q.dist / 90) + .15f * spins, n);
   }
   void near(float dt) {
-    const long t = recd.count - 1;
+    const long t = gPast.count - 1;
     missT += dt;
     if (missT > 4) misses = 0;
     if (!hero.riding()) return;
@@ -398,7 +399,7 @@ struct Moments {
   }
   // Falls on his own two feet, or without them.
   void drop() {
-    const long t = recd.count - 1;
+    const long t = gPast.count - 1;
     if (hero.mode != PM_FOOT && hero.mode != PM_RAGDOLL && hero.mode != PM_SWIM) {
       fall.on = false;
       return;
@@ -447,7 +448,7 @@ struct Moments {
     }
   }
   void step(float dt) {
-    if (!recd.count) return;
+    if (!gPast.count) return;
     news(dt);
     flight(dt);
     drift(dt);
@@ -455,7 +456,7 @@ struct Moments {
     drop();
     tricks();
     mode = hero.mode;
-    const long t = recd.count - 1;
+    const long t = gPast.count - 1;
     if (!open)
       for (int i = 0; i < VEH_MAX; i++) health[i] = cars.v[i].on ? cars.v[i].health : 0;
     if (open && now.beat.size()) {
@@ -494,25 +495,13 @@ struct Moments {
     float top = 0;
     auto look = [&](const Moment &m) {
       long a = m.trick ? m.rec.t0 : m.beat.empty() ? -1 : m.beat[0].a;
-      if (a < recd.oldest() + 40) return;
-      float q = m.worth - .045f * (recd.count - m.t1) / 120.f + 1;
+      if (a < gPast.oldest + 40) return;
+      float q = m.worth - .045f * (gPast.count - m.t1) / 120.f + 1;
       if (q > top) top = q, b = &m;
     };
     for (auto &m : kept) look(m);
     if (open) look(now);
     return b;
-  }
-  // With nothing special on tape, the last few seconds will do, if he went anywhere.
-  Moment ride() {
-    Moment m;
-    const long b = recd.count - 2, a = std::max(recd.oldest() + 40, b - 780);
-    if (b - a < 200 || len(recd.head(b).pos - recd.head(a).pos) < 9) return m;
-    m.id = -(int)(b / 240) - 2;
-    m.title = hero.riding() ? VEH[cars.v[hero.veh].kind].name : hero.mode == PM_BOARD ? "ROLLING" : "ON FOOT";
-    m.tag = "LAST 6 SECONDS";
-    m.t1 = b;
-    m.beat.push_back({BT_RIDE, a, (a + b) / 2, b, 0, hero.p, -1, -1});
-    return m;
   }
 };
 static Moments moments;

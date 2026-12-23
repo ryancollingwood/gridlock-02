@@ -171,6 +171,8 @@ struct Game {
     gEnv.hour = fmodf(gEnv.hour + gEnv.rate * DT / 60, 24.f);
     gEvents.flip();
     gDash.blips.clear();
+    gViewer.onBoard = cam.eye;
+    gViewer.offBoard = mcam.eye;
     player.lookAlong(norm(hero.mode == PM_BOARD ? yawDir(cam.yaw) : yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0}));
     stuntStep(DT);
     player.step(k, DT);
@@ -209,7 +211,9 @@ struct Game {
     life.write(cur);
     police.write(cur);
     flats.write(cur);
+    gPast.keep(cur);
     recd.push(cur);
+    gPast.oldest = recd.oldest();
     fx.step(cur, DT);
   }
   // Hands the audio thread everything that can be heard from the camera at this moment (Ears in 08_audio/14_ears.inc).
@@ -229,7 +233,7 @@ struct Game {
     if (mode != REPLAY) {
       const Moment *b = moments.best();
       again = b && b->id == clip.id;
-      clip = b ? *b : moments.ride();
+      clip = b ? *b : lastSeconds();
     } else
       again = true;
     if (clip.beat.empty() && !clip.trick) return;

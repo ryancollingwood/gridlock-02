@@ -1,14 +1,14 @@
 // ---- tricks on two wheels ----------------------------------------------------
 // The bikes score through the skateboard's combo, so the same popups, banners, multipliers and Z replays work for both. The replay finds its way by TrickRec,
 // counted in recorded ticks.
-static void stuntTick() { sk8.tick = recd.count + 1; }
+static void stuntTick() { sk8.tick = gPast.count + 1; }
 static void bikeNote(const char *s) { sk8.popup(s, {1, .7f, .3f, 1}, 20, 1); }
 static void bikeCue(int ev) {
   stuntTick();
   if (!sk8.cb.on && (ev == 0 || ev == 2) && !(sk8.rec.valid && sk8.rec.ev.size() && sk8.rec.ev.back().type == 0 && sk8.tick - sk8.rec.t0 < 400)) {
     sk8.rec = TrickRec();
     sk8.rec.valid = true;
-    sk8.rec.t0 = std::max(recd.oldest(), sk8.tick - (ev == 2 ? 30 : 12));
+    sk8.rec.t0 = std::max(gPast.oldest, sk8.tick - (ev == 2 ? 30 : 12));
   }
   sk8.event(ev);
 }
@@ -57,7 +57,7 @@ static void bikeBail(const char *why) {
   if (!sk8.rec.valid || !sk8.cb.on) {
     sk8.rec = TrickRec();
     sk8.rec.valid = true;
-    sk8.rec.t0 = std::max(recd.oldest(), sk8.tick - 70);
+    sk8.rec.t0 = std::max(gPast.oldest, sk8.tick - 70);
   }
   sk8.event(4);
   sk8.saveRec(true, why);
@@ -75,7 +75,7 @@ static void stuntWatch(float dt);
 static void stuntStep(float dt) {
   static bool held = false;
   stuntWatch(dt);
-  sk8.tick = recd.count;
+  sk8.tick = gPast.count;
   if (hero.mode == PM_BOARD) return;
   sk8.bannerT += dt;
   sk8.lastBankT += dt;

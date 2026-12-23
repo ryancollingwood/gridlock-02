@@ -1,11 +1,11 @@
 // ---- cars against people -----------------------------------------------------
-// Reads where everybody stood in the last recorded instant and reports who was struck. Whoever owns the person decides what happens to them; the car only feels
+// Reads where everybody stood at the end of the last tick and reports who was struck. Whoever owns the person decides what happens to them; the car only feels
 // the weight.
 inline void Garage::people(float dt) {
   static float quiet[NPC_ALL + 1] = {};
   for (float &q : quiet) q = std::max(0.f, q - dt);
-  if (!recd.count) return;
-  const Snap &s = recd.at(recd.count - 1);
+  if (!gPast.count) return;
+  const Snap &s = gPast.now;
   bool walking = (hero.mode == PM_FOOT || hero.mode == PM_BOARD) && !hero.dead;
   for (int i : crash.act) {
     Shell &c = crash.sh[i];

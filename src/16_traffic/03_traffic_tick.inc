@@ -55,8 +55,8 @@ inline void Traffic::obstacles() {
     }
   for (auto &c : cars.v)
     if (c.on && c.mode != VM_RAIL) ob.push_back({c.p, norm(flat(c.fwd())), c.v, c.s().half.x, c.s().half.z, 1000 + c.id, -1});
-  if (recd.count) {
-    const Snap &s = recd.at(recd.count - 1);
+  if (gPast.count) {
+    const Snap &s = gPast.now;
     for (int i = 0; i < NPC_N; i++) {
       const NpcS &n = s.npc[i];
       if (n.id < 0 || n.pose == PK_DRIVE || n.pose == PK_ENTER) continue;

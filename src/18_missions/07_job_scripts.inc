@@ -354,7 +354,7 @@ void Missions::script(float dt) {
         if (fresh) {
           say(C_VIC, "Rolling! ROLLING! Look scared! Good!");
           num[0] = num[1] = 0;
-          num[2] = (float)recd.count;
+          num[2] = (float)gPast.count;
         }
         bool air = Places::airborne();
         if (air) num[0] += dt;
@@ -380,8 +380,8 @@ void Missions::script(float dt) {
         if (fresh) {
           sk8.last = TrickRec();
           sk8.last.valid = true;
-          sk8.last.t0 = std::max(recd.oldest(), (long)num[2]);
-          sk8.last.t1 = recd.count - 30;
+          sk8.last.t0 = std::max(gPast.oldest, (long)num[2]);
+          sk8.last.t1 = gPast.count - 30;
           sk8.last.title = "Thunder Avenue 3, take " + std::to_string(cnt);
           sk8.last.pts = 3000;
           long a = sk8.last.t1 - (long)((num[0] + .4f) * 120);

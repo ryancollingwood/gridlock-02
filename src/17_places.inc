@@ -902,7 +902,7 @@ struct Places {
       airT = flyTop = 0;
       fly = -1;
       flyVeh = hero.veh;
-      fly0 = recd.count;
+      fly0 = gPast.count;
       vec3 h = flat(hero.v);
       if (len(h) > 4.5f)
         for (int i = 0; i < JUMP_N; i++)
@@ -968,11 +968,11 @@ struct Places {
     const Jump &j = JUMPS[fly];
     sk8.last = TrickRec();
     sk8.last.valid = true;
-    sk8.last.t0 = std::max(recd.oldest(), fly0 - 90);
-    sk8.last.t1 = recd.count - 40;
+    sk8.last.t0 = std::max(gPast.oldest, fly0 - 90);
+    sk8.last.t1 = gPast.count - 40;
     sk8.last.title = j.name;
     sk8.last.pts = (long)(flyD * 40);
-    sk8.last.ev = {{fly0, 0}, {recd.count - 84, 3}};
+    sk8.last.ev = {{fly0, 0}, {gPast.count - 84, 3}};
     if (!jump[fly]) {
       jump[fly] = true;
       jumps++;

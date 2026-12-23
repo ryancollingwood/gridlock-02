@@ -20,6 +20,19 @@ struct Moment {
   long t1 = 0;
 };  // trick: scored by the skateboard's combo, rec says when; tag: what it was worth, in words
 
+// With nothing special on tape, the last few seconds will do, if he went anywhere.
+static Moment lastSeconds() {
+  Moment m;
+  const long b = recd.count - 2, a = std::max(recd.oldest() + 40, b - 780);
+  if (b - a < 200 || len(recd.head(b).pos - recd.head(a).pos) < 9) return m;
+  m.id = -(int)(b / 240) - 2;
+  m.title = hero.riding() ? VEH[cars.v[hero.veh].kind].name : hero.mode == PM_BOARD ? "ROLLING" : "ON FOOT";
+  m.tag = "LAST 6 SECONDS";
+  m.t1 = b;
+  m.beat.push_back({BT_RIDE, a, (a + b) / 2, b, 0, hero.p, -1, -1});
+  return m;
+}
+
 // Values planned every few ticks and read back through a cubic B-spline, so camera moves never show a corner.
 struct Curve {
   static const int STEP = 6;

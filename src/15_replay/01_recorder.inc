@@ -24,11 +24,11 @@ struct Recorder {
   std::vector<uint8_t> ring;
   std::vector<uint32_t> tab;
   std::vector<Tick> tick_;
-  Snap now, held;
+  Snap held;
   uint64_t pos = 0, born[SLOTS] = {};
   uint32_t last[SLOTS] = {};
   long count = 0,
-       low = 0;  // now: the newest tick in full; held: the newest stored version of everything; tab: byte offset of each version, + 1 when it was far away
+       low = 0;  // the newest tick in full is gPast.now; held: the newest stored version of everything; tab: byte offset of each version, + 1 when it was far away
   template <class F>
   static void slots(F &&f) {
     int k = 0;
@@ -90,7 +90,6 @@ struct Recorder {
       }
       row[k] = last[k] | far;
     });
-    now = s;
     count++;
     while (low < count - CAP + 1 || pos - tick_[low % CAP].from > BYTES * 3 / 4 - sizeof(Snap) || gDents.puts - tick_[low % CAP].dents > DentPool::N * 3 / 5)
       low++;  // dented shapes live in a ring of their own
@@ -116,7 +115,7 @@ struct Recorder {
     slots([&](int k, size_t at, size_t size, int) { memcpy(dst + at, &ring[(flag[k] & 1 ? b[k] : a[k]) & ~1u], size); });
   }
   const Snap &at(long i) const {
-    if (i >= count - 1) return now;
+    if (i >= count - 1) return gPast.now;
     static Snap s[2];
     static int n = 0;
     n ^= 1;
@@ -133,7 +132,7 @@ struct Recorder {
     load(b, i + 1, e, flag);
     if (e == count - 1 && e % FAR)
       slots([&](int k, size_t at, size_t size, int) {
-        if (flag[k] & 1) memcpy((uint8_t *)&b + at, (const uint8_t *)&now + at, size);
+        if (flag[k] & 1) memcpy((uint8_t *)&b + at, (const uint8_t *)&gPast.now + at, size);
       });
     mixSnap(o, a, b, f);
     mixSnap(c, a, b, g);
