@@ -1,0 +1,121 @@
+static void lawHit(int i, vec3 at, vec3 dv, float dmg);  // an officer or gangster is struck: see the police module
+struct Life {
+  enum Mode {
+    M_WALK,
+    M_GO,
+    M_ACT,
+    M_SIT,
+    M_STAND,
+    M_FLEE,
+    M_COWER,
+    M_GAWK,
+    M_FIGHT,
+    M_DIVE,
+    M_DOWN,
+    M_CHASE,
+    M_HANDS,
+    M_PUPPET
+  };  // GO: heading for a spot to do something; ACT: doing it. STAND: has a place of his own. CHASE: after the car that was taken from him. PUPPET: another
+      // module moves this one
+  enum Act {
+    AC_NONE,
+    AC_SHOP,
+    AC_TEXT,
+    AC_CALL,
+    AC_BOOTH,
+    AC_SMOKE,
+    AC_PAPER,
+    AC_PHOTO,
+    AC_CHAT,
+    AC_HAIL,
+    AC_BUY,
+    AC_VEND,
+    AC_BUS,
+    AC_NOD,
+    AC_DANCE,
+    AC_WATCH,
+    AC_COPS,
+    AC_MAP,
+    AC_REST
+  };
+  struct Npc {
+    bool on = false;
+    int id = 0;
+    vec3 p, v;
+    float yaw = 0, want = 1.3f, sp = 0, phase = 0, react = 0, sayT = 0;
+    const char *say = nullptr;
+    Look look;
+    int rag = -1;
+    int pal = -1, mode = M_WALK, act = AC_NONE, lk = -1, link = -1, next = -1, mate = -1, site = -1, post = -1, car = -1, hold = HD_NONE, kit = 0, by = 0,
+        pose = PK_NONE;
+    bool lead = true, jog = false, fan = false, tourist = false, vendor = false, jay = false, puppet = false, mood = false;
+    const Lines *lines = nullptr;  // lk: his clothes in gWardrobe. lead: of a pair, the one who picks the way. pal: who sits next to him. by: who floored him.
+                                   // mood: gets up angry. lines: what he will say when it sinks in. pose: for a puppet
+    float lat = 0, t = 0, think = 0, stopT = 20, stun = 0, cool = 0, hp = 1, cheer = 0, clap = 0, phone = 0, talk = 0, gaze = 0, hype = 0, hypeT = 0,
+          guts = .5f, stuck = 0, limp = 0, a = 0, b = 0, face = 0, bite = 0, eyeT = 0, dread = 0, downT = 0, fuss = 0, slow = 1, petYaw = 0, petPh = 0,
+          petV = 0, gy = 0;
+    vec3 dir{1, 0, 0}, goal, home, slide, from, eye, pet,
+        was;  // t: seconds left, or since it began. dread: until fear takes over, fuss: how long it then lasts, from: of what. eye: what he looks at for eyeT
+              // seconds. guts: 0 timid .. 1 brave. was: where he stood when last checked for progress. gy: the floor under him
+  };
+  struct Site {
+    int kind;
+    vec3 p;
+    float yaw;
+    int who = -1;
+    float cool = 0;
+  };  // a place to do something: see survey()
+  enum SiteKind {
+    ST_SEAT,
+    ST_PICNIC,
+    ST_BOOTH,
+    ST_VEND,
+    ST_COUNTER,
+    ST_NEWS,
+    ST_BUS,
+    ST_BUSSEAT,
+    ST_LEDGE
+  };  // LEDGE: a wall or a rim that skaters use as well
+  struct Bird {
+    vec3 p, v, home, tgt;
+    float yaw = 0, flap = 0, t = 0, fly = 0, peck = 0, pt = 0, scare = -1, top = 0, low = 0;
+    int st = 0;
+  };  // st: -1 none, 0 on the ground, 1 in the air
+  Ragdoll rag[RAG_N];
+  int ragOf[RAG_N];
+  Npc npc[NPC_ALL];
+  Bird bird[BIRD_N];
+  Rng r{4242};
+  GpuMesh boardMesh;
+  WalkNet net;
+  std::vector<Site> sites;
+  std::vector<std::pair<float, int>> pool;
+  int ids = 0;
+  long tick = 0;  // pool: running length of the walks near the player
+  vec3 me{1e6f, 0, 1e6f}, mv, seenAt{1e6f, 0, 1e6f}, poolAt{1e6f, 0, 1e6f}, nestAt{1e6f, 0, 1e6f};
+  float spd = 0, hitT[NPC_N] = {}, hushT = 0, fightT = 0, gawkT = 0, calling = 0, wingT = -9;
+  int seenVer = -1, count = 0;
+  bool wasBailed = false;
+  const char *heard[32] = {};
+  int heardAt = 0;
+  struct Call {
+    vec3 p;
+    float t;
+  };
+  std::vector<Call> calls;  // people who got through to the police: where the trouble was, and when (gTime). The police module empties it
+
+  template <class T>
+  struct Span {
+    T *b, *e;
+    T *begin() const { return b; }
+    T *end() const { return e; }
+  };
+  Span<Npc> folk() { return {npc, npc + NPC_N}; }
+  Span<const Npc> folk() const { return {npc, npc + NPC_N}; }  // passers-by only: the slots behind them mirror the police module's people
+  void init() {
+    for (int &i : ragOf) i = -1;
+    net.build();
+    nestAt = me;
+    for (Bird &b : bird) b.st = -1;
+  }
+
