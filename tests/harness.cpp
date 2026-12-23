@@ -2,10 +2,15 @@
 //
 //   harness saves                     save format: round trip, corrupted input, recovery on disk
 //   harness play  [seed] [seconds]    random key presses, with a jump to a random place every 15 s
-//   harness jobs  [seed] [seconds]    starts each of the twelve jobs in turn, for `seconds` each
+//   harness drive [seed] [seconds]    the game's own driver steers the player round town, in every kind of vehicle
+//   harness chase [seed] [seconds]    the same with the police after him, one star more every 12 s
+//   harness jobs  [seed] [seconds]    a simple bot plays the twelve jobs in turn, for at most `seconds` each
 //   harness audio [seed] [seconds]    random play with the radio and the mixer on threads of their own (for the thread sanitizer)
 //
 // Seconds are simulated, at 60 pictures a second. The exit code is 0 when every check holds. tests/run.sh builds and runs all of it.
+//
+// With TRACE=file in the environment, a fingerprint of the world, the sound and the picture is written twice a second. The same program with the same seed
+// always writes the same file, so two versions of the game can be compared exactly: see tests/compare.sh. Not for `audio`, whose threads keep no order.
 #define GAME_TEST
 #include "../gridlock.cpp"
 
@@ -82,6 +87,43 @@ static void testSaves() {
   rmdir(tmp);
 }
 
+// ---- fingerprints ------------------------------------------------------------
+struct Print {
+  uint64_t h = 1469598103934665603ull;
+  void raw(const void *p, size_t n) {
+    for (size_t i = 0; i < n; i++) h = (h ^ ((const uint8_t *)p)[i]) * 1099511628211ull;
+  }
+  // Values only, never whole structs: the bytes between their fields can hold anything.
+  template <class T>
+  void add(const T &v) {
+    static_assert(std::is_arithmetic<T>::value || std::is_enum<T>::value, "one value at a time");
+    raw(&v, sizeof v);
+  }
+  void add(vec3 v) { add(v.x), add(v.y), add(v.z); }
+  void add(quat q) { add(q.x), add(q.y), add(q.z), add(q.w); }
+};
+static void printWorld(Print &o, const View &v) {
+  o.add(gTime), o.add(gEnv.hour), o.add(game.mode);
+  o.add(hero.mode), o.add(hero.p), o.add(hero.v), o.add(hero.yaw), o.add(hero.veh), o.add(hero.hp), o.add(hero.armor), o.add(hero.heat);
+  o.add(hero.cash), o.add(hero.weapon), o.add(hero.dead), o.add(hero.busted);
+  o.add(sk8.st), o.add(sk8.pos), o.add(sk8.vel), o.add(sk8.yaw), o.add(sk8.score);
+  o.add(v.eye), o.add(v.at), o.add(v.fov);
+  for (auto &c : cars.v)
+    if (c.on) {
+      o.add(c.id), o.add(c.gen), o.add(c.kind), o.add(c.mode), o.add(c.driver), o.add(c.p), o.add(c.v), o.add(c.w), o.add(c.q), o.add(c.health), o.add(c.broken);
+      for (vec3 d : c.d) o.add(d);
+    }
+  for (auto &n : life.npc)
+    if (n.on) o.add(n.p), o.add(n.v);
+  for (auto &a : police.a)
+    if (a.on) o.add(a.p), o.add(a.role), o.add(a.job), o.add(a.hp), o.add(a.out);
+  for (auto &u : police.u)
+    if (u.on) o.add(u.car), o.add(u.task), o.add(u.crew);
+  o.add(police.heli.on), o.add(police.heli.p);
+  o.add(missions.cur), o.add(missions.st), o.add(missions.done), o.add(missions.t);
+  for (float n : missions.num) o.add(n);
+}
+
 // ---- the running game --------------------------------------------------------
 static const int PW = 960, PH = 540;
 static bool openGL(GLuint &fb) {
@@ -117,6 +159,87 @@ static void jumpTo(vec3 p, float top) {
   player.toFoot(Player::freeNear(p, top), 0);
   player.board = true;
 }
+static Vehicle *ride() { return hero.riding() && hero.veh >= 0 ? &cars.v[hero.veh] : nullptr; }
+// Drives with the keys a player has. The way is found by the Pilot that steers the game's own racers.
+struct Chauffeur {
+  Pilot ai;
+  vec3 to;
+  float left = 0, still = 0;
+  int kind = 0;
+  void keys(const VehCtl &w) {
+    bool *d = game.in.down;
+    d[K_UP] = w.thr > .1f;
+    d[K_DOWN] = w.brk > .15f || w.thr < -.1f;
+    d[K_LEFT] = w.steer < -.12f;
+    d[K_RIGHT] = w.steer > .12f;
+    d[K_OLLIE] = w.hand;
+  }
+  void step(Rng &r, float dt) {
+    Vehicle *c = ride();
+    left -= dt;
+    still = c && len(c->v) < 1 ? still + dt : 0;
+    if (!c || c->wrecked || left <= 0 || still > 6) {  // a new vehicle in another street
+      const Lane *l = nullptr;
+      while (!l || l->link || l->len < 40) l = &gMap.lane[r.i((int)gMap.lane.size())];
+      vec3 d, p = gMap.at((int)(l - &gMap.lane[0]), 15, &d);
+      jumpTo(p, p.y + 1);
+      for (auto &o : cars.v)
+        if (o.on && !o.mission && len(o.p - p) < 9) cars.remove(o.id);
+      const int i = cars.spawn(kind++ % VK_N, p + vec3{0, .3f, 0}, atan2f(d.z, d.x));
+      if (i < 0) return;
+      player.enter(i);
+      ai.reset();
+      to = p;
+      left = 12;
+      still = 0;
+      c = &cars.v[i];
+    }
+    if (len(flat(to - c->p)) < 20) to = c->p + turned({1, 0, 0}, r.r(-PI, PI)) * r.r(150, 400);
+    keys(ai.drive(*c, to, {0, 0, 0}, 24, true, dt));
+  }
+};
+// Plays jobs the short way: agrees to everything, gets into whatever the job wants, and appears where it sends him. A stage that asks for skill is skipped
+// after a while; LAST is the last stage of each job in Missions::script.
+struct JobBot {
+  int stage = -1;
+  float t = 0, total = 0;
+  int job = -1;
+  uint32_t seen[DEF_N] = {}, skipped[DEF_N] = {};
+  void step(int f, float dt) {
+    if (game.mode != Game::PLAY || missions.cur < 0) return;
+    const int m = missions.cur;
+    seen[m] |= 1u << missions.st;
+    t = missions.st == stage ? t + dt : 0;
+    total = m == job ? total + dt : 0;
+    job = m;
+    stage = missions.st;
+    if (f % 30 == 0) game.in.hit[K_OK] = true;
+    hero.hp = 1;
+    if (hero.heat > 0 && t > 8) police.clear();
+    if (missions.talking() || places.busy() || game.mode != Game::PLAY || f % 90 != 45) return;
+    const int want = missions.pull;
+    if (!ride() && want >= 0 && cars.v[want].on && cars.v[want].mission && !cars.v[want].wrecked && hero.mode == PM_FOOT) {
+      W.stream(cars.v[want].p, {0, 0, 0}, true);
+      player.enter(want);
+    } else if (gDash.goalOn) {
+      const vec3 g = gDash.goal;
+      W.stream(g, {0, 0, 0}, true);
+      if (Vehicle *c = ride()) {
+        c->p = {g.x, W.ground(g.x, g.z, g.y + 3).y + .3f, g.z};
+        c->v = c->w = {0, 0, 0};
+      } else if (hero.mode == PM_FOOT || hero.mode == PM_BOARD)
+        jumpTo(g, g.y + 3);
+    }
+    if (t > 14 || total > 75) {
+      static const int LAST[DEF_N] = {2, 4, 3, 2, 2, 5, 2, 6, 3, 2, 3, 5};
+      skipped[m] |= 1u << missions.st;
+      if (missions.st < LAST[m] && total < 70)  // one job goes back to its first stage until the stunt works
+        missions.next();
+      else
+        missions.pass();
+    }
+  }
+};
 static void testGame(const std::string &mode, int seed, float seconds) {
   GLuint fb = 0;
   if (!openGL(fb)) {
@@ -126,11 +249,19 @@ static void testGame(const std::string &mode, int seed, float seconds) {
   game.init();
   game.warm(fb, PW, PH, 1);
   check(glGetError() == GL_NO_ERROR, "start-up leaves no OpenGL error");
+  R.budget = 1e9f;  // the game draws coarser when the graphics chip is busy; here every picture is drawn in full
+  while (!snd.settled()) std::this_thread::sleep_for(std::chrono::milliseconds(2));  // or which sounds are ready would depend on the day
+  FILE *trace = nullptr;
+  if (const char *to = getenv("TRACE"); to && !(trace = fopen(to, "w"))) check(false, "the trace can be written");
   front.leave();
   game.mode = Game::PLAY;
   game.in = Input();
 
-  const bool jobs = mode == "jobs", audio = mode == "audio";
+  const bool jobs = mode == "jobs", audio = mode == "audio", chase = mode == "chase", drive = mode == "drive" || chase;
+  Chauffeur chauffeur;
+  JobBot bot;
+  Print world, noise;
+  std::vector<uint8_t> px(PW * PH * 4);
   const float F = 1 / 60.f;
   const int per = std::max(1, (int)(seconds * 60)), frames = jobs ? per * DEF_N : per;
   bool started[DEF_N] = {};
@@ -157,24 +288,23 @@ static void testGame(const std::string &mode, int seed, float seconds) {
 
   double worst = 0, sum = 0;
   for (int f = 0; f < frames; f++) {
-    if (f % 12 == 0) press(r);
+    if (!drive && !jobs && f % 12 == 0) press(r);
     game.in.mx = r.chance(.2f) ? r.r(-40, 40) : 0;
     if (game.mode == Game::PAUSE) game.mode = Game::PLAY;
     if (audio && f % 200 == 0) snd.tune(f / 200 % ST_N);
-    if (jobs) {
+    if (drive) {
+      if (f % 300 == 299) snd.tune(1 + f / 300 % (ST_N - 1));
+      if (chase) {
+        hero.heat = std::max(hero.heat, std::min(5.f, 1.f + f / 720));
+        if (hero.hp < .3f) hero.hp = 1;
+      }
+      if (game.mode == Game::PLAY && !hero.dead && !hero.busted && hero.mode != PM_ENTER) chauffeur.step(r, F);
+    } else if (jobs) {
       if (f % per == 0) {
         if (game.mode == Game::REPLAY) game.endReplay();
         missions.begin(f / per, true);
       }
-      if (f % 120 == 60 && gDash.goalOn && game.mode == Game::PLAY) {  // straight to the next goal, so that a job gets past its first stage
-        const vec3 g = gDash.goal;
-        if (hero.riding() && hero.veh >= 0) {
-          W.stream(g, {0, 0, 0}, true);
-          cars.v[hero.veh].p = g + vec3{0, 1.5f, 0};
-          cars.v[hero.veh].v = {0, 0, 0};
-        } else
-          jumpTo(g, g.y + 3);
-      }
+      bot.step(f, F);
     } else if (f % 900 == 899 && game.mode == Game::PLAY) {
       hero.cash = 5000;
       for (int &a : hero.ammo) a = 200;
@@ -182,14 +312,27 @@ static void testGame(const std::string &mode, int seed, float seconds) {
     }
 
     const auto t0 = std::chrono::steady_clock::now();
+    if (trace && !W.hold) W.stream(hero.p, hero.v, true);  // otherwise the picture shows how far the loading threads have come
     const View v = game.advance(F);
     game.mix();
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     sum += ms;
     worst = std::max(worst, ms);
     if (jobs && missions.cur == f / per) started[f / per] = true;
+    printWorld(world, v);
     if (f % 30 == 0) game.draw(v, F, fb, PW, PH, 1);
-    if (!audio && f % 6 == 0) check(sound(L, Rt), fmt("frame %d: sound is a number and not too loud", f));
+    if (!audio && f % 6 == 0) {
+      check(sound(L, Rt), fmt("frame %d: sound is a number and not too loud", f));
+      noise.raw(L.data(), L.size() * sizeof(float));
+      noise.raw(Rt.data(), Rt.size() * sizeof(float));
+    }
+    if (trace && f % 30 == 0) {
+      Print picture;
+      glBindFramebuffer(GL_FRAMEBUFFER, fb);
+      glReadPixels(0, 0, PW, PH, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+      picture.raw(px.data(), px.size());
+      fprintf(trace, "%d %016llx %016llx %016llx\n", f, (unsigned long long)world.h, (unsigned long long)noise.h, (unsigned long long)picture.h);
+    }
     check(Game::fine(hero.p) && Game::fine(v.eye) && Game::fine(v.at), fmt("frame %d: player and camera are somewhere", f));
     if (f % 60 == 0) check(glGetError() == GL_NO_ERROR, fmt("frame %d: no OpenGL error", f));
   }
@@ -198,8 +341,14 @@ static void testGame(const std::string &mode, int seed, float seconds) {
     ear.join();
     check(clean, "sound is a number and not too loud");
   }
+  if (trace) fclose(trace);
   if (jobs)
-    for (int m = 0; m < DEF_N; m++) check(started[m], fmt("job %d (%s) starts", m, DEF[m].name));
+    for (int m = 0; m < DEF_N; m++) {
+      if (seconds >= 90) check(missions.done >> m & 1, fmt("job %d (%s) can be finished", m, DEF[m].name));
+      check(started[m], fmt("job %d (%s) starts", m, DEF[m].name));
+      printf("job %2d  %-26s stages seen %d, skipped %d, %s\n", m, DEF[m].name, __builtin_popcount(bot.seen[m]), __builtin_popcount(bot.skipped[m]),
+             missions.done >> m & 1 ? "finished" : "not finished");
+    }
   printf("%s seed %d: %d frames, update %.2f ms on average, %.1f ms at worst\n", mode.c_str(), seed, frames, sum / frames, worst);
   snd.stop();
   W.shut();
@@ -210,10 +359,10 @@ int main(int c, char **v) {
   const std::string mode = c > 1 ? v[1] : "";
   if (mode == "saves")
     testSaves();
-  else if (mode == "play" || mode == "jobs" || mode == "audio")
-    testGame(mode, c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : mode == "jobs" ? 10 : 60);
+  else if (mode == "play" || mode == "drive" || mode == "chase" || mode == "jobs" || mode == "audio")
+    testGame(mode, c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : mode == "jobs" ? 90 : 60);
   else {
-    fprintf(stderr, "usage: harness saves | play [seed] [seconds] | jobs [seed] [seconds] | audio [seed] [seconds]\n");
+    fprintf(stderr, "usage: harness saves | play|drive|chase|jobs|audio [seed] [seconds]\n");
     return 2;
   }
   printf("%s: %s\n", mode.c_str(), failures ? fmt("%d checks FAILED", failures).c_str() : "ok");
