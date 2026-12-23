@@ -8,4 +8,5 @@
 #include "18a_drawing/08_riders.inc"  // helmets, everybody on two wheels but the player
 #include "18a_drawing/09_traffic_signals.inc"  // riders in far traffic, lamps of traffic lights and walk signs
 #include "18a_drawing/10_harbour.inc"  // struct Harbor: ships, buoys, gulls and bridge lights
+#include "18a_drawing/12_trams.inc"  // TramArt: the trams of Melbourne
 #include "18a_drawing/11_crowd.inc"  // passers-by near and far, what they carry, dogs, pigeons

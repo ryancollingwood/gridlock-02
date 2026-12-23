@@ -82,8 +82,8 @@
       if (w < .2f) continue;
       vec3 rr{(b.x - a.x) / w, 0, (b.y - a.y) / w}, nn = cross(rr, vec3{0, 1, 0});
       MB m = facade({a.x, y, a.y}, rr, nn);
-      bool front = t.face[i] >= FC_STREET;
-      if (farView && t.face[i] == FC_PARTY) continue;
+      bool front = t.face[i] >= FC_STREET && t.face[i] != FC_INNER;
+      if (t.face[i] == FC_INNER || (farView && t.face[i] == FC_PARTY)) continue;
       m.st = front ? S(rgb(corn ? l.wall : l.trim) * .95f, corn ? M_BRICK : M_STONE, .9f, 0, .5f) : wallOf(l, .86f);
       flatWall(m, 0, w, 0, ph);
       if (farView) {
@@ -146,7 +146,7 @@
         solidBox({bp.x - bx, y, bp.y - bz}, {bp.x + bx, y + bh, bp.y + bz}, SF_BRICK);
       }
     }
-    bool tank = l.mat != M_CURTAIN && l.use != US_GARAGE && l.use != US_SHED && l.floors >= 4 && r.chance(l.floors > 7 ? .8f : .42f);
+    bool tank = !melbourne() && l.mat != M_CURTAIN && l.use != US_GARAGE && l.use != US_SHED && l.floors >= 4 && r.chance(l.floors > 7 ? .8f : .42f);
     if (tank) {
       float s = l.floors > 12 ? 1.25f : 1.f;
       vec3 p = high ? vec3{bp.x + bx * .3f, y + bh, bp.y} : vec3{lerp(lo.x, hi.x, r.chance(.5f) ? .27f : .73f), y, lerp(lo.y, hi.y, r.r(.3f, .7f))};
@@ -227,6 +227,12 @@
     put(clipPoly(mid, A - n * .3f, n), CURB + 3.1f);
     solid(SOL_WEDGE, {c.x, 0, c.y}, {BAY_D * .5f, 0, (b - a) * .5f}, atan2f(in.y, in.x), 0, CURB, CURB + BAY_UP, SF_CONCRETE);
   }
+  static Poly bare(const Poly &p) {  // the outline without the points along its straight sides: a solid has room for six
+    Poly o;
+    for (size_t i = 0, n = p.size(); i < n; i++)
+      if (dot(norm(p[i] - p[(i + n - 1) % n]), norm(p[(i + 1) % n] - p[i])) < .999f) o.push_back(p[i]);
+    return o;
+  }
   void raise(const Lot &l, int salt) {  // one building
     for (size_t ti = 0; ti < l.tier.size(); ti++) {
       const Tier &t = l.tier[ti];
@@ -244,7 +250,7 @@
         vec3 r{(b.x - a.x) / w, 0, (b.y - a.y) / w}, nn = cross(r, vec3{0, 1, 0});
         MB m = facade({a.x, CURB, a.y}, r, nn);
         int f = t.face[i];
-        bool front = f >= FC_STREET && ground0, small = l.use == US_TENEMENT || l.use == US_BROWNSTONE;
+        bool front = f >= FC_STREET && f != FC_INNER && ground0, small = l.use == US_TENEMENT || l.use == US_BROWNSTONE;
         if (front) {
           if (farView) {
             m.st = wallOf(l);
@@ -274,7 +280,7 @@
             y0 += l.F;
           }
           if (y0 < t.y1 - .1f) windows(m, l, small ? w * 3.2f / (w / std::max(1.f, roundf(w / 2.1f))) : w, 0, w, y0, t.y1);
-          if (l.use == US_TENEMENT && l.floors >= 3 && w > 5 && (l.seed % 5)) {
+          if (!melbourne() && l.use == US_TENEMENT && l.floors >= 3 && w > 5 && (l.seed % 5)) {
             float ew = std::min(w * .55f, 4.2f);
             escapeLite(m, (w - ew) * .5f, ew, l.G, l.floors, l.F, l.seed);
           }
@@ -291,14 +297,23 @@
         }
         windows(m, l, w, 0, w, t.y0, t.y1);
         if (!farView && f == FC_REAR && small && ground0) {
-          if (l.seed & 1) escapeLite(m, w * .25f, std::min(3.f, w * .5f), l.G, l.floors, l.F, l.seed + 9);
+          if (!melbourne() && l.seed & 1) escapeLite(m, w * .25f, std::min(3.f, w * .5f), l.G, l.floors, l.F, l.seed + 9);
           downpipe(m, .3f, 0, t.y1);
         }
       }
       roof(l, t, ti + 1 == l.tier.size());
       if (bay >= 0)
         carveBay(t.p, bay, ba, bb, CURB + t.y1);
-      else if (!farView)
+      else if (!farView && melbourne()) {
+        const Poly o = bare(t.p);
+        const size_t half = o.size() > 6 ? o.size() / 2 : o.size() - 1;
+        solidPoly(Poly(o.begin(), o.begin() + half + 1), by - (ground0 ? CURB : 0), CURB + t.y1, SF_BRICK);
+        if (o.size() > 6) {
+          Poly rest(o.begin() + half, o.end());
+          rest.push_back(o[0]);
+          solidPoly(rest, by - (ground0 ? CURB : 0), CURB + t.y1, SF_BRICK);
+        }
+      } else if (!farView)
         solidPoly(t.p, by - (ground0 ? CURB : 0), CURB + t.y1, SF_BRICK);
       if (set) {
         padPoly(l.p, CURB + .012f, S(0x9a9288, M_PAVER, .8f), Finish(), 0);

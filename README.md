@@ -44,6 +44,14 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 
 Progress is saved in `~/Library/Application Support/GRIDLOCK 02/save.txt`.
 
+## Melbourne
+
+**Fly to Melbourne** on the title page swaps New York for the middle of Melbourne: Swanston Street, Flinders Street Station, Federation Square, Princes Bridge and Southbank. Traffic keeps left, and trams run on four lines. `./gridlock --city melbourne` goes there directly, and `--city newyork` comes back; the game remembers the last city.
+
+There is skating, driving, traffic, police, taxi shifts, stunt jumps, trick spots and hidden tapes. Instead of the twelve jobs there are eight quests, from a coffee run to a bus full of stranded friends. Their stops, cars and routes are drawn from a seed, so every new game and every repeat leads somewhere else. Melbourne has its own progress, in `melbourne.txt` beside `save.txt`.
+
+The map was converted from the Minecraft world *Mini-Melbourne 2.0 (Education)*. Its streets, landmarks and building sizes come from there; ordinary buildings are rebuilt in the style of the New York map, with made-up shops. That world is the work of its own authors: check its terms before publishing anything made from it.
+
 ## Working on the code
 
 Start with [CONTRIBUTING.md](CONTRIBUTING.md). To get the whole game as a single file, run `tools/join.py -o build/gridlock.cpp`.

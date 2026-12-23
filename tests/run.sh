@@ -21,7 +21,8 @@ clang++ -std=c++17 "${flags[@]}" harness.cpp -o "$bin" \
   -framework Cocoa -framework OpenGL -framework CoreText \
   -framework CoreGraphics -framework AudioToolbox || exit 1
 
-runs=("saves" "play 1 60" "play 2 60" "drive 3 90" "chase 4 90" "jobs 5 90" "audio 8 30")
+runs=("saves" "play 1 60" "play 2 60" "drive 3 90" "chase 4 90" "jobs 5 90" "audio 8 30"
+  "saves 1 1 melbourne" "play 6 60 melbourne" "drive 7 90 melbourne" "chase 9 90 melbourne" "jobs 5 200 melbourne")
 [ "$kind" = tsan ] && runs=("play 3 20" "chase 4 20" "audio 8 30")
 pids=()
 for i in "${!runs[@]}"; do

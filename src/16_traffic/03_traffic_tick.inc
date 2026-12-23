@@ -55,6 +55,10 @@ inline void Traffic::obstacles() {
     }
   for (auto &c : cars.v)
     if (c.on && c.mode != VM_RAIL) ob.push_back({c.p, norm(flat(c.fwd())), c.v, c.s().half.x, c.s().half.z, 1000 + c.id, -1});
+  for (size_t i = 0; i < trams.t.size(); i++) {
+    const Trams::Tram &q = trams.t[i];
+    ob.push_back({q.p, q.f, q.f * q.v, TRAM_L, TRAM_W, TRAM + (int)i, -1});
+  }
   if (gPast.count) {
     const Snap &s = gPast.now;
     for (int i = 0; i < NPC_N; i++) {

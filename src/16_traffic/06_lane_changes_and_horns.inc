@@ -89,10 +89,10 @@ inline void Traffic::ponder(int i, float dt) {
           a.haltLane = a.plan[0];
           a.haltS = std::min(s + VEH[a.kind].axF * .6f, l.len - 7);
           a.haltT = r.r(7, 13);
-          a.haltLat = std::max(0.f, gMap.road[l.road].hw - gMap.road[l.road].fwd[l.idx] - 1.27f - .45f);
+          a.haltLat = toKerb(std::max(0.f, gMap.road[l.road].hw - fabsf(gMap.road[l.road].fwd[l.idx]) - 1.27f - .45f));
           break;
         }
-    } else if (a.kind == VK_CAB && l.right < 0 && a.s > 8 && end > 34 && a.age > 6 &&
+    } else if (a.kind == VK_CAB && kerbLane(l) && a.s > 8 && end > 34 && a.age > 6 &&
                r.chance(.035f * dt / .27f * (gMap.road[l.road].kind == RK_BRIDGE || l.spd > 16 ? 0 : 1))) {
       a.halt = H_FARE;
       a.haltLane = a.plan[0];
@@ -100,8 +100,8 @@ inline void Traffic::ponder(int i, float dt) {
       if (a.haltS > l.len - 15)
         a.halt = H_NONE, a.haltLane = -1;
       else
-        a.haltT = r.r(4, 9), a.haltLat = l.phase == 1 ? .32f : .9f, a.vacant = !a.vacant;
-    } else if ((a.kind == VK_VAN || a.kind == VK_TRUCK) && l.right < 0 && l.left >= 0 && l.spd < 16 && a.age > 5 && gEnv.hour > 6 && gEnv.hour < 21 &&
+        a.haltT = r.r(4, 9), a.haltLat = toKerb(l.phase == 1 ? .32f : .9f), a.vacant = !a.vacant;
+    } else if ((a.kind == VK_VAN || a.kind == VK_TRUCK) && kerbLane(l) && (l.left >= 0 || l.right >= 0) && l.spd < 16 && a.age > 5 && gEnv.hour > 6 && gEnv.hour < 21 &&
                r.chance(.028f * dt / .27f)) {
       int n = 0;
       for (auto &o : ag)
@@ -111,7 +111,7 @@ inline void Traffic::ponder(int i, float dt) {
         a.halt = H_GOODS;
         a.haltLane = a.plan[0];
         a.haltT = r.r(25, 80);
-        a.haltLat = a.kind == VK_TRUCK ? l.phase == 1 ? .05f : .75f : l.phase == 1 ? .3f : .85f;
+        a.haltLat = toKerb(a.kind == VK_TRUCK ? l.phase == 1 ? .05f : .75f : l.phase == 1 ? .3f : .85f);
       }
     }
   }
@@ -120,7 +120,7 @@ inline void Traffic::ponder(int i, float dt) {
     const bool stuck = a.foe >= 0 && (a.foe >= 1000 || ag[a.foe].halt != H_NONE);
     float g = stuck || a.wait > 4 ? .12f : a.kind == VK_BUS ? 3.f : lerp(1.5f, .5f, a.rude);
     int x = r.chance(.5f) ? l.left : l.right, y = x == l.left ? l.right : l.left;
-    if (a.kind == VK_BUS && l.right >= 0) x = l.right, y = -1, g = -.6f;
+    if (a.kind == VK_BUS && !kerbLane(l)) x = melbourne() ? l.left : l.right, y = -1, g = -.6f;
     if (!car && a.kind == VK_BMX) g = 9;
     if ((x < 0 || !change(i, x, g)) && (y < 0 || !change(i, y, g)) && a.wait > 3 && stuck && car && a.v < 1) {
       a.asked = a.asked > 14 ? -8 : a.asked + dt;
@@ -152,7 +152,7 @@ inline void Traffic::ponder(int i, float dt) {
   const bool front = a.push > 0, ring = a.wait > 5 && a.foe >= 0 && a.foe < 1000 && ag[a.foe].foe == i && a.gen > ag[a.foe].gen;
   if (a.v < .05f && car && a.back_ <= 0 && (!l.link || fabsf(a.lat) < 2.5f) &&
       ((a.wait > 3 && a.age - a.lastBack > 3 && std::min(a.cd[0], a.cd[2]) < swing(a) - 1 && a.foe >= 0 &&
-        ((a.foe >= 1000 && !(a.foe >= 2000 && a.foe - 2000 < NPC_ALL && life.npc[a.foe - 2000].sp > .3f)) || (a.foe < 1000 && ag[a.foe].halt == H_GOODS) ||
+        ((a.foe >= 1000 && a.foe < TRAM && !(a.foe >= 2000 && a.foe - 2000 < NPC_ALL && life.npc[a.foe - 2000].sp > .3f)) || (a.foe < 1000 && ag[a.foe].halt == H_GOODS) ||
          ring)) ||
        front)) {  // people who walk past are waited for
     int who = -1;

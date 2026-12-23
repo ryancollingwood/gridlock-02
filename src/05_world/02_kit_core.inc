@@ -41,7 +41,7 @@ struct Kit : CityPlan {
   }
   // While a tile is being built only its own solids and the land exist.
   Ground ground(float x, float z, float yMax) const {
-    Ground g{terrainY(x, z), {0, 1, 0}, SF_ASPHALT, -1};
+    Ground g{floorY(x, z, yMax - 1), {0, 1, 0}, SF_ASPHALT, -1};
     for (size_t i = 0; i < sol.size(); i++) {
       const Solid &s = sol[i];
       float u, v;
@@ -88,7 +88,7 @@ struct Kit : CityPlan {
       const float h = PROPS[q.kind].h;
       const bool tree = q.kind >= PR_TREE_A && q.kind <= PR_TREE_C, tall = tree || q.kind == PR_LAMP;
       bool bad = false;
-      float u, v, y = terrainY(q.p.x, q.p.z);
+      float u, v, y = floorY(q.p.x, q.p.z, q.p.y);
       if (q.kind != PR_SHED && q.kind != PR_TOLLARM) {
         for (const Solid &s : sol) {
           if (!s.local(q.p.x, q.p.z, u, v)) continue;

@@ -337,8 +337,8 @@ struct PlacesArt {
       if (near_(q.p, 160)) {
         R.inst(&stall, mAt(q.p, q.yaw - PI / 2));
       }
-    if (near_(WANTED.p, 160)) R.inst(&board, mAt(WANTED.p, WANTED.yaw));
-    if (near_(MOTORS.p, 90)) R.inst(&easel, mAt(MOTORS.p + vec3{0, 0, -1.3f}, MOTORS.yaw));
+    if (!melbourne() && near_(WANTED.p, 160)) R.inst(&board, mAt(WANTED.p, WANTED.yaw));
+    if (!melbourne() && near_(MOTORS.p, 90)) R.inst(&easel, mAt(MOTORS.p + vec3{0, 0, -1.3f}, MOTORS.yaw));
     for (auto &q : RAMPS)
       if (near_(q.p, 420)) R.inst(&ramp, mAt(q.p, q.yaw));
     clearBeacons();

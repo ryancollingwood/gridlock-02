@@ -13,6 +13,9 @@ static void resolve(std::vector<Hit> &hits, float dt) {
     }  // bumpers, sills and crossmembers take a push over their whole height, so it goes in near the middle of mass and not at the lowest node, or the struck
        // car would be tipped over the nose of the other. At real speed it still may be, and whatever is hit on the nose lifts its tail
     vec3 rel = a.c->v + cross(a.c->w, ra) - (b ? b->c->v + cross(b->c->w, rb) : vec3{0, 0, 0});
+    h.wall = !b && h.sol >= 0 && !trams.t.empty() ? trams.velocity(h.sol) : vec3{0, 0, 0};
+    h.rolls = dot(h.wall, h.wall) > 0;
+    if (h.rolls) rel -= h.wall;
     h.v0 = -dot(rel, h.n);
     vec3 tv = rel + h.n * h.v0;
     h.vt = len(tv);
@@ -68,6 +71,7 @@ static void resolve(std::vector<Hit> &hits, float dt) {
       Vehicle &a = *h.a->c, *b = h.b ? h.b->c : nullptr;
       float vn = dot(a.v, h.n) + dot(a.w, h.an), ima = h.a->im, imb = b ? h.b->im : 0;
       if (b) vn -= dot(b->v, h.n) + dot(b->w, h.bn);
+      if (h.rolls) vn -= dot(h.wall, h.n);
       float j = clampf(h.jn + (h.e * h.v0 - vn) * h.mn * .8f, 0, h.cap), d = j - h.jn;
       h.jn = j;
       a.v += h.n * (d * ima);
@@ -78,6 +82,7 @@ static void resolve(std::vector<Hit> &hits, float dt) {
       }
       float vt = dot(a.v, h.t) + dot(a.w, h.at);
       if (b) vt -= dot(b->v, h.t) + dot(b->w, h.bt);
+      if (h.rolls) vt -= dot(h.wall, h.t);
       float mx = h.grip * h.jn;
       j = clampf(h.jt - vt * h.mt * .8f, -mx, mx);
       d = j - h.jt;
@@ -92,7 +97,7 @@ static void resolve(std::vector<Hit> &hits, float dt) {
   for (Hit &h : hits)
     if (h.jn > 0) {
       Shell &a = *h.a, *b = h.b;
-      float v1 = -(dot(a.c->v, h.n) + dot(a.c->w, h.an) - (b ? dot(b->c->v, h.n) + dot(b->c->w, h.bn) : 0)),
+      float v1 = -(dot(a.c->v, h.n) + dot(a.c->w, h.an) - (b ? dot(b->c->v, h.n) + dot(b->c->w, h.bn) : h.rolls ? dot(h.wall, h.n) : 0)),
             e = h.v0 > 1.6f ? h.jn * std::max(0.f, h.v0 + v1) * .5f : 0;
       a.work += e * h.part * a.im;
       if (b) b->work += e * (1 - h.part) * b->im;

@@ -19,8 +19,8 @@ struct Prog {
 enum Unit { TU_NOISE, TU_ATLAS, TU_REFL, TU_SHADOW, TU_WEAR, TU_LDAT, TU_LIDX, TU_WAVE, TU_WORDS, TU_DEF, TU_A, TU_B, TU_C, TU_D, TU_E, TU_LEAF, TU_METER };
 static GLuint compileStage(GLenum t, const char *name, const char *src, bool common, const std::string &defs) {
   GLuint s = glCreateShader(t);
-  const char *p[4] = {"#version 410 core\n", defs.c_str(), common ? GLSL_COMMON : "", src};
-  glShaderSource(s, 4, p, nullptr);
+  const char *p[5] = {"#version 410 core\n", melbourne() ? "#define MELB true\n" : "#define MELB false\n", defs.c_str(), common ? GLSL_COMMON : "", src};
+  glShaderSource(s, 5, p, nullptr);
   glCompileShader(s);
   GLint ok;
   glGetShaderiv(s, GL_COMPILE_STATUS, &ok);

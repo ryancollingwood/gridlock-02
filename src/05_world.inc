@@ -42,6 +42,8 @@
 #include "05_world/44_jersey_tiles.inc"  // inside struct Kit: everything on one Jersey tile, near and far
 #include "05_world/45_jersey_low_bank.inc"  // inside struct Kit: marina, cranes, export terminal, rail cars, distant horizon
 #include "05_world/46_east_river_front.inc"  // inside struct Kit: East River shore, council building, its fountain
+#include "05_world/46a_melbourne.inc"  // inside struct Kit: Melbourne from its cells: walls, ground, deck, fences, roads, backdrop
+#include "05_world/46b_melbourne_houses.inc"  // inside struct Kit: Melbourne's ordinary buildings: shop names, styles, verandahs
 #include "05_world/47_jersey_and_river_art.inc"  // inside struct Kit: painted road signs and names; far water; Kit ends
 #include "05_world/48_world_streaming.inc"  // TileArt, PropArt; building, loading and dropping tiles; the global W
 #include "05_world/49_city_drawing.inc"  // drawCity(): the loaded tiles and their props

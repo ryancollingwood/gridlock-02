@@ -14,11 +14,32 @@
     float w = lerp(lerp(day, eve, e), dead, sat(n));
     return w * (1 + .22f * rush * (1 - sat(n)));
   }
+  static float melBustle(vec3 p, float h) {
+    const float mall = fabsf(p.x) < 60 ? 1.25f : 1.f;  // Swanston Street is where everybody goes
+    switch (districtAt(p)) {
+      case DS_THEATER:
+      case DS_HELLS:
+        return mall * hourly(h, .85f, .95f, .30f);
+      case DS_GARMENT:
+      case DS_MIDTOWN:
+      case DS_EAST:
+        return mall * hourly(h, .80f, .62f, .16f);
+      case DS_PIERS:
+      case DS_BRIDGE:
+        return hourly(h, .66f, .80f, .18f);
+      case DS_PARK:
+        return hourly(h, .46f, .30f, .05f);
+      default:
+        return hourly(h, .42f, .40f, .10f);
+    }
+  }
   // How busy the pavement is around p, 0..1 of the whole crowd.
   static float bustle(vec3 p) {
     const float h = gEnv.hour;
     float a;
-    if (p.x > 262 && p.x < 640 && p.z > -10 && p.z < 400)
+    if (melbourne())
+      a = melBustle(p, h);
+    else if (p.x > 262 && p.x < 640 && p.z > -10 && p.z < 400)
       a = hourly(h, .97f, 1.1f, .55f);
     else if (p.x > -96 && p.x < 80 && fabsf(p.z) < 75)
       a = hourly(h, .74f, .74f, .40f);
@@ -135,8 +156,8 @@
                                            : 1.f;
       const int ds = districtAt(c + vec3{0, 5, 0});
       if (l.kind == WalkNet::SIDE && inPark(l.p.x, l.p.z)) w = .6f;
-      if (ds == DS_THEATER && c.x > 264 && c.x < 616 && ave) w = c.z > -90 ? 3.2f : 2.2f;
-      if (c.x < -98 && l.kind == WalkNet::SIDE) w *= .7f;
+      if (!melbourne() && ds == DS_THEATER && c.x > 264 && c.x < 616 && ave) w = c.z > -90 ? 3.2f : 2.2f;
+      if (!melbourne() && c.x < -98 && l.kind == WalkNet::SIDE) w *= .7f;
       v.push_back({i, w * bustle(c), q, off});
     });
     auto span = [&](const Run &u, float R) {

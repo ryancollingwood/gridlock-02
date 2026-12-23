@@ -36,9 +36,23 @@ struct Pick {
   vec3 p;
   long price;
 };  // price 0: free, comes back after a while. p.y: highest ground
+// Two lists of places, one for each city; the one of the city he is in is used like an array.
+template <class T>
+struct Both {
+  const T *a;
+  int na;
+  const T *b;
+  int nb;
+  template <int N, int M>
+  constexpr Both(const T (&x)[N], const T (&y)[M]) : a(x), na(N), b(y), nb(M) {}
+  const T *begin() const { return melbourne() ? b : a; }
+  const T *end() const { return begin() + n(); }
+  int n() const { return melbourne() ? nb : na; }
+  const T &operator[](int i) const { return begin()[i]; }
+};
 // ---- where everything is ----
 // y is always the highest ground a thing may stand on: it is put down on whatever lies below that. `placescheck` walks to every one of these.
-static const Pick PICKS[] = {
+static const Pick PICKS_NY[] = {
     {PU_FOOD, {30, 1, 40}, 0},
     {PU_ARMOR, {-291, 1, -62}, 0},
     {PU_BRIBE, {-43.4f, 1, 272.4f}, 0},
@@ -72,22 +86,66 @@ static const Pick PICKS[] = {
     {PU_PISTOL, {-78.6f, 1, 42}, 220},
     {PU_ARMOR, {-78.6f, 1, 42.8f}, 250},
 };
-static const int PICK_N = sizeof PICKS / sizeof *PICKS;
+static const Pick PICKS_MEL[] = {
+    {PU_FOOD, {20.5f, 9.8f, 336}, 0},
+    {PU_ARMOR, {-164.5f, 8.7f, -218.5f}, 0},
+    {PU_BRIBE, {-220.5f, 6.5f, -18.5f}, 0},
+    {PU_BAT, {221.5f, 21.8f, 51.5f}, 0},
+    {PU_BRIBE, {55.5f, 12.8f, 342.5f}, 0},
+    {PU_FOOD, {-176.5f, 2.1f, 798.5f}, 0},
+    {PU_ARMOR, {-112.5f, -.1f, 453.5f}, 0},
+    {PU_BRIBE, {-35.5f, 7.8f, 55.5f}, 0},
+    {PU_BRIBE, {95.5f, -.1f, 511.5f}, 0},
+    {PU_BAT, {-226.5f, 3.8f, 345.5f}, 0},
+    {PU_BRIBE, {-154.5f, 9.2f, -351.5f}, 0},
+    {PU_PISTOL, {-139.5f, 4.9f, 671.5f}, 0},
+    {PU_BRIBE, {188.5f, 4.7f, 408.5f}, 0},
+    {PU_FOOD, {-13.5f, 8.9f, 753.5f}, 0},
+    {PU_FOOD, {8.5f, 10, -173.5f}, 0},
+    {PU_BRIBE, {-105.5f, 3.5f, 532.5f}, 0},
+    {PU_PISTOL, {159.5f, 19.5f, -111.5f}, 0},
+    {PU_BRIBE, {18.5f, 1, 407.5f}, 0},
+    {PU_BRIBE, {75.5f, 8.8f, 170.5f}, 0},
+    {PU_SMG, {-448.5f, 1.7f, 497.5f}, 0},
+    {PU_BRIBE, {-10.5f, 11.3f, -301.5f}, 0},
+    {PU_FOOD, {-11.5f, 10, -25.5f}, 0},
+    {PU_BRIBE, {-363.5f, 1.2f, 710.5f}, 0},
+    {PU_BRIBE, {133.5f, 6.6f, 809.5f}, 0},
+    {PU_FOOD, {-382.5f, 1.9f, 459.5f}, 0},
+    {PU_ARMOR, {223.5f, 16.2f, -380.5f}, 0},
+    {PU_BRIBE, {-221.5f, 7.3f, -177.5f}, 0},
+    // on the table of the surplus stall
+    {PU_SMG, {32.5f, 8.2f, 82.3f}, 1500},
+    {PU_BAT, {32.5f, 8.2f, 83.1f}, 40},
+    {PU_PISTOL, {32.5f, 8.2f, 83.9f}, 220},
+    {PU_ARMOR, {32.5f, 8.2f, 84.7f}, 250},
+};
+static const Both<Pick> PICKS(PICKS_NY, PICKS_MEL);
+static const int PICK_N = sizeof PICKS_NY / sizeof *PICKS_NY;
+static_assert(PICK_N == sizeof PICKS_MEL / sizeof *PICKS_MEL, "both cities have the same number of things lying about");
 
 struct Booth {
   const char *name;
   vec3 p;
   float yaw;
 };  // yaw: the way its front looks
-static const Booth SPRAY[] = {{"NO QUESTIONS AUTO PAINT", {-298.6f, CURB, -52}, 0},
+static const Booth SPRAY_NY[] = {{"NO QUESTIONS AUTO PAINT", {-298.6f, CURB, -52}, 0},
                               {"NO QUESTIONS, SOUTH", {312, CURB, 649.5f}, PI / 2},
                               {"NO QUESTIONS, NEW JERSEY", {-1724.4f, NJ_Y, 177}, 0}};
+static const Booth SPRAY_MEL[] = {{"NO WORRIES PANEL & PAINT", {20.5f, 8.41f, 47.5f}, PI},
+                                  {"NO WORRIES, SOUTHBANK", {-222.5f, 2.5f, 605.5f}, PI / 2},
+                                  {"NO WORRIES, FLINDERS ST", {236.5f, 10.09f, 251.5f}, -PI / 2}};
+static const Both<Booth> SPRAY(SPRAY_NY, SPRAY_MEL);
 static const int SPRAY_N = 3;
-static const Booth STALL[] = {{"SAL'S SURPLUS", {-78.6f, CURB, 41.6f}, 0}};
-static const Booth SAFE{"HOME", {54.6f, 1, -11.2f}, PI / 2}, WANTED{"ADOPTION LIST", {-1221, NJ_LOW, 604}, 0}, MOTORS{"MURRAY'S MOTORS", {-77, 1, 31.5f}, PI};
+static const Booth STALL_NY[] = {{"SAL'S SURPLUS", {-78.6f, CURB, 41.6f}, 0}};
+static const Booth STALL_MEL[] = {{"BAZ'S DISPOSALS", {32.5f, 7.09f, 83.5f}, PI}};
+static const Both<Booth> STALL(STALL_NY, STALL_MEL);
+static const Booth SAFE_NY[] = {{"HOME", {54.6f, 1, -11.2f}, PI / 2}}, SAFE_MEL[] = {{"HOME", {52.5f, 8.8f, 253.5f}, -PI / 2}};
+static const Booth &safeHouse() { return melbourne() ? *SAFE_MEL : *SAFE_NY; }
+static const Booth WANTED{"ADOPTION LIST", {-1221, NJ_LOW, 604}, 0}, MOTORS{"MURRAY'S MOTORS", {-77, 1, 31.5f}, PI};
 
 // Sixty tapes of the skate video Mina shot all summer.
-static const vec3 TAPES[] = {
+static const vec3 TAPES_NY[] = {
     {-17, 1, 25},
     {60, 1, 7},
     {-39, 3, 40},
@@ -149,15 +207,83 @@ static const vec3 TAPES[] = {
     {-1215.3f, 0, -396.3f},
     {-1277.4f, 3.6f, 106.2f},
 };
-static const int TAPE_N = sizeof TAPES / sizeof *TAPES;
+static const vec3 TAPES_MEL[] = {
+{-199.5f, 1.9f, 452.5f},
+    {220.5f, 18, -452.5f},
+    {-220.5f, 7, -107.5f},
+    {302.5f, 1.8f, 655.5f},
+    {238.5f, 17.3f, 138.5f},
+    {-431.5f, 2.2f, 735.5f},
+    {-561.5f, 0.9f, 441.5f},
+    {94.5f, 14.6f, -158.5f},
+    {-74.5f, 6.8f, 167.5f},
+    {107.5f, 2.8f, 417.5f},
+    {42.5f, 12.6f, -354.5f},
+    {67.5f, 9.8f, 869.5f},
+    {-221.5f, 9.1f, -290.5f},
+    {-219.5f, 5.8f, 70.5f},
+    {223.5f, 16, -277.5f},
+    {83.5f, 8.8f, 245.5f},
+    {-227.5f, 3.1f, 245.5f},
+    {-65.5f, 9.4f, -219.5f},
+    {239.5f, 15.9f, 309.5f},
+    {-38.5f, 9.1f, 498.5f},
+    {148.5f, 1.8f, 576.5f},
+    {171.5f, 3.6f, 747.5f},
+    {-33.5f, 9, 344.5f},
+    {-151.5f, 5.6f, 591.5f},
+    {242.5f, 1.4f, 467.5f},
+    {-244.5f, 2.4f, 854.5f},
+    {-487.5f, 1.1f, 614.5f},
+    {-279.5f, 2.6f, 607.5f},
+    {-91.5f, 7.4f, 736.5f},
+    {-321.5f, -0.1f, 422.5f},
+    {-12.5f, 10.1f, -98.5f},
+    {-442.5f, -1.1f, 419.5f},
+    {218.5f, 19.9f, -157.5f},
+    {121.5f, 15.3f, 112.5f},
+    {-74.5f, 10.1f, -337.5f},
+    {-19.5f, 14.8f, -452.5f},
+    {-322.5f, 1.6f, 770.5f},
+    {-143.5f, 3.8f, 356.5f},
+    {-34.5f, 8.8f, 830.5f},
+    {39.5f, 7.6f, 574.5f},
+    {-381.5f, 2.2f, 640.5f},
+    {155.5f, 14.4f, -359.5f},
+    {-223.5f, 9.8f, -395.5f},
+    {36.5f, 11.2f, -245.5f},
+    {-103.5f, 7.9f, -111.5f},
+    {19.5f, 8.2f, 122.5f},
+    {250.5f, 1.5f, 568.5f},
+    {182.5f, 10.2f, 222.5f},
+    {73.5f, 6.4f, 769.5f},
+    {-176.5f, 4.8f, 160.5f},
+    {142.5f, 15.8f, 325.5f},
+    {-17.5f, 7.4f, 248.5f},
+    {205.5f, 1.9f, 656.5f},
+    {139.5f, 18.3f, 10.5f},
+    {-289.5f, 2.1f, 512.5f},
+    {133.5f, 14.1f, -245.5f},
+    {-125.5f, 4.8f, 80.5f},
+    {-516.5f, 1, 524.5f},
+    {-22.5f, 7.2f, 924.5f},
+    {-52.5f, 10.8f, 593.5f},
+};
+static const Both<vec3> TAPES(TAPES_NY, TAPES_MEL);
+static const int TAPE_N = sizeof TAPES_NY / sizeof *TAPES_NY;
+static_assert(TAPE_N == sizeof TAPES_MEL / sizeof *TAPES_MEL, "both cities have the same number of tapes");
 
 // Plywood ramps somebody left where the ground ends, all of one size: p on the ground under the middle, yaw the way up.
 static const vec3 RAMP_SIZE{5.5f, 2.3f, 3};  // half length, height at the lip, half width
-static const struct Plywood {
+struct Plywood {
   vec3 p;
   float yaw;
-} RAMPS[] = {{{-1277, 2, -984}, 0},      {{-1384, 40, -548}, 0}, {{1908, CURB, 380}, 0},  {{-694, CURB, 8}, PI},
+};
+static const Plywood RAMPS_NY[] = {{{-1277, 2, -984}, 0},      {{-1384, 40, -548}, 0}, {{1908, CURB, 380}, 0},  {{-694, CURB, 8}, PI},
              {{-1738, 40, 441}, PI / 2}, {{606, .9f, -1020}, 0}, {{-1263.6f, 2, 590}, 0}, {{-1182, 2, 694.4f}, PI / 2}};
+static const Plywood RAMPS_MEL[] = {{{53.5f, 2.78f, 552.5f}, PI},      {{-393.5f, .88f, 493.5f}, PI / 2}, {{-299.5f, .88f, 443.5f}, 0},      {{133.5f, 1.31f, 616.5f}, PI},
+                                    {{181.5f, .91f, 654.5f}, PI / 2}, {{116.5f, 3.81f, 751.5f}, PI / 2}, {{51.5f, 6.19f, 768.5f}, -PI / 2}, {{138.5f, 5, 405.5f}, PI}};
+static const Both<Plywood> RAMPS(RAMPS_NY, RAMPS_MEL);
 
 // Unique jumps: take-off within r of p while heading along yaw; d: metres to fly. wet: coming down in the river counts.
 struct Jump {
@@ -166,7 +292,7 @@ struct Jump {
   float r, yaw, d;
   bool wet;
 };
-static const Jump JUMPS[] = {
+static const Jump JUMPS_NY[] = {
     {"34TH ST GAP", {-352, 9, 961}, 14, PI, 40, false},
     {"ROOF TO ROOF", {184, 14, 466}, 12, -PI / 2, 20, false},
     {"THE MAIL RUN", {241, 5, 1027.5f}, 14, 0, 14, false},
@@ -188,7 +314,15 @@ static const Jump JUMPS[] = {
     {"HEIGHTS FUNBOX", {-1510.5f, 42, 170.5f}, 3, 0, 5, false},
     {"EIGHT CARS, ONE DEX", {-1258, 5, 590}, 8, 0, 19, false},
 };
-static const int JUMP_N = sizeof JUMPS / sizeof *JUMPS;
+static const Jump JUMPS_MEL[] = {
+    {"GARDEN PARTY", {48, 5, 552.5f}, 8, PI, 13, false},        {"THE LONG LUNCH", {-393.5f, 3, 499}, 8, PI / 2, 13, false},
+    {"PROMENADE DECK", {-294, 3, 443.5f}, 8, 0, 13, false},     {"FLORAL CLOCK-OFF", {128, 4, 616.5f}, 8, PI, 13, false},
+    {"KINGS DOMAIN HOP", {181.5f, 3, 660}, 8, PI / 2, 13, false}, {"DOWN UNDERPASS", {116.5f, 6, 757}, 8, PI / 2, 13, false},
+    {"ST KILDA OR BUST", {51.5f, 8, 763}, 8, -PI / 2, 13, false}, {"BIRRARUNG BIG AIR", {133, 7, 405.5f}, 8, PI, 13, false},
+};
+static const Both<Jump> JUMPS(JUMPS_NY, JUMPS_MEL);
+static const int JUMP_N = sizeof JUMPS_NY / sizeof *JUMPS_NY;  // the most that a city has
+static_assert(JUMP_N >= (int)(sizeof JUMPS_MEL / sizeof *JUMPS_MEL), "a jump has no place to be remembered");
 
 struct Places {
   float back[PICK_N] = {};
@@ -242,7 +376,7 @@ struct Places {
       wall({0, 3.5f, 0}, {4.6f, .10f, 3});
     }
     for (auto &s : STALL) solid(s.p + vec3{0, .45f, 0}, {1.5f, .45f, .4f}, s.yaw - PI / 2);
-    solid(WANTED.p + vec3{0, 1.1f, 0}, {.08f, 1.1f, .9f}, WANTED.yaw);
+    if (!melbourne()) solid(WANTED.p + vec3{0, 1.1f, 0}, {.08f, 1.1f, .9f}, WANTED.yaw);
     for (auto &q : RAMPS) solid(q.p, RAMP_SIZE, q.yaw, true);
   }
   // ---- money, and what it says about it ----
@@ -481,9 +615,10 @@ struct Places {
     }
     for (int i = 0; i < SPRAY_N; i++) gDash.blip(SPRAY[i].p, 0x4aa8ff, BI_SPRAY, false, SPRAY[i].name);
     for (auto &s : STALL) gDash.blip(s.p, 0xffa24a, BI_GUN, false, s.name);
-    gDash.blip(SAFE.p, 0x5fe07a, BI_FRIEND, false, SAFE.name);
-    if (len2(flat(SAFE.p - hero.p)) < 90 * 90) {
-      vec3 p = onLand(SAFE.p);
+    const Booth &home = safeHouse();
+    gDash.blip(home.p, 0x5fe07a, BI_FRIEND, false, home.name);
+    if (len2(flat(home.p - hero.p)) < 90 * 90) {
+      vec3 p = onLand(home.p);
       beacons.add(p, .7f, 0x5fe07a, false);
       if (up && hero.veh < 0 && near2(p, hero.p, 1.5f)) {
         if (hero.heat > 0)
@@ -575,7 +710,7 @@ struct Places {
       fly0 = gPast.count;
       vec3 h = flat(hero.v);
       if (len(h) > 4.5f)
-        for (int i = 0; i < JUMP_N; i++)
+        for (int i = 0; i < JUMPS.n(); i++)
           if (near2(JUMPS[i].p, hero.p, JUMPS[i].r, 6) && dot(norm(h), yawDir(JUMPS[i].yaw)) > .72f) fly = i;
     }
     wasUp = a;
@@ -651,9 +786,9 @@ struct Places {
       earned += d;
       snd.play(SX_CASH, .7f);
       snd.play(SX_CHEER, .8f);
-      gDash.say(fmt("%s  %d/%d", j.name, jumps, JUMP_N), fmt("%.0f ft, %.1f s in the air. $%s. Z: watch it again", flyD * 3.28f, airT, commas(d).c_str()),
+      gDash.say(fmt("%s  %d/%d", j.name, jumps, JUMPS.n()), fmt("%.0f ft, %.1f s in the air. $%s. Z: watch it again", flyD * 3.28f, airT, commas(d).c_str()),
                 0xffd84a, 4.5f);
-      if (jumps == JUMP_N) pay(15000, "Every jump in two states");
+      if (jumps == JUMPS.n()) pay(15000, melbourne() ? "Every jump in town" : "Every jump in two states");
     } else
       gDash.say(j.name, fmt("%.0f ft, %.1f s", flyD * 3.28f, airT), 0xffd84a, 2);
   }

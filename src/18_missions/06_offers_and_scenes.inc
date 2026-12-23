@@ -37,6 +37,21 @@
   void cross(float dt);
   void tricks(float dt);
   void yard();
+  // ---- Melbourne ----
+  uint32_t seed = 3000;                 // of this saved game
+  int quests[QUEST_N] = {}, quest = 0;  // how often each has been done; the one that is running
+  vec3 post[QUEST_N];                   // where those who give them stand
+  float postYaw[QUEST_N] = {};
+  QuestPlan plan;
+  uint32_t questSeed(int q, int round) const;
+  void questPosts();
+  vec3 kerbSide(vec3 p, float *yaw = nullptr) const;
+  QuestPlan questPlan(int q, int round) const;
+  bool questOpen(int q) const;
+  void questBegin(int q, bool again = false);
+  void questPass();
+  void questOffers(float dt);
+  void questStep(float dt);
   void step(float dt);
   void sceneStep(float dt) {
     if (scene.empty()) return;

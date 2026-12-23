@@ -11,6 +11,9 @@
   // Is the stretch of road under a crosswalk free of cars that would get there before him?
   bool roadClear(const WalkNet::Link &l, float need) const {
     vec3 rt = side(l.d);
+    if (!trams.t.empty())
+      for (float s = 1; s < l.len; s += 1.5f)
+        if (trams.near(l.p + l.d * s, need + s / 1.6f)) return false;
     for (auto &c : cars.v) {
       if (!c.on || fabsf(c.p.x - l.p.x) > 60 || fabsf(c.p.z - l.p.z) > 60 || fabsf(c.p.y - l.p.y) > 4) continue;
       vec3 q = c.p - l.p;

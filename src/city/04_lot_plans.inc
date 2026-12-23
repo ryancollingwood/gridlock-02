@@ -36,7 +36,7 @@
     US_SHED,
     US_FIRE
   };
-  enum Face { FC_PARTY, FC_REAR, FC_STREET, FC_AVENUE };  // a wall against a neighbour, over the back yards, on a side street, on an avenue or Broadway
+  enum Face { FC_PARTY, FC_REAR, FC_STREET, FC_AVENUE, FC_INNER };  // a wall against a neighbour, over the back yards, on a side street, on an avenue or Broadway, against another part of the same building
   struct Tier {
     Poly p;
     std::vector<uint8_t> face;
@@ -496,6 +496,13 @@
           }
         }
   }
+  // What is sold in Melbourne: wide streets, and the little streets and lanes.
+  static const char *melTrades(vec2 c, bool wide) {
+    if (c.y > -365 && c.y < -230) return wide ? "ryrgcxe" : "rrrgmyr";                      // Chinatown runs along Little Bourke Street
+    if (c.y > -120 && c.y < 0) return wide ? "qqjcqhoyx" : "yyqcrjnh";                       // the smart end of Collins Street, and the lanes behind it
+    if (c.y >= 0 && c.y < 125) return wide ? "yqjcxbo" : "yyrfbfnm";                         // Degraves Street and Flinders Lane
+    return wide ? c.x < -120 ? "ecdohxsve" : "sdyrxcehtvo" : "ybrdnmclv";
+  }
   static bool inside(const Poly &p, vec2 q) {
     for (size_t i = 0; i < p.size(); i++) {
       vec2 e = p[(i + 1) % p.size()] - p[i], v = q - p[i];
@@ -530,7 +537,7 @@
     bool ave = l.face[e] == FC_AVENUE;
     Rng r(l.seed * 131 + salt * 7 + (int)e * 17 + (int)(a.x * 3 + a.y));
     vec2 mid = (a + c) * .5f;
-    const char *tr = tradesAt(mid, ave);
+    const char *tr = melbourne() ? melTrades(mid, ave) : tradesAt(mid, ave);
     int hand = r.i(89);
     float x = 0;
     auto put = [&](int k, float mw, int art = 0) {
@@ -552,7 +559,7 @@
       for (int i = 0; i < n; i++) {
         static const char *old = "dopevcolxoxmnodyhjnqxgf";
         int k = r.i(23);
-        if (q > 5.4f && q < 9.5f && r.chance(.26f) && strchr(t, old[k]) && deep(x, x + q))
+        if (!melbourne() && q > 5.4f && q < 9.5f && r.chance(.26f) && strchr(t, old[k]) && deep(x, x + q))
           put(MD_OLD, q, k);
         else
           put(MD_SHOP, q, dealShop(t, hand, salt));

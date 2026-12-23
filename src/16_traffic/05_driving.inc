@@ -71,7 +71,7 @@ inline Traffic::Hit Traffic::probe(const Agent &a, float lat, float margin) {
   };  // side: where move() will have brought the car after x metres
   for (int i : cand) {
     const Ob &o = ob[i];
-    const bool walks = o.who >= 2000;
+    const bool walks = o.who >= 2000 && o.who < TRAM;
     const int n = walks ? 2 : std::max(1, std::min(5, (int)(o.hx / o.hz + .6f)));
     const float big = o.hx + hw + fabsf(lat) + 3.5f;
     bool close = false;
@@ -212,6 +212,15 @@ inline float Traffic::junction(Agent &a, float &hold) {
       }
     }
   }
+  if (float d; !trams.t.empty() && trams.comes(lk, (l.link ? a.s : -end) + nose, j.signal && q.turn != 1, &d)) {  // a tram does not give way
+    if (before && hard < 6) {
+      stop(false, 't');
+      return best;
+    }
+    a.why = 't';
+    best = std::min(best, halt(std::max(0.f, d - .6f), v));
+    hold = std::min(hold, d);
+  }
   const bool minor = !j.signal && !l.link;
   bool cross_ = false;
   for (const Clash &c : clash[lk]) {  // everybody whose path crosses this one
@@ -225,7 +234,7 @@ inline float Traffic::junction(Agent &a, float &hold) {
       const Agent &x = ag[ord[i]];
       if (x.s - rearOf(x) > c.b1 || x.gen == a.gen || (x.v < .1f && x.wait > 1.5f && x.foe >= 0 && x.foe < 1000 && &ag[x.foe] == &a)) continue;
       const bool in = x.s + noseOf(x) > c.b0 - .3f;
-      if (!in && gMap.lane[c.o].link && x.v < .1f && x.wait > 1.5f && x.foe >= 2000 && j.signal && sg == SG_GREEN && gMap.lane[c.o].phase != q.phase)
+      if (!in && gMap.lane[c.o].link && x.v < .1f && x.wait > 1.5f && x.foe >= 2000 && x.foe < TRAM && j.signal && sg == SG_GREEN && gMap.lane[c.o].phase != q.phase)
         continue;  // caught by people at the edge of the junction: let him stand, he is in nobody's way yet
       if (c.merge && in) {
         const float gap = base + c.a0 + (x.s - c.b0) * (c.a1 - c.a0) / (c.b1 - c.b0) - rearOf(x) - nose;
@@ -263,7 +272,7 @@ inline float Traffic::junction(Agent &a, float &hold) {
       }
     }
     if (!wait_ && !yield_) continue;
-    if (before && hard < 6 && (wait_ || !j.signal || q.turn != -1)) {
+    if (before && hard < 6 && (wait_ || !j.signal || q.turn != (melbourne() ? 1 : -1))) {
       stop(false, wait_ ? 'c' : 'y');
       return best;
     }
@@ -357,14 +366,17 @@ inline void Traffic::think(int i) {
   const float slim = clampf(.36f - a.wait * .04f, 0, .2f);
   Hit h = probe(a, a.latT, slim);
   const float need = v * v / 7 + 5;
-  if (h.d < std::min(need + 9, 26.f) && h.who != foe && (h.who >= 1000 || ag[h.who].halt || two || a.wait > 4)) {  // go round it?
+  if (h.d < std::min(need + 9, 26.f) && h.who != foe && h.who < TRAM && (h.who >= 1000 || ag[h.who].halt || two || a.wait > 4)) {  // go round it?
     const Road &rd = gMap.road[l.road];
     const auto &of = rd.fwd.size() > (size_t)l.idx ? rd.fwd : rd.back;
-    const float mid_ = l.link || (size_t)l.idx >= of.size() ? 0 : of[l.idx], curb = rd.hw - (rd.kind == RK_BRIDGE || l.spd > 16 ? .5f : 2.35f),
-                right = l.right >= 0 ? 2.1f : std::max(0.f, curb - mid_ - sp.half.z),
-                left = l.left >= 0       ? 2.1f
+    const bool left_ = melbourne();  // which side of the road they keep to
+    const int outer = left_ ? l.left : l.right, inner = left_ ? l.right : l.left;
+    const float mid_ = l.link || (size_t)l.idx >= of.size() ? 0 : left_ ? -of[l.idx] : of[l.idx], curb = rd.hw - (rd.kind == RK_BRIDGE || l.spd > 16 ? .5f : 2.35f),
+                kerb = outer >= 0 ? 2.1f : std::max(0.f, curb - mid_ - sp.half.z),
+                middle = inner >= 0      ? 2.1f
                        : rd.back.empty() ? std::max(0.f, curb + mid_ - sp.half.z)
-                                         : std::max(0.f, mid_ - sp.half.z - .2f);
+                                         : std::max(0.f, mid_ - sp.half.z - .2f),
+                right = left_ ? middle : kerb, left = left_ ? kerb : middle;
     float bestD = h.d + 5, bl = a.latT;
     const float wide = std::max(1.75f, sp.half.z + .9f);
     for (float q : {.55f, -.55f, 1.05f, -1.05f, wide, -wide}) {
@@ -372,8 +384,8 @@ inline void Traffic::think(int i) {
       Hit e = probe(a, q, a.wait > 8 ? .08f : .16f);
       if (e.d > bestD + fabsf(q) * 2) bestD = e.d, bl = q, h = e;
     }
-    if (!rd.back.empty() && l.left < 0 && a.wait > 6 && !l.link && end > 24 && l.phase >= 0) {
-      const float q = -2 * mid_;
+    if (!rd.back.empty() && inner < 0 && a.wait > 6 && !l.link && end > 24 && l.phase >= 0) {
+      const float q = left_ ? 2 * mid_ : -2 * mid_;
       Hit e = probe(a, q, .2f);
       if (e.d > bestD + 14) bestD = e.d, bl = q, h = e;
     }
@@ -384,7 +396,7 @@ inline void Traffic::think(int i) {
   a.shut = fabsf(a.latT - a.lat) > .12f && beside(a, a.latT);
   // (in front of something that will not move, room enough to steer round it is kept)
   if (h.d < INF) {
-    const bool person = h.who >= 2000;
+    const bool person = h.who >= 2000 && h.who < TRAM;
     const float s0 = h.who >= 1000 ? fabsf(h.v) < .3f && !two ? a.age - a.lastBack < 15 ? swing(a) : 5.2f : person ? 1.5f : 1.f : a.s0 * .6f;
     float f = follow(h.d, std::max(0.f, h.v), v, a.A, person ? .5f : head * .8f, s0);
     if (f < want) want = f;
@@ -505,7 +517,7 @@ inline void Traffic::move(int i, float dt) {
   }
   if (a.halt != H_NONE && a.haltLane == a.plan[0]) {
     if (a.haltS - a.s < 14) a.latT = a.haltLat;
-    if (a.v < .05f && a.haltS - a.s < 1.2f && (a.haltT -= dt) <= 0) a.halt = H_NONE, a.haltLane = -1, a.latT = 0, a.sig = VL_LEFT, a.sigT = 2.5f;
+    if (a.v < .05f && a.haltS - a.s < 1.2f && (a.haltT -= dt) <= 0) a.halt = H_NONE, a.haltLane = -1, a.latT = 0, a.sig = melbourne() ? VL_RIGHT : VL_LEFT, a.sigT = 2.5f;
   }
   float to = a.latT;
   if (l->link && !geo[a.plan[0]].line && sp.cls != VC_CAR) to = clampf(to, -.8f, .8f);
@@ -546,7 +558,7 @@ inline void Traffic::move(int i, float dt) {
     s |= tn == 0 ? 0 : tn == 1 ? VL_RIGHT : VL_LEFT;
   }
   if (a.halt == H_BUS)
-    s = VL_RIGHT;
+    s = melbourne() ? VL_LEFT : VL_RIGHT;
   else if (a.halt != H_NONE && a.haltS - a.s < 16 && a.haltLane == a.plan[0])
     s = VL_LEFT | VL_RIGHT;
   if (a.limp) s = VL_LEFT | VL_RIGHT;

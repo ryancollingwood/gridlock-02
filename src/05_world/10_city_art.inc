@@ -10,6 +10,7 @@
     int font, look;
   };  // look: 0 framed board, 1 raised letters on dark, 2 split colour, 3 stripes, 4 roundel, 5 plain with a rule
   static const std::vector<Fascia> &fascias() {
+    if (melbourne()) return melFascias();
     static const std::vector<Fascia> f = {{'d', "MIKE & TONY'S DELI", "HEROS * SALADS * COLD BEER", 0x0d5c36, 0xffffff, 0xf5c518, 0, 0},
                                           {'d', "44 GOURMET", "HOT BUFFET  SALAD BAR  24 HRS", 0x7a1420, 0xf7e27a, 0xf7e27a, 1, 5},
                                           {'d', "CURTAIN CALL DELI", "PASTRAMI * MATZO BALL SOUP", 0x1f3f9a, 0xffffff, 0xd8301f, 2, 3},
@@ -123,6 +124,9 @@
     int font;
   };
   static const std::vector<Inn> &inns() {
+    static const std::vector<Inn> mel = {{"HOTEL WINDERMERE", 0x14301f, 0xe8d8a0, 5}, {"THE VICTORIA", 0x4a1020, 0xf0dcb0, 5}, {"HOTEL FEDERAL", 0x101a3a, 0xff6a5a, 2},
+                                         {"SWANSTON INN", 0x1f5fae, 0xffffff, 1},     {"THE COLLINS", 0x26262c, 0xf0d070, 5},  {"HOTEL YARRA", 0x8a1a1a, 0xffffff, 3}};
+    if (melbourne()) return mel;
     static const std::vector<Inn> s = {{"HOTEL WINTHROP", 0x14301f, 0xe8d8a0, 5},   {"THE BELCOURT", 0x4a1020, 0xf0dcb0, 5},
                                        {"HOTEL EDGEMONT", 0x101a3a, 0xff6a5a, 2},   {"MIDTOWN PLAZA INN", 0x1f5fae, 0xffffff, 1},
                                        {"THE COLLINS ARMS", 0x26262c, 0xf0d070, 5}, {"HOTEL ST. CLAIR", 0x8a1a1a, 0xffffff, 3}};
@@ -186,7 +190,8 @@
     for (int k = 0; k < 6; k++)
       tNumber[k] = A.add(244, 50, [&](Paint &p) {
         const char *t[] = {"1185", "340 WEST", "555", "ONE EAST", "228", "777 THIRD"};
-        p.text(t[k], F_COPPER, 48, 122, 25, 0xd8b060, 236);
+        const char *mel[] = {"120", "257 COLLINS", "333", "ONE", "228", "80 BOURKE"};
+        p.text(melbourne() ? mel[k] : t[k], F_COPPER, 48, 122, 25, 0xd8b060, 236);
       });
     tRail = A.add(256, 100, [](Paint &p) {
       for (int i = 0; i <= 12; i++) p.fill(0x1d2322, i * 20.7f, 0, 7, 100);
@@ -374,10 +379,10 @@
       p.text("LANE", F_HELV, 62, 125, 98, 0xe8e6de, 236);
       p.text("BUS", F_HELV, 62, 125, 32, 0xe8e6de, 236);
     });
-    const char *big[6][3] = {{"VOLT COLA", "WAKE UP, NEW YORK", ""},
+    const char *big[6][3] = {{"VOLT COLA", melbourne() ? "WAKE UP, MELBOURNE" : "WAKE UP, NEW YORK", ""},
                              {"AIR MERIDIAN", "LONDON $299", "every way."},
                              {"NIGHTHAWK", "THE NEW 2003 COUPE", "0-60 before the light changes"},
-                             {"CHANNEL 6", "GOOD EVENING, GOTHAM", "weeknights at 11"},
+                             {"CHANNEL 6", melbourne() ? "GOOD EVENING, MELBOURNE" : "GOOD EVENING, GOTHAM", "weeknights at 11"},
                              {"FIZZ!", "LEMON SODA", "now with more lemon"},
                              {"KAGE", "KNOCKOFFS WON'T LAST", "watches"}};
     const unsigned bc[6][3] = {{0xc21d1d, 0xffffff, 0xffe04a}, {0x2f8fd0, 0xffffff, 0x14284a}, {0x14141a, 0xd8dce4, 0xf28a30},

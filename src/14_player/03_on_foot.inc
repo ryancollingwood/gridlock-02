@@ -80,6 +80,8 @@
         p0.y = hero.p.y = q.y;
       }
     }
+    if (ground)
+      if (const Trams::Tram *t = trams.under(hero.p)) p += t->f * (t->v * dt);  // the roof of a tram takes him along
     const float step = ground ? .43f : .22f;
     const vec3 want = hv;
     for (int i = 0; i < 2; i++)

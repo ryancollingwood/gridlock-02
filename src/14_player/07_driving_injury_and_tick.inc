@@ -126,7 +126,15 @@
                                {{176, .14f, 902.6f}, 0, "14TH PRECINCT"},
                                {{1408, .14f, -313.4f}, 0, "17TH PRECINCT"},
                                {{-1729, 40, -180}, 0, "PALISADE HEIGHTS POLICE"}};
-    const Refuge *t = law ? P : H;
+    static const Refuge MH[] = {{{104.5f, 16.1f, -452.5f}, PI / 2, "CARLTON GATE HOSPITAL"},
+                                {{-98.5f, 7, -10.5f}, 0, "COLLINS STREET CLINIC"},
+                                {{24.5f, 8, 682.5f}, PI / 2, "ST KILDA ROAD HOSPITAL"},
+                                {{-383.5f, 1.3f, 531.5f}, 0, "SOUTHBANK HOSPITAL"}},
+                        MP[] = {{{-135.5f, 10.2f, -452.5f}, 0, "LONSDALE STREET POLICE"},
+                                {{223.5f, 23, -37.5f}, PI / 2, "RUSSELL STREET POLICE"},
+                                {{-130.5f, 3.5f, 245.5f}, 0, "FLINDERS STREET POLICE"},
+                                {{-210.5f, 2.7f, 640.5f}, 0, "CITY ROAD POLICE"}};
+    const Refuge *t = melbourne() ? law ? MP : MH : law ? P : H;
     int b = 0;
     for (int i = 1; i < 4; i++)
       if (len(t[i].p - p) < len(t[b].p - p)) b = i;
