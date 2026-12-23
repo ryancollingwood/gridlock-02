@@ -12,6 +12,7 @@ static void clearBeacons() {
 }
 static void drawBeacons(MB &b, const View &v, float t) {
   for (auto &q : beacons.list) {
+    if (!(q.who >> gSeat->no() & 1)) continue;
     float d = len(q.p - v.eye);
     if (d > 420) continue;
     float beat = .5f + .5f * sinf(t * 3.4f),

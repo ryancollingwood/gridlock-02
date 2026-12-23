@@ -1386,7 +1386,7 @@ struct Hud {
     {
       Ink::Dim calm(ink, 1 - helpA);
       yb -= talk(yb, dt);
-      int nv = missions.pull >= 0 && missions.reach(missions.pull) ? missions.pull : gSeat->player->nearVeh;
+      int nv = missions.reach(missions.wantedCar()) ? missions.wantedCar() : gSeat->player->nearVeh;
       bool ride = nv >= 0 && nv < VEH_MAX && cars.v[nv].on && (s.mode == PM_FOOT || s.mode == PM_BOARD || s.mode == PM_SWIM) && !over;
       if (ride) {
         rideName = cars.v[nv].s().name;

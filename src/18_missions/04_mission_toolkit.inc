@@ -1,3 +1,4 @@
+struct Grid;
 struct Missions {
   enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS, QUEST };
   int cur = -1, st = 0;
@@ -45,11 +46,16 @@ struct Missions {
   uint32_t crew = 1;  // who is in the job: a bit for each seat
   int boss = 0;
   struct Invitation {
-    int m = -1;  // the job, or the quest in Melbourne; -1: there is none
+    int m = -1;  // the job, or the quest in Melbourne, or RACE_M + a street race; -1: there is none
     float left = 0;
     uint32_t yes = 0;
     vec3 at;
+    int by = 0;        // who asked. His place is kept while the police are after him
+    bool off = false;  // he has changed his mind
   } invitation;
+  static constexpr int RACE_M = 100, GRID = 4;  // so many can start in a race
+  static bool isRace(int m) { return m >= RACE_M || (melbourne() ? m == Q_RACE : m == 4 || m == 9); }
+  static int placesIn(int m) { return std::min(gTaken, isRace(m) ? (int)GRID : SEATS); }  // how many can join
   static constexpr float NOTICE = 30;  // seconds to make up one's mind
   bool in(const Seat &s) const { return crew >> s.no() & 1; }
   void pay(long d, const char *why = nullptr) {  // the same for everybody in the job
@@ -59,7 +65,20 @@ struct Missions {
         places.pay(d, s.no() == boss ? why : nullptr);
       }
   }
-  const char *nameOf(int m) const { return melbourne() ? QUESTS[m].name : DEF[m].name; }
+  const char *nameOf(int m) const;
+  Grid gridFor(int m) const;
+  vec3 raceAt(int m) const;  // where its cars stand
+  void raceOffers();
+  void raceBegin(int m, uint32_t who);
+  void raceTogether(float dt);
+  static void gridClear(const vec3 *p);
+  void raceAgain(Race::Racer &me);
+  void raceOver();
+  long racePrize(int n) const;
+  Race::Racer *racer();
+  int came[SEATS] = {};  // the place of each player in the last race, 0 for whoever did not come in
+  long prize[SEATS] = {};
+  int wantedCar();
   void propose(int m);
   void invite(float dt);
   void start(int m, uint32_t who);
@@ -237,10 +256,10 @@ struct Missions {
     if (in.hit[K_ACT]) gSeat->keys.act = true;
     if (in.hit[K_T]) gSeat->keys.retry = true;
     if (in.hit[K_OK] || in.hit[K_OLLIE] || in.hit[K_ENTER]) gSeat->keys.ok = true;
-    if (talking() || (places.busy() && gSeat->front()) || (own && boss == gSeat->no())) return true;
+    if (talking() || (places.busy() && gSeat->front()) || (own && boss == gSeat->no()) || (race.count > 0 && racer())) return true;
     // F takes the car the job needs, also when something else is parked closer
-    if (in.hit[K_ENTER] && gSeat->player->sinceMode > .2f && reach(pull)) {
-      gSeat->player->beginEnter(pull);
+    if (in.hit[K_ENTER] && gSeat->player->sinceMode > .2f && reach(wantedCar())) {
+      gSeat->player->beginEnter(wantedCar());
       return true;
     }
     return false;

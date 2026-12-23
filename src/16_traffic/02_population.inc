@@ -186,7 +186,13 @@ inline void Traffic::settle(const Seat &s) {
     if (len(flat(l.p[l.p.size() / 2] - s.hero.p)) > SIGHT) continue;
     const float n = q.want * ease * l.len - (hi[q.lane] - lo[q.lane]);
     int k = (int)n + (r.f() < n - (int)n);
-    while (k-- > 0) put(q.lane, r.r(4, l.len - 4), true);
+    while (k-- > 0) {
+      const float at = r.r(4, l.len - 4);
+      const vec3 p = gMap.at(q.lane, at);
+      bool room = true;  // whatever a job or a player has just put there is not in the lists yet
+      for (const Vehicle &c : cars.v) room &= !c.on || !(c.mission || isPlayer(c.driver)) || len(c.p - p) > 12;
+      if (room) put(q.lane, at, true);
+    }
   }
 }
 // The player has been moved: start again around the new place, with queues at the lights as if it had always been there.
@@ -255,6 +261,7 @@ inline void Traffic::coverage(bool now) {
       if (d > SIGHT + 20 || l.len < 16) continue;
       const bool sight = fabsf(cross(norm(flat(b - a)), flat(c - a)).y) < 24 || d < 100;
       float w = density(id) * (sight ? 1.f : .5f);
+      if (thin >> s.no() & 1) w *= .2f;
       if (int &k = at[id]; k < 0) {
         k = (int)act.size();
         act.push_back({id, w});

@@ -100,6 +100,16 @@ struct Race {
     vec3 p, d;
     int at;
   };
+  // With several players: see 11_races_together.inc. Each of them has his own of what is above.
+  struct Racer {
+    int seat, slot, at = 1, place = 0, veh = -1;
+    float t = 0, off = 0, roof = 0, hp = 0;  // t: his time at the line. off, roof: for so long he has been without wheels, or on his roof
+    bool in = false, out = false;            // over the line; killed or arrested on the way
+    std::vector<Mark> trail;
+  };
+  std::vector<Racer> racer;
+  int contest = -1;   // what they race for, numbered as in Missions::Invitation
+  float left = 600;   // seconds until it ends without those who are still on the way
   std::vector<Mark> trail;  // where the player drove, every eight meters, and the gate he was heading for
   vec3 g(int i) const { return gate[i % gate.size()]; }
   int last() const { return laps > 1 ? (int)gate.size() * laps : (int)gate.size() - 1; }

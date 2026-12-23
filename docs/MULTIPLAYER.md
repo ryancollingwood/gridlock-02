@@ -12,6 +12,8 @@ The plan for 8 or more people in one shared city: free roam first, then races an
 | Order | Playable between Macs, then the Windows and Linux port, then the other ways of playing |
 | Host | One player's game runs the city; the session ends when they quit |
 | Jobs | Global: one job at a time in the city. Everybody is asked, a countdown runs, and those who accept are teleported to where the job starts. All who joined are paid |
+| Races | Free for all, not together. Paid by finishing place |
+| Places | Some jobs have a limit: a race has four, the size of its grid. When all are taken the countdown ends and the job begins. When nobody else has joined by its end, whoever asked does the job alone |
 | Jobs and the police | Whoever is wanted has to lose the police before starting or joining a job |
 | Personal jobs | Later |
 | Next (2026-12-24) | 1. police for everybody, each with a wanted level of their own; 2. fuller streets; 3. global jobs |
@@ -125,7 +127,18 @@ Stage 3 of [the restructuring plan](REARCHITECTURE.md), then a small `platform` 
 
 ### 5. Races and contests (medium)
 
-Reuse the race code in `18_missions/02` and `05`: anyone opens a race, others join at the start line. Trick and stunt contests use the existing scores. Adds a shared table of results.
+The rules of races work inside one program, brought forward on 2026-12-24 (`18_missions/11_races_together.inc`): the four street races, the two races of the story in New York and Hook Turn Heroes in Melbourne.
+
+- **The grid.** Four places, for the same car. Who stands in front is drawn by lot. Computer drivers take the places that are left. Nobody has to bring a car.
+- **On the way.** Every racer has his own next gate, place and rivals, and sees only his own gates. Whoever is without wheels for 12 seconds gets new ones at his last gate. Computer drivers follow the first of the players. There is little traffic around racers only (`Traffic::thin`).
+- **The prizes.** The first gets the whole purse, the second a half, the third a quarter, the fourth a tenth, paid at the line. Computer drivers take the prize of their place with them. Whoever races only against the computer and has won before gets less, as in the game for one.
+- **The end.** 30 seconds after the first player is in, or 90 after the first computer driver. Whoever is still on the way gets nothing. Then everybody in it reads the results.
+- When any player wins, the race counts as won in the host's story.
+
+`harness race` runs them all. Open:
+
+- [ ] Contests for tricks and stunts, with the scores that exist.
+- [ ] Names in the results instead of numbers, once players have names (milestone 3).
 
 ### 6. Against each other (medium)
 
@@ -137,10 +150,10 @@ Reuse the race code in `18_missions/02` and `05`: anyone opens a race, others jo
 
 The rules work inside one program, brought forward on 2026-12-24 (`18_missions/10_jobs_together.inc`):
 
-- **Asking.** Whoever stands beside somebody with a job presses E. Everybody is asked, and 30 seconds run. T joins, T again leaves. When all have accepted it begins after 3 seconds.
+- **Asking.** Whoever stands beside somebody with a job presses E. Everybody is asked, and 30 seconds run. T joins, T again leaves. `placesIn` says how many can join; when all places are taken it begins at once. The place of whoever asked is kept while the police are after him. When the time is up and nobody else has joined, he does it alone.
 - **The police.** Whoever is wanted can neither propose nor join, and an acceptance is void as soon as he is wanted. Once he has lost them he can press T again.
 - **The start.** Those who have accepted are taken there. The place is loaded while the countdown runs.
-- **The job.** There is one at a time. The scripts were written for one player: with several they speak to the `boss` of the moment, who is whoever sits in the car that the job is about, or else whoever is clearly nearest to the goal. So each of them can move it on. `tellAll` passes tasks, goals and messages on to the others. In a race, and when points for tricks count, the boss stays the same.
+- **The job.** There is one at a time. The scripts were written for one player: with several they speak to the `boss` of the moment, who is whoever sits in the car that the job is about, or else whoever is clearly nearest to the goal. So each of them can move it on. `tellAll` passes tasks, goals and messages on to the others. When points for tricks count, the boss stays the same. Races have no boss: see milestone 5.
 - **The end.** Everybody in it gets the full pay. Whoever is killed or arrested is out, and when nobody is left the job has failed. T asks everybody again.
 - Conversations do not stop anybody: they are heard on the way.
 - The story belongs to the host: jobs done count in the host's saved game.
@@ -149,8 +162,9 @@ The rules work inside one program, brought forward on 2026-12-24 (`18_missions/1
 
 Open:
 
-- [ ] Personal jobs, which one player does alone: street races, skate spots, cab and police shifts. With several players they are not offered yet.
-- [ ] Reviewing the scripts one by one: what could the others do meanwhile? In a race they only watch.
+- [ ] Personal jobs, which one player does alone: skate spots, laps in the pit, cab and police shifts. With several players they are not offered yet.
+- [ ] Whoever does a job alone because nobody has joined still keeps the others from beginning one. Should that become a personal job?
+- [ ] Reviewing the scripts one by one: what could the others do meanwhile?
 - [ ] The host's story jobs that need a first job done: today a new game offers only the block party.
 
 ## Tests

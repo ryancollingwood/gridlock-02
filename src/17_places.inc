@@ -17,10 +17,12 @@ struct Beacon {
   float r;
   vec3 col;
   bool arrow;
+  uint32_t who;  // which players see it, a bit for each seat
 };
 struct Beacons {
   std::vector<Beacon> list;
-  void add(vec3 p, float r, unsigned col, bool arrow = true) { list.push_back({p, r, rgb(col), arrow}); }  // emptied before every tick
+  uint32_t who = ~0u;
+  void add(vec3 p, float r, unsigned col, bool arrow = true) { list.push_back({p, r, rgb(col), arrow, who}); }  // emptied before every tick
 };
 static Beacons beacons;
 

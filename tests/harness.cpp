@@ -8,6 +8,7 @@
 //   harness audio [seed] [seconds]    random play with the radio and the mixer on threads of their own (for the thread sanitizer)
 //   harness party [seed] [seconds] [players]   several players in one city: every second one drives far away, the others press random keys near the first
 //   harness jobs [seed] [seconds] [players]    the same with several players in every job
+//   harness race [seed] [seconds]              six players and every race: joining, driving, prizes
 //   harness crew [seed] [seconds]              six players are asked to join one job
 //   harness hunted [seed] [seconds] [players]  the same, and all but one are wanted by the police
 //
@@ -701,6 +702,213 @@ struct CrewTest {
     }
   }
 };
+// Six players and every race of the city: who gets a place, when it begins, and who is paid how much.
+struct RaceTest {
+  enum { FULL, TWO, ALONE, KEPT, WAYS };  // all places taken; two and the clock runs out; nobody else; the one who asked is wanted when the others come
+  int n = 0, stage = 0, by = 0, m = 0, turns = 0, wins = 0;
+  float t = 0, still[SEATS] = {}, raced = 0;
+  uint32_t ran = 0;
+  long cash[SEATS] = {};
+  uint32_t fell = 0;  // killed or arrested since they were asked
+  int again = 0, place[SEATS] = {}, lifts = 0, idler = -1, walker = -1, victim = -1;
+  bool died = false, walked = false, back = false;
+  vec3 from[SEATS];
+  Pilot ai[SEATS];
+  static int count() { return melbourne() ? 5 : 8; }  // these take longer
+  static int which(int n) {
+    static const int NY[] = {100, 101, 102, 103, 4, 9, 100, 103};
+    return melbourne() ? (int)Q_RACE : NY[n];
+  }
+  bool over() const { return n >= count(); }
+  void next() { stage++, t = 0; }
+  void drive(Seat &s, float dt) {
+    const Turn turn(s);
+    const int k = s.no();
+    for (bool &d : s.in.down) d = false;
+    Vehicle *c = ride();
+    const Race::Racer *q = missions.racer();
+    if (!c || !q || !s.dash.goalOn || k == idler) return;
+    if (k == walker && !walked && q->at > 1) {  // he is thrown off and does not go back
+      walked = true;
+      c->driver = DR_NONE;
+      jumpTo(c->p + c->right() * 25, c->p.y + 2);
+      return;
+    }
+    if (k == victim && !died && q->at > 1) {
+      died = true;
+      s.hero.hurt(9);
+      return;
+    }
+    const VehCtl w = ai[k].drive(*c, s.dash.goal, {0, 0, 0}, 26, true, dt);
+    bool *d = s.in.down;
+    d[K_UP] = w.thr > .1f, d[K_DOWN] = w.brk > .15f || w.thr < -.1f, d[K_LEFT] = w.steer < -.12f, d[K_RIGHT] = w.steer > .12f;
+    still[k] = len(c->v) < 1 ? still[k] + dt : 0;
+    if (still[k] > 6) {  // wedged: a person would find a way out
+      still[k] = 0;
+      lifts++;
+      missions.raceAgain(*missions.racer());
+      ai[k].reset();
+    }
+  }
+  void step(float dt) {
+    if (over() || game.mode != Game::PLAY) return;
+    t += dt;
+    const int way = n % WAYS;
+    const Missions::Invitation &ask = missions.invitation;
+    if (stage) for (Seat &s : seats())
+        if (!s.hero.dead && !s.hero.busted) s.hero.hp = 1;
+    auto T = [](int k) { gSeats[k].in.hit[K_T] = true; };
+    for (const Seat &s : seats())
+      if (s.hero.dead || s.hero.busted) fell |= 1u << s.no();
+    if (stage == 2 && missions.cur < 0 && (fell || (ask.m < 0 && t > 1))) {  // run over while he waited in the road: once more
+      check(fell, "it is called off for a reason only");
+      check(++again < 8, "they can be asked in peace");
+      missions.invitation = Missions::Invitation();
+      stage = 0;
+      return;
+    }
+    switch (stage) {
+      case 0: {
+        for (const Seat &s : seats())
+          if (s.hero.dead || s.hero.busted) return;
+        m = which(n);
+        by = 1 + n % 4;
+        if (!melbourne()) missions.done = m < 100 ? 0xfff & ~(1 << m) : 0xfff, missions.told = 0xfff;
+        if (melbourne())
+          for (int &q : missions.quests) q = std::max(q, 1);
+        const Turn turn(gSeats[by]);
+        for (Seat &s : seats()) {
+          const Turn his(s);
+          police.clear();
+        }
+        const vec3 p = m >= 100 ? RACES[m - 100].gate[0] : melbourne() ? missions.post[m] + yawDir(missions.postYaw[m]) * 1.5f : DEF[m].at + yawDir(DEF[m].yaw) * 1.5f;
+        jumpTo(p, p.y + 1);
+        missions.restT = 0;
+        idler = walker = victim = -1;
+        died = walked = back = false;
+        fell = 0;
+        next();
+        break;
+      }
+      case 1:
+        if (t > .5f) gSeats[by].in.hit[K_ACT] = true;
+        if (ask.m >= 0) {
+          check(ask.m == m && Missions::placesIn(m) == 4, "a race has four places");
+          if (way == KEPT) gSeats[by].hero.heat = 1;
+          next();
+        } else
+          check(t < 6, fmt("race %d can be proposed", m));
+        break;
+      case 2: {
+        std::vector<int> o;
+        for (const Seat &s : seats())
+          if (s.no() != by) o.push_back(s.no());
+        if (way == KEPT) {
+          if (t < 5) gSeats[by].hero.heat = 1;
+          for (int k = 0; k < 4; k++)
+            if (t > 1 + k && t - dt <= 1 + k) T(o[k]);
+          if (t > 4.5f && t < 5) {
+            check(ask.m >= 0 && __builtin_popcount(ask.yes) == 3 && !(ask.yes >> o[3] & 1) && !(ask.yes >> by & 1), "the place of the one who asked is kept for him");
+            check(gSeats[o[3]].dash.tip.find("no place left") != std::string::npos, "whoever comes too late is told so");
+          }
+          if (t > 5 && t - dt <= 5) {
+            const Turn turn(gSeats[by]);
+            police.clear();
+          }
+        } else if (way == FULL) {
+          for (int k = 0; k < 4; k++)  // the fourth of them is one too many
+            if (t > 1 + k && t - dt <= 1 + k) T(o[k]);
+        } else if (way == TWO && t > 1 && t - dt <= 1)
+          T(o[2]);
+        for (const Seat &s : seats())
+          if (missions.cur < 0) from[s.no()] = s.hero.p, cash[s.no()] = s.hero.cash;
+        if (missions.cur < 0) {
+          check(t < 31, "it begins");
+          break;
+        }
+        const Race &q = missions.race;
+        const int want = way == ALONE ? 1 : way == TWO ? 2 : 4;
+        check((int)q.racer.size() == want, fmt("way %d: %d players start, not %d", way, want, (int)q.racer.size()));
+        check(way == ALONE || way == TWO ? t > 29 : t < 6, fmt("way %d: it begins when it should (%.1f s)", way, t));
+        check(q.racer.size() + q.foe.size() == 4, fmt("race %d: all four places are taken, by %d players and %d computer drivers", m, (int)q.racer.size(), (int)q.foe.size()));
+        ran = missions.crew;
+        for (const Seat &s : seats()) {
+          const int k = s.no();
+          if (ran >> k & 1) {
+            check(s.hero.riding(), fmt("race %d: player %d sits in his car", m, k));
+            place[k] = 0;
+            ai[k].reset();
+            still[k] = 0;
+          } else if (len(from[k] - missions.raceAt(m)) > 30)
+            check(len(from[k] - s.hero.p) < 3, "whoever does not race stays where he is");
+          from[k] = s.hero.p;
+        }
+        for (int a = 0; a < 4; a++)
+          for (int b = 0; b < a; b++)
+            if (const Vehicle *x = missions.veh(a), *y = missions.veh(b); x && y) check(len(x->p - y->p) > 1.9f, fmt("race %d: cars %d and %d have room", m, a, b));
+        if (way == FULL) idler = q.racer[2].seat, walker = q.racer[1].seat;
+        if (way == KEPT) victim = q.racer[0].seat;
+        next();
+        break;
+      }
+      case 3: {
+        const Race &q = missions.race;
+        if (missions.cur >= 0) {
+          if (q.count > .1f)
+            for (const auto &a : q.racer)
+              if (const float D = len(flat(gSeats[a.seat].hero.p - from[a.seat])); D >= 1)
+                check(false, fmt("race %d, way %d: player %d moves %.1f m before GO, %.2f s left, mode %d", m, way, a.seat, D, q.count, gSeats[a.seat].hero.mode));
+          for (Seat &s : seats()) drive(s, dt);
+          for (const auto &a : q.racer) {
+            if (a.seat == walker && walked && gSeats[walker].hero.riding()) back = true;
+          }
+          for (const Seat &s : seats())
+            if (!(ran >> s.no() & 1)) check(s.dash.task.empty(), "nobody else is told about gates");
+          raced = q.t;
+          break;
+        }
+        std::string line;
+        int seen = 0;
+        for (const Seat &s : seats()) {
+          const int k = s.no();
+          const long got = missions.prize[k];
+          check(s.hero.cash - cash[k] >= got || fell >> k & 1, "the prize is in his pocket");  // stunts on the way are paid as well
+          place[k] = ran >> k & 1 ? missions.came[k] : 0;
+          if (k == victim) continue;  // the hospital sends a bill
+          if (!(ran >> k & 1)) {
+            check(got == 0, "who does not race is not paid");
+            continue;
+          }
+          check(k != idler || !place[k], "whoever stands still does not come in");
+          line += fmt("  player %d: %s $%ld", k, place[k] ? fmt("%d.", place[k]).c_str() : "-", got);
+          if (place[k]) check(!(seen >> place[k] & 1), "every place is given once"), seen |= 1 << place[k];
+          purses(k, got);
+          wins += place[k] == 1;
+          turns += place[k] > 0;
+        }
+        if (walker >= 0) check(walked && back, "whoever has lost his car gets another one");
+        if (victim >= 0) check(died, "one of them is killed on the way");
+        check(raced < 599, "it ends");
+        printf("race %3d, %d players, %3.0f s:%s\n", m, __builtin_popcount(ran), raced, line.c_str());
+        next();
+        break;
+      }
+      default:
+        if (t < 3) break;
+        for (const Vehicle &c : cars.v) check(!c.on || c.driver != DR_RACER || len(c.p) < 1e5f, "the cars are left in the city");
+        n++;
+        stage = 0;
+        t = 0;
+    }
+  }
+  void purses(int k, long got) {
+    static const float part[] = {0, 1, .5f, .25f, .1f};
+    const long p = m >= 100 ? RACES[m - 100].purse : melbourne() ? QUESTS[m].pay : DEF[m].pay;
+    const long full = (long)((float)p * part[place[k]]);
+    const bool less = __builtin_popcount(ran) == 1 && got > 0 && got < full;  // alone, and won before
+    check(got == full || less, fmt("race %d: place %d of %ld is worth %ld, not %ld", m, place[k], p, full, got));
+  }
+};
 static void testGame(const std::string &mode, int seed, float seconds, int players = 1) {
   GLuint fb = 0;
   if (!openGL(fb)) {
@@ -768,11 +976,14 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 
   const bool together = mode == "crew";
   CrewTest crew;
-  const bool party = mode == "party" || mode == "hunted" || together;
+  const bool racing = mode == "race";
+  RaceTest rally;
+  if (racing) missions.seed = 3000 + seed;  // other routes in Melbourne
+  const bool party = mode == "party" || mode == "hunted" || together || racing;
   Guests guests;
   const bool hunted = mode == "hunted";
   guests.hunted = hunted;
-  if (party || ((jobs || quests) && players > 1)) guests.arrive(together ? 6 : players);
+  if (party || ((jobs || quests) && players > 1)) guests.arrive(together || racing ? 6 : players);
   double worst = 0, sum = 0;
   std::vector<float> took;
   for (int f = 0; f < frames; f++) {
@@ -783,6 +994,10 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
     if (together) {
       gSeat->in = Input();
       crew.step(F);
+    } else if (racing) {
+      gSeat->in = Input();
+      if (rally.over()) break;
+      rally.step(F);
     } else if (party) {
       if (game.mode == Game::PLAY) guests.step(f, r, F);
     } else if (drive) {
@@ -894,6 +1109,11 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
   }
   if (party) {
     if (together) check(crew.stage == 12, fmt("all steps of the shared job were played, not only %d", crew.stage));
+    if (racing) {
+      if (seconds > 1000) check(rally.over(), fmt("all races were run, not only %d", rally.n));
+      if (seconds > 1000) check(rally.wins > 0 && rally.turns > 3, "players come in, and win");
+      printf("%d times a player came in, %d of them first; %d wedged\n", rally.turns, rally.wins, rally.lifts);
+    }
     guests.report();
     std::sort(took.begin(), took.end());
     printf("one picture in a hundred took longer than %.1f ms, one in a thousand longer than %.1f ms\n", took[took.size() * 99 / 100], took[took.size() * 999 / 1000]);
@@ -911,10 +1131,10 @@ int main(int c, char **v) {
 #endif
   if (mode == "saves")
     testSaves();
-  else if (mode == "crew" || mode == "hunted" || mode == "play" || mode == "drive" || mode == "chase" || mode == "jobs" || mode == "audio" || mode == "party")
+  else if (mode == "crew" || mode == "race" || mode == "hunted" || mode == "play" || mode == "drive" || mode == "chase" || mode == "jobs" || mode == "audio" || mode == "party")
     testGame(mode, c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : mode == "jobs" ? 90 : 60, c > 4 && atoi(v[4]) ? std::min(SEATS, atoi(v[4])) : mode == "jobs" ? 1 : SEATS);
   else {
-    fprintf(stderr, "usage: harness saves | play|drive|chase|jobs|audio|party|hunted|crew [seed] [seconds] [players] [melbourne]\n");
+    fprintf(stderr, "usage: harness saves | play|drive|chase|jobs|audio|party|hunted|crew|race [seed] [seconds] [players] [melbourne]\n");
     return 2;
   }
   printf("%s: %s\n", mode.c_str(), failures ? fmt("%d checks FAILED", failures).c_str() : "ok");

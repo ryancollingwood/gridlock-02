@@ -116,7 +116,10 @@ void Missions::idle(float dt) {
       return;
     }
   }
-  if (!alone) return;
+  if (!alone) {
+    raceOffers();
+    return;
+  }
   if (!melbourne() && spot(LAP_AT, 0xff8a4a, BI_JOB, "THE PIT", best > 0 ? fmt("one lap (best %.2f)", best) : "one lap against the clock", c && c->s().cls != VC_CAR,
            "bring anything with two wheels", 5)) {
     sideBegin(CROSS);

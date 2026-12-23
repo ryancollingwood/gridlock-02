@@ -125,6 +125,7 @@ struct Traffic {
     vec3 last{1e6f, 0, 0}, mid{1e6f, 0, 0}, spotMid{1e6f, 0, 0};
   } round[SEATS];  // for each player: where he was a tick ago, when the lanes in reach were last listed, and when the parking spaces were
   float actT = 0, jam = 0, hum = 0, hornAt = 0, clock_ = 0, ease = 1;
+  uint32_t thin = 0;  // the players in a race, a bit for each seat: there is little traffic around them
   bool ready = false;
   int kerb = 0;  // ease: share of the usual traffic, set by a running job every tick. clock_: the time the drivers live in; behind gTime while the streets are
                  // being filled. kerb: parked cars close enough to want a slot
