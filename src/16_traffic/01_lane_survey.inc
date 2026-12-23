@@ -1,7 +1,7 @@
 // ============================================================================
 //  16. TRAFFIC
 //     Who is on the road, where they appear and which of them are real cars.
-//     How they drive is in 05_driving.inc, what is drawn in 08_distant_traffic_drawing.inc.
+//     How they drive is in 05_driving.inc, what is drawn in 18a_drawing/06_distant_traffic.inc.
 // ============================================================================
 
 // ---- the road, prepared ------------------------------------------------------

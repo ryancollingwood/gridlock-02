@@ -101,7 +101,7 @@ static void drawPolice(MB &b, const Snap &s, const View &v) {
     const Look &k = police.faces[n.id & 63];
     Skel q = npcSkel(n, k, s);
     drawPerson(b, q, k, lodFor(L * coarse));
-    fx.feet(q, L);
+    fxArt.feet(q, L);
     if (L < 60) gunArt.hold(q, n.item, n.pose == PK_AIM ? yawDir(n.yaw) * cosf(n.a) + vec3{0, sinf(n.a), 0} : vec3{0, 0, 0});
   }
   for (auto &t : s.law.strip)

@@ -180,7 +180,7 @@ static void drawVehicles(const Snap &s, const View &vw) {
     const float D = near[e].first, Z = D * zoom;
     const int k = o.kind;
     const VehSpec &sp = VEH[k];
-    fx.under(o, D);
+    fxArt.under(o, D);
     R.thin = vw.live && D < 16 && at != s.veh ? (int)(3 * inTheWay(
                                                               o.p, o.q, {0, sp.cy, 0}, sp.half, vw, s.mode != PM_ENTER,
                                                               [&](float x) { return sp.cls == VC_CAR ? bodyTop(k, x) : sp.cy + sp.half.y; }) +

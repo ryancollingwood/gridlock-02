@@ -86,7 +86,6 @@ struct Life {
   Npc npc[NPC_ALL];
   Bird bird[BIRD_N];
   Rng r{4242};
-  GpuMesh boardMesh;
   WalkNet net;
   std::vector<Site> sites;
   std::vector<std::pair<float, int>> pool;

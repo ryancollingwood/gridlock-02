@@ -27,7 +27,7 @@ struct Game {
       Mesh m;
       MB b(&m);
       buildBoard(b, Kit::tBoard);
-      life.boardMesh.upload(m);
+      gBoardMesh.upload(m);
     }
     W.stream({-33, 0, -1}, {0, 0, 0}, true);
     show(.75f);
@@ -55,7 +55,7 @@ struct Game {
   // is first drawn with it, and nobody should meet that pause in the street.
   void warm(GLuint fb, int pw, int ph, float scale, const std::function<void(float)> &show = [](float) {}) {
     const Env sky = gEnv;
-    const Puddle at = R.pud.empty() ? Puddle{-33, 0, 1, 1} : R.pud[0];
+    const Puddle at = gPuddles.empty() ? Puddle{-33, 0, 1, 1} : gPuddles[0];
     View v;
     v.eye = {at.x - 5, 1.6f, at.z};
     v.at = {at.x, 1.4f, at.z};
@@ -279,7 +279,7 @@ struct Game {
     gEnv.rain = rain0;
     gEnv.wet = wet0;
     gEnv.fog = fog0;
-    for (auto &q : R.rip) q.w = 0;
+    for (auto &q : fx.rip) q.w = 0;
     fx.step(cur, 1e-4f);
     snd.play(SX_TAPE, .5f, 0, 1.2f);
     acc = 0;
@@ -430,8 +430,8 @@ struct Game {
     Kit::westLive(b, v.eye);
     drawPlayer(b, s, v);
     if ((s.flags & SNF_BOARD) && (s.mode == PM_BOARD || (len(s.boardP - v.eye) > .62f && len(v.eye - s.sk.j[J_HEAD]) > .42f)))
-      R.inst(&life.boardMesh, mTrans(s.boardP) * mQuat(s.boardQ));
-    life.draw(b, s, v);
+      R.inst(&gBoardMesh, mTrans(s.boardP) * mQuat(s.boardQ));
+    drawCrowd(b, s, v);
     drawPolice(b, s, v);
     drawRiders(b, s, v);
     drawVehicles(s, v);
@@ -439,7 +439,8 @@ struct Game {
     harbor.draw(b, v);
     drawMissions(b, s, v);
     R.dyn.upload(m, true);
-    fx.emitQuads(v);
+    fxArt.emitQuads(v);
+    std::copy(fx.rip, fx.rip + 8, R.rip);
     R.render(v, s.pos + vec3{0, .8f, 0}, fb, pw, ph);
     front.paint(mode == PLAY, mode == REPLAY, s, v, dt, fb, pw, ph);
   }

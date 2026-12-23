@@ -280,7 +280,7 @@
     }
   }
   void puddles() {
-    R.pud = {{fountain.x, fountain.z, .001f, 1},
+    gPuddles = {{fountain.x, fountain.z, .001f, 1},
              {10.5f, -2.6f, 3.7f, .62f},
              {24, -5.0f, 13, .055f},
              {-23, 3.6f, 1.9f, .5f},

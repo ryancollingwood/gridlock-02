@@ -1,7 +1,7 @@
   // Height of the mirror plane: the street, the raised park or the fountain pool, whichever water is closest in view.
   float mirrorPlane(vec3 eye, vec3 fwd) const {
     float best = 1e9f, y = 0;
-    for (auto &q : pud) {
+    for (auto &q : gPuddles) {
       bool pool = q.r < .1f;
       float r = pool ? 3.2f : q.r, dx = std::max(0.f, fabsf(q.x - eye.x) - r), dz = std::max(0.f, fabsf(q.z - eye.z) - r * q.sq), d = dx * dx + dz * dz;
       if ((q.x - eye.x) * fwd.x + (q.z - eye.z) * fwd.z < -r) d += 900;
@@ -16,7 +16,7 @@
   bool mirrorRect(const mat4 &VP, vec3 eye, int *rc) const {
     float x0 = 1, y0 = 1, x1 = -1, y1 = -1;
     Cull cu(VP, true);
-    for (auto &q : pud) {
+    for (auto &q : gPuddles) {
       bool pool = q.r < .1f;
       float r = pool ? 3.4f : q.r * 1.1f, y = pool ? .42f : fabsf(q.z) < 6 ? 0.f : .14f, hz = pool ? r : r * q.sq;
       if (fabsf(q.x - eye.x) + fabsf(q.z - eye.z) > 95 || eye.y > 30 || cu.out({q.x, y, q.z}, {r, .05f, hz})) continue;

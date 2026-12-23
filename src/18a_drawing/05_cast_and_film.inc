@@ -25,7 +25,7 @@ static void drawCast(const CastMember &m, MB &b, const Snap &s, const View &v, b
   n.talk = talking ? 1.f : 0;
   const Skel sk = npcSkel(n, m.look, s);
   drawPerson(b, sk, m.look, lodFor(d));
-  fx.feet(sk, d);
+  fxArt.feet(sk, d);
 }
 // Last word on the camera: talking scenes, the jump camera and the dip to black.
 static void film(View &v) {

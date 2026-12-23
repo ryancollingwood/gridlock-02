@@ -1,9 +1,5 @@
-// ============================================================================
-//  18a. DRAWING
-//     Everything that moves, drawn from a Snap and from what the simulation
-//     holds. Nothing here changes the course of the game.
-// ============================================================================
-
+// ---- weapons in hand, the player and his board ----
+static GpuMesh gBoardMesh;
 struct GunArt {
   GpuMesh gun[WP_N];
   void make() {
@@ -88,7 +84,7 @@ static void drawPlayer(MB &b, const Snap &s, const View &v) {
   if (hide || len(v.eye - s.sk.j[J_HEAD]) < .42f) return;
   drawPerson(b, s.sk, player.look, 0);
   gunArt.hold(s.sk, s.item, s.aim);
-  if (s.mode != PM_CAR && s.mode != PM_BIKE && s.mode != PM_SWIM) fx.feet(s.sk, len(s.pos - v.eye));
+  if (s.mode != PM_CAR && s.mode != PM_BIKE && s.mode != PM_SWIM) fxArt.feet(s.sk, len(s.pos - v.eye));
 }
 // Cross hairs, or brackets round whoever is locked on. Drawn over the finished picture.
 static void drawSight(const View &v, float a = 1) {

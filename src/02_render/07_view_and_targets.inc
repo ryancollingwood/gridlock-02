@@ -31,6 +31,7 @@ struct View {
 struct Puddle {
   float x, z, r, sq;
 };
+static std::vector<Puddle> gPuddles;  // laid by the city; the renderer mirrors in them and wheels splash through them
 struct PartV {
   float px, py, pz, s;
   uint8_t c[4];

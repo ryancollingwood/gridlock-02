@@ -48,10 +48,10 @@
     fr.sky = {s.x, s.y, s.z, smooth(-5, -14, e) * (1 - grey)};
     fr.moon = {mo.x, mo.y, mo.z, smooth(-1, -9, e) * smooth(-.01f, .06f, mo.y) * (1 - .97f * grey)};
     fr.envA = {nt, sat(gEnv.wet), rain, byHour(HM, 11, hr)};
-    fr.envB = {byHour(OF, 9, hr), gain, grey, (float)std::min<int>(16, (int)pud.size())};
+    fr.envB = {byHour(OF, 9, hr), gain, grey, (float)std::min<int>(16, (int)gPuddles.size())};
     fr.fog = {.00017f + .00005f * smooth(35, 8, fabsf(e)) + .0010f * rain * rain + .009f * fog * fog, 200,
               .05f + .05f * smooth(45, 10, fabsf(e)) + .15f * rain + .3f * fog, sat(.35f * rain + fog)};
-    for (int i = 0; i < 16; i++) fr.pud[i] = i < (int)pud.size() ? vec4{pud[i].x, pud[i].z, pud[i].r, pud[i].sq} : vec4{};
+    for (int i = 0; i < 16; i++) fr.pud[i] = i < (int)gPuddles.size() ? vec4{gPuddles[i].x, gPuddles[i].z, gPuddles[i].r, gPuddles[i].sq} : vec4{};
     for (int i = 0; i < 8; i++) fr.rip[i] = rip[i];
   }
   // Lights go into a texture, and each 7 m cell of a grid around the camera lists the ones that reach it.

@@ -1,45 +1,4 @@
-// ---- gestures, and the things people carry -----------------------------------
-// All of it works from the snapshot: NpcS::hold says what the free hand is busy with, NpcS::phone how far into it, NpcS::kit what comes along.
-enum Hold {
-  HD_NONE,
-  HD_CALL,
-  HD_TEXT,
-  HD_BOOTH,
-  HD_PAPER,
-  HD_SMOKE,
-  HD_CAMERA,
-  HD_EAT,
-  HD_MAP,
-  HD_HAIL,
-  HD_NOD,
-  HD_DANCE,
-  HD_DIVE,
-  HD_TONGS,
-  HD_POINT,
-  HD_FOLD,
-  HD_LIMP
-};                                                                       // DIVE: rolling out of the way, NpcS::a seconds into it. DANCE: b which dance
-enum KitBits { KT_UMBRELLA = 1, KT_DOG = 2, KT_PRAM = 4, KT_LEFT = 8 };  // LEFT: the right hand is loaded, so gestures use the left
-
-// Everybody drawn lately, so that a snapshot can name its clothes even after its owner is gone.
-struct Wardrobe {
-  static const int N = 4096;
-  std::vector<Look> l = std::vector<Look>(N);
-  std::vector<float> worn = std::vector<float>(N, -100.f);
-  int at = 0;
-  int put(const Look &k) {
-    for (int i = 0; i < N; i++) {
-      at = (at + 1) % N;
-      if (gTime - worn[at] > 30 || gTime < worn[at]) break;
-    }
-    l[at] = k;
-    worn[at] = gTime;
-    return at;
-  }
-  const Look &operator[](int i) const { return l[i & (N - 1)]; }
-};  // worn: when somebody last had it on, so that a replay finds it
-static Wardrobe gWardrobe;
-
+// ---- passers-by, what they carry, dogs and pigeons ----
 // Somebody a long way off: a coat, four sticks and a hat, a third of the work of drawPerson's coarsest level.
 static void drawFar(MB &b, const Skel &s, const Look &L) {
   const vec3 *j = s.j;
@@ -81,11 +40,6 @@ static vec3 petCoat(int id) {
   static const unsigned c[] = {0x8a5c34, 0x2a2420, 0xb09468, 0xc8bca8, 0x5a4030, 0xa8743c};
   return rgb(c[(unsigned)id % 6]);
 }
-static float petSize(int id) {
-  static const float s[] = {1.f, .92f, .55f, .62f, 1.12f, .5f};
-  return s[(unsigned)id * 7 % 6];
-}
-
 static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
   if (n.hold == HD_DIVE) return clipSkel(n.p, n.yaw, CL_ROLL, n.a, L);
   if (n.pose == PK_SIT && n.a < .98f) {
@@ -557,3 +511,62 @@ static void pigeon(MB &b, const BirdS &q, int i, bool fine) {
   b.X = mat4();
 }
 
+// Everybody in view, from a snapshot. The nearest get every detail; how near counts by their size on the screen.
+static void drawCrowd(MB &b, const Snap &s, const View &v) {
+  const vec3 f = norm(v.at - v.eye), rt = norm(cross(f, vec3{0, 1, 0})), up = cross(rt, f);
+  const float ty = tanf(v.fov * .5f), tx = ty * R.W / std::max(1, R.H), zoom = ty / tanf(.5f);
+  struct D {
+    float d;
+    int i;
+  };
+  D q[NPC_N];
+  int n = 0;
+  for (int i = 0; i < NPC_N; i++) {
+    const NpcS &o = s.npc[i];
+    if (o.id < 0) continue;
+    vec3 d = o.p + vec3{0, .9f, 0} - v.eye;
+    float L = len(d), z = dot(d, f), m = L < 25 ? 3.2f : 1.4f;
+    if (L > 135 || z < -m || fabsf(dot(d, rt)) > std::max(z, 0.f) * tx * 1.03f + m || fabsf(dot(d, up)) > std::max(z, 0.f) * ty * 1.03f + m + 1) continue;
+    q[n++] = {L * zoom, i};
+  }
+  std::sort(q, q + n, [](const D &a, const D &c) { return a.d < c.d; });
+  for (int k = 0; k < n; k++) {
+    const NpcS &o = s.npc[q[k].i];
+    const Look &l = gWardrobe[o.look];
+    int lod = q[k].d < 8.5f && k < 7 ? 0 : q[k].d < 25 && k < 30 ? 1 : 2;
+    Skel sk = personSkel(o, l, s);
+    drawPerson(b, sk, l, lod);
+    fxArt.feet(sk, len(o.p - v.eye));
+    if (q[k].d < 60 && (o.hold || o.kit)) carry(b, o, l, sk, s, lod == 0);
+  }
+  for (const FarS &o : s.far) {
+    if (o.link < 0) continue;
+    const auto &l = life.net.link[o.link];
+    NpcS k;
+    k.p = life.spot(l, o.s, o.lat / 16.f);
+    vec3 d = k.p + vec3{0, .9f, 0} - v.eye;
+    float L = len(d), z = dot(d, f);
+    if (z < 0 || fabsf(dot(d, rt)) > z * tx + 1.5f || fabsf(dot(d, up)) > z * ty + 2) continue;
+    k.yaw = Life::toYaw(l.d);
+    k.id = o.id;
+    k.kit = o.kit & 15;
+    const Look &w = gWardrobe[o.look];
+    k.phase = Life::figPhase(o.kit, o.s, w.scale);
+    k.speed = o.kit & Life::FG_STILL ? 0 : o.kit & Life::FG_RUN ? 4.5f : o.kit & Life::FG_JOG ? 3.1f : 1.4f;
+    k.pet = k.p + l.d * .9f - Life::side(l.d) * .5f;
+    k.petYaw = k.yaw;
+    k.petPh = o.s * 7.6f;
+    Skel sk = personSkel(k, w, s);
+    if (L * zoom < 58)
+      drawPerson(b, sk, w, 2), fxArt.feet(sk, L);
+    else
+      drawFar(b, sk, w);
+    if (k.kit && L * zoom < 80) carry(b, k, w, sk, s, false);
+  }
+  for (int i = 0; i < BIRD_N; i++) {
+    const BirdS &o = s.bird[i];
+    vec3 d = o.p - v.eye;
+    float L = len(d);
+    if (L < 55 && dot(d, f) > -1) pigeon(b, o, i, L * zoom < 12);
+  }
+}

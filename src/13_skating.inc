@@ -1526,7 +1526,7 @@ struct Skater {
     }
     // puddles, and the fountain
     wet = 0;
-    for (auto &q : R.pud) {
+    for (auto &q : gPuddles) {
       if (q.r < .1f) continue;
       float dx = pos.x - q.x, dz = (pos.z - q.z) / q.sq;
       if (dx * dx + dz * dz < q.r * q.r * .8f && pos.y < .2f && st == SK_GROUND) wet = 1;

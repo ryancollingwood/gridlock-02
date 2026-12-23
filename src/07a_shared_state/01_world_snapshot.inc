@@ -36,7 +36,7 @@ struct NpcS {
   float petYaw = 0, petPh = 0;
   int16_t item = 0;
 };  // id: which person (stable while they exist), -1 empty. pose: PoseKind, a and b its parameters. look: index into gWardrobe. hold, kit: what the hands do
-    // and carry (HD_ and KT_ in 11_street_life/03_people_and_animal_art.inc). pet: the dog on the leash
+    // and carry (HD_ and KT_ in 11_street_life/03_gestures_and_wardrobe.inc). pet: the dog on the leash
 struct FarS {
   int16_t link = -1, look = 0, id = 0;
   int8_t lat = 0;

@@ -36,7 +36,6 @@ struct Renderer {
   GLuint partVao = 0, partVb = 0, uiVao = 0, uiVb = 0;
   vec3 sun{0, 1, 0}, sunCol, shSun{0, 0, 0};
   float exposure = .94f, scale = 1;
-  std::vector<Puddle> pud;
   vec4 rip[8];
   const float nearZ = .16f, farZ = 6000;
   FrameU fr;
