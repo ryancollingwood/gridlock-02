@@ -49,6 +49,7 @@
 #include "05_world/46a_melbourne.inc"  // inside struct Kit: Melbourne from its cells: walls, ground, deck, fences, roads, backdrop
 #include "05_world/46b_melbourne_houses.inc"  // inside struct Kit: Melbourne's ordinary buildings: shop names, styles, verandahs
 #include "05_world/46c_melbourne_lanes.inc"  // inside struct Kit: the backs of those buildings along the lanes: doors, pipes, hoists, murals
+#include "05_world/46d_melbourne_towers.inc"  // inside struct Kit: podiums, fins, panels, sunshades, frames and balconies of its towers
 #include "05_world/47_jersey_and_river_art.inc"  // inside struct Kit: painted road signs and names; far water; Kit ends
 #include "05_world/48_world_streaming.inc"  // TileArt, PropArt; building, loading and dropping tiles; the global W
 #include "05_world/49_city_drawing.inc"  // drawCity(): the loaded tiles and their props

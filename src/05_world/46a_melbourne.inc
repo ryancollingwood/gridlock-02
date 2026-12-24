@@ -1001,6 +1001,7 @@
       auto side = [&](vec3 p, vec3 q) {
         const float n = std::max(1.f, roundf(len(q - p) / bay)) * bay, k = (b.style % 89 + 1) * 64.f;
         m.quadUV(p, q, q + up, p + up, {k, 0, k + n, H});
+        if (b.h > 45) melBackdropWall(p, q, H, glass, (int)(&b - l.box.data()));
       };
       side(c - u + v, c + u + v);
       side(c + u + v, c + u - v);

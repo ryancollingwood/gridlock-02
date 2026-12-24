@@ -273,6 +273,7 @@
     t.y0 = 0;
     t.y1 = o.H;
     o.tier.push_back(t);
+    melPodium(o, h);
     return o;
   }
   // A verandah: a flat roof hung from the wall over the footway, as far as the footway goes.
@@ -325,6 +326,7 @@
     const Lot &l = melLots()[&h - MEL_HOUSE];
     const size_t v0 = mesh.v.size(), g0 = glass.v.size(), s0 = sol.size(), r0 = rails.size(), e0 = emit.size(), l0 = lights.size(), p0 = props.size();
     raise(l, h.b);
+    melTower(l, &h - MEL_HOUSE);
     for (size_t i = 0; i < l.p.size(); i++) {
       const vec2 a = l.p[i], b = l.p[(i + 1) % l.p.size()], r = norm(b - a);
       const float w = len(b - a);
