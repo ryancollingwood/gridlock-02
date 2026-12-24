@@ -713,7 +713,8 @@ struct CrewTest {
 struct RaceTest {
   enum { FULL, TWO, ALONE, KEPT, WAYS };  // all places taken; two and the clock runs out; nobody else; the one who asked is wanted when the others come
   int n = 0, stage = 0, by = 0, m = 0, turns = 0, wins = 0;
-  float t = 0, still[SEATS] = {}, raced = 0;
+  float t = 0, still[SEATS] = {}, raced = 0, best[SEATS] = {}, idle[SEATS] = {};  // best: how near he has come to his next gate, idle: seconds since he last came nearer
+  int gate[SEATS] = {};
   uint32_t ran = 0;
   long cash[SEATS] = {};
   uint32_t fell = 0;  // killed or arrested since they were asked
@@ -758,8 +759,13 @@ struct RaceTest {
     bool *d = s.in.down;
     d[K_UP] = w.thr > .1f, d[K_DOWN] = w.brk > .15f || w.thr < -.1f, d[K_LEFT] = w.steer < -.12f, d[K_RIGHT] = w.steer > .12f;
     still[k] = len(c->v) < 1 ? still[k] + dt : 0;
-    if (still[k] > 6) {  // wedged: a person would find a way out
-      still[k] = 0;
+    const float D = len(flat(s.dash.goal - c->p));
+    idle[k] += dt;
+    if (gate[k] != q->at || D < best[k] - 5) gate[k] = q->at, best[k] = D, idle[k] = 0;
+    // wedged, or going to and fro in a jam: a person would find a way out
+    if (still[k] > 6 || idle[k] > 30) {
+      still[k] = idle[k] = 0;
+      gate[k] = -1;
       lifts++;
       missions.raceAgain(*missions.racer());
       ai[k].reset();
@@ -855,7 +861,8 @@ struct RaceTest {
             check(s.hero.riding(), fmt("race %d: player %d sits in his car", m, k));
             place[k] = 0;
             ai[k].reset();
-            still[k] = 0;
+            still[k] = idle[k] = 0;
+            gate[k] = -1;
           } else if (len(from[k] - missions.raceAt(m)) > 30)
             check(len(from[k] - s.hero.p) < 3, "whoever does not race stays where he is");
           from[k] = s.hero.p;
