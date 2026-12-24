@@ -98,13 +98,13 @@
                         : h.wall == 0xd2c49e ? pick({0xd2c49e, 0xbca67c, 0xa88e6c, 0xb0a48c})
                                              : h.wall;
     const vec3 w = rgb(as) * r.r(.86f, 1.06f);
-    auto hex = [](vec3 c) {
-      auto b = [](float v) { return (unsigned)clampf(powf(std::max(v, 0.f), 1 / 2.2f) * 255 + .5f, 0, 255); };
+    auto hex = [](vec3 c) {  // back to what rgb() took apart: neither of them bends the brightness
+      auto b = [](float v) { return (unsigned)clampf(v * 255 + .5f, 0, 255); };
       return b(c.x) << 16 | b(c.y) << 8 | b(c.z);
     };
     o.wall = hex(w);
     o.trim = pick({0xc8b8a0, 0xa89c88, 0xd8ccb4, 0xb8ac98});
-    const bool brick = w.x > w.z * 1.7f && w.x < .5f;  // brick and clay colours
+    const bool brick = w.x > w.z * 1.7f;  // brick and clay colours
     const float k = r.f();
     if (h.glass > 24 || (h.h > 42 && h.glass > 9 && k < .7f)) {
       o.use = US_SLAB;
