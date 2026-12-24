@@ -242,7 +242,7 @@ struct Guest {
     }
     if (line.lost)
       end(state == CALLING ? "Nobody answers there." : "The host has left.");
-    else if (now - heard > (state == CALLING ? 6 : 8))
+    else if (now - heard > (state == CALLING ? 6 : gWeather.patience))
       end(state == CALLING ? "Nobody answers there." : "The connection to the host was lost.");
   }
   static bool fineP(vec3 p) { return fabsf(p.x) + fabsf(p.y) + fabsf(p.z) < 2e4f; }
