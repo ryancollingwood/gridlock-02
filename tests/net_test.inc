@@ -59,6 +59,16 @@ struct NetRun {
   void one(char what, int seat, float t, const Hero &h) const {
     fprintf(log, "%c %.4f %d %.3f %.3f %.3f %ld %.2f %.2f %d\n", what, t, seat, h.p.x, h.p.y, h.p.z, h.cash, h.heat, h.hp, (int)h.mode);
   }
+  // The test itself puts somebody somewhere else. Loading that place takes a while, in which the guests hear nothing: net_compare.py must know of both.
+  template <class F>
+  bool move(const Seat &s, F &&jump) const {
+    const vec3 was = s.hero.p;
+    const double t0 = netNow();
+    jump();
+    const bool moved = len(s.hero.p - was) > 4;
+    if (moved && log) fprintf(log, "J %.4f %d %.4f\n", gTime, s.no(), netNow() - t0);
+    return moved;
+  }
   void things(const Snap &s, vec3 at, float R) const {
     for (int i = 0; i < VEH_MAX; i++)
       if (const VehS &o = s.veh_[i]; o.kind >= 0 && len(flat(o.p - at)) < R) fprintf(log, "V %.4f %d %u %.3f %.3f %.3f\n", s.t, i, o.gen, o.p.x, o.p.y, o.p.z);
@@ -74,28 +84,32 @@ static void testHost(int port, double seconds, int want) {
   check(host.open("HOST", port), "the port is free");
   Chauffeur chauffeur;
   Rng r(77);
-  int most = 0;
+  int most = 0, visit = -1, visits = 0;
   std::vector<float> took;
   q.run(seconds, [&](int f, float dt) {
-    if (!gSeat->hero.dead && !gSeat->hero.busted && gSeat->hero.mode != PM_ENTER) chauffeur.step(r, dt);
-    if (f % 600 == 599)
+    if (!gSeat->hero.dead && !gSeat->hero.busted && gSeat->hero.mode != PM_ENTER && q.move(*gSeat, [&] { chauffeur.step(r, dt); })) visit = f + 60;
+    if (f == visit) {  // the guests come after him soon, not just before he goes on to the next street: or they would hardly see him
+      visits++;
       for (Seat &s : seats())
         if (!s.front()) {  // the guests press random keys and would never see much
           const Turn turn(s);
           if (s.hero.mode == PM_ENTER || s.hero.dead || s.hero.busted) continue;
           const vec3 p = gSeats[0].hero.p + turned({1, 0, 0}, r.r(0, TAU)) * r.r(8, 30);
-          jumpTo(p, p.y + 2);
+          q.move(s, [&] { jumpTo(p, p.y + 2); });
           s.hero.cash += 100 + s.no();
-          if (f % 1200 == 599) police.wantAtLeast(1.f + s.no() % 5);
+          if (visits % 2 == 0) police.wantAtLeast(1.f + s.no() % 5);
           else police.clear();
         }
+    }
     if (f % 120 == 60)
       for (Seat &s : seats())
         if (!s.front() && !places.visitor[s.no()].tapes && !s.hero.dead && !s.hero.busted && s.hero.mode != PM_ENTER) {  // a tape, and some money at his feet
           const Turn turn(s);
           const vec3 p = onLand(TAPES[s.no()]);
-          jumpTo(p, p.y + 1);
-          gSeat->player->toFoot(p, 0);
+          q.move(s, [&] {
+            jumpTo(p, p.y + 1);
+            gSeat->player->toFoot(p, 0);
+          });
           for (int k = 0; k < 3 && places.coins.size() < Places::COINS; k++)
             places.coins.push_back({p + vec3{4 + k * .5f, 1, 0}, {0, 2, 0}, 5, 0, places.freeSlot()});
         }
