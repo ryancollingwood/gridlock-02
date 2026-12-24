@@ -290,6 +290,14 @@ static void testRubbish(int seed, double seconds) {
     me.beaten = 5;
     slot[0] = packed(me);
   }
+  {
+    Look l = playerLook(3), z;
+    l.scale = 0;
+    const std::vector<uint8_t> b = packed(l);
+    Reader rd(b.data(), b.size());
+    pass(rd, z);
+    check(!rd.bad && z.scale >= .5f, "nobody arrives without a size");
+  }
   std::vector<std::pair<int, std::vector<uint8_t>>> said;
   NamesS names;
   names.name[1] = "SOMEBODY";

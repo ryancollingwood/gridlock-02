@@ -62,7 +62,8 @@ static void pass(IO &io, Look &l) {
   io.whole(l.beard, 1, 0, 3);
   io.whole(l.hold, 1, 0, 2);
   io.whole(l.wear, 2, 0, 32767);
-  for (float *f : {&l.baggy, &l.scale, &l.bulk, &l.belly}) io.num(*f, 0, 4);
+  for (float *f : {&l.baggy, &l.bulk, &l.belly}) io.num(*f, 0, 4);
+  io.num(l.scale, .5f, 1.5f);  // never 0: the length of a step is divided by it
   for (bool *b : {&l.longS, &l.fem, &l.skirt, &l.stripes, &l.open, &l.glasses, &l.phones, &l.capBack, &l.hero}) io.flag(*b);
 }
 template <class IO>
