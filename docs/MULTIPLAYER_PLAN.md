@@ -171,7 +171,7 @@ In this order, stopping as soon as it feels right:
 
 ## H. Housekeeping
 
-`.DS_Store` is not ignored; two such files lie in the `multiplayer` worktree.
+Done: `.DS_Store` is ignored.
 
 ## Not in this plan
 
