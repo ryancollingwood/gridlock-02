@@ -4,7 +4,8 @@ static const uint32_t NET_MAGIC = 0x32304447;        // "GD02"
 enum NetMsg : uint8_t {
   MSG_HELLO, MSG_WELCOME, MSG_SORRY, MSG_NAMES, MSG_LOOK, MSG_DENT,
   MSG_SOUNDS, MSG_EFFECTS, MSG_MARKS, MSG_GONE, MSG_SPOUT, MSG_DASH, MSG_BIG, MSG_LINE, MSG_WISH, MSG_LABEL,
-  MSG_SPOTS, MSG_TRICKS, MSG_BUBBLE
+  MSG_SPOTS, MSG_TRICKS, MSG_BUBBLE,
+  MSG_SAY, MSG_CHAT  // a guest says something; somebody has said something
 };
 enum Sorry { SORRY_VERSION, SORRY_CITY, SORRY_FULL, SORRY_BUSY };
 static const int LOOKS = 4096 + 64 + CAST_N;  // clothes by number: the wardrobe of the passers-by, the faces of the police, the cast
@@ -38,6 +39,33 @@ static void pass(IO &io, HelloS &h) {  // the first fields stay as they are for 
   io.whole(h.jumps, 4);
   io.whole(h.beaten, 1, 0, (1 << SPOT_N) - 1);
 }
+struct SayS {
+  std::string text;
+};
+template <class IO>
+static void pass(IO &io, SayS &s) {
+  io.text(s.text, Chat::LONGEST);
+}
+struct ChatS {
+  int seat = 0;  // the host knows who it was: a guest is not asked
+  std::string who, text;
+};
+template <class IO>
+static void pass(IO &io, ChatS &c) {
+  io.whole(c.seat, 1, 0, SEATS - 1);
+  io.text(c.who, 16);
+  io.text(c.text, Chat::LONGEST);
+}
+// How often somebody may speak: so many times in ten seconds.
+struct Pace {
+  std::deque<double> at;
+  bool may(double now, size_t most) {
+    while (!at.empty() && now - at.front() > 10) at.pop_front();
+    if (at.size() >= most) return false;
+    at.push_back(now);
+    return true;
+  }
+};
 struct WelcomeS {
   uint64_t key = 0;
   int seat = 1;

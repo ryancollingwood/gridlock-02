@@ -44,12 +44,8 @@ template <class IO>
 static void pass(IO &io, NamesS &n) {
   for (auto &s : n.name) io.text(s, 16);
 }
-static std::string plainName(std::string s) {  // what the game's lettering can show, and never empty
-  std::string o;
-  for (char c : s)
-    if (c >= 32 && c < 127 && o.size() < 14) o += c;
-  while (!o.empty() && o.back() == ' ') o.pop_back();
-  while (!o.empty() && o[0] == ' ') o.erase(0, 1);
+static std::string plainName(const std::string &s) {  // what the game's lettering can show, and never empty
+  const std::string o = plainText(s, 14);
   return o.empty() ? "PLAYER" : o;
 }
 
@@ -80,6 +76,7 @@ struct Host {
     std::vector<uint8_t> dash, names;
     std::string tricks;
     const char *bubble[NPC_ALL] = {};
+    Pace pace;
   };
   bool on = false;
   std::string name = "PLAYER";
@@ -143,7 +140,10 @@ struct Host {
       p.line.fill();
       int type;
       while (p.line.hear(type, b))
-        if (type == MSG_HELLO && !p.seat) hello(p, b, playing_);
+        if (type == MSG_HELLO && !p.seat)
+          hello(p, b, playing_);
+        else if (type == MSG_SAY && p.seat)
+          listen(p, b, now);
       p.line.flush();
       if (p.line.lost || now - (p.seat ? p.heard : p.since) > PATIENCE) {
         farewell(p);
@@ -158,6 +158,21 @@ struct Host {
     const std::string who = s.name;
     standUp(s);
     for (Seat &q : seats()) q.dash.say(who + " HAS LEFT", "", MAN_COL[p.seat], 3);
+  }
+  // A guest has said something. His own game lets him do so four times in ten seconds; twice that, because what he said may have been held up and come at once.
+  void listen(Peer &p, const std::vector<uint8_t> &b, double now) {
+    if (!p.pace.may(now, 8)) return;
+    SayS q;
+    Reader r(b.data(), b.size());
+    pass(r, q);
+    if (!r.bad && !r.left()) spread(p.seat, q.text);
+  }
+  void spread(int seat, const std::string &text) {  // to everybody, and back to him who said it
+    ChatS q{seat, gSeats[seat].name, plainText(text, Chat::LONGEST)};
+    if (q.text.empty()) return;
+    chat.add(seat, q.who, q.text);
+    for (auto &p : peers)
+      if (p->seat) p->line.say(MSG_CHAT, packed(q));
   }
   void sorry(Peer &p, int why) {
     SorryS s{why, (int)gCity};

@@ -18,6 +18,7 @@
 //   harness hunted [seed] [seconds] [players]  the same, and all but one are wanted by the police
 //   harness host [port] [seconds] [guests]     runs a city for others, in real time: see tests/net.sh
 //   harness menu [port]                        every way through the page for playing with others
+//   harness chat [port]                        the line that players write to each other with, and its limits
 //   harness rubbish [seed] [seconds]           damaged messages are given to host and guest
 //   harness guest [number] [port] [seconds]    joins it and presses random keys
 //
@@ -27,6 +28,7 @@
 //
 // With TRACE=file in the environment, a fingerprint of the world, the sound and the picture is written twice a second. The same program with the same seed
 // always writes the same file, so two versions of the game can be compared exactly: see tests/compare.sh. Not for `audio`, whose threads keep no order.
+#include <map>
 #define GAME_TEST
 #include "../gridlock.cpp"
 
@@ -1386,6 +1388,8 @@ int main(int c, char **v) {
     testHost(c > 2 ? atoi(v[2]) : NET_PORT, c > 3 ? atof(v[3]) : 60, c > 4 ? atoi(v[4]) : 1);
   else if (mode == "menu")
     testMenu(c > 2 ? atoi(v[2]) : 27700);
+  else if (mode == "chat")
+    testChat(c > 2 ? atoi(v[2]) : 27800);
   else if (mode == "rubbish")
     testRubbish(c > 2 ? atoi(v[2]) : 1, c > 3 ? atof(v[3]) : 20);
   else if (mode == "guest")

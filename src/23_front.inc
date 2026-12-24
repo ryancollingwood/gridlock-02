@@ -923,6 +923,7 @@ struct Front {
     if (play) {
       saves.mark();
       hud.ending();
+      chat.draw(dt);
     }
     if (tape) hud.tape(replay, dt);
     if (!play && !tape) draw(s, dt);
