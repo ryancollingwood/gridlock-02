@@ -714,7 +714,7 @@ struct RaceTest {
   enum { FULL, TWO, ALONE, KEPT, WAYS };  // all places taken; two and the clock runs out; nobody else; the one who asked is wanted when the others come
   int n = 0, stage = 0, by = 0, m = 0, turns = 0, wins = 0;
   float t = 0, still[SEATS] = {}, raced = 0, best[SEATS] = {}, idle[SEATS] = {};  // best: how near he has come to his next gate, idle: seconds since he last came nearer
-  int gate[SEATS] = {};
+  int gate[SEATS] = {}, failed[SEATS] = {}, carried = 0;  // failed: the gate he had to be fetched back from, carried: how often one was set down behind a jam
   uint32_t ran = 0;
   long cash[SEATS] = {};
   uint32_t fell = 0;  // killed or arrested since they were asked
@@ -767,7 +767,12 @@ struct RaceTest {
       still[k] = idle[k] = 0;
       gate[k] = -1;
       lifts++;
-      missions.raceAgain(*missions.racer());
+      Race::Racer &me = *missions.racer();
+      if (failed[k] == me.at && me.at < missions.race.last())  // the jam is still there: he goes round it, and starts again from the gate behind it
+        me.at++, carried++;
+      else
+        failed[k] = me.at;
+      missions.raceAgain(me);
       ai[k].reset();
     }
   }
@@ -862,7 +867,7 @@ struct RaceTest {
             place[k] = 0;
             ai[k].reset();
             still[k] = idle[k] = 0;
-            gate[k] = -1;
+            gate[k] = failed[k] = -1;
           } else if (len(from[k] - missions.raceAt(m)) > 30)
             check(len(from[k] - s.hero.p) < 3, "whoever does not race stays where he is");
           from[k] = s.hero.p;
@@ -1305,7 +1310,8 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
     if (racing) {
       if (seconds > 1000) check(rally.over(), fmt("all races were run, not only %d", rally.n));
       if (seconds > 1000) check(rally.wins > 0 && rally.turns > 3, "players come in, and win");
-      printf("%d times a player came in, %d of them first; %d wedged\n", rally.turns, rally.wins, rally.lifts);
+      check(rally.carried <= 4, "the gates can be reached");  // now and then the traffic jams; a gate that nobody can get to would show here
+      printf("%d times a player came in, %d of them first; %d wedged, %d carried past a jam\n", rally.turns, rally.wins, rally.lifts, rally.carried);
     }
     guests.report();
     std::sort(took.begin(), took.end());
