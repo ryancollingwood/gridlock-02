@@ -232,7 +232,16 @@ inline void Traffic::melKerbs() {
   }
   for (size_t i = 0; i < gMap.lane.size(); i++) {
     const Lane &l = gMap.lane[i];
-    if (!l.link && kerbLane(l) && l.len > 90 && i % 3 == 0 && gMap.road[l.road].hw > 7) stops[i].push_back(l.len * .55f);
+    if (l.link || !kerbLane(l) || l.len <= 90 || i % 3 != 0 || gMap.road[l.road].hw <= 7) continue;
+    const float at = l.len * .55f;
+    stops[i].push_back(at);
+    vec3 p, d;  // nobody parks where a bus pulls in and out
+    eval((int)i, at, p, d);
+    spot.erase(std::remove_if(spot.begin(), spot.end(), [&](const Spot &o) {
+      const vec3 q = o.p - p;
+      const float x = dot(q, d), z = dot(q, vec3{-d.z, 0, d.x});
+      return x > -24 && x < 16 && z < 0 && z > -6.5f && fabsf(q.y) < 3;
+    }), spot.end());
   }
 }
 inline void Traffic::init() {

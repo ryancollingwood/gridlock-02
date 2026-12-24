@@ -365,6 +365,10 @@ inline void Traffic::think(int i) {
   // anything else in the way: people, wrecks, the player, somebody's tail across the lane
   const float slim = clampf(.36f - a.wait * .04f, 0, .2f);
   Hit h = probe(a, a.latT, slim);
+  if (a.halt != H_NONE && a.haltLane == a.plan[0] && a.haltLat != 0 && h.who >= 1000 && h.who < 2000 && fabsf(h.v) < .3f && h.d < a.haltS - a.s + 1) {
+    a.haltLat = a.latT = 0;  // a parked car is in the way to the kerb: he stops in the lane
+    h = probe(a, 0, slim);
+  }
   const float need = v * v / 7 + 5;
   if (h.d < std::min(need + 9, 26.f) && h.who != foe && h.who < TRAM && (h.who >= 1000 || ag[h.who].halt || two || a.wait > 4)) {  // go round it?
     const Road &rd = gMap.road[l.road];
@@ -397,7 +401,9 @@ inline void Traffic::think(int i) {
   // (in front of something that will not move, room enough to steer round it is kept)
   if (h.d < INF) {
     const bool person = h.who >= 2000 && h.who < TRAM;
-    const float s0 = h.who >= 1000 ? fabsf(h.v) < .3f && !two ? a.age - a.lastBack < 15 ? swing(a) : 5.2f : person ? 1.5f : 1.f : a.s0 * .6f;
+    const bool creep = a.wait > 12 && h.who >= 1000 && h.who < 2000 && !a.shut && fabsf(a.latT - a.lat) > .15f;  // out on full lock, bit by bit
+    const float still = creep ? .6f : a.age - a.lastBack < 15 ? swing(a) : 5.2f;
+    const float s0 = h.who >= 1000 ? fabsf(h.v) < .3f && !two ? still : person ? 1.5f : 1.f : a.s0 * .6f;
     float f = follow(h.d, std::max(0.f, h.v), v, a.A, person ? .5f : head * .8f, s0);
     if (f < want) want = f;
     if (h.d < gap - .5f) {
@@ -517,7 +523,8 @@ inline void Traffic::move(int i, float dt) {
   }
   if (a.halt != H_NONE && a.haltLane == a.plan[0]) {
     if (a.haltS - a.s < 14) a.latT = a.haltLat;
-    if (a.v < .05f && a.haltS - a.s < 1.2f && (a.haltT -= dt) <= 0) a.halt = H_NONE, a.haltLane = -1, a.latT = 0, a.sig = melbourne() ? VL_RIGHT : VL_LEFT, a.sigT = 2.5f;
+    const bool there = a.haltS - a.s < 1.2f || (a.foe >= 1000 && a.foe < 2000);  // or as near as something in the way lets him
+    if (a.v < .05f && there && (a.haltT -= dt) <= 0) a.halt = H_NONE, a.haltLane = -1, a.latT = 0, a.sig = melbourne() ? VL_RIGHT : VL_LEFT, a.sigT = 2.5f;
   }
   float to = a.latT;
   if (l->link && !geo[a.plan[0]].line && sp.cls != VC_CAR) to = clampf(to, -.8f, .8f);
