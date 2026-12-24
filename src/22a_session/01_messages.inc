@@ -1,5 +1,5 @@
 // ---- messages ----
-static const int NET_VERSION = 4, NET_PORT = 27202;  // the version goes up with every change of what is sent
+static const int NET_VERSION = 5, NET_PORT = 27202;  // the version goes up with every change of what is sent
 static const uint32_t NET_MAGIC = 0x32304447;        // "GD02"
 enum NetMsg : uint8_t {
   MSG_HELLO, MSG_WELCOME, MSG_SORRY, MSG_NAMES, MSG_LOOK, MSG_DENT,
