@@ -43,6 +43,12 @@ inline void Traffic::along(const Agent &a, float ds, vec3 &p, vec3 &d) const {
   eval(a.plan[k], std::min(s, L), p, d);
   if (s > L) p += d * (s - L);
 }
+// Melbourne's streets for trams and people on foot: Swanston Street, and Bourke Street west of it, the Mall. The player, racers and police may drive there.
+inline bool Traffic::carFree(const Road &q) {
+  if (!melbourne()) return false;
+  const std::string n = q.name;
+  return n == "SWANSTON ST" || (n == "BOURKE ST" && std::max(q.p.front().x, q.p.back().x) < 0);
+}
 inline void Traffic::survey() {
   const int n = (int)gMap.lane.size();
   geo.assign(n, Geo());
@@ -98,6 +104,18 @@ inline void Traffic::survey() {
         if (!near_) continue;
         geo[i].shut = true;
       }
+  for (int i = 0; i < n; i++)
+    if (const Lane &l = gMap.lane[i]; !l.link && carFree(gMap.road[l.road])) geo[i].shut = true;
+  for (bool more = melbourne(); more;) {  // and the lanes that lead nowhere else: Bourke Street from Russell Street down to the Mall
+    more = false;
+    for (int i = 0; i < n; i++) {
+      const Lane &l = gMap.lane[i];
+      if (l.link || geo[i].shut || l.next.empty()) continue;
+      bool out = false;
+      for (int k : l.next) out |= !geo[gMap.lane[k].next[0]].shut;
+      if (!out) geo[i].shut = more = true;
+    }
+  }
   for (int i = 0; i < n; i++)
     if (const Lane &l = gMap.lane[i]; !l.link) {  // turns that would hold others up: into a stretch too short to wait in, or into a lane nobody uses. And roads
                                                   // that lead into fewer lanes than they have, or nowhere, get fewer cars
@@ -196,7 +214,7 @@ inline void Traffic::survey() {
 inline void Traffic::melKerbs() {
   const MelLand &land = melLand();
   for (const Road &q : gMap.road) {
-    if (q.hw < 4.9f || q.fwd.empty() || q.back.empty()) continue;
+    if (q.hw < 4.9f || q.fwd.empty() || q.back.empty() || carFree(q)) continue;
     const float outer = fabsf(q.fwd.back()), off = q.hw - 1.08f;
     if (off - .95f < outer + 1) continue;
     Rng k((unsigned)(&q - &gMap.road[0]) * 977 + 131);
@@ -232,7 +250,7 @@ inline void Traffic::melKerbs() {
   }
   for (size_t i = 0; i < gMap.lane.size(); i++) {
     const Lane &l = gMap.lane[i];
-    if (l.link || !kerbLane(l) || l.len <= 90 || i % 3 != 0 || gMap.road[l.road].hw <= 7) continue;
+    if (l.link || !kerbLane(l) || l.len <= 90 || i % 3 != 0 || gMap.road[l.road].hw <= 7 || geo[i].shut) continue;
     const float at = l.len * .55f;
     stops[i].push_back(at);
     vec3 p, d;  // nobody parks where a bus pulls in and out

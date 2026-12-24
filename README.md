@@ -52,7 +52,7 @@ Everybody brings and keeps their own money, weapons, tapes and stunt jumps. Pick
 
 ## Melbourne
 
-**Fly to Melbourne** on the title page swaps New York for the middle of Melbourne: Swanston Street, Flinders Street Station, Federation Square, Princes Bridge and Southbank. Traffic keeps left, and trams run on four lines. `./gridlock --city melbourne` goes there directly, and `--city newyork` comes back; the game remembers the last city.
+**Fly to Melbourne** on the title page swaps New York for the middle of Melbourne: Swanston Street, Flinders Street Station, Federation Square, Princes Bridge and Southbank. Traffic keeps left, and trams run on four lines; Swanston Street and the Bourke Street Mall have no other traffic, but nobody stops you driving there. `./gridlock --city melbourne` goes there directly, and `--city newyork` comes back; the game remembers the last city.
 
 There is skating, driving, traffic, police, taxi shifts, stunt jumps, trick spots and hidden tapes. Instead of the twelve jobs there are eight quests, from a coffee run to a bus full of stranded friends. Their stops, cars and routes are drawn from a seed, so every new game and every repeat leads somewhere else. Melbourne has its own progress, in `melbourne.txt` beside `save.txt`.
 

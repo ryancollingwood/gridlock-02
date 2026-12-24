@@ -175,6 +175,7 @@ Ten trams run on four lines, all the time and wherever the player is. `tramLines
 - `Trams::strike` handles whoever is run over, and wakes the cars that a tram touches.
 - Drivers see trams as `Ob` with `who` from `Traffic::TRAM` on. `Trams::comes` tells them to give way before the tracks, and `Trams::near` does so for people on foot.
 - Streets with trams have one lane for cars beside the tracks, so they carry half the usual cars and few drivers turn into them: `Traffic::tramStreet`, used by `density` and `pick`.
+- Swanston Street and the Bourke Street Mall have no traffic and no parked cars: `Traffic::carFree`. `Traffic::survey` marks their lanes `shut`, and with them the lane of Bourke Street that leads only there. The player, racers and police may drive there.
 - `Trams::power` is off during the quest LAST TRAM HOME. The trams then stop clear of the junctions, without lights.
 
 The harness checks in Melbourne that trams keep apart, stop at red, do not jump and get on. Nobody boards them: people do not get on or off, and the player can only ride on the roof.
