@@ -5,14 +5,21 @@
 // One job at a time is shared by several. Beside it everybody else may have one to himself: because nobody else has accepted, or because the others in it were
 // killed, were arrested or have left the city. Those who are alone in theirs are asked to join the next one, too, and give up their own if they do. While
 // a shared job runs nobody is asked: whoever has nothing to do begins the next one by himself, at once.
-void Missions::ask(int m, const char *name) {
+void Missions::ask(int m, const char *name, int other) {
   my().offered = true;
   if (gSeat->hero.heat > 0) {
     gSeat->dash.hint("Lose the police first. Nobody works with that behind him", .3f);
     return;
   }
   const bool alone = shared();
-  gSeat->dash.hint(alone ? fmt("E: do %s by yourself", name) : std::string("E: ask everybody to join ") + name, .2f);
+  std::string tip = alone ? fmt("E: do %s by yourself", name) : std::string("E: ask everybody to join ") + name;
+  if (quarter(m)) tip += done >> m & 1 ? " again, for a quarter of the pay" : " before its turn, for a quarter of the pay";
+  if (other >= 0 && my().failT <= 0) {  // the same person has something else, too. T may still be for the job that has failed
+    tip += std::string(". T: ") + nameOf(other) + " instead";
+    if (gSeat->keys.retry) liked = other;
+    gSeat->keys.retry = false;
+  }
+  gSeat->dash.hint(tip, .2f);
   if (!gSeat->keys.act) return;
   gSeat->keys.act = false;
   if (alone)
@@ -49,7 +56,7 @@ void Missions::propose(int m) {
   for (Worker &w : worker)
     if ((w.failed == QUEST ? w.quest : w.failed) == m) w.failT = 0;
   for (Seat &s : seats())
-    if (&s != gSeat) s.dash.say(nameOf(m), "Everybody is asked to join", 0xffc020, 3);
+    if (&s != gSeat) s.dash.say(nameOf(m), quarter(m) ? "Everybody is asked to join, for a quarter of the pay" : "Everybody is asked to join", 0xffc020, 3);
   snd.play(SX_PAGER, .5f);
 }
 void Missions::invite(float dt) {
@@ -72,7 +79,8 @@ void Missions::invite(float dt) {
       q.yes |= me;  // he has lost the police again
     s.keys.retry = false;
     if (!well) continue;
-    const std::string when = fmt("%s starts in %d, %d of %d places taken. ", nameOf(q.m), std::max(1, (int)ceilf(q.left)), count(q.yes), places_);
+    const std::string when = nameOf(q.m) + std::string(quarter(q.m) ? " (a quarter of the pay)" : "") +
+                             fmt(" starts in %d, %d of %d places taken. ", std::max(1, (int)ceilf(q.left)), count(q.yes), places_);
     const bool yes = q.yes & me, full = !yes && count(q.yes | (q.off || asked ? 0 : his)) >= places_;
     const Job *j = jobOf(s);
     const char *what = yes       ? "You are in. T: stay out"
@@ -278,6 +286,7 @@ void Missions::together(float dt) {
     w.failT = std::max(0.f, w.failT - dt);
     const int m = w.failed == QUEST ? w.quest : w.failed;
     if (w.failT <= 0 || m < 0 || invitation.m >= 0 || w.soon >= 0 || jobOf(s) || running(m) || s.hero.dead || s.hero.busted) continue;
+    if (melbourne() ? !questOpen(m) : !offered(m)) continue;  // it was before its turn, and the others have gone home
     s.dash.hint(s.hero.heat > 0 ? "Lose the police to try again" : shared() ? "T: try again by yourself" : "T: ask everybody to try again", .2f);
     if (!s.keys.retry || s.hero.heat > 0) continue;
     s.keys.retry = false;

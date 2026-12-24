@@ -42,10 +42,18 @@ struct Missions : JobTools {
       if (j.cur >= 0 && j.name() == m) return true;
     return false;
   }
-  bool running(int m) const {  // or about to. Its cars and people stand in fixed places, so it cannot be done twice at a time
+  bool soonBy(int m) const {  // somebody is about to begin it by himself
     for (const Worker &w : worker)
       if (m >= 0 && w.soon == m) return true;
-    return doing(m);
+    return false;
+  }
+  static bool samePlace(int m, int n) { return m != n && m >= 0 && m < DEF_N && len(DEF[m].at - DEF[n].at) < 1; }
+  bool running(int m) const {  // or about to. Its cars and people stand in fixed places, so it cannot be done twice at a time
+    if (soonBy(m)) return true;
+    if (doing(m)) return true;
+    for (int n = 0; n < DEF_N && !melbourne(); n++)  // the same person stands there for both
+      if (samePlace(m, n) && (doing(n) || soonBy(n))) return true;
+    return false;
   }
   Job &vacant() {
     for (Job &j : jobs)
@@ -149,6 +157,13 @@ struct Missions : JobTools {
     return true;
   }
   // ---- what is on offer while nothing is running ----
+  // Alone he does the jobs in the order of the story. Several players find nearly all of them open from the start, and those that are done as well, because one
+  // job at a time is too little for them. The story does not count what is done before its turn: it comes back later, for full pay.
+  bool offered(int m) const { return several() ? m < DEF_N - 1 || open(m) : open(m) && !(done >> m & 1); }
+  bool quarter(int m) const { return !melbourne() && m < DEF_N && (!open(m) || done >> m & 1); }  // of the pay
+  bool racesOpen() const { return several() || done & 2; }
+  int rival(int m) const;
+  int liked = -1;  // where the same person has two jobs: the one that somebody asked for with T
   CastMember host[DEF_N];
   uint32_t told = 0;
   float callT = 0, awake = -1, bell = 0, rangT = -9;
@@ -165,7 +180,7 @@ struct Missions : JobTools {
   float best = 0;
   uint32_t raced = 0;
   void offers(float dt);
-  void ask(int m, const char *name);
+  void ask(int m, const char *name, int other = -1);
   void idle(float dt);
   bool spot(vec3 p, unsigned col, int icon, const char *name, const std::string &what, bool ok, const char *need_, float R = 3.2f);
   void personal(float dt);
@@ -183,6 +198,7 @@ struct Missions : JobTools {
   void questPosts();
   QuestPlan questPlan(int q, int round) const;
   bool questOpen(int q) const;
+  bool questTurn(int q) const;  // by the order that somebody who is alone does them in
   void questOffers(float dt);
   void step(float dt);
 };

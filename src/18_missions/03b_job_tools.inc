@@ -7,6 +7,7 @@ struct JobTools {
   };
   static constexpr int RACE_M = 100, PIT = RACE_M + 4, GRID = 4;  // so many can start in a race
   static bool isRace(int m) { return m >= RACE_M || (melbourne() ? m == Q_RACE : m == 4 || m == 9); }
+  static bool several() { return playing() > 1; }
   static int placesIn(int m) { return std::min(playing(), isRace(m) ? (int)GRID : SEATS); }  // how many can join
   static inline Rng r{2002};  // one for the whole city: what each job draws depends on what the others have drawn
 

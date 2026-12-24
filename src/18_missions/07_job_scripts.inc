@@ -206,6 +206,7 @@ void Job::script(float dt) {
                                                 {C_LORRAINE, "My board by the crane says what else needs a home. Any time."}},
                [this] {
                  long cut = (long)((1 - num[2]) * 1500);
+                 if (early || repeat) cut /= 4;  // like the pay, or he would have to pay for the work
                  if (cut > 40) {
                    gSeat->hero.spend(std::min(gSeat->hero.cash, cut));
                  }
