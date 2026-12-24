@@ -331,7 +331,7 @@ struct PlacesArt {
         R.inst(&booth, X);
         vec3 f = yawDir(SPRAY[i].yaw);
         if (near_(SPRAY[i].p, 90)) R.light(SPRAY[i].p + f * 1.f + vec3{0, 3.1f, 0}, {1.1f, 1.0f, .8f}, 8);
-        float h = places.spray == i && !gSeat->viewer.replaying ? places.shutter() : 0;
+        float h = gSeat->viewer.replaying ? 0 : places.shut[i];
         if (h > .01f) R.inst(&door, X * mTrans({0, 2.9f * (1 - h), 0}));
       }
     for (auto &q : STALL)
@@ -369,12 +369,11 @@ struct PlacesArt {
         fx.ps.push_back(g);
       }
     };
-    if (gGuest) return;  // for now only the host can pick things up
     for (int i = 0; i < PICK_N; i++)
       if (places.back[i] <= 0 && near_(PICKS[i].p, 110) && (PICKS[i].kind != PU_BRIBE || gSeat->hero.heat > 0 || near_(PICKS[i].p, 40)))
         item(PICKS[i].kind, onLand(PICKS[i].p), s.t + i, PICKS[i].price > 0);
     for (int i = 0; i < TAPE_N; i++)
-      if (!places.tape[i] && near_(TAPES[i], 110)) item(PU_TAPE, onLand(TAPES[i]), s.t + i, false);
+      if (!places.my().tape[i] && near_(TAPES[i], 110)) item(PU_TAPE, onLand(TAPES[i]), s.t + i, false);
     for (auto &c : places.coins)
       if (near_(c.p, 60)) R.inst(&mesh[PU_CASH], mTrans(c.p) * mYaw(c.t * 2));
     drawBeacons(b, v, s.t);
@@ -384,11 +383,12 @@ static PlacesArt placesArt;
 // The television camera beside a unique jump.
 static void filmPlaces(View &v) {
   if (places.dipT >= 0) v.fade *= 1 - places.dark();
-  if (!places.camOn || places.fly < 0) return;
+  const Visitor &m = places.my();
+  if (!m.camOn) return;
   vec3 at = gSeat->hero.p + vec3{0, .8f, 0};
-  float d = len(at - places.camAt);
+  float d = len(at - m.camAt);
   v = View();
-  v.eye = places.camAt;
+  v.eye = m.camAt;
   v.at = at;
   v.fov = clampf(9.f / std::max(4.f, d) * 1.6f, .35f, .95f);
 }

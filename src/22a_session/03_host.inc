@@ -187,6 +187,8 @@ struct Host {
     s->hero.restore(h.cash, h.armor, h.guns >> h.weapon & 1 ? h.weapon : (int)WP_FISTS, (uint64_t)h.guns | 1, h.ammo);
     s->sk8->score = h.score;
     s->sk8->best = h.best;
+    places.visitor[s->no()] = Visitor();
+    places.visitor[s->no()].found(h.tapes, h.jumps);
     p.seat = s->no();
     do arc4random_buf(&p.key, sizeof p.key);
     while (!p.key);
@@ -272,6 +274,9 @@ struct Host {
       CastS q{m.on, m.who, m.p, m.yaw, m.sp, m.ph};
       put(ST_CAST, i, m.on, q, m.p);
     }
+    CoinS coin[Places::COINS];
+    for (const auto &c : places.coins) coin[c.slot] = {true, c.p, c.t};
+    for (int i = 0; i < Places::COINS; i++) put(ST_COIN, i, coin[i].on, coin[i], coin[i].p);
     for (int i = 0; i < 64 + ACTS + HOSTS; i++) {  // clothes that are not numbered by the wardrobe
       if (i >= 64 && !castOf(i - 64).on) continue;
       std::vector<uint8_t> l = packed(const_cast<Look &>(i < 64 ? police.faces[i] : castOf(i - 64).look));

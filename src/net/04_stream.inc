@@ -87,6 +87,8 @@ struct Teller {
         return d < 420 ? .09f : -1;  // like a vehicle, which it may become
       case ST_CAST:
         return d < 160 ? .06f : -1;
+      case ST_COIN:
+        return d < 25 ? 0 : d < 70 ? .03f : -1;
       default:
         return .03f;
     }

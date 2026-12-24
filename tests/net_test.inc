@@ -89,6 +89,16 @@ static void testHost(int port, double seconds, int want) {
           if (f % 1200 == 599) police.wantAtLeast(1.f + s.no() % 5);
           else police.clear();
         }
+    if (f % 120 == 60)
+      for (Seat &s : seats())
+        if (!s.front() && !places.visitor[s.no()].tapes && !s.hero.dead && !s.hero.busted && s.hero.mode != PM_ENTER) {  // a tape, and some money at his feet
+          const Turn turn(s);
+          const vec3 p = onLand(TAPES[s.no()]);
+          jumpTo(p, p.y + 1);
+          gSeat->player->toFoot(p, 0);
+          for (int k = 0; k < 3 && places.coins.size() < Places::COINS; k++)
+            places.coins.push_back({p + vec3{4 + k * .5f, 1, 0}, {0, 2, 0}, 5, 0, places.freeSlot()});
+        }
     const auto t0 = std::chrono::steady_clock::now();
     const View v = game.advance(dt);
     took.push_back(std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count());
@@ -138,7 +148,7 @@ static void testGuest(int n, int port, double seconds) {
   const bool left = getenv("NET_GONE");
   Rng r(100 + (uint32_t)n);
   double in = 0;
-  int pictures = 0;
+  int pictures = 0, coins = 0, items = 0;
   q.run(seconds + 90, [&](int f, float dt) {
     if (!gGuest) {
       if (in > 0) return false;
@@ -155,6 +165,8 @@ static void testGuest(int n, int port, double seconds) {
     const View v = game.advance(dt);
     game.mix();
     pictures++;
+    coins += !places.coins.empty();
+    items = std::max(items, (int)std::count(places.back, places.back + PICK_N, 0.f));
     check(Game::fine(gSeat->hero.p) && Game::fine(v.eye) && Game::fine(v.at), fmt("picture %d: player and camera are somewhere", f));
     if (q.log && netNow() - in > 4 && f % 6 == 0) {
       q.one('S', guest.seat, game.shown.t, gSeat->hero);
@@ -175,6 +187,12 @@ static void testGuest(int n, int port, double seconds) {
   if (in > 0) {
     const SaveData d = saves.take();
     check(d.cash == gSeat->hero.cash, "what he has would be saved");
+    if (guest.packets > 1000) {  // under a sanitizer he may come so late that the host leaves at once
+      check(d.tapes != 0, "and the tape he has found");
+      check(coins > 0, "he has seen money on the ground");
+      check(items > PICK_N / 2, fmt("he sees what lies about, %d things", items));
+    } else
+      printf("he was not there for long enough to see much\n");
   }
   check(!guest.nonsense, fmt("%ld times something made no sense", guest.nonsense));
   printf("guest %d: %d pictures, %ld packets, the clock is %.0f ms behind the newest, %zu things still to be taken away\n", n, pictures, guest.packets, guest.clock.back * 1000, guest.gone.size());
@@ -237,6 +255,7 @@ static void testRubbish(int seed, double seconds) {
     if (i % 12 == 0) press(r);
     game.tick(true);
   }
+  for (int i = 0; i < 5; i++) places.coins.push_back({gSeat->hero.p, {0, 0, 0}, 5, 1, places.freeSlot()});
   host.paint(game.cur);
   std::vector<std::vector<uint8_t>> slot;
   for (auto &s : host.world.s) slot.push_back(s.b);

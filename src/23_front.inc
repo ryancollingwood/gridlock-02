@@ -844,8 +844,8 @@ struct Front {
     gap();
     big("STILL OUT THERE");
     auto left = [&](const char *n, int a, int b) { row(n, a >= b ? "all of them!" : fmt("%d of %d", a, b)); };
-    left("Lost tapes", places.tapes, TAPE_N);
-    left("Stunt jumps", places.jumps, JUMPS.n());
+    left("Lost tapes", places.my().tapes, TAPE_N);
+    left("Stunt jumps", places.my().jumps, JUMPS.n());
     left("Skate spots", __builtin_popcount(missions.beaten), SPOTS.n());
     left("Street races", __builtin_popcount(missions.raced), RACE_N);
     left("Murray's Motors", missions.bought, STOCK_N);
@@ -973,9 +973,9 @@ std::array<long, 10> Saves::marks() const {
           (long)missions.raced,
           (long)(missions.best * 100),
           w,
-          places.tapes,
-          places.jumps,
-          places.spent};
+          places.my().tapes,
+          places.my().jumps,
+          places.my().spent};
 }
 SaveData Saves::take() const {
   SaveData d;
@@ -1002,8 +1002,8 @@ SaveData Saves::take() const {
   d.races = M.raced;
   d.spots = M.beaten;
   d.lap = M.best;
-  for (int i = 0; i < TAPE_N; i++) d.tapes |= (uint64_t)places.tape[i] << i;
-  for (int i = 0; i < JUMP_N; i++) d.jumps |= (uint64_t)places.jump[i] << i;
+  d.tapes = places.my().tapeBits();
+  d.jumps = places.my().jumpBits();
   d.score = gSeat->sk8->score;
   d.combo = gSeat->sk8->best;
   d.skated = gSeat->sk8->spots;
@@ -1070,17 +1070,21 @@ void Saves::apply(const SaveData &d) {
   M.garage = d.rides.empty() ? (int)VK_SPORT : d.rides[M.pick].first;
   M.garageCol = d.rides.empty() ? 0xd8201a : d.rides[M.pick].second;
   M.giftGone = d.gone && d.rides.empty();
-  places.tapes = places.jumps = places.rage = 0;
-  for (int i = 0; i < TAPE_N; i++) places.tapes += places.tape[i] = d.tapes >> i & 1;
-  for (int i = 0; i < JUMP_N; i++) places.jumps += places.jump[i] = d.jumps >> i & 1;
+  {
+    Visitor v;
+    v.found(d.tapes, d.jumps);
+    v.hues = places.my().hues;
+    v.spent = places.my().spent;
+    v.earned = places.my().earned;
+    v.sprayed = places.my().sprayed;
+    places.my() = v;
+  }
   for (float &b : places.back) b = 0;
   places.coins.clear();
-  places.spray = places.fly = -1;
-  places.dipT = places.landT = -1;
+  for (float &q : places.shut) q = 0;
+  places.dipT = -1;
   places.dipDo = nullptr;
-  places.freebie = places.camOn = places.wasUp = false;
-  places.rageT = 0;
-  places.rageSum = 0;
+  places.freebie = 0;
   police.clear();
   gSeat->hero.restore(d.cash, d.armor, d.weapon, d.guns, d.ammo);
   gSeat->sk8->cb = Combo();

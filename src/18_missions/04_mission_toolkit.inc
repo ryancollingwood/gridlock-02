@@ -258,7 +258,7 @@ struct Missions {
     if (in.hit[K_T]) gSeat->keys.retry = true;
     if (in.hit[K_OK] || in.hit[K_OLLIE] || in.hit[K_ENTER]) gSeat->keys.ok = true;
     if (talking() && (gTaken == 1 || this->in(*gSeat))) return true;
-    if ((places.busy() && gSeat->front()) || (own && boss == gSeat->no()) || (race.count > 0 && racer())) return true;
+    if (places.busy() || (own && boss == gSeat->no()) || (race.count > 0 && racer())) return true;
     // F takes the car the job needs, also when something else is parked closer
     if (in.hit[K_ENTER] && gSeat->player->sinceMode > .2f && reach(wantedCar())) {
       gSeat->player->beginEnter(wantedCar());
