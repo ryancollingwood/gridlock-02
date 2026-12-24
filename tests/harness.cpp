@@ -15,6 +15,7 @@
 //   harness solo [seed] [seconds]                six players and several jobs at once
 //   harness early [seed] [seconds]               six players in a new game: jobs before their turn, repeats, and what the story counts
 //   harness eyes [seed]                         three players: nobody vanishes, and no car of a job glides, where one of them looks
+//   harness share [seed]                        six players: what everybody in a job can do for it, and nobody else
 //   harness shifts [seed] [seconds]              the same, and what each does by himself: skate spots, a cab, police work
 //   harness around [seed] [seconds] [players]  wreckage and pigeons around players who are far apart, and together
 //   harness hunted [seed] [seconds] [players]  the same, and all but one are wanted by the police
@@ -1401,6 +1402,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 }
 
 #include "eyes_test.inc"
+#include "share_test.inc"
 #include "net_test.inc"
 #include "together_test.inc"
 int main(int c, char **v) {
@@ -1419,6 +1421,8 @@ int main(int c, char **v) {
     testGame(mode, c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : mode == "jobs" ? 90 : 60, c > 4 && atoi(v[4]) ? std::min(SEATS, atoi(v[4])) : mode == "jobs" ? 1 : SEATS);
   else if (mode == "eyes")
     testEyes(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "share")
+    testShare(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "host")
     testHost(c > 2 ? atoi(v[2]) : NET_PORT, c > 3 ? atof(v[3]) : 60, c > 4 ? atoi(v[4]) : 1);
   else if (mode == "together" && c > 3 && atoi(v[2]) == 0)
