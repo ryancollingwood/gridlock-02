@@ -137,7 +137,8 @@ QuestPlan Missions::questPlan(int q, int round) const {
   }
   return o;
 }
-bool Missions::questOpen(int q) const {
+bool Missions::questOpen(int q) const { return (several() && q != Q_BUS) || questTurn(q); }  // several players need not wait for the first coffee
+bool Missions::questTurn(int q) const {
   if (q == Q_COFFEE) return true;
   if (q != Q_BUS) return quests[Q_COFFEE] > 0;
   for (int i = 0; i < Q_BUS; i++)
@@ -199,7 +200,7 @@ void Job::questPass() {
 void Missions::questOffers(float dt) {
   if (gStory && awake > 2.2f && callT <= 0 && my().restT <= 0 && gSeat->dash.line.empty())
     for (int q = 0; q < QUEST_N; q++)
-      if (!quests[q] && questOpen(q) && !(told >> q & 1)) {
+      if (!quests[q] && questTurn(q) && !(told >> q & 1)) {
         told |= 1u << q;
         phone(QUESTS[q].who, QUESTS[q].call);
         callT = 25;
@@ -207,8 +208,12 @@ void Missions::questOffers(float dt) {
       }
   const uint32_t free_ = idlers();
   for (int q = 0; q < QUEST_N; q++) {
-    if (!questOpen(q) || running(q)) {
+    if (running(q)) {
       host[q].on = false;
+      continue;
+    }
+    if (!questOpen(q)) {
+      noOffer(host[q], dt);
       continue;
     }
     const bool again = quests[q] > 0;
@@ -224,9 +229,7 @@ void Missions::questOffers(float dt) {
     CastMember &h = host[q];
     if (!h.on) {
       h.put(QUESTS[q].who, post[q], postYaw[q]);
-      for (Job &j : jobs)
-        if (j.cur < 0)
-          for (auto &a : j.act) a.on &= a.who != h.who;  // the same person, still there from the last round
+      comesBack(h);
     }
     h.step(dt);
     if (D < 9) h.face = atan2f(gSeat->hero.p.z - h.p.z, gSeat->hero.p.x - h.p.x);

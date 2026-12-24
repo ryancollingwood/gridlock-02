@@ -34,6 +34,9 @@ struct Job : JobTools {
   int with = 0;
   std::function<void()> after;
   bool own = false, rerun = false, face = false;  // rerun: a second try, which skips the opening scene. face: the camera is about to turn to the next goal
+  // How it stands in the story, decided as it begins, so that nobody who comes or goes changes it. early: before its turn, so the story does not count it.
+  // repeat: done already. Both pay a quarter
+  bool early = false, repeat = false;
   // a shift
   long shift = 0;
   int streak = 0, level = 0;

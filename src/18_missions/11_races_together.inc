@@ -77,7 +77,7 @@ vec3 Missions::raceAt(int m) const { return gridFor(m).p[0]; }
 // Street races, for whoever comes to where they start. A car is waiting for each racer, so nobody has to bring one.
 void Missions::raceOffers() {
   if (melbourne()) return;
-  for (int m = done & 2 ? (int)RACE_M : PIT; m <= PIT; m++) {
+  for (int m = racesOpen() ? (int)RACE_M : PIT; m <= PIT; m++) {
     if (running(m)) continue;
     const vec3 p = raceDef(m).gate[0];
     Seat *const he = idler(p);
@@ -111,7 +111,10 @@ void Job::raceBegin(int m, uint32_t who) {
   boss = __builtin_ctz(who);
   const Turn turn(gSeats[boss]);
   sideBegin(m == PIT ? (int)CROSS : m >= RACE_M ? (int)STREET : melbourne() ? (int)QUEST : m, m >= RACE_M ? m - RACE_M : 0);
-  if (melbourne()) quest = m;
+  if (melbourne())
+    quest = m;
+  else if (m < DEF_N)
+    early = !missions.open(m), repeat = missions.done >> m & 1;
   each([] { missions.my().failed = -1, missions.my().failT = 0; });
   traffic.thin |= who;
   if (!tileReady(g.p[0])) W.stream(g.p[0], {0, 0, 0}, true);
@@ -170,7 +173,8 @@ long Job::racePrize(int n) const {
   if (n < 1 || n > GRID) return 0;
   const int m = race.contest;
   long p = m >= RACE_M ? raceDef(m).purse : melbourne() ? QUESTS[m].pay : DEF[m].pay;
-  const bool again = m == PIT ? missions.best > 0 : m >= RACE_M ? missions.raced >> (m - RACE_M) & 1 : melbourne() ? missions.quests[m] > 0 : missions.done >> m & 1;
+  if (early || repeat) return (long)((float)(p / 4) * SHARE[n - 1]);  // a race of the story, not in its turn: see Missions::offered
+  const bool again = m == PIT ? missions.best > 0 : m >= RACE_M ? missions.raced >> (m - RACE_M) & 1 : melbourne() ? missions.quests[m] > 0 : false;
   if (again && !(crew & (crew - 1)) && race.racer.size() < 2) p /= m >= RACE_M ? 3 : melbourne() ? 2 : 4;
   return (long)((float)p * SHARE[n - 1]);
 }
@@ -325,7 +329,7 @@ void Job::raceTogether(float dt) {
       missions.raced |= 1u << cnt;
     else if (cur == QUEST)
       missions.quests[quest] = std::min(missions.quests[quest] + 1, 9999);
-    else
+    else if (!early)
       missions.done |= 1u << cur;
   }
   const Race::Racer *lead = nullptr, *hind = nullptr;

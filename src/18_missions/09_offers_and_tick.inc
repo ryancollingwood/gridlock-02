@@ -1,3 +1,32 @@
+// The other job that the same person has on offer, or -1. Two of him cannot stand there, so one job is shown: the one that somebody asked for, or else the one
+// that the story waits for, or else the first that is not done.
+int Missions::rival(int m) const {
+  for (int n = 0; n < DEF_N; n++)
+    if (samePlace(m, n) && offered(n) && !running(n)) return n;
+  return -1;
+}
+// He has nothing to offer any more. With several players he goes when nobody sees it: it may be because somebody else has left the city.
+void Missions::noOffer(CastMember &h, float dt) {
+  if (gTaken > 1 && h.on && !unseen(h.p))
+    h.step(dt);
+  else
+    h.on = false;
+}
+// Somebody has work to offer, and may still stand there from the last job. There is only one of him: he goes back to his place from where he is, or, when that is
+// far and somebody sees him, stays where he is for now.
+void Missions::comesBack(CastMember &h) {
+  bool back = false;
+  for (Job &j : jobs)
+    for (auto &a : j.act) {
+      if (j.cur >= 0 || !a.on || a.who != h.who) continue;
+      if (gTaken > 1 && !unseen(a.p)) {
+        if (back || len(flat(a.p - h.home)) > 60) continue;
+        back = true;
+        h.p = a.p, h.yaw = h.face = a.yaw;
+      }
+      a.on = false;
+    }
+}
 // Nothing is running: people who have work stand about, phones ring, and whatever he sits in may be worth a living.
 void Missions::offers(float dt) {
   if (melbourne()) {
@@ -10,21 +39,27 @@ void Missions::offers(float dt) {
       host[m].on = false;
       continue;
     }
-    if (!open(m) || (done >> m & 1)) {
-      host[m].on = false;
+    const int other = gTaken > 1 ? rival(m) : -1;
+    auto rank = [&](int n) { return n == liked ? 0 : !quarter(n) ? 1 : done >> n & 1 ? 3 : 2; };
+    if (!offered(m) || (other >= 0 && (rank(other) < rank(m) || (rank(other) == rank(m) && other < m)))) {
+      if (other >= 0)
+        host[m].on = false;  // he stands there for the other one
+      else
+        noOffer(host[m], dt);
       continue;
     }
     const Def &d = DEF[m];
-    if (m && !(told >> m & 1)) {
+    const bool less = quarter(m);
+    if (m && !less && !(told >> m & 1)) {
       if (callT <= 0 && my().restT <= 0 && gSeat->dash.line.empty()) {
         told |= 1u << m;
         phone(m == 1 ? C_MINA : d.who, d.call);
         callT = 14;
       }
-      continue;
+      if (!several()) continue;  // several players know the place already
     }
     for (Seat &s : seats())
-      if (idle_ >> s.no() & 1) s.dash.blip(d.at, 0xffd040, BI_MISSION, true, d.name);
+      if (idle_ >> s.no() & 1) s.dash.blip(d.at, less ? 0xffa050 : 0xffd040, less ? BI_JOB : BI_MISSION, !less, d.name);
     const Turn turn(nearestSeat(d.at));
     float D = len(flat(d.at - gSeat->hero.p));
     if (D > 150) {
@@ -34,17 +69,20 @@ void Missions::offers(float dt) {
     if (!Driver::loaded(d.at)) continue;
     vec3 p = onLand(d.at);
     if (d.phone) {
-      beacons.add(p, .9f, 0xffc030);
-      if (m && D < 60 && (bell += dt) > 3.2f) {
+      beacons.add(p, .9f, less ? 0xff8a4a : 0xffc030, !less);
+      if (m && !less && D < 60 && (bell += dt) > 3.2f) {
         bell = 0;
         noiseAt(SX_PHONE, p + vec3{0, 1.4f, 0}, .7f);
       }
     } else {
-      if (!host[m].on) host[m].put(d.who, d.at, d.yaw);
+      if (!host[m].on) {
+        host[m].put(d.who, d.at, d.yaw);
+        if (gTaken > 1) comesBack(host[m]);
+      }
       host[m].step(dt);
       vec3 w = gSeat->hero.p - host[m].p;
       if (D < 9) host[m].face = atan2f(w.z, w.x);
-      beacons.add(host[m].p + yawDir(d.yaw) * 1.5f, .9f, 0xffc030);
+      beacons.add(host[m].p + yawDir(d.yaw) * 1.5f, .9f, less ? 0xff8a4a : 0xffc030, !less);
     }
     Seat *const he = idler(d.at);
     if (!he) continue;
@@ -54,7 +92,7 @@ void Missions::offers(float dt) {
     if (!free_ || my().restT > 0 || invitation.m >= 0) continue;
     if (near2(spot, gSeat->hero.p, gSeat->hero.riding() ? 5.f : 1.7f) && len(gSeat->hero.v) < (gSeat->hero.riding() ? 1.5f : 6.f)) {
       if (gTaken > 1) {
-        ask(m, d.name);
+        ask(m, d.name, other);
         continue;
       }
       if (d.phone && m) {
