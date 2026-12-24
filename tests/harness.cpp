@@ -742,6 +742,8 @@ struct RaceTest {
   enum { FULL, TWO, ALONE, KEPT, WAYS };  // all places taken; two and the clock runs out; nobody else; the one who asked is wanted when the others come
   int n = 0, stage = 0, by = 0, m = 0, turns = 0, wins = 0;
   float t = 0, still[SEATS] = {}, raced = 0;
+  float best[SEATS] = {}, vain[SEATS] = {};  // how near he has come to his gate, and for how long he has come no nearer
+  int gate[SEATS] = {};
   uint32_t ran = 0;
   long cash[SEATS] = {};
   uint32_t fell = 0;  // killed or arrested since they were asked
@@ -786,9 +788,18 @@ struct RaceTest {
     bool *d = s.in.down;
     d[K_UP] = w.thr > .1f, d[K_DOWN] = w.brk > .15f || w.thr < -.1f, d[K_LEFT] = w.steer < -.12f, d[K_RIGHT] = w.steer > .12f;
     still[k] = len(c->v) < 1 ? still[k] + dt : 0;
-    if (still[k] > 6) {  // wedged: a person would find a way out
-      still[k] = 0;
+    const float D = len(flat(s.dash.goal - c->p));
+    if (gate[k] != q->at || D < best[k] - 5)
+      gate[k] = q->at, best[k] = D, vain[k] = 0;
+    else
+      vain[k] += dt;
+    if (still[k] > 6 || vain[k] > 30) {  // wedged, or rocking to and fro in a jam: a person would find a way out
+      still[k] = vain[k] = 0, gate[k] = 0;
       lifts++;
+      const vec3 at = c->p;
+      for (const Vehicle &o : cars.v)  // what has hemmed him in would do so again
+        if (o.on && !o.mission && !Player::anyone(o.id) && len(o.p - at) < 40) cars.remove(o.id);
+      gSeat->player->toFoot(at, c->yaw());  // the game does it only with those on foot, and then takes the old car away
       missions.job.raceAgain(*missions.job.racer());
       ai[k].reset();
     }
@@ -883,7 +894,7 @@ struct RaceTest {
             check(s.hero.riding(), fmt("race %d: player %d sits in his car", m, k));
             place[k] = 0;
             ai[k].reset();
-            still[k] = 0;
+            still[k] = vain[k] = 0, gate[k] = 0;
           } else if (len(from[k] - missions.raceAt(m)) > 30)
             check(len(from[k] - s.hero.p) < 3, "whoever does not race stays where he is");
           from[k] = s.hero.p;
