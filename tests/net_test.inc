@@ -8,6 +8,8 @@
 struct NetRun {
   GLuint fb = 0;
   FILE *log = nullptr;
+  mutable double loading = 0;  // for the places to which the test has moved somebody, since the last picture
+  double inGame = 0;
   bool begin() {
     if (!openGL(fb)) {
       check(false, "OpenGL 4.1 is available");
@@ -29,6 +31,11 @@ struct NetRun {
       if (now - last < 1 / 60.) std::this_thread::sleep_for(std::chrono::duration<double>(1 / 60. - (now - last)));
       const double t = netNow();
       const float dt = (float)std::min(.05, t - last);
+      if (const double held = t - last - loading; host.on && log && f && held > .1) {  // the guests hear nothing then, and the game's clock stands still
+        fprintf(log, "H %.4f 0 %.4f\n", gTime, held);
+        printf("%6.1f s  held up for %.2f s, %.2f s of it in the game\n", gTime, held, inGame);
+      }
+      loading = 0;
       last = t;
       if (!picture(f, dt)) break;
     }
@@ -38,10 +45,19 @@ struct NetRun {
     dt = std::max(dt, (float)std::min(1., netNow() - drawn));
     drawn = netNow();
     game.draw(v, dt, fb, PW, PH, 1);
-    if (to.empty()) return;
+    if (!to.empty()) save(read(), to);
+  }
+  std::vector<uint8_t> read() const {
     std::vector<uint8_t> px(PW * PH * 4);
     glBindFramebuffer(GL_FRAMEBUFFER, fb);
     glReadPixels(0, 0, PW, PH, GL_BGRA, GL_UNSIGNED_BYTE, px.data());
+    return px;
+  }
+  std::vector<uint8_t> pixels(const View &v) {  // the same moment as often as one likes
+    game.draw(v, 1e-5f, fb, PW, PH, 1);
+    return read();
+  }
+  static void save(const std::vector<uint8_t> &px, const std::string &to) {
     Writer w;
     w.b = {'B', 'M'};
     for (uint32_t q : {(uint32_t)(54 + px.size()), 0u, 54u, 40u, (uint32_t)PW, (uint32_t)PH, 1u | 32u << 16, 0u, (uint32_t)px.size(), 2835u, 2835u, 0u, 0u}) w.put(q, 4);
@@ -66,7 +82,7 @@ struct NetRun {
     const double t0 = netNow();
     jump();
     const bool moved = len(s.hero.p - was) > 4;
-    if (moved && log) fprintf(log, "J %.4f %d %.4f\n", gTime, s.no(), netNow() - t0);
+    if (moved && log) fprintf(log, "J %.4f %d %.4f\n", gTime, s.no(), netNow() - t0), loading += netNow() - t0;
     return moved;
   }
   void things(const Snap &s, vec3 at, float R) const {
@@ -116,6 +132,7 @@ static void testHost(int port, double seconds, int want) {
     const auto t0 = std::chrono::steady_clock::now();
     const View v = game.advance(dt);
     took.push_back(std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count());
+    q.inGame = took.back() / 1000;
     game.mix();
     most = std::max(most, playing());
     if (q.log && gTaken > 1) {
@@ -419,8 +436,11 @@ static void testMenu(int port) {
   for (int i = 0; i < 9; i++) front.type("", true);
   front.type(fmt("127.0.0.1:%d", port), false);
   hit(K_OK);
-  for (int i = 0; i < 600 && guest.state == Guest::CALLING; i++) game.advance(1 / 60.f), std::this_thread::sleep_for(std::chrono::milliseconds(2));
-  check(guest.state == Guest::OVER && !front.notice.empty() && !gOnline, "nobody is there, and he is told: " + front.notice);
+  // As a rule he is refused at once, but the system may take its time. He is to be told after six seconds at the latest: see Guest::hear.
+  const double rang = netNow();
+  while (guest.state == Guest::CALLING && netNow() - rang < 8) game.advance(1 / 60.f), std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  printf("nobody is there: he was told after %.2f s\n", netNow() - rang);
+  check(guest.state == Guest::OVER && !front.notice.empty() && !gOnline, fmt("nobody is there, and he is told, state %d: ", (int)guest.state) + front.notice);
   show("nobody");
   hit(K_PAUSE);
   check(front.page == Front::HOME, "ESC leads back");

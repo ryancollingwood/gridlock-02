@@ -120,7 +120,7 @@ The harness never touches the save.
 
 3. If it does not fail again, add `TRACE=/tmp/trace.txt` in front. The city is then loaded by one thread, and every repeat with the same program and seed is the same. This does not work for `audio`. Races always run this way.
 4. Try a few other seeds, and the same scene in the version before your change. Bots sometimes get stuck by chance.
-5. If only network tests fail, look at what else the computer is doing (`uptime`), and repeat them alone: `tests/net.sh release`.
+5. If only network tests fail, look at what else the computer is doing (`uptime`), and repeat them alone: `tests/net.sh release`. A `release` run notices by itself when hardly any processor core was idle: it says `computer too busy` and plays everything once more. Twice too busy counts as failed, although it says nothing about the game. The tests themselves need about eight cores, so a small computer may always say so.
 
 **With a debugger.** Build the harness without optimisation. This takes about 20 seconds:
 
@@ -140,7 +140,7 @@ lldb -- tests/build/harness-debug play 1 60
 | --- | --- |
 | `TRACE=file` | Writes a fingerprint of world, sound and picture twice a second |
 | `NET_LOG=file` | `host` and `guest` write down what they have or see, for `tests/net_compare.py` |
-| `NET_SHOT=start-of-name` | Pictures of what guests see, as `.bmp` files |
+| `NET_SHOT=start-of-name` | Pictures of what guests see, as `.bmp` files. |
 | `NET_LOSS=.05`, `NET_DELAY=.1` | Loses that share of the packets, and delays all by so many seconds each way |
 
 The top of `tests/harness.cpp` lists all scenes.
