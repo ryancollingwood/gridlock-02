@@ -4,6 +4,8 @@ The plan for 8 or more people in one shared city: free roam first, then races an
 
 **Where it stands:** milestone 1 is done: everything that belongs to a player is in a `Seat`. Alone, the game plays as before. Melbourne is merged. Up to eight players share one city over the home network, each with traffic, people and police of their own, and can race and do jobs together. They also share pickups and paint shops. A game between two real Macs has worked; a long one has not been tried.
 
+**What comes next,** and what can be done side by side: [MULTIPLAYER_PLAN.md](MULTIPLAYER_PLAN.md).
+
 ## Decisions
 
 | Question | Decision |
