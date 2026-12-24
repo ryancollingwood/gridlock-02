@@ -212,7 +212,7 @@ struct Front {
   std::vector<Spot> spots;  // spots: what the mouse can hit, as drawn last
   std::vector<std::pair<const char *, int>> items() const {
     auto o = everyItem();
-#ifdef __ANDROID__  // not for playing with others yet: the app does not ask for the network either
+#ifdef __ANDROID__  // not for playing with others, in neither city: the app does not ask for the network either
     for (size_t i = 0; i < o.size(); i++)
       if (o[i].second == 9) o.erase(o.begin() + (long)i);
 #endif

@@ -13,7 +13,7 @@ The plan for running the game on Android phones and tablets, and how far it is.
 | Processor | `arm64-v8a` | Every phone fast enough for the game |
 | Oldest Android | 8.0 (API 26) | Has everything the game calls |
 | Build | Gradle and CMake in `android/`; the game stays one compilation | The Mac and Windows builds do not change |
-| Playing with others | Left out for now: no entry in the menu, and the app does not ask for the network | Agreed on 25 December 2026; the code is compiled in and can be switched on later |
+| Playing with others | Left out, in New York and in Melbourne: no entry in the menu, and the app does not ask Android for the network | Not needed, as agreed on 25 December 2026. The code is still compiled in, but without that permission Android refuses it every connection |
 | HUD | A layout of its own: larger, map at the upper left, speed in one line at the foot, lower corners for the thumbs | The one for keyboards has the map and the speedometer where the thumbs go |
 | Controls | Stick and buttons on the glass, made from the same keys as a keyboard; gamepads too | The rules see only keys, so replays, tests and the network do not change |
 
