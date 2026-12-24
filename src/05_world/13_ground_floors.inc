@@ -17,8 +17,9 @@
   }
   // The upper floors: one quad whose shader draws the windows, scaled so that a whole number of bays fits.
   static void windows(MB &m, const Lot &l, float W, float x0, float x1, float y0, float y1, float z = 0) {
-    float bay = l.mat == M_CURTAIN ? 1.6f : 3.2f, k = std::max(1.f, roundf(W / bay)) * bay / W, u = l.seed * 64.f, v = 2 * l.F - l.G;
-    m.st = S(l.wall, l.mat, .9f, 0, l.style / 8.f);
+    const UpperLook o = upperLook(l);  // its kind of window goes into the eighth part of a style: M_FACADE takes both apart again
+    float k = baysIn(l, o, W) * (l.mat == M_CURTAIN ? 1.6f : 3.2f) / W, u = l.seed * 64.f, v = 2 * l.F - l.G;
+    m.st = S(l.wall, l.mat, .9f, 0, (l.style + o.win / 8.f) / 8.f);
     m.quadUV({x0, y0, z}, {x1, y0, z}, {x1, y1, z}, {x0, y1, z}, {u + x0 * k, y0 + v, u + x1 * k, y1 + v});
   }
 
