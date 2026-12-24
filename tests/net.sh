@@ -8,6 +8,7 @@ cd "$(dirname "$0")" || exit 1
 kind=${1:-release}
 bin=build/harness-$kind$exe
 [ -x "$bin" ] || { echo "no $bin: run tests/run.sh $kind first" >&2; exit 2; }
+. ./lock.sh
 out=build/net-$kind
 mkdir -p "$out"
 rm -f "$out"/*.txt "$out"/*.log

@@ -15,6 +15,7 @@ esac
 $py ownership.py || exit 1
 ./headers.sh || exit 1
 $py layers.py || exit 1
+. ./lock.sh
 mkdir -p build
 bin=build/harness-$kind$exe
 echo "building $bin"

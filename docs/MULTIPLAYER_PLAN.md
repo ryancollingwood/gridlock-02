@@ -63,7 +63,7 @@ wave 3                   C7, then G
 
 **Problem.** `tests/net.sh` compares positions with fixed limits. When something else uses the processor, the Melbourne run (5% loss, 0.1 s delay) fails. It failed several times on 2026-12-24 while another session ran its tests, and once with the previous version on a quieter computer. A test that fails by chance gets ignored.
 
-1. **A1. One run at a time.** A lock shared by all worktrees, for instance a folder in `$TMPDIR` made with `mkdir`, taken by `tests/run.sh` and `tests/net.sh`. `run.sh` calls `net.sh`, which must not wait for itself. A lock left by a program that no longer exists is removed. Do this first and merge it at once.
+1. **A1. One run at a time. Done:** `tests/lock.sh`, taken by `run.sh`, `net.sh` and `compare.sh`. The system holds the lock, so none can be left behind.
 2. **A2. Tell a slow computer from a wrong picture.** Let host and guests log how long their pictures took. If pictures came too late, `net_compare.py` says "computer too busy" and the run is repeated once. It must not count as passed.
 3. **A3. The jump in position.** The test itself moves guests about, and now and then a comparison across such a move gives an error of hundreds of metres. Log the moves and leave those moments out.
 4. **A4. Cover what has not been tried over the network:** a whole race and a whole shared job with two guests; a paint job by a guest; and a picture of a guest's screen that shows a job's goal light. Guests did not see these lights until `a63b95f`, and nobody has looked at one since.

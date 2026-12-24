@@ -80,6 +80,8 @@ Every `tests/run.sh` begins with three quick checks. `tests/headers.sh` fails if
 
 `tests/run.sh` takes one to three minutes, depending on the build. `tests/compare.sh` takes under two minutes, or just the time of two builds when the programs are identical.
 
+Only one of `tests/run.sh`, `tests/net.sh` and `tests/compare.sh` runs at a time on a computer, in all worktrees together: the network tests run in real time, and fail if something else keeps the processor busy. A second one says that it is waiting, and starts by itself.
+
 ### Comparing two versions
 
 `tests/compare.sh` compares your working copy with the last commit; `tests/compare.sh <commit>` compares it with any other. It builds both, plays the same four scenes in each (skating and walking, driving, police chases, all twelve jobs), and compares fingerprints twice a second.
