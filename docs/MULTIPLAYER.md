@@ -44,7 +44,7 @@ In the harness, on one Mac, 60 seconds each of `play`, `drive` and `chase`:
 `Seat` ([`08_seat.inc`](../src/snapshot/08_seat.inc)) holds what belongs to one person. `gSeat` points to the one whose turn it is.
 
 - Code about *the player* uses `gSeat->hero`. The tick goes through the seats and sets `gSeat` for each (`Game::act`).
-- Code about *the city* (traffic, crowd, police, parked cars, jobs) runs once and must say which seats it means: the nearest, any, or all. `seats()` are those with somebody in them; `nearestSeat(p)` and `fromSeats(p)` find the closest.
+- Code about *the city* (traffic, crowd, police, parked cars, jobs) runs once and must say which seats it means: the nearest, any, or all. `seats()` are those with somebody in them; `nearestSeat(p)` and `fromSeats(p)` find the closest along the ground, `awayFromSeats(p)` measures through the air.
 - With one seat the game must stay **identical**. `tests/compare.sh` checks that for every commit.
 
 What a seat holds:
@@ -90,7 +90,8 @@ Each one leaves a working game.
    - [x] `unseen()` and the other questions about sight ask everybody.
    - [x] Police. `Police::hunt` keeps what is known about each player: where he was last seen, the search, the reports. Every officer, car and helicopter has a `prey` and acts during that player's turn, so `gSeat` is the one he is after and `his()` what is known about him.
    - [x] Places. What lies about, dropped money and the paint shops are shared: what one player takes is gone for all until it comes back. `Places::visitor` keeps what belongs to each: tapes, unique jumps, the paint job he is in, bonuses for damage. `harness shops` tries it.
-   - [ ] Pigeons and debris still know only the first player.
+   - [x] Wreckage. Loose pieces stay for four minutes, as long as any player is within 190 m, through the air (`awayFromSeats`). `harness around` tries it.
+   - [ ] Pigeons still know only the first player.
 4. [x] Limits. The lists have a fixed length, and `vehicleSlots()`, `personSlots()`, `figureSlots()` and `Traffic::agents()` say how much of them is in use: for one player as before, and more for each other one. With eight: 156 vehicles, 156 passers-by, 600 distant figures and 980 drivers. More than 999 drivers need other numbers in `Traffic::Ob::who`.
 5. [x] Each player has their own wanted level. The whole city has 14 police cars for one player and two more for each other one, up to 28, and shares them among those who are wanted. There is one helicopter. `harness hunted <seed> <seconds> <players>` tries it.
 

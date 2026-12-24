@@ -92,7 +92,7 @@ struct Debris {
         k = i;
         break;
       }
-      float q0 = b[i].t + len(b[i].c - gSeat->hero.p) * .5f;
+      float q0 = b[i].t + awayFromSeats(b[i].c) * .5f;
       if (q0 > worst) {
         worst = q0;
         k = i;
@@ -137,7 +137,7 @@ struct Debris {
     for (Bit &o : b) {
       if (!o.on) continue;
       o.t += dt;
-      if (o.t > 240 || len(o.c - gSeat->hero.p) > 190) {
+      if (o.t > 240 || awayFromSeats(o.c) > 190) {
         o.on = false;
         continue;
       }
