@@ -1,5 +1,10 @@
 // ---- the beginning and the end of a job ----
-void Job::phone(int who, const char *s, float in) { missions.phone(who, s, in); }
+void Job::phone(int who, const char *s, float in) {
+  each([&] { missions.my().call.push_back({in, who, s, this}); });
+}
+void Job::rest(float t) {
+  each([&] { missions.my().restT = t; });
+}
 void Job::begin(int m, bool place, bool again) {
   if (!place || save.m != m) save.m = -1;
   rerun = again;
@@ -10,8 +15,9 @@ void Job::begin(int m, bool place, bool again) {
     t = total = 0;
     enter = true;
     cnt = 0;
-    missions.failed = -1;
-    missions.failT = 0;  // or T would still offer a job that is no longer there
+    shift = 0;
+    streak = 0;
+    each([] { missions.my().failed = -1, missions.my().failT = 0; });  // or T would still offer a job that is no longer there
     for (auto &n : num) n = 0;
     for (int i = 1; i < 8; i++) act[i].on = false;
     for (auto &c : car) c = Slot();
@@ -63,7 +69,7 @@ void Job::pass(const char *last) {
   clean();
   cur = -1;
   story = false;
-  missions.restT = 6;
+  rest(6);
 }
 void Job::fail(const std::string &why) {
   int m = cur;
@@ -71,21 +77,33 @@ void Job::fail(const std::string &why) {
   clean();
   cur = -1;
   story = false;
-  missions.restT = 5;
+  rest(5);
   gSeat->dash.say(s ? "JOB BUNGLED" : "OVER", why, 0xff5a4a, 4);
   snd.play(SX_FAILED, .65f);
-  if (s) {
-    missions.failed = m;
-    missions.failT = 25;
-  }
+  if (s)
+    each([&] {
+      Missions::Worker &w = missions.my();
+      w.failed = m;
+      w.quest = quest;
+      w.failT = 25;
+    });
 }
 void Job::quit(const std::string &why) {
   clean();
   cur = -1;
-  missions.restT = 2;
+  rest(2);
   if (!why.empty()) gSeat->dash.say(why, shift ? "Earned $" + commas(shift) : "", 0xffc020, 3);
   shift = 0;
   streak = 0;
+}
+// Somebody who is alone in it goes elsewhere. What a shift has earned stays his.
+void Job::giveUp() {
+  auto &call = missions.my().call;  // what somebody still had to say about it does not matter any more
+  call.erase(std::remove_if(call.begin(), call.end(), [&](const Missions::Call &c) { return c.of == this; }), call.end());
+  places.freebie &= ~crew;
+  quit(shift ? "SHIFT OVER" : "");
+  race = Race();
+  story = false;
 }
 void Job::sideBegin(int kind, int n) {
   clean();

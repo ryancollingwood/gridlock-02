@@ -20,7 +20,7 @@ void Job::script(float dt) {
         clean();
         cur = -1;
         story = false;
-        missions.restT = 20;
+        rest(20);
         return;
       }
       if (st == 0) {
@@ -91,7 +91,7 @@ void Job::script(float dt) {
           keep();
           police.wantAtLeast(1);
           snd.play(SX_BELL, 1, 0, .7f);
-          places.freebie = crew;
+          places.freebie |= crew;
           say(C_LOTT, "Attention. A customer is leaving WITHOUT VALIDATING. Security!");
           phone(C_MURRAY, "Cops? For a parking lot? OK. My cousin sprays cars on Eleventh Avenue. 'No Questions'. Drive in, it's on me.", 4);
         }
@@ -103,7 +103,7 @@ void Job::script(float dt) {
           next();
       } else if (st == 3) {
         if (fresh) {
-          places.freebie = 0;
+          places.freebie &= ~crew;
           phone(C_MURRAY, "Now bring her home, kid. Tenth and 47th. I'll be the one weeping.");
         }
         if (!atWheel(0, "Get back in Doris")) break;
@@ -695,7 +695,7 @@ void Job::script(float dt) {
         if (hot && num[2] == 0) {
           num[2] = 1;
           for (int i = 1; i < 3; i++)
-            if (veh(i) && !veh(i)->wrecked) police.enlist(car[i].i, 2);
+            if (veh(i) && !veh(i)->wrecked) police.enlist(car[i].i, 2, no);
           say(C_CHIP, "Base! We're being ROBBED! ...No, I don't want to hold!");
         }
         drv[0].drive(*c, g, {0, 0, 0}, (hot ? 12.f : 9.f) * (d > 150 ? .6f : 1.f), hot, dt);
@@ -746,7 +746,7 @@ void Job::script(float dt) {
           if (Vehicle *e = veh(i)) {
             if (!e->wrecked && e->driver == DR_GANG) gSeat->dash.blip(e->p, 0xff6a3a, BI_ENEMY, true);
           }
-        if (t > 60 && t - dt <= 60) police.callOff();
+        if (t > 60 && t - dt <= 60) police.callOff(no);
         if (!atWheel(0, "Get in the coin van")) break;
         if (num[4] == 0) {
           keep();
@@ -961,7 +961,7 @@ void Job::script(float dt) {
           for (int i = 1; i < 3; i++)
             if (num[5] > 0 && veh(i) && !(cnt >> i & 1)) {
               cnt |= 1 << i;
-              police.enlist(car[i].i, 2);
+              police.enlist(car[i].i, 2, no);
             }
           if (!atWheel(0, "Get back in the limousine")) break;
           goal({-150, 6, -757}, "Get the limousine to the bridge: 57th St and 10th Av", 6);

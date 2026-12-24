@@ -13,7 +13,7 @@ void Police::step(float dt) {
     if (u[i].on) {
       Squad &m = u[i];
       if ((i + tick) % 30 == 0)
-        if (const int k = pick(cars.v[m.car].p, m.prey, m.law || m.task == Squad::CROOK); k != m.prey) {
+        if (const int k = pick(cars.v[m.car].p, m.prey, m.law || m.task == Squad::CROOK, m.band); k != m.prey) {
           m.prey = k;
           m.pilot.reset();
         }
@@ -26,7 +26,7 @@ void Police::step(float dt) {
       if (n.unit >= 0 && u[n.unit].on)
         n.prey = u[n.unit].prey;
       else if ((k + tick) % 22 == 0)
-        n.prey = pick(n.p, n.prey, n.role != AR_THUG);
+        n.prey = pick(n.p, n.prey, n.role != AR_THUG, n.band);
       const Turn turn(gSeats[n.prey]);
       act(k, dt);
     }

@@ -10,6 +10,8 @@ struct Job : JobTools {
   bool story = false;                 // it can be tried again when it goes wrong
   uint32_t crew = 1;                  // who is in it: a bit for each seat
   int boss = 0;
+  int no = 0;           // its place in Missions::jobs
+  bool shared = false;  // it was begun by several and more than one is left. It never comes back: whoever is alone in a job stays alone
   Slot car[12];
   CastMember act[8];
   Race race;
@@ -41,13 +43,20 @@ struct Job : JobTools {
   QuestPlan plan;
 
   bool in(const Seat &s) const { return crew >> s.no() & 1; }
-  void pay(long d, const char *why = nullptr) {  // the same for everybody in the job
+  // Which one, by the numbers that jobs are proposed with: see Missions::Invitation. -1 for shifts and skate spots.
+  int name() const { return race.racer.size() ? race.contest : cur == QUEST ? quest : cur == STREET ? RACE_M + cnt : cur == CROSS ? PIT : cur < DEF_N ? cur : -1; }
+  template <class F>
+  void each(F &&f) {  // in the turn of everybody in the job
     for (Seat &s : seats())
       if (in(s)) {
         const Turn turn(s);
-        places.pay(d, s.no() == boss ? why : nullptr);
+        f();
       }
   }
+  void pay(long d, const char *why = nullptr) {  // the same for everybody in the job
+    each([&] { places.pay(d, gSeat->no() == boss ? why : nullptr); });
+  }
+  void rest(float t);  // so long nobody in it is offered anything else
   void dip(std::function<void()> f) { places.dip(std::move(f), this); }  // its next step, done in the dark unless the job is over before
   // its beginning and its end: 06b_job_life.inc
   void begin(int m, bool place, bool again = false);
@@ -58,6 +67,7 @@ struct Job : JobTools {
   void questPass();
   void fail(const std::string &why);
   void quit(const std::string &why);
+  void giveUp();
   void phone(int who, const char *s, float in = 0);
   // its stages
   void work(float dt);
@@ -70,6 +80,7 @@ struct Job : JobTools {
   void tricks(float dt);
   void questStep(float dt);
   // with several players
+  void together(float dt);
   void chooseBoss();
   void raceBegin(int m, uint32_t who);
   void raceTogether(float dt);
@@ -251,12 +262,12 @@ struct Job : JobTools {
   }
   int goon(vec3 p, float yaw, float hp = .35f) {
     static Rng q(77);
-    int i = police.thug(onLand(p), yaw, WP_FISTS, bootLook(q), false, hp);
+    int i = police.thug(onLand(p), yaw, WP_FISTS, bootLook(q), false, hp, no);
     if (i >= 0) goons.push_back(i);
     return i;
   }  // one of Lott's Boot Boys, on guard until roused
   void clean() {
-    police.callOff();
+    police.callOff(no);
     goons.clear();
     for (auto &s : car) {
       if (s.i >= 0 && cars.v[s.i].on && cars.v[s.i].gen == s.gen) {

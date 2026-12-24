@@ -4,21 +4,27 @@ void Missions::offers(float dt) {
     questOffers(dt);
     return;
   }
+  const uint32_t idle_ = idlers();
   for (int m = 0; m < DEF_N; m++) {
+    if (running(m)) {  // whoever has the work is in it now: see Job::act
+      host[m].on = false;
+      continue;
+    }
     if (!open(m) || (done >> m & 1)) {
-      if (host[m].on && !(job.cur == m)) host[m].on = false;
+      host[m].on = false;
       continue;
     }
     const Def &d = DEF[m];
     if (m && !(told >> m & 1)) {
-      if (callT <= 0 && restT <= 0 && gSeat->dash.line.empty()) {
+      if (callT <= 0 && my().restT <= 0 && gSeat->dash.line.empty()) {
         told |= 1u << m;
         phone(m == 1 ? C_MINA : d.who, d.call);
         callT = 14;
       }
       continue;
     }
-    for (Seat &s : seats()) s.dash.blip(d.at, 0xffd040, BI_MISSION, true, d.name);
+    for (Seat &s : seats())
+      if (idle_ >> s.no() & 1) s.dash.blip(d.at, 0xffd040, BI_MISSION, true, d.name);
     const Turn turn(nearestSeat(d.at));
     float D = len(flat(d.at - gSeat->hero.p));
     if (D > 150) {
@@ -40,9 +46,12 @@ void Missions::offers(float dt) {
       if (D < 9) host[m].face = atan2f(w.z, w.x);
       beacons.add(host[m].p + yawDir(d.yaw) * 1.5f, .9f, 0xffc030);
     }
+    Seat *const he = idler(d.at);
+    if (!he) continue;
+    const Turn his(*he);
     bool free_ = gSeat->hero.mode == PM_FOOT || (gSeat->hero.mode == PM_BOARD && gSeat->sk8->st == SK_GROUND) || gSeat->hero.riding();
     vec3 spot = d.phone ? p : p + yawDir(d.yaw) * 1.5f;
-    if (!free_ || restT > 0 || invitation.m >= 0) continue;
+    if (!free_ || my().restT > 0 || invitation.m >= 0) continue;
     if (near2(spot, gSeat->hero.p, gSeat->hero.riding() ? 5.f : 1.7f) && len(gSeat->hero.v) < (gSeat->hero.riding() ? 1.5f : 6.f)) {
       if (gTaken > 1) {
         ask(m, d.name);
@@ -63,9 +72,12 @@ void Missions::offers(float dt) {
   }
 }
 void Missions::idle(float dt) {
+  const bool alone = gTaken == 1;  // tricks and shifts are for one player: with several there are none yet
   offers(dt);
-  if (job.cur >= 0) return;
-  const bool alone = gTaken == 1;  // races, tricks and shifts are for one player: with several they have to wait until there are personal jobs
+  if (jobOf(*gSeat)) {  // what follows is for the first player only, apart from the races
+    if (!alone) raceOffers();
+    return;
+  }
   if (alone && !melbourne() && gStory && awake > 2.2f && !(done & 1) && !(told & 1)) {
     told |= 1;
     job.begin(0, false);
@@ -77,7 +89,7 @@ void Missions::idle(float dt) {
     if (len2(flat(p - gSeat->hero.p)) > 110 * 110) return false;
     vec3 q = onLand(p);
     beacons.add(q, 1, col, false);
-    if (!near2(q, gSeat->hero.p, R, 3) || restT > 0) return false;
+    if (!near2(q, gSeat->hero.p, R, 3) || my().restT > 0) return false;
     if (!ok) {
       gSeat->dash.hint(std::string(name) + ": " + need_, .2f);
       return false;
@@ -101,7 +113,7 @@ void Missions::idle(float dt) {
     }
   if ((done & 2) && bought < STOCK_N) {
     const auto &q = STOCK[bought];
-    if (!pitched && !bought && gSeat->hero.cash >= q.price && callT <= 0 && restT <= 0 && gSeat->dash.line.empty()) {
+    if (!pitched && !bought && gSeat->hero.cash >= q.price && callT <= 0 && my().restT <= 0 && gSeat->dash.line.empty()) {
       pitched = true;
       callT = 14;
       phone(C_MURRAY, "Kid! You have money! I can hear it! I sell cars now, one at a time. Tenth and 47th, look for the yellow sign.");
@@ -131,7 +143,7 @@ void Missions::idle(float dt) {
       job.sideBegin(TRICKS, i);
       return;
     }
-  if (c && (c->kind == VK_CAB || c->kind == VK_POLICE) && !c->wrecked && restT <= 0) {
+  if (c && (c->kind == VK_CAB || c->kind == VK_POLICE) && !c->wrecked && my().restT <= 0) {
     giftT = giftT < 0 ? 0 : giftT + dt;
     if (giftT < 7) gSeat->dash.hint(c->kind == VK_CAB ? "E: start a taxi shift" : "E: answer police calls", .2f);
     if (gSeat->keys.act) {
@@ -147,17 +159,30 @@ void Missions::idle(float dt) {
 void Missions::before(float dt) {
   beacons.list.clear();
   if (awake >= 0) awake += dt;
-  restT = std::max(0.f, restT - dt);
+  for (const Seat &s : seats()) worker[s.no()].restT = std::max(0.f, worker[s.no()].restT - dt);
   callT = std::max(0.f, callT - dt);
+  for (Job &j : jobs)  // it is getting dark for the next step of a job around somebody who is out of it: one of the others takes that over
+    if (j.cur >= 0) {
+      uint32_t up = 0;
+      j.each([&] { up |= (uint32_t)(!gSeat->hero.dead && !gSeat->hero.busted) << gSeat->no(); });
+      j.each([&] {
+        if (up >> gSeat->no() & 1 || places.my().dipBy != &j) return;
+        if (up)
+          places.dipLeft(up);
+        else
+          places.dipOff(&j);
+      });
+    }
   places.step(dt);
-  trams.power = !(melbourne() && job.cur == QUEST && job.quest == Q_BUS);  // Norm is right: there is not a tram moving
+  trams.power = !(melbourne() && running(Q_BUS));  // Norm is right: there is not a tram moving
 }
 void Missions::pager(float dt) {
-  if (!call.empty()) {
+  Worker &w = my();
+  if (auto &call = w.call; !call.empty()) {
     call.front().t -= dt;
     if (call.front().t <= 0 && gSeat->dash.line.size() < 3) {
-      if (fabsf(gTime - rangT) > 5) snd.play(SX_PAGER, .5f);
-      rangT = gTime;
+      if (fabsf(gTime - w.rangT) > 5) snd.play(SX_PAGER, .5f);
+      w.rangT = gTime;
       gSeat->dash.talk(CAST_NAME[call.front().who], call.front().text);
       call.erase(call.begin());
     }
@@ -184,7 +209,7 @@ void Missions::home(float dt) {
         gift = {i, cars.v[i].gen};
       }
     }
-    if (owns.size() > 1 && job.cur < 0 && gSeat->hero.mode == PM_FOOT && D < 7 && gift.i >= 0) {
+    if (owns.size() > 1 && !jobOf(*gSeat) && gSeat->hero.mode == PM_FOOT && D < 7 && gift.i >= 0) {
       const size_t next = (pick + 1) % owns.size();
       gSeat->dash.hint(fmt("E: swap it for your %s", VEH[owns[next].first].name), .2f);
       if (gSeat->keys.act) {
@@ -199,7 +224,7 @@ void Missions::home(float dt) {
                  !owns.empty() ? "Your ride" : "Somebody's Vesper GT");
   }
   if (roll >= 0 && (roll += dt) > 90) roll = -1;
-  if (job.cur < 0 && (done >> 11 & 1)) {
+  if (!jobOf(*gSeat) && (done >> 11 & 1)) {
     const int h = (int)gEnv.hour;
     if (h >= 8 && dawn < 8) places.pay(500, "Rent. Four parking spaces, honest work");
     dawn = h;
@@ -217,15 +242,15 @@ void Missions::step(float dt) {
   if (job.cur >= 0 && (gSeat->hero.dead || gSeat->hero.busted)) {
     job.fail(gSeat->hero.dead ? "You got flattened. Clean the sidewalk later." : "You got arrested. The trial took four minutes.");
   }
-  if (failT > 0 && job.cur < 0 && !gSeat->hero.dead && !gSeat->hero.busted) {
-    failT -= dt;
-    gSeat->dash.hint(job.save.m == failed ? "T: try again from the last stop" : "T: try again", .2f);
+  if (Worker &w = my(); w.failT > 0 && job.cur < 0 && !gSeat->hero.dead && !gSeat->hero.busted) {
+    w.failT -= dt;
+    gSeat->dash.hint(job.save.m == w.failed ? "T: try again from the last stop" : "T: try again", .2f);
     if (gSeat->keys.retry) {
-      failT = 0;
-      if (failed == QUEST)
-        job.questBegin(job.quest, true);
+      w.failT = 0;
+      if (w.failed == QUEST)
+        job.questBegin(w.quest, true);
       else
-        job.begin(failed, true, true);
+        job.begin(w.failed, true, true);
     }
   }
   job.work(dt);

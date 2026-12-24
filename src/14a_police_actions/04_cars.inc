@@ -37,7 +37,7 @@ int Police::gang(int kind, vec3 p, float yaw, int crew, int weapon) {
   c.col = cars.paintFor(kind);
   return u[i].car;
 }
-void Police::enlist(int car, int crew) {
+void Police::enlist(int car, int crew, int band) {
   for (int i = 0; i < units(); i++)
     if (Squad &q = u[i]; !q.on) {
       Squad n;
@@ -47,6 +47,7 @@ void Police::enlist(int car, int crew) {
       n.car = car;
       n.gen = cars.v[car].gen;
       n.crew = crew;
+      n.band = band;
       n.weapon = WP_FISTS;
       n.fire = 9;
       q = n;
@@ -54,9 +55,9 @@ void Police::enlist(int car, int crew) {
       return;
     }
 }
-void Police::callOff() {
+void Police::callOff(int band) {
   for (auto &q : u)
-    if (q.on && !q.law) {
+    if (q.on && !q.law && q.band == band) {
       q.on = false;
       Vehicle &c = cars.v[q.car];
       if (c.on && c.gen == q.gen && c.driver == DR_GANG) {
@@ -66,7 +67,7 @@ void Police::callOff() {
       }
     }
   for (auto &n : a)
-    if (n.on && n.role == AR_THUG) {
+    if (n.on && n.role == AR_THUG && n.band == band) {
       n.job = Actor::FLEE;
       n.unit = -1;
     }
@@ -163,6 +164,7 @@ void Police::getOut(int i) {
       continue;
     }
     a[n].probe = 0;
+    a[n].band = m.band;
     if (m.task == Squad::BLOCK) a[n].job = Actor::POST;
     if (!m.law) {
       dress(n, m.boots ? bootLook(r) : thugLook(r, i));

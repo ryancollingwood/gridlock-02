@@ -26,12 +26,12 @@ static vec3 turned(vec3 d, float a) {
 // ---- whom they are after ----
 // Officers: the nearest player who is wanted, if there is one within reach, and whoever they are after already unless another is much closer. Gangsters: the
 // nearest of those whom they were set on. Everybody else, and officers with nothing to do: the nearest player.
-int Police::pick(vec3 p, int now, bool law) const {
+int Police::pick(vec3 p, int now, bool law, int band) const {
   if (gTaken == 1) return 0;
   int b = -1;
   float bd = law ? 220.f : 1e9f;
   for (const Seat &s : seats()) {
-    if (law ? s.hero.heat <= 0 || s.hero.dead || s.hero.busted : !(marked >> s.no() & 1)) continue;
+    if (law ? s.hero.heat <= 0 || s.hero.dead || s.hero.busted : !(marked[band] >> s.no() & 1)) continue;
     const float d = len(s.hero.p - p) * (s.no() == now ? .6f : 1.f);
     if (d < bd) {
       bd = d;
@@ -89,11 +89,12 @@ int Police::person(int role, vec3 p, float yaw, int weapon, int un) {
   return -1;
 }
 void Police::dress(int k, const Look &l) { a[k].look = life.npc[NPC_N + k].look = faces[a[k].id & 63] = l; }
-int Police::thug(vec3 p, float yaw, int weapon, const Look &k, bool hostile, float hp) {
+int Police::thug(vec3 p, float yaw, int weapon, const Look &k, bool hostile, float hp, int band) {
   int i = person(AR_THUG, p, yaw, weapon);
   if (i < 0) return -1;
   dress(i, k);
   a[i].hostile = hostile;
+  a[i].band = band;
   a[i].job = hostile ? Actor::HUNT : Actor::BEAT;
   a[i].hp = hp;
   return NPC_N + i;

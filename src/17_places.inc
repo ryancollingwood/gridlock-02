@@ -578,7 +578,7 @@ struct Places {
       snd.play(SX_BELL, .5f);
       m.sprayed = c.gen;
       m.spray = -1;
-      if (freebie >> gSeat->no() & 1) freebie = 0;
+      freebie &= ~(1u << gSeat->no());
     }
   }
   float shutter() const { return my().spray < 0 ? 0 : smooth(0, .7f, my().sprayT) - smooth(2.6f, 3.1f, my().sprayT); }

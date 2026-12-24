@@ -148,7 +148,8 @@ struct Game {
       auto is = [&](int car, uint32_t gen) { own |= car == c.id && gen == c.gen; };
       for (auto &q : police.u)
         if (q.on) is(q.car, q.gen);
-      for (auto &q : missions.job.car) is(q.i, q.gen);
+      for (auto &j : missions.jobs)
+        for (auto &q : j.car) is(q.i, q.gen);
       for (auto &q : lots.held) is(q.car, q.gen);
       if (own) {
         had[c.id] = c.gen;

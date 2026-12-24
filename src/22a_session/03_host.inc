@@ -92,8 +92,8 @@ struct Host {
   std::vector<std::string> label;  // names of blips, by the number they are sent as
   std::vector<SpotS> spots;        // parked cars that have been taken, in order
   std::vector<float> spotWas;
-  std::vector<uint32_t> faceVer = std::vector<uint32_t>(64 + 24);
-  std::vector<uint8_t> face[64 + 24];
+  std::vector<uint32_t> faceVer = std::vector<uint32_t>(64 + CAST_N);
+  std::vector<uint8_t> face[64 + CAST_N];
   Snap scratch;
 
   bool open(const std::string &who, int port = NET_PORT) {
