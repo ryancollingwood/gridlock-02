@@ -11,13 +11,13 @@
       return i;
     }
   };
-  enum HouseKind { HK_BROWNSTONE, HK_TENEMENT, HK_REST, HK_N };
-  static int houseKind(const Lot &l) { return l.use == US_BROWNSTONE ? HK_BROWNSTONE : l.use == US_TENEMENT ? HK_TENEMENT : HK_REST; }
+  enum HouseKind { HK_BROWNSTONE, HK_TENEMENT, HK_REST, HK_TOWER, HK_N };
+  static int houseKind(const Lot &l) { return l.use == US_BROWNSTONE ? HK_BROWNSTONE : l.use == US_TENEMENT ? HK_TENEMENT : l.H > 42 ? HK_TOWER : HK_REST; }
   struct CityStyle {
     float shape[SP_N];             // ShopShape: times its usual weight
     bool highSigns;                // shop signs may sit higher in high ground floors
-    bool escapes, tanks;           // iron stairs on tenements, water tanks on roofs
-    Share win[8];                  // UpperWin, by M_FACADE style
+    bool escapes, tanks, coolers;  // iron stairs on tenements, water tanks on roofs, air conditioners in windows (higher up the shader tests MELB)
+    Share win[HK_N][8];            // UpperWin, by M_FACADE style
     Share edge[HK_N], trim[HK_N];  // RoofEdge, WallTrim
     float oriel[HK_N], balcony;    // chance of bay windows, and of balconies on a post-war block
   };
@@ -25,22 +25,24 @@
     static const CityStyle s = [] {
       CityStyle c;
       for (float &q : c.shape) q = 1;
-      c.highSigns = c.escapes = c.tanks = true;
+      c.highSigns = c.escapes = c.tanks = c.coolers = true;
       //                                             plain arched hoods pairs
-      c.win[0] = c.win[7] = {.34f, .56f, .78f, 1};
-      c.win[1] = c.win[6] = {.4f, .6f, .8f, 1};
-      c.win[2] = {.6f, .6f, .6f, 1};
-      c.win[4] = c.win[5] = {.5f, .5f, .75f, 1};
+      for (Share *w : c.win) {
+        w[0] = w[7] = {.34f, .56f, .78f, 1};
+        w[1] = w[6] = {.4f, .6f, .8f, 1};
+        w[2] = {.6f, .6f, .6f, 1};
+        w[4] = w[5] = {.5f, .5f, .75f, 1};
+      }
       //                       usual brackets parapet gable mansard
       c.edge[HK_BROWNSTONE] = {.3f, .65f, .65f, .65f, 1};
       c.edge[HK_TENEMENT] = {.3f, .56f, .8f, 1};
-      c.edge[HK_REST] = {.35f, .6f, .8f, 1};
+      c.edge[HK_REST] = c.edge[HK_TOWER] = {.35f, .6f, .8f, 1};
       //                                                none quoins belts piers
       c.trim[HK_BROWNSTONE] = c.trim[HK_TENEMENT] = {.3f, .55f, .8f, 1};
-      c.trim[HK_REST] = {.5f, .5f, .7f, 1};
+      c.trim[HK_REST] = c.trim[HK_TOWER] = {.5f, .5f, .7f, 1};
       c.oriel[HK_BROWNSTONE] = .4f;
       c.oriel[HK_TENEMENT] = .5f;
-      c.oriel[HK_REST] = 0;
+      c.oriel[HK_REST] = c.oriel[HK_TOWER] = 0;
       c.balcony = .55f;
       return c;
     }();

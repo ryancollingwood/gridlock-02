@@ -12,14 +12,21 @@
   static void flatWall(MB &m, float x0, float x1, float y0, float y1, float z = 0) {
     if (x1 - x0 > .01f && y1 - y0 > .01f) m.quad({x0, y0, z}, {x1, y0, z}, {x1, y1, z}, {x0, y1, z});
   }
+  enum WallSkin { WS_USUAL, WS_BLUESTONE, WS_BANDS, WS_RENDER };  // Lot::skin: what a wall is made of beyond the brick and stone of its style
   static Finish wallOf(const Lot &l, float shade = 1) {
+    if (l.skin == WS_BANDS) return S(rgb(l.wall) * shade, M_BRICK, .9f, 0, .5f);
+    if (l.skin) return S(rgb(l.wall) * shade, M_STONE, .9f, 0, (l.skin == WS_BLUESTONE ? 3 : 4) / 255.f);  // two block sizes that the shader knows
     return S(rgb(l.wall) * shade, l.mat == M_CURTAIN || (l.style >= 1 && l.style <= 5) ? M_STONE : M_BRICK, .9f, 0, .5f);
+  }
+  // What the M_FACADE shader takes apart again: the style, the kind of window and, in Melbourne, the skin.
+  static float facadeParam(int style, int win = 0, int skin = 0) {
+    return melbourne() ? (style * 32 + win * 4 + skin) / 255.f : (style + win / 8.f) / 8.f;
   }
   // The upper floors: one quad whose shader draws the windows, scaled so that a whole number of bays fits.
   static void windows(MB &m, const Lot &l, float W, float x0, float x1, float y0, float y1, float z = 0) {
-    const UpperLook o = upperLook(l);  // its kind of window goes into the eighth part of a style: M_FACADE takes both apart again
+    const UpperLook o = upperLook(l);
     float k = baysIn(l, o, W) * (l.mat == M_CURTAIN ? 1.6f : 3.2f) / W, u = l.seed * 64.f, v = 2 * l.F - l.G;
-    m.st = S(l.wall, l.mat, .9f, 0, (l.style + o.win / 8.f) / 8.f);
+    m.st = S(l.wall, l.mat, .9f, 0, l.mat == M_CURTAIN ? l.style / 8.f : facadeParam(l.style, o.win, l.skin));
     m.quadUV({x0, y0, z}, {x1, y0, z}, {x1, y1, z}, {x0, y1, z}, {u + x0 * k, y0 + v, u + x1 * k, y1 + v});
   }
 

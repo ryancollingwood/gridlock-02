@@ -138,12 +138,13 @@
     return f[k];
   }
 
-  inline static std::vector<vec4> tFascia, tLetters, tHang, tShow, tHouse, tInn, tInnUp, tAvName;
+  inline static std::vector<vec4> tFascia, tLetters, tHang, tShow, tHouse, tInn, tInnUp, tAvName, tDates;
   inline static vec4 tStName[ST_HI + 1], tBwayName, tArrow[3], tBusLane, tRail, tGrate, tPark, tRates, tBank, tGarage, tBoards[6], tFireHouse, tFreight,
       tNoPark, tOneWayL, tNewsTop, tCoffee, tMags, tStation[ST_HI - ST_LO + 1], tShed, tHoist, tAutoBody, tMenuBoard, tNumber[6];
   void paintCity() { pack(&Kit::city_); }
   void city_(Sheet &A) {
-    for (auto *v : {&tFascia, &tLetters, &tHang, &tShow, &tHouse, &tInn, &tInnUp, &tAvName}) v->clear();
+    for (auto *v : {&tFascia, &tLetters, &tHang, &tShow, &tHouse, &tInn, &tInnUp, &tAvName, &tDates}) v->clear();
+    if (melbourne()) melDates(A);
     for (auto &s : fascias())
       tFascia.push_back(A.add(504, 63, [&](Paint &p) {
         CGContextScaleCTM(p.g, 504 / 640.f, 504 / 640.f);

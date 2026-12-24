@@ -4,14 +4,19 @@
     UW_PLAIN,
     UW_ARCH,
     UW_HOOD,  // brick houses: a hood over each window. The rest: a wide window between two narrow ones
-    UW_PAIRS
+    UW_PAIRS,
+    UW_ROUND,   // round arches, one or two to a bay
+    UW_ROUNDS,
+    UW_POINTED  // Venetian Gothic
   };
   enum RoofEdge {
     RE_USUAL,  // small houses: cornice with dentils. The rest: a plain cornice
     RE_BRACKETS,
     RE_PARAPET,  // small houses: brick, raised in the middle. The rest: piers that run up past the roof
     RE_GABLE,    // small houses: a pediment on the cornice. The rest: only a band of stone
-    RE_MANSARD
+    RE_MANSARD,
+    RE_BALUSTRADE,  // stone balusters between piers with urns
+    RE_DATED        // a parapet that rises in the middle, with the name and the year of the house
   };
   enum WallTrim { WT_NONE, WT_QUOINS, WT_BELTS, WT_PIERS };
   struct UpperLook {
@@ -29,25 +34,30 @@
     const float a = r.f(), b = r.f(), t = r.f(), p = r.f();
     const CityStyle &c = cityStyle();
     const int k = houseKind(l), st = l.style;
-    o.win = c.win[st].at(a);
-    if (k != HK_REST || l.H > 9) o.edge = c.edge[k].at(b);
-    if (k != HK_REST || (l.floors >= 3 && (st == 1 || st == 6 || st == 7))) o.trim = c.trim[k].at(t);
+    o.win = c.win[k][st].at(a);
+    if (smallHouse(l) || l.H > 9) o.edge = c.edge[k].at(b);
+    if (smallHouse(l) || (l.floors >= 3 && (st == 1 || st == 6 || st == 7))) o.trim = c.trim[k].at(t);
     o.oriel = l.floors >= 2 && p < c.oriel[k];
     o.balcony = l.use == US_POSTWAR && p < c.balcony;
     return o;
   }
-  static float bayOf(const Lot &l, const UpperLook &o) { return l.mat == M_CURTAIN ? 1.6f : smallHouse(l) && o.win != UW_PAIRS ? 2.6f : 3.2f; }
+  static float bayOf(const Lot &l, const UpperLook &o) { return l.mat == M_CURTAIN ? 1.6f : smallHouse(l) && o.win != UW_PAIRS && o.win != UW_ROUNDS ? 2.6f : 3.2f; }
   static int baysIn(const Lot &l, const UpperLook &o, float W) { return std::max(1, (int)roundf(W / bayOf(l, o))); }
 
+  // How high an arch stands over its springing at t = -1 .. 1 across the opening, as a share of its rise. As under() in the shader.
+  static float archOf(int win, float t) {
+    return win == UW_ARCH ? 1 - t * t : win == UW_POINTED ? sqrtf(std::max(0.f, 4 - (1 + fabsf(t)) * (1 + fabsf(t)))) * .57735f : sqrtf(std::max(0.f, 1 - t * t));
+  }
   // The floor right above the shops of a small house, close up: the windows that the shader draws higher up, here with depth.
   void upperFloor(MB &m, const Lot &l, const UpperLook &o, float w, float y, int hash) {
     const int nb = baysIn(l, o, w);
-    const float bw = w / nb, k = bw / 3.2f, sill = .9f, wh = l.style == 7 ? 1.9f : 1.85f, hw = (o.win == UW_PAIRS ? .46f : l.style == 7 ? .70f : .62f) * k,
+    const bool two = o.win == UW_PAIRS || o.win == UW_ROUNDS;
+    const float bw = w / nb, k = bw / 3.2f, sill = .9f, wh = l.style == 7 ? 1.9f : 1.85f, hw = (two ? .46f : o.win == UW_POINTED ? .56f : l.style == 7 ? .70f : .62f) * k,
                 y1 = y + sill + wh;
     std::vector<Op> ops;
     for (int i = 0; i < nb; i++) {
       const float c = (i + .5f) * bw;
-      if (o.win == UW_PAIRS)
+      if (two)
         for (float s : {-.72f, .72f}) ops.push_back({c + s * k - hw, hw * 2, 0});
       else
         ops.push_back({c - hw, hw * 2, 0});
@@ -55,8 +65,9 @@
     const Finish wall = wallOf(l), stone = S(l.trim, M_STONE, .8f, 0, 1);
     m.st = wall;
     Rng r(hash);
-    const bool bare = o.win == UW_ARCH || o.win == UW_HOOD;
+    const bool bare = o.win == UW_ARCH || o.win == UW_HOOD || o.win >= UW_ROUND;
     band(m, 0, w, y, l.F, sill, wh, ops, l.trim, bare ? 4 : l.style == 7 ? 2 : 0, r, hash);
+    if (l.skin == WS_BANDS) bandsOf(m, ops, w, y, sill, wh);
     if (!bare) return;
     for (const Op &q : ops) {
       const float c = q.x + hw;
@@ -65,6 +76,23 @@
         m.bbox({c - hw - .2f, y1 + .08f, 0}, {c + hw + .2f, y1 + .24f, .17f}, 16);
         for (float s : {c - hw - .14f, c + hw + .04f}) m.bbox({s, y1 - .16f, 0}, {s + .1f, y1 + .08f, .12f}, 16 | 8);
         if (l.style == 7) gable(m, c, hw + .2f, y1 + .24f, .22f, 0, .13f);
+        continue;
+      }
+      if (o.win >= UW_ROUND) {
+        const float rise = hw / k * (o.win == UW_POINTED ? 1.35f : 1), y0 = y1 - rise, g = 1 + .15f * k / hw;
+        const int n = 10;
+        for (int i = 0; i < n; i++) {  // as below, but the ring grows from the springing
+          const float s = -cosf(PI * i / n), t = -cosf(PI * (i + 1) / n), a = c + s * hw, b = c + t * hw, ya = y0 + rise * archOf(o.win, s),
+                      yb = y0 + rise * archOf(o.win, t), A = c + (a - c) * g, B = c + (b - c) * g, YA = y0 + (ya - y0) * g, YB = y0 + (yb - y0) * g;
+          m.st = wall;
+          m.quad({a, ya, 0}, {b, yb, 0}, {b, y1, 0}, {a, y1, 0});
+          m.st = stone;
+          m.quad({a, ya, .06f}, {b, yb, .06f}, {B, YB, .06f}, {A, YA, .06f});
+          m.quad({a, ya, -.12f}, {b, yb, -.12f}, {b, yb, .06f}, {a, ya, .06f});
+          m.quad({A, YA, .06f}, {B, YB, .06f}, {B, YB, 0}, {A, YA, 0});
+        }
+        for (float s : {c - hw * g, c + hw}) m.bbox({s, y + sill, 0}, {s + hw * (g - 1), y0, .06f}, 16 | 8);
+        if (o.win != UW_POINTED) m.bbox({c - .1f, y1 - .05f, 0}, {c + .1f, y1 + .26f, .13f}, 16);  // the keystone
         continue;
       }
       const float rise = l.style == 7 ? .34f : .31f;
@@ -81,6 +109,21 @@
       }
     }
   }
+  // Courses of cream brick between the openings of that floor, at the heights where the shader draws them higher up.
+  static void bandsOf(MB &m, const std::vector<Op> &ops, float w, float y, float sill, float wh) {
+    const Finish was = m.st;
+    m.st = S(0xd0c1a2, M_BRICK, .9f, 0, .5f);
+    for (float h : {.42f, 1.42f, 2.26f, 3.12f}) {
+      float x = 0;
+      if (h > sill && h < sill + wh)
+        for (const Op &q : ops) {
+          flatWall(m, x, q.x - .02f, y + h - .075f, y + h + .075f, .008f);
+          x = q.x + q.w + .02f;
+        }
+      flatWall(m, x, w, y + h - .075f, y + h + .075f, .008f);
+    }
+    m.st = was;
+  }
   // A triangle c-h .. c+h wide on a ledge at y, with a sloping top that reaches from z0 to z1.
   static void gable(MB &m, float c, float h, float y, float up, float z0, float z1) {
     m.quad({c - h, y, z1}, {c, y, z1}, {c, y + up, z1}, {c, y + up, z1});
@@ -94,7 +137,7 @@
     const float D = .62f, h = .82f, o = 1.24f, u = l.seed * 64.f + 32, v = 2 * l.F - l.G;
     const vec2 p[4] = {{c - o, 0}, {c - h, D}, {c + h, D}, {c + o, 0}};
     auto at = [](vec2 q, float y) { return vec3{q.x, y, q.y}; };
-    m.st = S(l.wall, l.mat, .9f, 0, l.style / 8.f);
+    m.st = S(l.wall, l.mat, .9f, 0, facadeParam(l.style, 0, l.skin));
     for (int i = 0; i < 3; i++)
       m.quadUV(at(p[i], y0), at(p[i + 1], y0), at(p[i + 1], y1), at(p[i], y1), {u + i * 3.2f, y0 + v, u + i * 3.2f + 3.2f, y1 + v});
     m.st = S(l.trim, M_STONE, .8f, 0, 1);
@@ -210,6 +253,7 @@
     }
   }
   void roofEdge(MB &m, const Lot &l, const UpperLook &o, float w, float ph) {
+    if (o.edge == RE_BALUSTRADE || o.edge == RE_DATED) return melParapet(m, l, o, w, ph);
     const Finish paint = S(l.trim, M_PLAIN, .7f), stone = S(rgb(l.trim) * .95f, M_STONE, .8f, 0, 1);
     if (!smallHouse(l)) {
       if (l.mat != M_FACADE || l.style == 4 || l.style == 2) return;

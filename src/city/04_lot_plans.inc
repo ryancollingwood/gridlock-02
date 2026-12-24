@@ -48,14 +48,14 @@
   struct Lot {
     Poly p;
     std::vector<uint8_t> face;
-    int use, floors, seed, style;
+    int use, floors, seed, style, skin = 0;
     float G, F, H;
     unsigned wall, trim;
     Mat mat;
     std::vector<Tier> tier;
     bool corner, main;
     std::vector<std::vector<Tenant>> let;  // the shops in each wall of the ground floor, tier[0], from left to right: see deal
-  };  // G: height of the ground floor, F: of the others, H: roof. style: M_FACADE style or M_CURTAIN tint. main: the avenue is its front
+  };  // G: height of the ground floor, F: of the others, H: roof. style: M_FACADE style or M_CURTAIN tint. skin: WallSkin, 0 in New York. main: the avenue is its front
 
   static float centre(float x, float z) {
     float a = (x - 790) / 430, b = (z + 130) / 620;

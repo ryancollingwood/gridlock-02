@@ -1317,13 +1317,18 @@ static void testLooks(bool write) {
   gMap.build();
   for (auto *q : {&Kit::tNeon, &Kit::tFascia, &Kit::tLetters, &Kit::tHang, &Kit::tHouse, &Kit::tInn, &Kit::tInnUp, &Kit::tShow, &Kit::tShop})
     if (q->empty()) q->assign(200, {0, 0, .5f, .5f});
+  int york = 0, mel = 0, count = 0;  // walls with parts that only one of the two cities may have
+  auto look = [&](const CityPlan::Lot &l) {
+    const Kit::UpperLook o = Kit::upperLook(l);
+    count++;
+    york += o.edge == Kit::RE_MANSARD || o.edge == Kit::RE_BRACKETS || Kit::hasEscape(l, 8) || l.use == CityPlan::US_BROWNSTONE;
+    mel += o.win >= Kit::UW_ROUND || o.edge == Kit::RE_BALUSTRADE || o.edge == Kit::RE_DATED || l.skin;
+  };
   if (melbourne()) {
-    int odd = 0;
-    for (auto &l : Kit::melLots()) {
-      const auto o = Kit::upperLook(l);
-      odd += Kit::hasEscape(l, 8) || o.edge == Kit::RE_MANSARD;
-    }
-    check(!odd, fmt("%d buildings in Melbourne have parts that belong to New York", odd));
+    for (auto &l : Kit::melLots()) look(l);
+    printf("%d buildings, %d with parts of Melbourne alone\n", count, mel);
+    check(!york, fmt("%d buildings in Melbourne have parts that belong to New York", york));
+    check(mel > 0, "Melbourne has parts of its own");
     return;
   }
   struct Line {
@@ -1338,8 +1343,11 @@ static void testLooks(bool write) {
     for (int far = 0; far < 2; far++) {
       Kit k;
       k.farView = far;
-      for (auto &l : CityPlan::plan(b))
-        if (!l.tier.empty()) k.raise(l, b.id);
+      for (auto &l : CityPlan::plan(b)) {
+        if (l.tier.empty()) continue;
+        k.raise(l, b.id);
+        if (!far) look(l);
+      }
       o.tri[far] = (long)(k.mesh.i.size() + k.glass.i.size()) / 3;
       const vec2 c = b.pad[0][0];
       for (auto *m : {&k.mesh, &k.glass})
@@ -1351,6 +1359,8 @@ static void testLooks(bool write) {
     }
     now.push_back(o);
   }
+  printf("%d buildings, %d with parts of New York alone\n", count, york);
+  check(!mel, fmt("%d buildings in New York have parts that belong to Melbourne", mel));
   const char *path = "looks_new_york.txt";
   if (write) {
     FILE *f = fopen(path, "w");

@@ -89,7 +89,7 @@
         mansard(m, l, w, look);
         continue;
       }
-      m.st = front ? S(rgb(corn ? l.wall : l.trim) * .95f, corn ? M_BRICK : M_STONE, .9f, 0, .5f) : wallOf(l, .86f);
+      m.st = front && l.skin ? wallOf(l, .95f) : front ? S(rgb(corn ? l.wall : l.trim) * .95f, corn ? M_BRICK : M_STONE, .9f, 0, .5f) : wallOf(l, .86f);
       flatWall(m, 0, w, 0, ph);
       if (!farView) {
         m.quad({w, 0, -.28f}, {0, 0, -.28f}, {0, ph, -.28f}, {w, ph, -.28f});
