@@ -61,7 +61,7 @@ struct DipTest {
         next();
         break;
       case 3: {  // the one a job is waiting for leaves the city
-        missions.start(melbourne() ? 0 : 1, 0b011000);
+        missions.job.start(melbourne() ? 0 : 1, 0b011000);
         const Turn turn(gSeats[3]);
         places.dip([this] { done[3] += gSeat->no() == 4; });
         next();
@@ -70,7 +70,7 @@ struct DipTest {
       case 4:
         if (t < .2f) break;
         standUp(gSeats[3]);
-        check(missions.cur >= 0 && missions.crew == 0b010000, "the job goes on without him");
+        check(missions.job.cur >= 0 && missions.job.crew == 0b010000, "the job goes on without him");
         next();
         break;
       case 5:

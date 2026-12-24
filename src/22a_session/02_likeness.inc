@@ -16,7 +16,7 @@ static Seat *sitDown(vec3 p) {
   const Turn turn(s);
   s.here = true;
   s.player->pretendAt(p);
-  if (gTaken == 1 && missions.cur >= 0) missions.crew = 1, missions.boss = 0;  // whoever was alone goes on with his job by himself
+  if (gTaken == 1 && missions.job.cur >= 0) missions.job.crew = 1, missions.job.boss = 0;  // whoever was alone goes on with his job by himself
   gTaken = std::max(gTaken, i + 1);
   whereabouts();
   if (!tileReady(p)) W.stream(p, {0, 0, 0}, true);
@@ -38,14 +38,14 @@ static void standUp(Seat &s) {
       if (c.driver == s.driver()) c.driver = DR_NONE, c.in = VehCtl();
     }
     police.clear();
-    places.dipLeft(missions.cur >= 0 && missions.in(s) ? missions.crew : 0);
+    places.dipLeft(missions.job.cur >= 0 && missions.job.in(s) ? missions.job.crew : 0);
     *s.player = Player();
     *s.sk8 = Skater();
     *s.moments = Moments();
   }
   places.visitor[s.no()] = Visitor();
   places.freebie &= ~bit;
-  missions.crew &= ~bit;
+  missions.job.crew &= ~bit;
   missions.invitation.yes &= ~bit;
   if (missions.invitation.by == s.no()) missions.invitation.off = true;
   Seat blank;
@@ -108,7 +108,7 @@ struct SelfS {
     him = gSeat->hero;
     rain = gEnv.rain, wet = gEnv.wet, fog = gEnv.fog;
     const Player &p = *gSeat->player;
-    act = p.act, target = p.target, nearVeh = missions.reach(missions.wantedCar()) ? missions.wantedCar() : p.nearVeh;
+    act = p.act, target = p.target, nearVeh = missions.reach(missions.job.wantedCar()) ? missions.job.wantedCar() : p.nearVeh;
     lockN = p.lockNpc >= 0, lockC = p.lockCar >= 0, aiming = p.aiming, lookBack = p.lookBack;
     aimW = p.aimW, kick = p.kick, fadeT = p.black(), turn = p.turn, aimAt = p.aimAt;
     const Skater &k = *gSeat->sk8;
@@ -256,9 +256,9 @@ struct CastS {
   vec3 p;
   float yaw = 0, sp = 0, ph = 0;
 };
-static const int ACTS = sizeof(Missions::act) / sizeof(CastMember), HOSTS = sizeof(Missions::host) / sizeof(CastMember);
+static const int ACTS = sizeof(Missions::job.act) / sizeof(CastMember), HOSTS = sizeof(Missions::host) / sizeof(CastMember);
 static_assert(ACTS + HOSTS <= 24, "make room for them in SlotMap and LOOKS");
-static CastMember &castOf(int i) { return i < ACTS ? missions.act[i] : missions.host[i - ACTS]; }
+static CastMember &castOf(int i) { return i < ACTS ? missions.job.act[i] : missions.host[i - ACTS]; }
 template <class IO>
 static void pass(IO &io, CastS &q) {
   io.whole(q.who, 1, 0, (int)(sizeof CAST_NAME / sizeof *CAST_NAME) - 1);

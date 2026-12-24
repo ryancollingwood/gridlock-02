@@ -6,10 +6,11 @@
 #include "18_missions/04_mission_toolkit.inc"  // struct Job begins: the state of one job, its cars and people
 #include "18_missions/05_race_running.inc"  // inside struct Job: gates, rivals, standings
 #include "18_missions/06_scenes.inc"  // struct Job ends: talking scenes
-#include "18_missions/06a_missions.inc"  // struct Missions: what belongs to the city; begin, pass, fail
-#include "18_missions/07_job_scripts.inc"  // Missions::script: the twelve jobs, one switch
-#include "18_missions/08_side_work.inc"  // cab fares, police work, races, laps, tricks, export list
+#include "18_missions/06a_missions.inc"  // struct Missions: what belongs to the city
+#include "18_missions/06b_job_life.inc"  // Job: begin, pass, fail
+#include "18_missions/07_job_scripts.inc"  // Job::script: the twelve jobs, one switch
+#include "18_missions/08_side_work.inc"  // Job: cab fares, police work, races, laps, tricks. Missions: export list
 #include "18_missions/08a_melbourne_scripts.inc"  // the quests of Melbourne: what the seed decides, offers, the stages
-#include "18_missions/09_offers_and_tick.inc"  // Missions: job offers, idle time, step
-#include "18_missions/10_jobs_together.inc"  // Missions with several players: asking everybody, the countdown, the crew
-#include "18_missions/11_races_together.inc"  // Missions with several players: races, everybody for himself
+#include "18_missions/09_offers_and_tick.inc"  // Missions: job offers, idle time, step. Job::work
+#include "18_missions/10_jobs_together.inc"  // several players in one job: asking everybody, the countdown, the crew
+#include "18_missions/11_races_together.inc"  // several players: races, everybody for himself

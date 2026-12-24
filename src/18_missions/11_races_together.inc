@@ -2,7 +2,7 @@
 // Free for all: every racer has his own car, his own next gate and his own place, and is paid for that place as he crosses the line. There are GRID places to
 // start from; computer drivers take those that nobody has asked for. Alone, races run as they always have: see raceStep.
 static const float SHARE[] = {1, .5f, .25f, .1f};  // of the purse, for the first four
-// One lap of the motocross course. Alone it is ridden against the clock: see Missions::cross.
+// One lap of the motocross course. Alone it is ridden against the clock: see Job::cross.
 static const int PIT = Missions::RACE_M + RACE_N;
 static const RaceDef &raceDef(int m) {
   static const RaceDef pit = [] {
@@ -99,15 +99,15 @@ void JobTools::gridClear(const vec3 *p) {
       if (c.on && (!c.mission || patrol(c)) && !Player::anyone(c.id) && len(c.p - p[i]) < (c.driver == DR_NONE ? 4.5f : 11.f)) cars.remove(c.id);
   }
 }
-void Missions::raceBegin(int m, uint32_t who) {
-  const Grid g = gridFor(m);
+void Job::raceBegin(int m, uint32_t who) {
+  const Grid g = missions.gridFor(m);
   crew = who;
   boss = __builtin_ctz(who);
   const Turn turn(gSeats[boss]);
   sideBegin(m == PIT ? (int)CROSS : m >= RACE_M ? (int)STREET : melbourne() ? (int)QUEST : m, m >= RACE_M ? m - RACE_M : 0);
   if (melbourne()) quest = m;
-  failed = -1;
-  failT = 0;
+  missions.failed = -1;
+  missions.failT = 0;
   traffic.thin = who;
   if (!tileReady(g.p[0])) W.stream(g.p[0], {0, 0, 0}, true);
   raceStart(g.gate, g.laps, 12, g.lanes);
@@ -155,17 +155,17 @@ void Missions::raceBegin(int m, uint32_t who) {
     s.viewer.turnAll(g.yaw);
     s.viewer.look = f;
     s.dash.tipT = 0;
-    s.dash.say(nameOf(m), fmt("Everybody for himself. First prize $%s", commas(racePrize(1)).c_str()), 0xffc020, 2.4f);
+    s.dash.say(missions.nameOf(m), fmt("Everybody for himself. First prize $%s", commas(racePrize(1)).c_str()), 0xffc020, 2.4f);
   }
   for (int i = (int)order.size(); i < GRID; i++)
     if (need(i, g.kind, g.p[i], g.yaw, rgb(COL[i]))) raceFoe(i, g.top + g.more * (float)(i - 1));
 }
 // What place n is worth. Whoever races against the computer only, and has won before, gets less, as he does when he plays alone.
-long Missions::racePrize(int n) const {
+long Job::racePrize(int n) const {
   if (n < 1 || n > GRID) return 0;
   const int m = race.contest;
   long p = m >= RACE_M ? raceDef(m).purse : melbourne() ? QUESTS[m].pay : DEF[m].pay;
-  const bool again = m == PIT ? best > 0 : m >= RACE_M ? raced >> (m - RACE_M) & 1 : melbourne() ? quests[m] > 0 : done >> m & 1;
+  const bool again = m == PIT ? missions.best > 0 : m >= RACE_M ? missions.raced >> (m - RACE_M) & 1 : melbourne() ? missions.quests[m] > 0 : missions.done >> m & 1;
   if (again && !(crew & (crew - 1)) && race.racer.size() < 2) p /= m >= RACE_M ? 3 : melbourne() ? 2 : 4;
   return (long)((float)p * SHARE[n - 1]);
 }
@@ -239,7 +239,7 @@ void Job::dirt(Vehicle &c, Race::Foe &o, float top, float dt) {
   c.v = f * 3;
   c.w = {0, 0, 0};
 }
-void Missions::raceTogether(float dt) {
+void Job::raceTogether(float dt) {
   Race &q = race;
   t += dt;
   total += dt;
@@ -276,7 +276,7 @@ void Missions::raceTogether(float dt) {
       for (int i = 3; i >= 1; i--)
         if (c > i && q.count <= i) gSeat->dash.say(std::to_string(i), "", 0xffc020, .8f);
       if (q.count <= 0) gSeat->dash.say("GO!", "", 0x7af08a, .9f);
-      gSeat->dash.task = nameOf(q.contest);
+      gSeat->dash.task = missions.nameOf(q.contest);
     }
     for (int i = 3; i >= 1; i--)
       if (c > i && q.count <= i) snd.play(SX_BELL, .5f, 0, .8f);
@@ -315,14 +315,14 @@ void Missions::raceTogether(float dt) {
     static const char *TH[] = {"FIRST PLACE", "SECOND PLACE", "THIRD PLACE", "FOURTH PLACE"};
     gSeat->dash.say(TH[a.place - 1], fmt("$%s  in %d:%02d", commas(p).c_str(), (int)q.t / 60, (int)q.t % 60), 0xffc020, 4);
     if (gSeat->front()) snd.play(a.place == 1 ? SX_CHEER : SX_PASSED, .7f);
-    if (cur == CROSS && gSeat->front() && (best <= 0 || q.t < best)) best = q.t;  // his record, as when he rides alone
+    if (cur == CROSS && gSeat->front() && (missions.best <= 0 || q.t < missions.best)) missions.best = q.t;  // his record, as when he rides alone
     if (a.place > 1 || cur == CROSS) continue;
     if (cur == STREET)  // the story is the host's: a race is won when anybody in his city has won it
-      raced |= 1u << cnt;
+      missions.raced |= 1u << cnt;
     else if (cur == QUEST)
-      quests[quest] = std::min(quests[quest] + 1, 9999);
+      missions.quests[quest] = std::min(missions.quests[quest] + 1, 9999);
     else
-      done |= 1u << cur;
+      missions.done |= 1u << cur;
   }
   const Race::Racer *lead = nullptr, *hind = nullptr;
   auto far_ = [&](const Race::Racer &a) { return q.along(a.at, hero_(a).p); };
@@ -379,7 +379,7 @@ void Missions::raceTogether(float dt) {
       continue;
     }
     beacons.who = 1u << a.seat;  // everybody sees his own gates only
-    goal(q.g(a.at), nameOf(q.contest), q.R * .55f);
+    goal(q.g(a.at), missions.nameOf(q.contest), q.R * .55f);
     if (a.at < q.last()) beacons.add(onLand(q.g(a.at + 1)), q.R * .35f, 0x8a7a40, false);
     const float me = far_(a);
     a.place = 1 + q.home;
@@ -427,7 +427,7 @@ void Missions::raceTogether(float dt) {
   beacons.who = ~0u;
 }
 // The last one is in, or time is up: everybody reads how it went.
-void Missions::raceOver() {
+void Job::raceOver() {
   Race &q = race;
   std::string all;
   for (int n = 1; n <= q.home; n++) {
@@ -452,5 +452,5 @@ void Missions::raceOver() {
   race = Race();
   cur = -1;
   story = false;
-  restT = 6;
+  missions.restT = 6;
 }

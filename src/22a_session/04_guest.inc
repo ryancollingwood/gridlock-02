@@ -136,7 +136,7 @@ struct Guest {
     gTime = clock.t;
     for (auto &c : cars.v) c.on = false;
     for (auto &n : life.npc) n.on = false, n.say = nullptr;
-    for (auto &m : missions.act) m.on = false;
+    for (auto &m : missions.job.act) m.on = false;
     for (auto &m : missions.host) m.on = false;
     for (auto &k : traffic.spot) k.gone = -Traffic::INF, k.car = -1;
     traffic.rec[0].clear();

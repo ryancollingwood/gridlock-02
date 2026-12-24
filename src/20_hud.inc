@@ -1308,12 +1308,12 @@ struct Hud {
     modeT += dt;
     stillT = len(s.vel) > .4f ? 0 : stillT + dt;
     // while people talk to him there is only the picture, the bars of a film and the words
-    sceneA = damp(sceneA, missions.talking() ? 1.f : 0.f, missions.talking() ? 12 : 7, dt);
+    sceneA = damp(sceneA, missions.job.talking() ? 1.f : 0.f, missions.job.talking() ? 12 : 7, dt);
     if (sceneA > .01f) {
       const float b = H * .085f * sceneA;
       ink.box(0, 0, ink.W, b, 0, C(0));
       ink.box(0, H - b, ink.W, b, 0, C(0));
-      if (missions.talking()) {
+      if (missions.job.talking()) {
         talk(H - b - 10, dt);
         const char *m = "Next";
         float x = ink.W - 40 - ink.width(FN_BODY, 17, m);
@@ -1401,7 +1401,7 @@ struct Hud {
     {
       Ink::Dim calm(ink, 1 - helpA);
       yb -= talk(yb, dt);
-      int nv = missions.reach(missions.wantedCar()) ? missions.wantedCar() : gSeat->player->nearVeh;
+      int nv = missions.reach(missions.job.wantedCar()) ? missions.job.wantedCar() : gSeat->player->nearVeh;
       bool ride = nv >= 0 && nv < VEH_MAX && cars.v[nv].on && (s.mode == PM_FOOT || s.mode == PM_BOARD || s.mode == PM_SWIM) && !over;
       if (ride) {
         rideName = cars.v[nv].s().name;

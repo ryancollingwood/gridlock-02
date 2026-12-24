@@ -48,7 +48,32 @@ struct Job : JobTools {
         places.pay(d, s.no() == boss ? why : nullptr);
       }
   }
+  // its beginning and its end: 06b_job_life.inc
+  void begin(int m, bool place, bool again = false);
+  void sideBegin(int kind, int n = 0);
+  void questBegin(int q, bool again = false);
+  void start(int m, uint32_t who);
+  void pass(const char *last = nullptr);
+  void questPass();
+  void fail(const std::string &why);
+  void quit(const std::string &why);
+  void phone(int who, const char *s, float in = 0);
+  // its stages
+  void work(float dt);
+  void script(float dt);
+  void side(float dt);
+  void taxi(float dt);
+  void vigil(float dt);
+  void street(float dt);
+  void cross(float dt);
+  void tricks(float dt);
+  void questStep(float dt);
+  // with several players
   void chooseBoss();
+  void raceBegin(int m, uint32_t who);
+  void raceTogether(float dt);
+  void raceOver();
+  long racePrize(int n) const;
   int wantedCar();
   Race::Racer *racer();
   void raceAgain(Race::Racer &me);

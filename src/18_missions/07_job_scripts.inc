@@ -1,6 +1,6 @@
 // ---- the twelve jobs, stage by stage ----
 // Each case runs every tick while its stage lasts; `fresh` is true on the first one.
-void Missions::script(float dt) {
+void Job::script(float dt) {
   // How many stars a job may cost, how firmly they hold on to him, and how much of the traffic stays: races, films and errands are left alone, and a chase
   // needs some road.
   static const float CAP[DEF_N] = {0, 1, 1, 0, 0, 0, 1, 2, 2, 0, 0, 4}, GRIP[DEF_N] = {1, 6, 5, 1, 1, 1, 3, 6, 6, 1, 1, 5},
@@ -20,7 +20,7 @@ void Missions::script(float dt) {
         clean();
         cur = -1;
         story = false;
-        restT = 20;
+        missions.restT = 20;
         return;
       }
       if (st == 0) {
@@ -55,7 +55,7 @@ void Missions::script(float dt) {
         gSeat->dash.countMax = 800;
         if (gSeat->dash.count >= 800) {
           phone(C_MINA, "He stamped it! He stamped my HAND, but it counts!", 1);
-          if (!giftGone) phone(C_MINA, "Oh, and somebody left a red Vesper at the barricade. Keys in it. I'm not SAYING anything.", 4.5f);
+          if (!missions.giftGone) phone(C_MINA, "Oh, and somebody left a red Vesper at the barricade. Keys in it. I'm not SAYING anything.", 4.5f);
           pass();
         }
       }

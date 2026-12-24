@@ -29,17 +29,17 @@ static void drawCast(const CastMember &m, MB &b, const Snap &s, const View &v, b
 }
 // Last word on the camera: talking scenes, the jump camera and the dip to black.
 static void film(View &v) {
-  if (!missions.scene.empty() && missions.beat > 0) {
-    int who = missions.scene[missions.beat - 1].who;
-    vec3 S_ = missions.headOf(who), O = missions.headOf(who == C_DEX ? missions.act[missions.with].who : C_DEX);
+  if (!missions.job.scene.empty() && missions.job.beat > 0) {
+    int who = missions.job.scene[missions.job.beat - 1].who;
+    vec3 S_ = missions.job.headOf(who), O = missions.job.headOf(who == C_DEX ? missions.job.act[missions.job.with].who : C_DEX);
     vec3 d = flat(O - S_);
     float D = len(d);
-    d = D > .3f ? d / D : yawDir(missions.act[missions.with].yaw);
+    d = D > .3f ? d / D : yawDir(missions.job.act[missions.job.with].yaw);
     vec3 sd{-d.z, 0, d.x};
-    int k = (int)missions.beat;
+    int k = (int)missions.job.beat;
     const Vehicle *in = gSeat->hero.mode == PM_CAR && gSeat->hero.veh >= 0 ? &cars.v[gSeat->hero.veh] : nullptr;
     bool wide = k == 1, over = !wide && !in && k % 3 == 0 && D > 1 && D < 5;
-    float push = missions.beatT * .05f;
+    float push = missions.job.beatT * .05f;
     vec3 mid = (S_ + O) * .5f, eye, at;
     float fov = .6f, best = -1;
     for (float q : {1.f, -1.f}) {
@@ -90,7 +90,7 @@ static void drawMissions(MB &b, const Snap &s, const View &v) {
   auto cast = [&](const CastMember &a) {
     if (a.on || gSeat->viewer.replaying) drawCast(a, b, s, v, w && *w == CAST_NAME[a.who]);
   };
-  for (auto &a : missions.act) cast(a);
+  for (auto &a : missions.job.act) cast(a);
   for (auto &a : missions.host) cast(a);
   placesArt.draw(b, s, v);
 }
