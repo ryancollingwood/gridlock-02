@@ -1049,6 +1049,7 @@ void Saves::apply(const SaveData &d) {
     w.call.clear();
     w.failed = -1;
     w.failT = w.restT = 0;
+    w.soon = -1;
   }
   M.callT = 2.5f;
   M.awake = 0;

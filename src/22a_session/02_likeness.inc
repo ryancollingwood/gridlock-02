@@ -6,6 +6,8 @@ static void whereabouts() {  // tells the city whom to load for
   for (Seat &s : seats())  // where he will wake up: loaded while he lies there, or everybody would have to wait for it
     if (s.hero.dead || s.hero.busted) W.all.push_back({Player::refuge(s.hero.p, s.hero.busted).p, {0, 0, 0}});
   if (missions.invitation.m >= 0) W.all.push_back({missions.invitation.at, {0, 0, 0}});  // where the next job starts
+  for (const Seat &s : seats())
+    if (const int m = missions.worker[s.no()].soon; m >= 0) W.all.push_back({missions.whereIs(m), {0, 0, 0}});
 }
 // Lets one more person in, on foot near p. Returns the seat, or nullptr when all are taken.
 static Seat *sitDown(vec3 p) {

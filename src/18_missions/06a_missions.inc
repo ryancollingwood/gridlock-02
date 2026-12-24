@@ -18,6 +18,8 @@ struct Missions : JobTools {
     float rangT = -9, restT = 0;  // restT: so long he is offered nothing
     int failed = -1, quest = 0;   // the job that he may try again, and which quest it was
     float failT = 0;
+    int soon = -1;  // the job that he is about to begin by himself, and for how long its streets have been loading
+    float soonT = 0;
   } worker[SEATS];
   Missions() {
     for (int i = 0; i < SEATS; i++) jobs[i].no = i;
@@ -76,7 +78,10 @@ struct Missions : JobTools {
   Grid gridFor(int m) const;
   vec3 raceAt(int m) const;  // where its cars stand
   void raceOffers();
+  vec3 whereIs(int m) const { return isRace(m) ? raceAt(m) : melbourne() ? post[m] : DEF[m].at; }
   void propose(int m);
+  void byHimself(int m);
+  void beginAlone(float dt);
   void invite(float dt);
   void together(float dt);
 

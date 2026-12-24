@@ -5,7 +5,7 @@ struct SoloTest {
   int stage = 0, A = 1, B = 2, C = 3;
   float t = 0, was = 0;
   long cash[SEATS] = {};
-  static constexpr int STAGES = 15;
+  static constexpr int STAGES = 17;
   void next() { stage++, t = 0; }
   static void propose(int k, int m) {
     const Turn turn(gSeats[k]);
@@ -184,18 +184,50 @@ struct SoloTest {
         missions.vacant().start(melbourne() ? (int)Q_RACE : (int)Missions::RACE_M, 0b101);
         propose(1, A);
         check(ask.m < 0, "a race is a shared job, too");
-        missions.vacant().start(A, 0b10);
+        // beside it others begin theirs by themselves: where the work is, and with T
+        if (!melbourne()) missions.done &= ~(1u << A);  // Mina has work again
+        const Turn turn(gSeats[1]);
+        const float yaw = melbourne() ? missions.postYaw[A] : DEF[A].yaw;
+        const vec3 p = (melbourne() ? missions.post[A] : DEF[A].at) + yawDir(yaw) * 1.5f;
+        jumpTo(p, p.y + 1);
+        gSeat->player->toFoot(onLand(p), yaw);
+        gSeat->player->board = true;
+        missions.worker[1].restT = 0;
+        missions.worker[5].failed = missions.worker[5].quest = C, missions.worker[5].failT = 20;
         next();
         break;
       }
       case 12:
+        if (t < .3f) break;
+        check(gSeats[1].dash.tip.find("by yourself") != std::string::npos, "while others share a job, he is offered one for himself: " + gSeats[1].dash.tip);
+        check(gSeats[5].dash.tip == "T: try again by yourself", "and so is whoever may try again: " + gSeats[5].dash.tip);
+        for (int k : {1, 5}) gSeats[k].hero.heat = 1;
+        press(1, K_ACT);
+        press(5, K_T);
+        next();
+        break;
+      case 13:
+        if (t < .1f) break;
+        check(!of(1) && !of(5), "whoever is wanted has to lose the police first");
+        press(1, K_ACT);
+        press(5, K_T);
+        next();
+        break;
+      case 14:
         if (t < 5) break;
+        check(ask.m < 0, "nobody is asked");
+        alone(of(5), 5, "T begins the job again, for him alone");
+        check(of(5) && of(5)->name() == C, "the one that had gone wrong");
+        if (Job *j = of(5)) {
+          const Turn turn(gSeats[5]);
+          j->giveUp();
+        }
         check(of(2) && of(2) == of(0) && of(2)->shared && traffic.thin == 0b101, "both are in the race, with little traffic around them");
         alone(of(1), 1, "and another one works");
         gSeats[0].hero.hurt(9);
         next();
         break;
-      case 13: {
+      case 15: {
         if (t < .1f) break;
         const Job *r = of(2);
         alone(r, 2, "the race goes on with one of them");
@@ -210,7 +242,7 @@ struct SoloTest {
         next();
         break;
       }
-      case 14: {
+      case 16: {
         if (t < .1f) break;
         const auto &l = gSeats[1].dash.line;
         check(of(1) && !of(1)->talking() && !l.empty() && l.back().text == "Two.", "nobody has to stand still for a talk, but he hears the rest");
