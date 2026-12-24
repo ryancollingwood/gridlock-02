@@ -255,7 +255,9 @@ static std::string fmt(const char *f, ...) {
   va_end(a);
   return b;
 }
-static std::string commas(long v) {
+// Points and lifetime earnings, which a save may hold up to 1e12 of. It has 64 bits everywhere: on a Mac it is `long`, but on Windows that has only 32.
+typedef ptrdiff_t Big;
+static std::string commas(Big v) {
   std::string s = std::to_string(v < 0 ? -v : v);
   for (int i = (int)s.size() - 3; i > 0; i -= 3) s.insert(i, ",");
   return v < 0 ? "-" + s : s;

@@ -16,7 +16,7 @@ struct HelloS {
   long cash = 0;
   float armor = 0;
   int weapon = 0, guns = 1, ammo[WP_N] = {};
-  long score = 0, best = 0;
+  Big score = 0, best = 0;
   uint64_t tapes = 0, jumps = 0;  // what he owns and has done, from his own saved game
 };
 template <class IO>

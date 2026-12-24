@@ -10,7 +10,7 @@
 
 struct SaveData {
   uint64_t jobs = 0, guns = 1, tapes = 0, jumps = 0, races = 0, spots = 0, list = 0, known = 0;
-  long cash = 40, earned = 0, score = 0, combo = 0;  // sets of small numbers, a bit for each. list: what Lorraine still wants; known: lessons he needs no more
+  Big cash = 40, earned = 0, score = 0, combo = 0;  // sets of small numbers, a bit for each. list: what Lorraine still wants; known: lessons he needs no more
   int weapon = 0, ammo[WP_N] = {}, pick = 0, bought = 0, stolen = 0, crashes = 0, wrecks = 0, busts = 0, wipes = 0, told[Hud::L_N] = {}, coach[3] = {};
   std::vector<std::pair<int, unsigned>> rides;
   std::vector<std::string>
@@ -21,7 +21,7 @@ struct SaveData {
   bool music = true, shake = true, invert = false, mute = false;
   int gain = 2, sky = 0, view[2] = {};  // the options, which outlive a game. mute: car radios stay off; view: the cameras
   int quests[QUEST_N] = {};  // Melbourne: how often each was done
-  long seed = 3000;          // and what the places in them are drawn from
+  Big seed = 3000;           // and what the places in them are drawn from
   bool begun() const { return jobs || secs >= 1; }
   // Every line of the file: written, read and compared through this one list, what matters most first.
   template <class V>
@@ -94,7 +94,7 @@ struct SaveOut {
   }
   static std::string say(double v) { return fmt(v == floor(v) && fabs(v) < 1e15 ? "%.0f" : "%.7g", v); }
   static std::string say(float v) { return fmt("%.6g", v); }
-  static std::string say(long v) { return std::to_string(v); }
+  static std::string say(Big v) { return std::to_string(v); }
   static std::string say(int v) { return std::to_string(v); }
   static std::string say(bool v) { return v ? "1" : "0"; }
   void set(const char *k, uint64_t &v, int n) {
@@ -186,14 +186,7 @@ struct Saves {
 
   static const char *file() { return melbourne() ? "melbourne.txt" : "save.txt"; }  // every city has a game of its own
   static const char *damaged() { return melbourne() ? "melbourne.bad.txt" : "save.bad.txt"; }
-  static std::string folder() {
-    const char *h = getenv("HOME");
-    if (!h || *h != '/') {
-      const passwd *w = getpwuid(getuid());
-      h = w ? w->pw_dir : nullptr;
-    }
-    return h && *h == '/' ? std::string(h) + "/Library/Application Support/GRIDLOCK 02" : "";
-  }
+  static std::string folder() { return disk::games(); }
   static std::string text(SaveData d) {
     SaveOut o;
     o.s = fmt("GRIDLOCK 02 SAVE %d\n# Written by the game while it runs. Lines it does not know are skipped; without this file it starts from the beginning.\n",
@@ -227,21 +220,21 @@ struct Saves {
   static bool write(const std::string &dir, const char *name, const std::string &s) {
     if (dir.empty()) return false;
     for (size_t i = 1; i <= dir.size(); i++)
-      if (i == dir.size() || dir[i] == '/') mkdir(dir.substr(0, i).c_str(), 0755);
-    const std::string to = dir + "/" + name, tmp = to + "." + std::to_string(getpid());
-    const int f = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+      if (i == dir.size() || dir[i] == '/') disk::folder(dir.substr(0, i));
+    const std::string to = dir + "/" + name, tmp = to + "." + std::to_string(disk::self());
+    const int f = disk::create(tmp);
     if (f < 0) return false;
     size_t n = 0;
     while (n < s.size()) {
-      const ssize_t k = ::write(f, s.data() + n, s.size() - n);
+      const intptr_t k = disk::put(f, s.data() + n, s.size() - n);
       if (k > 0)
         n += (size_t)k;
       else if (k == 0 || errno != EINTR)
         break;
     }
-    bool ok = n == s.size() && !fsync(f);
-    ok = !close(f) && ok && !rename(tmp.c_str(), to.c_str());
-    if (!ok) unlink(tmp.c_str());
+    bool ok = n == s.size() && disk::settle(f);
+    ok = disk::shut(f) && ok && disk::move(tmp, to);
+    if (!ok) disk::drop(tmp);
     return ok;
   }
   // At the start: looks for a game to go on with and takes over its options. A file that is no save is put aside, and of one that does not come back word for
@@ -251,13 +244,14 @@ struct Saves {
     dir = d;
     held = SaveData();
     const std::string f = dir + "/" + file(), aside = dir + "/" + damaged();
-    struct stat st;
-    if (!dir.empty() && !stat(f.c_str(), &st)) {
+    bool plain = false;
+    long long size = 0;
+    if (!dir.empty() && disk::find(f, plain, size)) {
       std::string s;
-      bool ok = S_ISREG(st.st_mode) && st.st_size < 1 << 18;
+      bool ok = plain && size < 1 << 18;
       if (ok) {
-        if (FILE *q = fopen(f.c_str(), "rb")) {
-          s.resize((size_t)st.st_size);
+        if (FILE *q = disk::read(f)) {
+          s.resize((size_t)size);
           s.resize(fread(&s[0], 1, s.size(), q));
           fclose(q);
         } else
@@ -266,7 +260,7 @@ struct Saves {
       SaveData q;
       const bool blank = ok && s.find_first_not_of(" \t\r\n") == std::string::npos;
       if (!ok || (!blank && !parse(s, q)))
-        rename(f.c_str(), aside.c_str());
+        disk::move(f, aside);
       else if (!blank) {
         held = q;
         if (text(q) != s) write(dir, damaged(), s);
@@ -367,7 +361,7 @@ struct Saves {
     for (int i = 1; i + 1 < n; i++)
       if (!strcmp(arg[i], "--city")) s = arg[i + 1];
     if (s.empty())
-      if (FILE *f = fopen((folder() + "/city.txt").c_str(), "rb")) {
+      if (FILE *f = disk::read(folder() + "/city.txt")) {
         char b[32] = {};
         s = std::string(b, fread(b, 1, sizeof b - 1, f));
         fclose(f);

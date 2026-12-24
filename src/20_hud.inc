@@ -737,7 +737,7 @@ struct Hud {
       g.track = .06f;
       ink.text(FN_CAPS, 11.5f, q + 7, y + 8.5f, C(Ink::NIGHT), "SWITCH", -1, g);
     }
-    std::string n = commas((long)(shown + .5));
+    std::string n = commas((Big)(shown + .5));
     float kick = scoreT == 0 && shown != was_ ? 1.05f : 1;
     ink.text(FN_STEN, 45 * kick, x - 1, y + 42, C(0xffffff), n, -1, ol(3, Ink::NIGHT, 2.5f));
     float h = 72;
@@ -770,7 +770,7 @@ struct Hud {
         multKick = 1;
       }
       multKick = damp(multKick, 0, 7, dt);
-      std::string base = commas((long)k.cb.base), m = fmt("x%d", k.cb.mult);
+      std::string base = commas((Big)k.cb.base), m = fmt("x%d", k.cb.mult);
       float wb = ink.width(FN_STEN, 37, base), wm = n > 1 ? 16 + ink.width(FN_STEN, 37, m) : 0, x = X - (wb + wm) / 2,
             w = std::max(wb + wm, n > 1 ? ink.width(FN_BODY, 18, line) : 0.f);
       ink.shade(X - w * .5f - 34, yb - 82, w + 68, 86, 30, 26, C(Ink::NIGHT, .52f));

@@ -562,7 +562,7 @@ void Missions::questStep(float dt) {
       }
       num[0] -= dt;
       gSeat->dash.timer = std::max(0.f, num[0]);
-      const long got = gSeat->sk8->score - (long)num[1];
+      const Big got = gSeat->sk8->score - (Big)num[1];
       count("POINTS", (int)got, (int)P.score);
       noGoal("Bank the points before Jess finishes the form. Chain tricks for a multiplier");
       if (got >= P.score)

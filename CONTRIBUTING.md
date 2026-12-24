@@ -22,13 +22,36 @@ A full build takes about 8 seconds, so there is no build system.
 
 ### With SDL 3 instead of Cocoa
 
-Window, keys, mouse and sound can also go through [SDL 3](https://libsdl.org), as a first step towards other systems. It still needs a Mac, because lettering does. With SDL installed (`brew install sdl3 pkgconf`):
+Window, keys, mouse and sound can also go through [SDL 3](https://libsdl.org), which is how the game runs on Windows. On a Mac, with SDL installed (`brew install sdl3 pkgconf`):
 
 ```sh
 clang++ -std=c++17 -O2 -DGRIDLOCK_SDL gridlock.cpp -o gridlock-sdl \
   $(pkg-config --cflags --libs sdl3) -framework OpenGL \
   -framework CoreText -framework CoreGraphics -framework CoreFoundation
 ```
+
+### On Windows
+
+You need
+
+- [clang](https://releases.llvm.org) and the C++ build tools of Visual Studio (2019 or later) with a Windows SDK. Microsoft's own compiler does not take the source: it refuses the long shader strings and some array expressions.
+- `SDL3-devel-…-VC.zip` from the [releases of SDL 3](https://github.com/libsdl-org/SDL/releases), unpacked into `build/sdl3`. Tried with 3.4.22.
+
+In PowerShell, with the version you have:
+
+```powershell
+$sdl = "build/sdl3/SDL3-3.4.22"
+clang++ -std=c++17 -O2 -DGRIDLOCK_SDL gridlock.cpp -o build/gridlock.exe "-I$sdl/include" "-L$sdl/lib/x64"
+Copy-Item "$sdl/lib/x64/SDL3.dll" build
+build/gridlock.exe
+```
+
+Progress is saved in `%APPDATA%\GRIDLOCK 02`. `tests/run.sh` and `tests/net.sh` run in Git Bash, with `release` and `asan`; `tests/compare.sh` still needs a Mac.
+
+- `long` has only 32 bits on Windows. Use `Big` for points and earnings, which a save may hold up to 1e12 of.
+- Windows takes some short words for itself, `near` and `FAR` for example. `src/net/00_winsock.inc` gives them back; add a word there if a new name does not compile.
+- `src/platform/lettering_windows.inc` has the functions of Core Graphics and Core Text that the game uses, made with GDI+ and DirectWrite. A new one needs adding there. So does a new font: `WIN_FONTS` says what stands in for each font of the Mac. Some stand-ins come with Office; build with `-DGRIDLOCK_PLAIN_FONTS` to see the signs as somebody without it does.
+- An OpenGL function that the game has not used before needs an entry in `src/platform/gl_windows.inc`.
 
 ## How the source is laid out
 
@@ -40,7 +63,7 @@ clang++ -std=c++17 -O2 -DGRIDLOCK_SDL gridlock.cpp -o gridlock-sdl \
 - To add a part, create the file and add its include line where it belongs. `tools/join.py` joins everything into one file and stops with an error if an included part is missing.
 
 - **`core.h`, `city.h` and `snapshot.h` come first** and stand on their own. The comment at the top of each lists what it offers. A new part there may use only what the header includes; `tests/headers.sh` checks it.
-- **`platform.h` is what the game asks of the system** for window, keys, mouse and sound. `src/platform/mac.inc` and `src/platform/sdl.inc` each do all of it; a change to `src/platform/interface.inc` needs both, so build both. `src/platform/apple_info.inc` holds the name macOS shows for either. Put no game rules there.
+- **`platform.h` is what the game asks of the system** for window, keys, mouse and sound. `src/platform/mac.inc` and `src/platform/sdl.inc` each do all of it; a change to `src/platform/interface.inc` needs both, so build both. `src/platform/apple_info.inc` holds the name macOS shows for either. `src/platform/system.inc` has files, random numbers and memory, for macOS and Windows. Put no game rules there.
 - **There are two cities.** `gCity` says which one is loaded and `melbourne()` tests for it. It is set before `game.init()` and never changes while the game runs; flying to the other city starts the program again. Changes for Melbourne must leave New York as it was: `tests/compare.sh` plays New York only and must say `same`.
 
 ## Which check to run

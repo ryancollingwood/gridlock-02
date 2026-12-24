@@ -19,6 +19,7 @@
 // ============================================================================
 #pragma once
 
+#ifndef _WIN32
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -28,10 +29,12 @@
 #include <netinet/tcp.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#endif
 
 #include "core.h"
 #include "snapshot.h"
 
+#include "net/00_winsock.inc"  // the same functions on Windows
 #include "net/01_bytes.inc"  // Writer, Reader
 #include "net/02_packing.inc"  // pass(): the fields of everything in a Snap; slots
 #include "net/03_sockets.inc"  // Addr, Udp, Tcp, Weather

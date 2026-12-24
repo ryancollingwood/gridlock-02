@@ -4,8 +4,9 @@
 # In New York the connection is good; in Melbourne five packets in a hundred get lost, all take 0.1 s each way, and the host leaves first.
 # Afterwards net_compare.py looks whether the guests saw what the host had. Under a sanitizer the clock runs too unevenly for that.
 cd "$(dirname "$0")" || exit 1
+. ./system.sh
 kind=${1:-release}
-bin=build/harness-$kind
+bin=build/harness-$kind$exe
 [ -x "$bin" ] || { echo "no $bin: run tests/run.sh $kind first" >&2; exit 2; }
 out=build/net-$kind
 mkdir -p "$out"
@@ -42,7 +43,7 @@ for i in "${!pids[@]}"; do
 done
 if [ "$kind" = release ]; then
   for c in ny mel; do
-    if ./net_compare.py "$out/$c-host.log" "$out/$c-1.log" "$out/$c-2.log" >"$out/$c-compare.txt"; then
+    if $py net_compare.py "$out/$c-host.log" "$out/$c-1.log" "$out/$c-2.log" >"$out/$c-compare.txt"; then
       echo "ok    net $c: the guests see what the host has"
     else
       failed=1

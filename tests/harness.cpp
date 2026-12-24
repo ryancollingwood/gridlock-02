@@ -74,7 +74,7 @@ static void testSaves() {
       else if (how == 1)
         s.erase(p, 1 + r.i(9));
       else
-        s.insert(p, std::to_string((long)r.next() * (r.chance(.5f) ? -1 : 1)));
+        s.insert(p, std::to_string((Big)r.next() * (r.chance(.5f) ? -1 : 1)));
     }
     SaveData a, b;
     Saves::parse(s, a);
@@ -85,8 +85,17 @@ static void testSaves() {
           fmt("corrupted save %d stays in range", n));
   }
 
+#ifdef _WIN32
+  std::string tmp = std::string(getenv("TEMP")) + "/gridlock-test-" + std::to_string(disk::self());
+  for (char &ch : tmp)
+    if (ch == '\\') ch = '/';
+  const char *const nowhere = "?/nowhere";  // no name may have a question mark in it
+  if (!CreateDirectoryA(tmp.c_str(), nullptr)) {
+#else
   char tmp[] = "/tmp/gridlock-test-XXXXXX";
+  const char *const nowhere = "/dev/null/nowhere";
   if (!mkdtemp(tmp)) {
+#endif
     check(false, "a temporary folder can be made");
     return;
   }
@@ -97,7 +106,7 @@ static void testSaves() {
 #endif
   const std::string dir = tmp, file = dir + "/" + name, bad = dir + "/" + aside;
   auto load = [&](const std::string &text) {
-    unlink(bad.c_str());
+    disk::drop(bad);
     check(Saves::write(dir, name, text), "the save can be written");
     Saves s;
     s.open(dir);
@@ -107,10 +116,14 @@ static void testSaves() {
   const std::string half = good.substr(0, good.size() / 2);
   check(load(half).cash == 1234 && slurp(bad) == half, "a truncated save keeps what it can and is backed up");
   check(load("garbage").cash == SaveData().cash && slurp(bad) == "garbage" && slurp(file).empty(), "garbage is put aside");
-  check(!Saves::write("/dev/null/nowhere", "save.txt", good), "an impossible folder is reported");
-  unlink(file.c_str());
-  unlink(bad.c_str());
+  check(!Saves::write(nowhere, "save.txt", good), "an impossible folder is reported");
+  disk::drop(file);
+  disk::drop(bad);
+#ifdef _WIN32
+  RemoveDirectoryA(tmp.c_str());
+#else
   rmdir(tmp);
+#endif
 }
 
 // ---- fingerprints ------------------------------------------------------------
@@ -154,6 +167,15 @@ static void printWorld(Print &o, const View &v) {
 // ---- the running game --------------------------------------------------------
 static const int PW = 960, PH = 540;
 static bool openGL(GLuint &fb) {
+#ifdef _WIN32
+  SDL_SetMainReady();
+  if (!SDL_Init(SDL_INIT_VIDEO)) return false;
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
+  SDL_Window *w = SDL_CreateWindow("harness", 64, 64, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
+  if (!w || !SDL_GL_CreateContext(w) || loadGL()) return false;
+#else
   const CGLPixelFormatAttribute at[] = {
       kCGLPFAOpenGLProfile, (CGLPixelFormatAttribute)kCGLOGLPVersion_GL4_Core, kCGLPFAAccelerated, kCGLPFAColorSize, (CGLPixelFormatAttribute)24,
       (CGLPixelFormatAttribute)0};
@@ -163,6 +185,7 @@ static bool openGL(GLuint &fb) {
   if (CGLChoosePixelFormat(at, &pf, &n) || !pf || CGLCreateContext(pf, nullptr, &cx)) return false;
   CGLDestroyPixelFormat(pf);
   CGLSetCurrentContext(cx);
+#endif
   GLuint tex;
   glGenTextures(1, &tex);
   glBindTexture(GL_TEXTURE_2D, tex);
@@ -1276,7 +1299,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
   if (quests)
     for (int q = 0; q < QUEST_N; q++) {
       SaveData back;
-      check(Saves::parse(Saves::text(saves.take()), back) && back.quests[q] == missions.quests[q] && back.seed == (long)missions.seed, "quests are saved");
+      check(Saves::parse(Saves::text(saves.take()), back) && back.quests[q] == missions.quests[q] && back.seed == (Big)missions.seed, "quests are saved");
       check(missions.quests[q] >= 2, fmt("quest %d (%s) can be done twice", q, QUESTS[q].name));
       printf("quest %d  %-22s stages %d;  first %3.0f s, %d tries, %d lifts;  again %3.0f s, %d tries, %d lifts\n", q, QUESTS[q].name,
              __builtin_popcount(qbot.seen[q]), qbot.took[q][0], qbot.tries[q][0], qbot.lifts[q][0], qbot.took[q][1], qbot.tries[q][1], qbot.lifts[q][1]);
@@ -1309,7 +1332,11 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 
 #include "net_test.inc"
 int main(int c, char **v) {
+#ifdef _WIN32
+  setvbuf(stdout, nullptr, _IONBF, 0);  // it cannot wait for the end of a line only
+#else
   setvbuf(stdout, nullptr, _IOLBF, 0);
+#endif
   const std::string mode = c > 1 ? v[1] : "";
 #ifdef GRIDLOCK_CITIES
   if (c > 4 && !strcmp(v[c - 1], "melbourne")) gCity = MELBOURNE;
