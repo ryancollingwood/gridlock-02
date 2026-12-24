@@ -270,6 +270,7 @@ static void testRubbish(int seed, double seconds) {
     game.tick(true);
   }
   for (int i = 0; i < 5; i++) places.coins.push_back({gSeat->hero.p, {0, 0, 0}, 5, 1, places.freeSlot()});
+  castOf(0).put(C_MINA, gSeat->hero.p, 0), castOf(CAST_N - 1).put(C_MURRAY, gSeat->hero.p, 0);  // the first and the last who can be sent
   host.paint(game.cur);
   std::vector<std::vector<uint8_t>> slot;
   for (auto &s : host.world.s) slot.push_back(s.b);
@@ -282,7 +283,7 @@ static void testRubbish(int seed, double seconds) {
   NamesS names;
   names.name[1] = "SOMEBODY";
   said.push_back({MSG_NAMES, packed(names)});
-  for (int i : {0, 900, 4100, 4165}) {
+  for (int i : {0, 900, 4100, 4165, LOOKS - 1}) {
     LookS l{i, playerLook(3)};
     said.push_back({MSG_LOOK, packed(l)});
   }

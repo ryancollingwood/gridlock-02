@@ -15,6 +15,7 @@ struct Actor {  // slot k is person NPC_N + k for everybody else (life.npc, Snap
   };  // walking his round or standing about; after the player; back to his car; keeping to a spot and shooting from there; running for his life
   bool on = false, hostile = false, out = false;
   int prey = 0;  // seat number of the player he has to do with: see Police::pick
+  int band = 0;  // gangsters: number of the job that has hired them
   int id = 0, role = AR_COP, job = BEAT, unit = -1, weapon = WP_PISTOL, rag = -1, turn = 0, blow = 0, shots = 0,
       block = -1;  // out: he will not get up again. unit: the car he belongs to. turn: which way round he goes about an obstacle
   vec3 p, v, post, dir, at;
@@ -29,7 +30,7 @@ struct Actor {  // slot k is person NPC_N + k for everybody else (life.npc, Snap
 struct Squad {  // a car with people in it who act together
   enum Task { PATROL, CHASE, BLOCK, LEAVE, CROOK, ANSWER };
   bool on = false, law = true, boots = false;
-  int prey = 0;  // as in Actor
+  int prey = 0, band = 0;  // as in Actor
   int car = -1, crew = 2, task = CHASE, rank = 0, weapon = WP_PISTOL, foe = -1;
   uint32_t gen = 0;
   Pilot pilot;
@@ -73,14 +74,14 @@ struct Police {
   Rng r{9111};
   Look faces[64];  // looks by person number, so that a replay can still show who has left
   Hunt hunt[SEATS];
-  uint32_t marked = 1;  // whom gangsters are after: a bit for each seat
+  uint32_t marked[SEATS] = {};  // whom the gangsters of each band are after: a bit for each seat
   int ids = 0;
   float crookT = 140, answerT = 0;
   long tick = 0;
 
   // Officers, cars and the helicopter each deal with one player at a time, their prey, and act during his turn: gSeat is he, and his() what is known about him.
   Hunt &his() { return hunt[gSeat->no()]; }
-  int pick(vec3 p, int now, bool law) const;                                 // the player whom somebody at p should deal with; now: the one he has
+  int pick(vec3 p, int now, bool law, int band) const;  // the player whom somebody at p should deal with; now: the one he has
   static int units() { return std::min((int)UNITS, 14 + 2 * (gTaken - 1)); }  // so many cars and officers the whole city can send
   static int officers() { return std::min(LAW_N, 26 + 4 * (gTaken - 1)); }
 
@@ -104,10 +105,10 @@ struct Police {
     if (gSeat->hero.heat < his().cap) gSeat->hero.heat = std::min(his().cap, gSeat->hero.heat + dt * rate);
   }  // more and more wanted, stars per second
   void resume(float stars) { gSeat->hero.heat = stars; }  // back to how things stood when a job was saved
-  int thug(vec3 p, float yaw, int weapon, const Look &k, bool hostile = true,
-           float hp = .6f);  // a gangster on foot; hostile: attacks on sight, else only when provoked. Returns his person number or -1
+  int thug(vec3 p, float yaw, int weapon, const Look &k, bool hostile = true, float hp = .6f,
+           int band = 0);  // a gangster on foot; hostile: attacks on sight, else only when provoked. Returns his person number or -1
   int gang(int kind, vec3 p, float yaw, int crew, int weapon);  // a car full of them that hunts the player. Returns the vehicle or -1
-  void enlist(int car, int crew);                               // a mission car whose Boot Boys come after the player from now on, bare-knuckled
+  void enlist(int car, int crew, int band);                     // a mission car whose Boot Boys come after the player from now on, bare-knuckled
   void rouse(int who, const char *s) {
     if (alive(who)) {
       Actor &n = a[who - NPC_N];
@@ -119,7 +120,7 @@ struct Police {
       }
     }
   }                // somebody hired by thug() has seen enough
-  void callOff();  // the gangsters of a job go home
+  void callOff(int band);  // the gangsters of a job go home
   bool alive(int who) const { return who >= NPC_N && who < NPC_ALL && a[who - NPC_N].on && !a[who - NPC_N].out; }
   bool wanted() const { return gSeat->hero.heat > 0; }
 

@@ -70,7 +70,7 @@ struct Guest {
   Hist<LawS> law;
   Hist<TramS> tram[TRAM_N];
   Hist<RoadS> road[1000];
-  Hist<CastS> cast[24];
+  Hist<CastS> cast[CAST_N];
   Hist<CoinS> coin[Places::COINS];
   std::vector<float> lag = std::vector<float>(SLOTS);
   uint32_t bentGen[VEH_MAX + DEB_N] = {};
@@ -136,7 +136,8 @@ struct Guest {
     gTime = clock.t;
     for (auto &c : cars.v) c.on = false;
     for (auto &n : life.npc) n.on = false, n.say = nullptr;
-    for (auto &m : missions.job.act) m.on = false;
+    for (auto &j : missions.jobs)
+      for (auto &m : j.act) m.on = false;
     for (auto &m : missions.host) m.on = false;
     for (auto &k : traffic.spot) k.gone = -Traffic::INF, k.car = -1;
     traffic.rec[0].clear();

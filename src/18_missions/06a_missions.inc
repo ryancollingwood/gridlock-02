@@ -2,17 +2,67 @@
 // What has been done, who offers what, what the player owns, and who is asked to join.
 struct Grid;
 struct Missions : JobTools {
-  Job job;  // the one that is running
+  // Those that are running (cur >= 0): at most one with several players in it (shared), and one for each player who does something by himself. Nobody is in two,
+  // so there is always room for another one. A job stays where it is in memory: what it has still to do points at it.
+  Job jobs[SEATS];
+  Job &job = jobs[0];  // the only one as long as nobody else has been here
   uint32_t done = 0;
-  int failed = -1;
-  float failT = 0, restT = 0;
   struct Call {
     float t;
     int who;
     const char *text;
+    const Job *of = nullptr;  // the job that it belongs to
   };
-  std::vector<Call> call;
-  // ---- several players: one job at a time for the whole city ----
+  struct Worker {  // what jobs have left behind with one player
+    std::vector<Call> call;  // on its way to his pager
+    float rangT = -9, restT = 0;  // restT: so long he is offered nothing
+    int failed = -1, quest = 0;   // the job that he may try again, and which quest it was
+    float failT = 0;
+  } worker[SEATS];
+  Missions() {
+    for (int i = 0; i < SEATS; i++) jobs[i].no = i;
+  }
+  Worker &my() { return worker[gSeat->no()]; }
+  Job *jobOf(const Seat &s) {  // the one he is in, or nullptr
+    for (Job &j : jobs)
+      if (j.cur >= 0 && j.in(s)) return &j;
+    return nullptr;
+  }
+  Job *shared() {
+    for (Job &j : jobs)
+      if (j.cur >= 0 && j.shared) return &j;
+    return nullptr;
+  }
+  bool running(int m) const {  // its cars and people stand in fixed places, so it cannot be done twice at a time
+    for (const Job &j : jobs)
+      if (j.cur >= 0 && j.name() == m) return true;
+    return false;
+  }
+  Job &vacant() {
+    for (Job &j : jobs)
+      if (j.cur < 0) return j;
+    return job;  // cannot be: see above
+  }
+  int wantedCar() {  // the one the job of this player needs, for F
+    Job *j = jobOf(*gSeat);
+    return j ? j->wantedCar() : -1;
+  }
+  // Who can be offered something: a bit for each seat, and the nearest one.
+  uint32_t idlers() {
+    if (gTaken == 1) return ~0u;
+    uint32_t k = everybody();
+    for (const Job &j : jobs)
+      if (j.cur >= 0) k &= ~j.crew;
+    return k;
+  }
+  Seat *idler(vec3 p) {
+    const uint32_t k = idlers();
+    Seat *b = nullptr;
+    for (Seat &s : seats())
+      if (k >> s.no() & 1 && (!b || len(flat(p - s.hero.p)) < len(flat(p - b->hero.p)))) b = &s;
+    return b;
+  }
+  // ---- several players: see 10_jobs_together.inc ----
   struct Invitation {
     int m = -1;  // the job, or the quest in Melbourne, or RACE_M + a street race; -1: there is none
     float left = 0;
@@ -34,18 +84,21 @@ struct Missions : JobTools {
     places.init();
     if (melbourne()) questPosts();
   }
-  void phone(int who, const char *s, float in = 0) { call.push_back({in, who, s}); }
+  void phone(int who, const char *s, float in = 0) {  // to everybody
+    for (const Seat &p : seats()) worker[p.no()].call.push_back({in, who, s});
+  }
   // Sees the keys before the player does. True while his hands are tied.
   bool keys(const Input &in) {
     if (awake < 0) awake = 0;
     if (in.hit[K_ACT]) gSeat->keys.act = true;
     if (in.hit[K_T]) gSeat->keys.retry = true;
     if (in.hit[K_OK] || in.hit[K_OLLIE] || in.hit[K_ENTER]) gSeat->keys.ok = true;
-    if (job.talking() && (gTaken == 1 || job.in(*gSeat))) return true;
-    if (places.busy() || (job.own && job.boss == gSeat->no()) || (job.race.count > 0 && job.racer())) return true;
+    Job *j = jobOf(*gSeat);
+    if (j && j->talking()) return true;
+    if (places.busy() || (j && ((j->own && j->boss == gSeat->no()) || (j->race.count > 0 && j->racer())))) return true;
     // F takes the car the job needs, also when something else is parked closer
-    if (in.hit[K_ENTER] && gSeat->player->sinceMode > .2f && reach(job.wantedCar())) {
-      gSeat->player->beginEnter(job.wantedCar());
+    if (in.hit[K_ENTER] && gSeat->player->sinceMode > .2f && reach(wantedCar())) {
+      gSeat->player->beginEnter(wantedCar());
       return true;
     }
     return false;

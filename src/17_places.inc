@@ -327,6 +327,7 @@ struct Visitor {
   // the dip to black that hides what must not be seen. Only his own screen goes dark
   float dipT = -1;
   std::function<void()> dipDo;  // done in his turn when it is darkest
+  const void *dipBy = nullptr;  // the job whose next step that is
   bool tape[TAPE_N] = {};
   int tapes = 0;
   bool jump[JUMP_N] = {};
@@ -423,11 +424,12 @@ struct Places {
     return true;
   }
   // For the player whose turn it is. While one of his own is still running, until there is light again, another one is not accepted.
-  void dip(std::function<void()> f) {
+  void dip(std::function<void()> f, const void *by = nullptr) {
     Visitor &m = my();
     if (m.dipT < 0) {
       m.dipT = 0;
       m.dipDo = std::move(f);
+      m.dipBy = by;
     }
   }
   void dipStep(float dt) {
@@ -442,18 +444,29 @@ struct Places {
     }
     if (m.dipT > 1.1f) m.dipT = -1;
   }
-  // He leaves while it gets dark around him. What was to happen then is a step of the job he is in: one of `others` in that job takes it over, or it would
-  // never go on. Without any others it is done at once.
+  // A job is over: whatever it had still to do in the dark is not done any more. There will be light again all the same.
+  void dipOff(const void *by) {
+    for (Visitor &v : visitor)
+      if (v.dipBy == by) v.dipDo = nullptr;
+  }
+  // He leaves the city or his job while it gets dark around him. What was to happen then is a step of the job he is in: one of `others` in that job takes it
+  // over, or it would never go on. Without any others it is done at once.
   void dipLeft(uint32_t others) {
     auto f = std::move(my().dipDo);
     my().dipDo = nullptr;
     if (!f) return;
+    Seat *now = gSeat;
     for (Seat &s : seats()) {
-      if (&s == gSeat || !(others >> s.no() & 1) || visitor[s.no()].dipDo) continue;
-      visitor[s.no()].dipT = 0;
-      visitor[s.no()].dipDo = std::move(f);
+      if (&s == gSeat || !(others >> s.no() & 1)) continue;
+      Visitor &v = visitor[s.no()];
+      now = &s;
+      if (v.dipDo) continue;  // he has something of his own to do in the dark
+      v.dipT = 0;
+      v.dipDo = std::move(f);
+      v.dipBy = my().dipBy;
       return;
     }
+    const Turn turn(*now);
     f();
   }
   float dark() const {
@@ -565,7 +578,7 @@ struct Places {
       snd.play(SX_BELL, .5f);
       m.sprayed = c.gen;
       m.spray = -1;
-      if (freebie >> gSeat->no() & 1) freebie = 0;
+      freebie &= ~(1u << gSeat->no());
     }
   }
   float shutter() const { return my().spray < 0 ? 0 : smooth(0, .7f, my().sprayT) - smooth(2.6f, 3.1f, my().sprayT); }

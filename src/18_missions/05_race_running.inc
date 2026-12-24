@@ -24,7 +24,7 @@
     const Vehicle *o = veh(0);
     num[1] = 0;
     if (!o || places.busy()) return;
-    places.dip([this, kind = o->kind, col = o->col, hp = std::max(.5f, o->health)] {
+    dip([this, kind = o->kind, col = o->col, hp = std::max(.5f, o->health)] {
       if (!race.at || race.over || gSeat->hero.veh >= 0) return;
       race.trail.clear();
       const vec3 p = race.g(race.at - 1), d = flat(race.g(race.at) - p);

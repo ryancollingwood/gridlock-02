@@ -105,6 +105,7 @@ struct Race {
     int seat, slot, at = 1, place = 0, veh = -1;
     float t = 0, off = 0, roof = 0, hp = 0;  // t: his time at the line. off, roof: for so long he has been without wheels, or on his roof
     bool in = false, out = false;            // over the line; killed or arrested on the way
+    bool gone = false;                       // has left the city: somebody else may sit in his seat
     std::vector<Mark> trail;
   };
   std::vector<Racer> racer;

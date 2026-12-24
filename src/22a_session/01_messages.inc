@@ -1,5 +1,5 @@
 // ---- messages ----
-static const int NET_VERSION = 2, NET_PORT = 27202;  // the version goes up with every change of what is sent
+static const int NET_VERSION = 3, NET_PORT = 27202;  // the version goes up with every change of what is sent
 static const uint32_t NET_MAGIC = 0x32304447;        // "GD02"
 enum NetMsg : uint8_t {
   MSG_HELLO, MSG_WELCOME, MSG_SORRY, MSG_NAMES, MSG_LOOK, MSG_DENT,
@@ -7,7 +7,7 @@ enum NetMsg : uint8_t {
   MSG_SPOTS, MSG_TRICKS, MSG_BUBBLE
 };
 enum Sorry { SORRY_VERSION, SORRY_CITY, SORRY_FULL, SORRY_BUSY };
-static const int LOOKS = 4096 + 64 + 24;  // clothes by number: the wardrobe of the passers-by, the faces of the police, the cast
+static const int LOOKS = 4096 + 64 + CAST_N;  // clothes by number: the wardrobe of the passers-by, the faces of the police, the cast
 
 struct HelloS {
   uint32_t magic = NET_MAGIC, world = 0;
@@ -52,7 +52,13 @@ static void pass(IO &io, WelcomeS &w) {
 template <class IO>
 static void pass(IO &io, Look &l) {
   for (vec3 *c : {&l.skin, &l.top, &l.pants, &l.shoe, &l.hair, &l.hat, &l.bagC, &l.top2, &l.sole, &l.trim}) colour(io, *c);
-  for (int *i : {&l.hatT, &l.topT, &l.hairT, &l.bag, &l.shoeT, &l.beard, &l.hold}) io.whole(*i, 1, 0, 31);
+  io.whole(l.hatT, 1, 0, 8);  // the last of each kind there is: see Look. The picture looks some of them up in lists
+  io.whole(l.topT, 1, 0, 6);
+  io.whole(l.hairT, 1, 0, 9);
+  io.whole(l.bag, 1, 0, 4);
+  io.whole(l.shoeT, 1, 0, 2);
+  io.whole(l.beard, 1, 0, 3);
+  io.whole(l.hold, 1, 0, 2);
   io.whole(l.wear, 2, 0, 32767);
   for (float *f : {&l.baggy, &l.scale, &l.bulk, &l.belly}) io.num(*f, 0, 4);
   for (bool *b : {&l.longS, &l.fem, &l.skirt, &l.stripes, &l.open, &l.glasses, &l.phones, &l.capBack, &l.hero}) io.flag(*b);

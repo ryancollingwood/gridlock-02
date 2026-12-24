@@ -234,7 +234,7 @@ struct Front {
     if (id == 5 && !title)
       return host.on && playing() > 1 ? "The others have to go home when you quit."
              : saves.lost          ? "The save file cannot be written on this Mac."
-             : missions.job.cur >= 0 ? "The job you are on starts over next time."
+             : missions.jobOf(*gSeat) ? "The job you are on starts over next time."
                                  : "Next time you start at home, with all you have.";
     return "";
   }
@@ -1038,20 +1038,23 @@ void Saves::apply(const SaveData &d) {
     cars.v[gSeat->hero.veh].driver = DR_NONE;
     cars.v[gSeat->hero.veh].in = VehCtl();
   }
-  M.job.clean();
-  M.job.cur = -1;
-  M.job.story = M.job.rerun = M.job.face = M.job.fresh = M.job.enter = false;
-  M.job.after = nullptr;
-  M.failed = M.job.save.m = -1;
-  M.failT = M.restT = 0;
-  M.call.clear();
+  for (Job &j : M.jobs) {
+    j.clean();
+    j.cur = j.save.m = -1;
+    j.story = j.rerun = j.face = j.fresh = j.enter = j.shared = false;
+    for (auto &a : j.act) a.on = false;
+    j.race = Race();
+  }
+  for (auto &w : M.worker) {
+    w.call.clear();
+    w.failed = -1;
+    w.failT = w.restT = 0;
+  }
   M.callT = 2.5f;
   M.awake = 0;
   M.roll = -1;
   M.dawn = 24;
-  for (auto &a : M.job.act) a.on = false;
   for (auto &a : M.host) a.on = false;
-  M.job.race = Race();
   M.done = M.told = (uint32_t)d.jobs;
   std::copy(d.quests, d.quests + QUEST_N, M.quests);
   M.seed = (uint32_t)d.seed;

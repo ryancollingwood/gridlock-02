@@ -3,7 +3,8 @@
 // start from; computer drivers take those that nobody has asked for. Alone, races run as they always have: see raceStep.
 static const float SHARE[] = {1, .5f, .25f, .1f};  // of the purse, for the first four
 // One lap of the motocross course. Alone it is ridden against the clock: see Job::cross.
-static const int PIT = Missions::RACE_M + RACE_N;
+static const int PIT = Missions::PIT;
+static_assert(PIT == Missions::RACE_M + RACE_N, "it comes after the street races");
 static const RaceDef &raceDef(int m) {
   static const RaceDef pit = [] {
     std::vector<vec3> g = NJ_TRACK;
@@ -77,13 +78,17 @@ vec3 Missions::raceAt(int m) const { return gridFor(m).p[0]; }
 void Missions::raceOffers() {
   if (melbourne()) return;
   for (int m = done & 2 ? (int)RACE_M : PIT; m <= PIT; m++) {
+    if (running(m)) continue;
     const vec3 p = raceDef(m).gate[0];
-    for (Seat &s : seats()) s.dash.blip(p, 0xff6a3a, BI_JOB, false, raceDef(m).name);
-    const Turn turn(nearestSeat(p));
+    Seat *const he = idler(p);
+    if (!he) return;
+    for (Seat &s : seats())
+      if (idlers() >> s.no() & 1) s.dash.blip(p, 0xff6a3a, BI_JOB, false, raceDef(m).name);
+    const Turn turn(*he);
     if (len2(flat(p - gSeat->hero.p)) > 110 * 110) continue;
     const vec3 q = onLand(p);
     beacons.add(q, 1, 0xff6a3a, false);
-    if (restT <= 0 && invitation.m < 0 && near2(q, gSeat->hero.p, 6, 3)) ask(m, raceDef(m).name);
+    if (my().restT <= 0 && invitation.m < 0 && near2(q, gSeat->hero.p, 6, 3)) ask(m, raceDef(m).name);
   }
 }
 // Nobody else on the grid: neither the traffic nor a patrol car that was just passing.
@@ -102,13 +107,13 @@ void JobTools::gridClear(const vec3 *p) {
 void Job::raceBegin(int m, uint32_t who) {
   const Grid g = missions.gridFor(m);
   crew = who;
+  shared = who & (who - 1);
   boss = __builtin_ctz(who);
   const Turn turn(gSeats[boss]);
   sideBegin(m == PIT ? (int)CROSS : m >= RACE_M ? (int)STREET : melbourne() ? (int)QUEST : m, m >= RACE_M ? m - RACE_M : 0);
   if (melbourne()) quest = m;
-  missions.failed = -1;
-  missions.failT = 0;
-  traffic.thin = who;
+  each([] { missions.my().failed = -1, missions.my().failT = 0; });
+  traffic.thin |= who;
   if (!tileReady(g.p[0])) W.stream(g.p[0], {0, 0, 0}, true);
   raceStart(g.gate, g.laps, 12, g.lanes);
   race.contest = m;
@@ -244,8 +249,7 @@ void Job::raceTogether(float dt) {
   t += dt;
   total += dt;
   pull = -1;
-  traffic.thin = crew;
-  traffic.ease = 1;
+  traffic.thin |= crew;
   auto wheels = [&]() -> Vehicle * {  // what he sits in, if it may race here
     Vehicle *m = mine();
     return m && !m->wrecked && (q.contest != PIT || m->s().cls != VC_CAR) ? m : nullptr;
@@ -435,22 +439,23 @@ void Job::raceOver() {
     for (auto &a : q.racer)
       if (a.in && a.place == n) {
         const std::string &name = gSeats[a.seat].name;
-        who = (name.empty() ? fmt("player %d", a.seat + 1) : name) + " ($" + commas(prize[a.seat]) + ")";
+        who = (a.gone ? "somebody who has left" : name.empty() ? fmt("player %d", a.seat + 1) : name) + " ($" + commas(prize[a.seat]) + ")";
       }
     all += fmt("%s%d. ", n > 1 ? ",  " : "", n) + who;
   }
   for (auto &a : q.racer) {
     Seat &s = gSeats[a.seat];
+    if (a.gone) continue;
     if (!a.in && !a.out) s.dash.say("TIME IS UP", "No prize for whoever is still on the way", 0xff5a4a, 4);
     if (!all.empty()) s.dash.talk("RESULTS", all, 5);
   }
   for (Seat &s : seats())
     if (in(s)) s.dash.clearJob();
-  traffic.thin = 0;
+  traffic.thin &= ~crew;
   const Turn turn(gSeats[boss]);
   clean();
   race = Race();
   cur = -1;
   story = false;
-  missions.restT = 6;
+  rest(6);
 }

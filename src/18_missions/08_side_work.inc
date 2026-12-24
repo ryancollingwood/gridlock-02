@@ -334,7 +334,7 @@ void Job::street(float dt) {
   if (st == 0) {
     if (num[1] > 0 || places.busy()) return;
     num[1] = 1;
-    places.dip([this, &d, f, s] {
+    dip([this, &d, f, s] {
       if (cur != STREET) return;
       for (int i = 1; i < 4; i++) {
         static const unsigned c[] = {0xf5c518, 0x1a9a4a, 0xd8201a};

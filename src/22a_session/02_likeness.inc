@@ -32,7 +32,8 @@ static void standUp(Seat &s) {
   const uint32_t bit = 1u << s.no();
   {
     const Turn turn(s);
-    places.dipLeft(missions.job.cur >= 0 && missions.job.in(s) ? missions.job.crew : 0);  // first: it may put him into another car
+    const Job *j = missions.jobOf(s);
+    places.dipLeft(j ? j->crew : 0);  // first: it may put him into another car
     if (s.hero.mode == PM_ENTER) s.player->stopEnter();
     if (s.hero.veh >= 0) {
       Vehicle &c = cars.v[s.hero.veh];
@@ -45,7 +46,11 @@ static void standUp(Seat &s) {
   }
   places.visitor[s.no()] = Visitor();
   places.freebie &= ~bit;
-  missions.job.crew &= ~bit;
+  for (Job &j : missions.jobs) {
+    j.crew &= ~bit;
+    for (auto &q : j.race.racer) q.gone |= q.seat == s.no();
+  }
+  missions.worker[s.no()] = Missions::Worker();
   missions.invitation.yes &= ~bit;
   if (missions.invitation.by == s.no()) missions.invitation.off = true;
   Seat blank;
@@ -108,7 +113,7 @@ struct SelfS {
     him = gSeat->hero;
     rain = gEnv.rain, wet = gEnv.wet, fog = gEnv.fog;
     const Player &p = *gSeat->player;
-    act = p.act, target = p.target, nearVeh = missions.reach(missions.job.wantedCar()) ? missions.job.wantedCar() : p.nearVeh;
+    act = p.act, target = p.target, nearVeh = missions.reach(missions.wantedCar()) ? missions.wantedCar() : p.nearVeh;
     lockN = p.lockNpc >= 0, lockC = p.lockCar >= 0, aiming = p.aiming, lookBack = p.lookBack;
     aimW = p.aimW, kick = p.kick, fadeT = p.black(), turn = p.turn, aimAt = p.aimAt;
     const Skater &k = *gSeat->sk8;
@@ -256,9 +261,9 @@ struct CastS {
   vec3 p;
   float yaw = 0, sp = 0, ph = 0;
 };
-static const int ACTS = sizeof(Missions::job.act) / sizeof(CastMember), HOSTS = sizeof(Missions::host) / sizeof(CastMember);
-static_assert(ACTS + HOSTS <= 24, "make room for them in SlotMap and LOOKS");
-static CastMember &castOf(int i) { return i < ACTS ? missions.job.act[i] : missions.host[i - ACTS]; }
+static const int ACT_N = sizeof(Job::act) / sizeof(CastMember), ACTS = SEATS * ACT_N, HOSTS = sizeof(Missions::host) / sizeof(CastMember);
+static_assert(ACTS + HOSTS == CAST_N, "make room for them: see CAST_N");
+static CastMember &castOf(int i) { return i < ACTS ? missions.jobs[i / ACT_N].act[i % ACT_N] : missions.host[i - ACTS]; }
 template <class IO>
 static void pass(IO &io, CastS &q) {
   io.whole(q.who, 1, 0, (int)(sizeof CAST_NAME / sizeof *CAST_NAME) - 1);

@@ -90,7 +90,8 @@ static void drawMissions(MB &b, const Snap &s, const View &v) {
   auto cast = [&](const CastMember &a) {
     if (a.on || gSeat->viewer.replaying) drawCast(a, b, s, v, w && *w == CAST_NAME[a.who]);
   };
-  for (auto &a : missions.job.act) cast(a);
+  for (auto &j : missions.jobs)
+    for (auto &a : j.act) cast(a);
   for (auto &a : missions.host) cast(a);
   placesArt.draw(b, s, v);
 }

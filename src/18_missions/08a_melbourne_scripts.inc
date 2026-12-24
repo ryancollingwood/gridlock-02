@@ -150,8 +150,7 @@ void Job::questBegin(int q, bool again) {
     sideBegin(QUEST);
     story = true;
     rerun = again;
-    missions.failed = -1;
-    missions.failT = 0;  // T has nothing to try again any more
+    each([] { missions.my().failed = -1, missions.my().failT = 0; });  // T has nothing to try again any more
     quest = q;
     plan = missions.questPlan(q, missions.quests[q]);
     missions.host[q].on = false;
@@ -162,7 +161,7 @@ void Job::questBegin(int q, bool again) {
     return;
   }
   clean();
-  places.dip([this, q, go_] {
+  dip([this, q, go_] {
     if (gSeat->hero.veh >= 0) {
       cars.v[gSeat->hero.veh].driver = DR_NONE;
       cars.v[gSeat->hero.veh].in = VehCtl();
@@ -194,11 +193,11 @@ void Job::questPass() {
   clean();
   cur = -1;
   story = false;
-  missions.restT = 6;
+  rest(6);
 }
 // Who has something to do for him, on the map and on the street.
 void Missions::questOffers(float dt) {
-  if (gStory && awake > 2.2f && callT <= 0 && restT <= 0 && gSeat->dash.line.empty())
+  if (gStory && awake > 2.2f && callT <= 0 && my().restT <= 0 && gSeat->dash.line.empty())
     for (int q = 0; q < QUEST_N; q++)
       if (!quests[q] && questOpen(q) && !(told >> q & 1)) {
         told |= 1u << q;
@@ -206,13 +205,15 @@ void Missions::questOffers(float dt) {
         callT = 25;
         break;
       }
+  const uint32_t free_ = idlers();
   for (int q = 0; q < QUEST_N; q++) {
-    if (!questOpen(q)) {
+    if (!questOpen(q) || running(q)) {
       host[q].on = false;
       continue;
     }
     const bool again = quests[q] > 0;
-    for (Seat &s : seats()) s.dash.blip(post[q], again ? 0xffa050 : 0xffd040, again ? BI_JOB : BI_MISSION, !again, QUESTS[q].name);
+    for (Seat &s : seats())
+      if (free_ >> s.no() & 1) s.dash.blip(post[q], again ? 0xffa050 : 0xffd040, again ? BI_JOB : BI_MISSION, !again, QUESTS[q].name);
     const Turn turn(nearestSeat(post[q]));
     const float D = len(flat(post[q] - gSeat->hero.p));
     if (D > 150) {
@@ -223,14 +224,19 @@ void Missions::questOffers(float dt) {
     CastMember &h = host[q];
     if (!h.on) {
       h.put(QUESTS[q].who, post[q], postYaw[q]);
-      for (auto &a : job.act) a.on &= a.who != h.who;  // the same person, still there from the last round
+      for (Job &j : jobs)
+        if (j.cur < 0)
+          for (auto &a : j.act) a.on &= a.who != h.who;  // the same person, still there from the last round
     }
     h.step(dt);
     if (D < 9) h.face = atan2f(gSeat->hero.p.z - h.p.z, gSeat->hero.p.x - h.p.x);
     const vec3 spot = h.p + yawDir(postYaw[q]) * 1.5f;
     beacons.add(spot, .9f, again ? 0xff8a4a : 0xffc030, !again);
-    const bool free_ = gSeat->hero.mode == PM_FOOT || (gSeat->hero.mode == PM_BOARD && gSeat->sk8->st == SK_GROUND) || gSeat->hero.riding();
-    if (!free_ || restT > 0 || invitation.m >= 0 || !near2(spot, gSeat->hero.p, gSeat->hero.riding() ? 5.f : 1.9f) ||
+    Seat *const he = idler(post[q]);
+    if (!he) continue;
+    const Turn his(*he);
+    const bool can = gSeat->hero.mode == PM_FOOT || (gSeat->hero.mode == PM_BOARD && gSeat->sk8->st == SK_GROUND) || gSeat->hero.riding();
+    if (!can || my().restT > 0 || invitation.m >= 0 || !near2(spot, gSeat->hero.p, gSeat->hero.riding() ? 5.f : 1.9f) ||
         len(gSeat->hero.v) > (gSeat->hero.riding() ? 1.5f : 6.f)) continue;
     if (gTaken > 1) {
       ask(q, QUESTS[q].name);
@@ -488,7 +494,7 @@ void Job::questStep(float dt) {
         goal(P.at[0], "Drive to the starting line", 4);
         if (!at(P.at[0], 9) || len(gSeat->hero.v) > 4 || places.busy()) break;
         next();
-        places.dip([this] {
+        dip([this] {
           if (cur != QUEST || quest != Q_RACE || !mine()) return;
           float s;
           const int l = gMap.nearest(plan.at[0], &s);
