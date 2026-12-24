@@ -140,7 +140,7 @@ lldb -- tests/build/harness-debug play 1 60
 | --- | --- |
 | `TRACE=file` | Writes a fingerprint of world, sound and picture twice a second |
 | `NET_LOG=file` | `host` and `guest` write down what they have or see, for `tests/net_compare.py` |
-| `NET_SHOT=start-of-name` | Pictures of what guests see, as `.bmp` files. |
+| `NET_SHOT=start-of-name` | Pictures of what guests see, as `.bmp` files. `tests/net.sh` always leaves one, of the light at a job's goal: `tests/build/net-<build>/together-goal.bmp` |
 | `NET_LOSS=.05`, `NET_DELAY=.1` | Loses that share of the packets, and delays all by so many seconds each way |
 
 The top of `tests/harness.cpp` lists all scenes.

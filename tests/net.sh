@@ -2,6 +2,7 @@
 # Several players over a network, all on this computer. Needs the harness that tests/run.sh has built.
 #   tests/net.sh [release|asan|tsan]
 # In New York the connection is good; in Melbourne five packets in a hundred get lost, all take 0.1 s each way, and the host leaves first.
+# Beside them, "together" plays a paint job, a shared job and a race with two guests, and takes a picture: build/net-<kind>/together-goal.bmp
 # Afterwards net_compare.py looks whether the guests saw what the host had. Under a sanitizer the clock runs too unevenly for that.
 # net_busy.py watches how much of the computer is left meanwhile. If it was too busy to say, everything is played once more.
 # If it is still too busy, that counts as failed: nothing has been shown.
@@ -45,6 +46,9 @@ play() {  # sets failed, and busy if the computer was
     go menu menu $((port + 3))
     go rubbish-1 rubbish 1 15
     go rubbish-2 rubbish 2 15 melbourne
+    go together-host together 0 $((port + 4))
+    go together-1 together 1 $((port + 4))
+    NET_SHOT=$out/together go together-2 together 2 $((port + 4))
   fi
   for i in "${!pids[@]}"; do
     wait "${pids[$i]}"

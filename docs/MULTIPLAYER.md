@@ -207,7 +207,7 @@ Open:
 | --- | --- |
 | Every commit | `tests/run.sh`, and `tests/compare.sh` identical for one player |
 | Milestones 1 and 2 | Also `asan` and `tsan`, and `party` with a time limit |
-| Anything about the network | `tests/net.sh`, after `tests/run.sh`: hosts and guests on one Mac, with and without delay and loss. `net_compare.py` checks that guests see the host's positions, money and wanted levels. The test moves players about, and the host is silent while it loads the new place: for a moment after that, guests may be late by as long as the silence, but never show a place where nobody was. The same goes when drawing holds the host up for more than 0.1 s, which `net_compare.py` adds up. `net_busy.py` says when no processor core was free: such a run counts for nothing. Also the menu page, and damaged messages. It takes one minute |
+| Anything about the network | `tests/net.sh`, after `tests/run.sh`: hosts and guests on one Mac, with and without delay and loss. `net_compare.py` checks that guests see the host's positions, money and wanted levels. The test moves players about, and the host is silent while it loads the new place: for a moment after that, guests may be late by as long as the silence, but never show a place where nobody was. The same goes when drawing holds the host up for more than 0.1 s, which `net_compare.py` adds up. `net_busy.py` says when no processor core was free: such a run counts for nothing. `harness together` plays a paint job, a shared job and a street race with two guests, who press keys and drive by what they are told. Also the menu page, and damaged messages. It takes one minute |
 | By hand | One player after each milestone; two Macs after milestone 3; all three systems after milestone 4 |
 
 ## Risks
