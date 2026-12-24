@@ -104,6 +104,7 @@ struct SelfS {
   // Places
   uint32_t there = 0;  // what lies about and has not been taken, a bit for each of PICKS
   uint64_t tapes = 0, jumps = 0;
+  uint32_t beaten = 0;
   float shut[SPRAY_N] = {}, dip = -1;
   bool filmed = false;
   vec3 film;
@@ -130,7 +131,7 @@ struct SelfS {
     const Visitor &m = places.my();
     there = 0;
     for (int i = 0; i < PICK_N; i++) there |= (uint32_t)(places.back[i] <= 0) << i;
-    tapes = m.tapeBits(), jumps = m.jumpBits();
+    tapes = m.tapeBits(), jumps = m.jumpBits(), beaten = m.beaten;
     std::copy(places.shut, places.shut + SPRAY_N, shut);
     dip = m.dipT;
     filmed = m.camOn, film = m.camOn ? m.camAt : him.p;
@@ -151,6 +152,7 @@ struct SelfS {
     Visitor &m = places.my();
     for (int i = 0; i < PICK_N; i++) places.back[i] = there >> i & 1 ? 0 : 1;
     if ((tapes & ~m.tapeBits()) || (jumps & ~m.jumpBits())) m.found(tapes | m.tapeBits(), jumps | m.jumpBits());  // what he has found nobody can take away
+    m.beaten |= beaten;
     std::copy(shut, shut + SPRAY_N, places.shut);
     m.dipT = dip;
     m.camOn = filmed, m.camAt = film;
@@ -195,6 +197,7 @@ static void pass(IO &io, SelfS &q) {
   io.whole(q.there, 4);
   io.whole(q.tapes, 8);
   io.whole(q.jumps, 4);
+  io.whole(q.beaten, 1, 0, (1 << SPOTS.n()) - 1);
   for (float &f : q.shut) io.small(f, 0, 1);
   io.num(q.dip, -1, 2);
   io.flag(q.filmed);

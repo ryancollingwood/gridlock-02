@@ -59,6 +59,19 @@ struct ShiftTest {
         if (w.t < .3f) break;
         check(!j && places.my().beaten == 2, "the spot is cleared");
         for (const Seat &s : seats()) check(s.no() == 4 || !places.visitor[s.no()].beaten, "by him and nobody else");
+        {  // what a guest is told about it, and that it takes nothing away from him
+          SelfS a, b;
+          a.take(host.scratch);
+          Writer to;
+          pass(to, a);
+          Reader from(to.b.data(), to.b.size());
+          pass(from, b);
+          check(!from.bad && !from.left() && b.beaten == 2, "a guest is told of the spot he has cleared");
+          places.my().beaten = 4;
+          b.give();
+          check(places.my().beaten == 6, "and keeps those that he had");
+          places.my().beaten = 2;
+        }
         owed[4] += d.pay;
         w.next();
         break;

@@ -105,6 +105,7 @@ static void testHost(int port, double seconds, int want) {
       for (Seat &s : seats())
         if (!s.front() && !places.visitor[s.no()].tapes && !s.hero.dead && !s.hero.busted && s.hero.mode != PM_ENTER) {  // a tape, and some money at his feet
           const Turn turn(s);
+          places.my().beaten |= 1u << s.no() % SPOTS.n();  // and a skate spot, as if he had just cleared it
           const vec3 p = onLand(TAPES[s.no()]);
           q.move(s, [&] {
             jumpTo(p, p.y + 1);
@@ -203,6 +204,7 @@ static void testGuest(int n, int port, double seconds) {
     check(d.cash == gSeat->hero.cash, "what he has would be saved");
     if (guest.packets > 1000) {  // under a sanitizer he may come so late that the host leaves at once
       check(d.tapes != 0, "and the tape he has found");
+      check(d.spots >> guest.seat % SPOTS.n() & 1, "and the skate spot he has cleared");
       check(coins > 0, "he has seen money on the ground");
       check(items > PICK_N / 2, fmt("he sees what lies about, %d things", items));
     } else
@@ -240,7 +242,7 @@ static void testRubbish(int seed, double seconds) {
   for (int n = 0; n < 3000; n++) {
     Host::Peer p;
     HelloS h;
-    h.city = (int)gCity, h.world = worldSum(), h.name = "SOMEBODY";
+    h.city = (int)gCity, h.world = worldSum(), h.name = "SOMEBODY", h.beaten = 5;
     host.hello(p, harm(packed(h)), true);
     hellos++;
     if (!p.seat) continue;
@@ -277,6 +279,7 @@ static void testRubbish(int seed, double seconds) {
   {
     SelfS me;
     me.take(host.scratch);
+    me.beaten = 5;
     slot[0] = packed(me);
   }
   std::vector<std::pair<int, std::vector<uint8_t>>> said;

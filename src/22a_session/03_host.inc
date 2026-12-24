@@ -189,6 +189,7 @@ struct Host {
     s->sk8->best = h.best;
     places.visitor[s->no()] = Visitor();
     places.visitor[s->no()].found(h.tapes, h.jumps);
+    places.visitor[s->no()].beaten = h.beaten & ((1u << SPOTS.n()) - 1);
     p.seat = s->no();
     do arc4random_buf(&p.key, sizeof p.key);
     while (!p.key);

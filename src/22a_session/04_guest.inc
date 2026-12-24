@@ -117,6 +117,7 @@ struct Guest {
     h.best = d.combo;
     h.tapes = (uint64_t)d.tapes;
     h.jumps = (uint64_t)d.jumps;
+    h.beaten = (uint32_t)d.spots;
     line.say(MSG_HELLO, packed(h));
   }
   void end(const std::string &because) {
