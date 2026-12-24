@@ -209,7 +209,7 @@ The rules are in `18_missions/10_jobs_together.inc`:
 Open:
 
 - [ ] Reviewing the scripts one by one: what could the others do meanwhile?
-- [ ] The host's story jobs that need a first job done: today a new game offers only the block party.
+- [x] The host's story jobs that need a first job done: with several players nearly all are open in a new game. See "What is open" above.
 
 ## Tests
 
