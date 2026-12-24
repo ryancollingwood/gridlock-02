@@ -15,12 +15,14 @@ struct Speaker {
 // Something the player did. Keys are named by their place on the keyboard, with the numbers that a Mac gives them (0 is A, 1 is S, 49 is the space bar); a key
 // that the game has no use for may be 127. Places are in points from the top left corner of the picture.
 struct DeskEvent {
-  enum Kind { OTHER, KEY_DOWN, KEY_UP, SHIFTS, TEXT, LEFT_DOWN, LEFT_UP, RIGHT_DOWN, RIGHT_UP, MOVE, WHEEL } kind = OTHER;
+  enum Kind { OTHER, KEY_DOWN, KEY_UP, SHIFTS, TEXT, LEFT_DOWN, LEFT_UP, RIGHT_DOWN, RIGHT_UP, MOVE, WHEEL, LOOK, FINGER_DOWN, FINGER_MOVE, FINGER_UP } kind = OTHER;
   int code = 127;
   bool again = false, cmd = false, shift = false, ctrl = false;  // again: the key is only being held. cmd: part of a shortcut of the system
   const char *text = nullptr;                                    // what the key types, in KEY_DOWN or in a TEXT of its own
   float dx = 0, dy = 0, x = 0, y = 0;                            // MOVE and WHEEL: how far; where the pointer is
   bool ours = false;                                             // in our window, and the program is in front
+  bool glass = false;    // a finger on a screen did it, also where it passes for the mouse
+  long long finger = 0;  // which one. FINGER_...: x and y say where it is. LOOK: dx and dy from the stick of a gamepad
 };
 
 // What the system has to say to the game. All of it on the main thread.
@@ -33,6 +35,7 @@ struct DeskOwner {
   virtual bool sure(bool byKey) = 0;           // may the game end? byKey: a shortcut asked for it
   virtual void close(bool byKey) = 0;          // the window is to be closed
   virtual void leave() = 0;                    // the program ends now
+  virtual void sleep() = 0;                    // on a phone: out of sight from now on, and it may be ended without another word
  protected:
   ~DeskOwner() = default;
 };
@@ -55,6 +58,7 @@ struct Desk {
   bool active() const;  // the keys go to us
   bool seen() const;    // some of the window can be seen
   bool full() const;
+  void inset(float &left, float &right);   // how much of both sides the camera of a phone takes away
   void points(float &w, float &h) const;   // the size that DeskEvent::x and y refer to
   void pointer(float &x, float &y) const;  // where the pointer is, also outside
   void pixels(int &w, int &h) const;

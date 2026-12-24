@@ -1032,6 +1032,10 @@ struct Chart {
          {K{"W A S D", "Move"}, K{"Q E", "Zoom"}, K{"ENTER", gSeat->dash.pinOn &&
              len(eye.to({gSeat->dash.pin.x, gSeat->dash.pin.z}) - cur) < 16 ? "Remove pin" : "Set a pin"},
           K{"R", "Find me"}, K{"M", "Back"}}) {
+      if (ink.glass) {
+        ink.text(FN_BODY, 18, x, y, Ink::C(Ink::PAPER), "Drag to move, pinch to zoom, tap to set or remove a pin");
+        break;
+      }
       x += ink.keys(x, y, e.k, 13) + 8;
       ink.text(FN_BODY, 16, x, y, Ink::C(Ink::PAPER), e.d);
       x += ink.width(FN_BODY, 16, e.d) + 24;

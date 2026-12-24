@@ -67,8 +67,10 @@ static std::vector<Addr> myAddrs() {
 #else
 static void hangUp(int fd) { ::close(fd); }
 static bool quietly(int fd) {
+#ifdef SO_NOSIGPIPE
   const int on = 1;
   setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
+#endif
   fcntl(fd, F_SETFD, FD_CLOEXEC);  // the game starts itself again to change cities
   return !fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
 }

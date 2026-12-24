@@ -596,11 +596,16 @@ struct Ink {
   }
 
   // ---- the frame ----
-  void begin(GLuint f, int w, int h) {
+  bool glass = false;       // fingers steer: the parts of the screen lie elsewhere, and the thumbs keep the lower corners
+  float inL = 0, inR = 0;  // what the camera of a phone takes off at the sides, as a share of the width
+  int guide = -1;           // whose keys `say` is asked for: a Guide of 20_hud.inc, or -1 for what goes on now
+  // While the game runs on a phone everything is a fifth larger; a tablet is large enough.
+  float tallNow(int w, int h) const { return glass && w > h * 1.6f ? 600.f : 720.f; }
+  void begin(GLuint f, int w, int h, float tall = 720) {
     fb = f;
     pw = w;
     ph = h;
-    H = 720;
+    H = tall;
     W = H * w / std::max(1, h);
     px = H / std::max(1, h);
     vb.clear();
@@ -838,7 +843,10 @@ struct Ink {
 
   // ---- small parts used everywhere ----
   char label[27] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  std::string (*say)(const std::string &) = nullptr;  // other words for keys, where there is no keyboard; an empty one means there is none
   std::string mark(std::string k) const {
+    if (say)
+      if (const std::string w = say(k); !w.empty()) return w;
     if (k.size() == 1 || k == "WASD")
       for (char &c : k)
         if (c >= 'A' && c <= 'Z') c = label[c - 'A'];

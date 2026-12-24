@@ -355,6 +355,13 @@ struct Saves {
     off = true;
   }
 
+  // On a phone the game may be ended while nobody looks. If it is not, it goes on.
+  void rest() {
+    if (off) return;
+    quit();
+    off = false;
+  }
+
   // The city the player was in last, or the one named on the command line. To be called before anything else.
   static void city(int n, char **arg) {
     std::string s;

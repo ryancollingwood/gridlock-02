@@ -19,6 +19,13 @@
 // ============================================================================
 #pragma once
 
+#if defined(__APPLE__)  // what the game calls the thing it runs on
+#define HERE "Mac"
+#elif defined(__ANDROID__)
+#define HERE "device"
+#else
+#define HERE "computer"
+#endif
 #ifndef _WIN32
 #include <arpa/inet.h>
 #include <errno.h>
