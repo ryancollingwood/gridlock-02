@@ -53,6 +53,26 @@ Progress is saved in `%APPDATA%\GRIDLOCK 02`. `tests/run.sh` and `tests/net.sh` 
 - `src/platform/lettering_windows.inc` has the functions of Core Graphics and Core Text that the game uses, made with GDI+ and DirectWrite. A new one needs adding there. So does a new font: `WIN_FONTS` says what stands in for each font of the Mac. Some stand-ins come with Office; build with `-DGRIDLOCK_PLAIN_FONTS` to see the signs as somebody without it does.
 - An OpenGL function that the game has not used before needs an entry in `src/platform/gl_windows.inc`.
 
+### On Android
+
+You need the Android SDK with platform 36, build tools 36.0.0 and NDK 27.2.12479018, a Java development kit (17 or later), CMake, Ninja and Gradle 9.5 or later. With `ANDROID_HOME` set to the SDK:
+
+```bash
+android/get-sdl.sh
+cd android && gradle assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+`get-sdl.sh` fetches the source of SDL 3 once. The debug version is compiled with `-O2` too, so it is the one to try. The game runs on `arm64-v8a` only.
+
+- `src/platform/gl_es.inc` puts right what OpenGL ES does otherwise. Shaders must compile as `#version 310 es`: no implicit conversion from whole numbers, no `gl_ClipDistance`. `gradle assembleDebug -PglTalk=1` writes what the driver complains about to `adb logcat`.
+- `src/platform/lettering_plain.inc` has the functions of Core Graphics and Core Text that the game uses. A new one needs adding there. The fonts are in `fonts/`; `PLAIN_FONTS` says which stands in for which, and `tools/fonts.cpp` measures how much to stretch them. To see the signs as on Android without a phone, build the SDL version on a Mac with `-DGRIDLOCK_PLAIN_TYPE`, without the frameworks for lettering, and start it from the project folder.
+- `src/23a_touch.inc` has the buttons. A finger presses the same keys as a keyboard, so the rules need nothing new. `ink.glass` tells the HUD to keep the lower corners free.
+- `GRIDLOCK_SMALL` halves the pages of signs and the shadow maps.
+- What goes to `stderr` ends up in `files/log.txt`: `adb shell run-as game.gridlock02 cat files/log.txt`.
+
+[docs/ANDROID.md](docs/ANDROID.md) says why things are as they are.
+
 ## How the source is laid out
 
 `gridlock.cpp` includes three layer headers and then the sections in `src/`, in order. A letter, as in `14a_police_actions`, marks a section taken out of the numbered one before it; the numbers match the headings in the code. A large section is a list of includes for the parts in its folder, each with a remark saying what is in it. To find something, read those lists or search `src/`.
@@ -63,7 +83,7 @@ Progress is saved in `%APPDATA%\GRIDLOCK 02`. `tests/run.sh` and `tests/net.sh` 
 - To add a part, create the file and add its include line where it belongs. `tools/join.py` joins everything into one file and stops with an error if an included part is missing.
 
 - **`core.h`, `city.h` and `snapshot.h` come first** and stand on their own. The comment at the top of each lists what it offers. A new part there may use only what the header includes; `tests/headers.sh` checks it.
-- **`platform.h` is what the game asks of the system** for window, keys, mouse and sound. `src/platform/mac.inc` and `src/platform/sdl.inc` each do all of it; a change to `src/platform/interface.inc` needs both, so build both. `src/platform/apple_info.inc` holds the name macOS shows for either. `src/platform/system.inc` has files, random numbers and memory, for macOS and Windows. Put no game rules there.
+- **`platform.h` is what the game asks of the system** for window, keys, mouse and sound. `src/platform/mac.inc` and `src/platform/sdl.inc` each do all of it; a change to `src/platform/interface.inc` needs both, so build both. `src/platform/apple_info.inc` holds the name macOS shows for either. `src/platform/system.inc` has files, random numbers and memory, for macOS, Windows and Android. Put no game rules there.
 - **There are two cities.** `gCity` says which one is loaded and `melbourne()` tests for it. It is set before `game.init()` and never changes while the game runs; flying to the other city starts the program again. Changes for Melbourne must leave New York as it was: `tests/compare.sh` plays New York only and must say `same`.
 
 ## Which check to run

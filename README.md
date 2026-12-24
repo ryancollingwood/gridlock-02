@@ -28,6 +28,10 @@ The game uses macOS frameworks and needs no extra assets or libraries.
 
 The game also builds and runs on Windows 10 and 11, with SDL 3 and with other fonts than on a Mac. This is new and has been tried on one computer. [CONTRIBUTING.md](CONTRIBUTING.md#on-windows) says how to build it.
 
+## Android
+
+There is a version for phones and tablets with Android 8 or later and OpenGL ES 3.1, with controls on the screen or a gamepad, and without playing with others. It is new and has been tried only in the emulator. [CONTRIBUTING.md](CONTRIBUTING.md#on-android) says how to build it.
+
 ## First ride
 
 Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land a trick or wreck a car, then hit **Z** to watch the replay.
