@@ -105,7 +105,7 @@ wave 3                   C7, then G
 
 1. **C1. Dips for each player. Done.** `Places::dip` has a single `dipT`, and a second request is silently dropped while one is running. With several jobs that can skip a step of a script. Move it into `Visitor`. Small.
 2. **C2. Take `Missions` apart, without any change in behaviour. Done:** `missions.job` is the one `Job`. What belongs to one job goes into a `struct Job`, with the scripts as its members, since they use these fields everywhere and capture `this`. What belongs to the city stays: story progress, belongings, the people who offer jobs (`host`), the invitation. There is still exactly one `Job`. `compare.sh` must report `same`. This is the largest step; do it in several commits.
-3. **C3. Several jobs.** A list of them, each run in its own crew's turn, and rules 1 to 6. Things that jobs share today and that need an answer for several:
+3. **C3. Several jobs. Done, but for one thing:** while a shared job runs, nobody else can begin a solo job yet. A list of them, each run in its own crew's turn, and rules 1 to 6. Things that jobs share today and that need an answer for several:
 
    | What | Now | With several jobs |
    | --- | --- | --- |
