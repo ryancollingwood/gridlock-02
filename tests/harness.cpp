@@ -11,7 +11,7 @@
 //   harness race [seed] [seconds]              six players and every race: joining, driving, prizes
 //   harness crew [seed] [seconds]              six players are asked to join one job
 //   harness shops [seed] [seconds]               six players use pickups, tapes, the stall and the paint shops
-//   harness around [seed] [seconds] [players]  wreckage beside players who are far apart
+//   harness around [seed] [seconds] [players]  wreckage and pigeons around players who are far apart, and together
 //   harness hunted [seed] [seconds] [players]  the same, and all but one are wanted by the police
 //   harness host [port] [seconds] [guests]     runs a city for others, in real time: see tests/net.sh
 //   harness menu [port]                        every way through the page for playing with others
@@ -1266,6 +1266,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
     sum += ms;
     took.push_back((float)ms);
     if (party) guests.look(f);
+    if (around) near_.look();
     if (f % 120 == 119) census.look();
 #ifdef GRIDLOCK_CITIES
     if (melbourne() && game.mode == Game::PLAY) rails.look(F);

@@ -1,12 +1,16 @@
-// Wreckage belongs to every player, not only to the first: cars crash beside somebody a kilometre away. harness around [seed] [seconds] [players]
+// Wreckage and pigeons belong to every player, not only to the first: cars crash beside somebody a kilometre away, and everybody has birds, whether they stand
+// far apart or together. harness around [seed] [seconds] [players]
 struct AroundTest {
-  int stage = 0, tries = 0;
+  int stage = 0, round = 0, tries = 0, pops = 0;
   float t = 0;
   int parts[SEATS] = {};
   float way[SEATS] = {};  // the direction in which there is room for two cars
+  bool moved = false;     // somebody has just been put elsewhere
+  vec3 was[BIRD_N];
+  bool sat[BIRD_N] = {};  // on the ground before somebody's eyes, one picture ago
   Rng r;
   explicit AroundTest(int seed) : r(seed) {}
-  static const int LAST = 3;
+  static const int LAST = 5;
 
   static bool level(vec3 p, float y) { return Life::openGround(p) && fabsf(W.ground(p.x, p.z, y + 1).y - y) < .5f; }
   static bool roomFor(vec3 p, float &yaw) {  // two cars can meet 14 m from p
@@ -32,6 +36,7 @@ struct AroundTest {
   }
   // Everybody stands by himself: the second a kilometre from the first, the others at least 250 m from everybody.
   void scatter() {
+    moved = true;
     std::vector<vec3> at;
     int tries = 0;
     while ((int)at.size() < gTaken && tries++ < 4000) {
@@ -52,6 +57,11 @@ struct AroundTest {
     for (const auto &o : debris.b) n += o.on && o.mesh >= 100 && len(o.c - p) < 190;
     return n;
   }
+  static int birdsNear(vec3 p) {
+    int n = 0;
+    for (const auto &b : life.bird) n += b.st >= 0 && len(b.p - p) < 60;
+    return n;
+  }
   void crash(int k) {
     const vec3 p = gSeats[k].hero.p, c = p + yawDir(way[k]) * 14.f, u = yawDir(way[k] + PI / 2);
     for (auto &o : cars.v)
@@ -66,6 +76,7 @@ struct AroundTest {
   void step(float dt) {
     if (game.mode != Game::PLAY) return;
     t += dt;
+    gEnv.hour = 12, gEnv.rain = 0;  // pigeons sleep at night and hide from the rain
     for (Seat &s : seats()) s.hero.hp = 1;
     switch (stage) {
       case 0:
@@ -114,7 +125,60 @@ struct AroundTest {
         }
         next();
         break;
+      case 3: {  // birds for all of them
+        int least = BIRD_N;
+        for (const Seat &s : seats()) least = std::min(least, birdsNear(s.hero.p));
+        if (least < std::min(2, BIRD_N / gTaken) && t < 60) break;
+        std::string line;
+        for (const Seat &s : seats()) {
+          const int n = birdsNear(s.hero.p);
+          line += fmt(" %d", n);
+          check(n > 0, fmt("player %d has birds within a minute", s.no()));
+        }
+        printf("%s: birds around each player after %.0f s:%s\n", round ? "apart again" : "apart", t, line.c_str());
+        next();
+        break;
+      }
+      case 4: {
+        if (t < 15) break;  // they stay
+        for (const Seat &s : seats()) check(birdsNear(s.hero.p) > 0, fmt("player %d keeps his birds", s.no()));
+        if (round++) {
+          printf("%d birds vanished before somebody's eyes\n", pops);
+          check(!pops, "no bird vanishes before anybody's eyes");
+          next();
+          break;
+        }
+        moved = true;
+        for (const Seat &s : seats())
+          if (s.no()) put(s.no(), Player::freeNear(gSeats[0].hero.p + turned({1, 0, 0}, (float)s.no()) * 4.f, gSeats[0].hero.p.y + 1));
+        stage = 10;
+        t = 0;
+        break;
+      }
+      case 10:  // together: one flock again, and the first of them looks at it when the others leave
+        if (birdsNear(gSeats[0].hero.p) < BIRD_N && t < 60) break;
+        printf("together: %d birds around them after %.0f s\n", birdsNear(gSeats[0].hero.p), t);
+        check(birdsNear(gSeats[0].hero.p) >= BIRD_N * 3 / 4, "players who stand together have the whole flock");
+        {
+          const vec3 home = gSeats[0].hero.p;
+          scatter();
+          put(0, home);
+          for (const Seat &s : seats())
+            if (s.no() && len(flat(s.hero.p - home)) < 250) put(s.no(), gSeats[0].hero.p);  // rarely: then he stays with the first
+        }
+        stage = 3;
+        t = 0;
+        break;
     }
+  }
+  void look() {  // after each picture
+    for (int i = 0; i < BIRD_N; i++) {
+      const auto &b = life.bird[i];
+      if (sat[i] && !moved && (b.st < 0 || len(b.p - was[i]) > 5) && life.seen(was[i])) pops++;
+      was[i] = b.p;
+      sat[i] = b.st >= 0 && !life.beyond(b.p, 30) && life.seen(b.p);
+    }
+    moved = false;
   }
   bool over() const { return stage == LAST; }
 };

@@ -14,7 +14,59 @@
     }
     return c;
   }
-  // Finds two or three spots with room for a flock: the plaza first, then lawns, piers and quiet stretches of pavement.
+  bool birdHidden(const Bird &b) const {
+    if (b.st < 0 || beyond(b.p, 60)) return true;
+    for (const vec3 d : {vec3{0, 0, 0}, vec3{1, 0, 0}, vec3{-1, 0, 0}, vec3{0, 0, 1}, vec3{0, 0, -1}})  // being behind a lamp post for a moment is not enough
+      if (seen(b.p + d)) return false;
+    return true;
+  }
+  // Several players: every group of them has the same part of the birds. Those that change hands go where nobody sees it, and fly off first if somebody does.
+  void shareBirds() {
+    const uint32_t before = keepers;
+    keepers = 0;
+    for (const Seat &s : seats()) {
+      bool own = true;
+      for (const Seat &o : seats()) own &= !(keepers >> o.no() & 1) || len(flat(s.hero.p - o.hero.p)) > (before >> s.no() & 1 ? 45 : 60);
+      keepers |= (uint32_t)own << s.no();
+    }
+    const int flocks = __builtin_popcount(keepers);
+    int want[SEATS] = {}, have[SEATS] = {}, n = 0;
+    for (const Seat &s : seats())
+      if (keepers >> s.no() & 1) want[s.no()] = BIRD_N / flocks + (n++ < BIRD_N % flocks);
+    for (Bird &b : bird) {
+      if (b.next >= 0 && !(keepers >> b.next & 1)) b.next = -1;
+      if (b.next < 0 && keepers >> b.of & 1 && len(b.p - gSeats[b.of].hero.p) > 60 && !birdHidden(b)) {  // its player has gone, and somebody else is looking
+        b.next = b.of;
+        if (b.st == 0) b.scare = r.r(.02f, .8f);
+      }
+      have[b.next >= 0 ? b.next : b.of]++;
+    }
+    for (const Seat &s : seats())
+      for (const bool open : {false, true})  // first those that nobody is looking at
+        for (Bird &b : bird) {
+          const int k = s.no();
+          if (have[k] >= want[k]) break;
+          if (b.next >= 0 || have[b.of] <= want[b.of] || (!open && !birdHidden(b))) continue;
+          have[b.of]--;
+          have[k]++;
+          b.next = k;
+          if (b.st == 0 && open) b.scare = r.r(.02f, .8f);
+        }
+    for (Bird &b : bird)
+      if (b.next >= 0 && birdHidden(b)) {
+        const int k = b.next;
+        b = Bird();
+        b.of = k;
+        b.st = -1;
+      }
+  }
+  bool birdsMissing() const {  // whoever is alone asks the first bird only
+    if (gTaken == 1) return bird[0].st < 0;
+    for (const Bird &b : bird)
+      if (b.of == whose && b.st < 0) return true;
+    return false;
+  }
+  // Finds two or three spots with room for the flock of the player whose turn it is: the plaza first, then lawns, piers and quiet stretches of pavement.
   void nest() {
     vec3 h[3];
     int n = 0;
@@ -40,9 +92,13 @@
       for (int i = 0; i < n; i++) far &= len(h[i] - p) > 9;
       if (far) h[n++] = p;
     }
-    for (int i = 0; i < BIRD_N; i++) {
-      Bird &b = bird[i];
+    int mine = 0, nth = 0;
+    for (const Bird &b : bird) mine += b.of == whose && b.next < 0;
+    for (Bird &b : bird) {
+      if (b.of != whose || b.next >= 0) continue;
+      const int i = nth++ * BIRD_N / mine;
       if (b.st > 0 && len(b.p - me) < 60) continue;
+      if (gTaken > 1 && !birdHidden(b)) continue;
       if (!n || gEnv.night() > .7f || gEnv.rain > .6f) {
         b.st = -1;
         continue;
@@ -50,6 +106,7 @@
       vec3 c = h[i < 10 ? 0 : i < 15 ? std::min(1, n - 1) : n - 1];
       if (b.st == 0 && len(b.p - me) < 30 && len(b.home - c) < 60) continue;
       b = Bird();
+      b.of = whose;
       b.home = b.p = b.tgt = roost(c);
       b.yaw = r.r(0, 6);
       b.t = r.r(0, 5);
@@ -57,7 +114,12 @@
     nestAt = me;
   }
   void flock(float dt) {
-    if (tick % 120 == 0 && (len(me - nestAt) > 34 || bird[0].st < 0)) nest();
+    if (gTaken > 1 && tick % 60 == 0) shareBirds();
+    for (const Seat &s : seats()) {
+      if (!(keepers >> s.no() & 1)) continue;
+      turnTo(s.no());
+      if ((tick + s.no() * 15) % 120 == 0 && (len(me - nestAt) > 34 || birdsMissing())) nest();
+    }
     bool scared = false;
     vec3 rise;
     vec3 loud;
@@ -70,6 +132,7 @@
     for (int i = 0; i < BIRD_N; i++) {
       Bird &b = bird[i];
       if (b.st < 0) continue;
+      if (gTaken > 1) turnTo(nearestSeat(b.p).no());  // `me` is whoever may scare it
       b.t -= dt;
       const float ds = len(b.p - me);
       if (b.scare > 0) b.scare -= dt;
@@ -146,12 +209,14 @@
             if (o.st == 0 && o.scare <= 0 && len(o.p - b.p) < 1.6f) o.scare = r.r(.06f, .35f);
         }
       } else {  // in the air: wheel around together, then glide back down
+        if (b.next >= 0) b.t = 2;  // it does not come down here again
         bool down = b.t < 0;
         if (down && b.t > -.1f && len(b.tgt - me) < 5 && spd > 1) b.t = 1.5f;
         float a = gTime * .55f + (i % 7) * .16f + b.home.x, rad = 9 + (i % 5) * .8f;
         vec3 tgt = down ? b.tgt + vec3{0, std::max(0.f, len(flat(b.tgt - b.p)) * .55f - .4f), 0}
                         : b.home + vec3{cosf(a) * rad, 8.5f + (i % 4) * .7f, sinf(a) * rad * .7f},
              to = tgt - b.p;
+        if (b.next >= 0) to = norm(flat(b.p - me)) * 20.f + vec3{0, 6, 0};
         float L = len(to), vm = down ? std::min(6.5f, L * 1.7f + .5f) : 7.f;
         b.v = damp(b.v, norm(to) * vm, down ? 3.2f : 1.5f, dt);
         if ((tick + i) % 5 == 0) {
@@ -176,6 +241,7 @@
         }
       }
     }
+    turnTo(0);
     if (scared) {
       const float p = r.r(.92f, 1.1f);
       if (fabsf(gTime - wingT) > .35f) {
