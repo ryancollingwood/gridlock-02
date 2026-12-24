@@ -8,6 +8,7 @@
 cd "$(dirname "$0")/.." || exit 1
 ref=${1:-HEAD}
 git rev-parse --verify --quiet "$ref^{commit}" >/dev/null || { echo "no such commit: $ref" >&2; exit 2; }
+. tests/lock.sh
 out=$PWD/tests/build/compare
 rm -rf "$out"
 mkdir -p "$out/old/tests"

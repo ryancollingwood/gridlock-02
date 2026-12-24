@@ -86,7 +86,7 @@ struct SelfS {
   vec3 aimAt;
   // Skater
   int st = 0, stance = 1, tow = -1, towCan = -1, mult = 0, bannerKind = 0;
-  long score = 0, best = 0;
+  Big score = 0, best = 0;
   bool vert = false, manual = false, charging = false, popped = false, combo = false;
   float fade = 1, shake = 0, bal = 0, mBal = 0, crouch = 0, bannerT = 9, base = 0, timer = 0;
   // his vehicle

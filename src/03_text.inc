@@ -101,7 +101,7 @@ struct Atlas {  // pages of a texture array. A UV's page is the whole part of it
   std::vector<CGContextRef> ctx;
   int cx = 4, cy = 4, rowH = 0;
   void turn() {
-    page.push_back((uint8_t *)mmap(nullptr, BYTES, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0));
+    page.push_back((uint8_t *)takePages(BYTES));
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
     ctx.push_back(CGBitmapContextCreate(page.back(), N, N, 8, N * 4, cs, kCGImageAlphaPremultipliedLast));
     CGColorSpaceRelease(cs);
@@ -148,7 +148,7 @@ struct Atlas {  // pages of a texture array. A UV's page is the whole part of it
       glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, (GLint)k, N, N, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
       glFinish();
       CGContextRelease(ctx[k]);
-      munmap(px, BYTES);
+      givePages(px, BYTES);
     }  // from the system and back to it: freed the usual way these pages would stay with the program
     glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);

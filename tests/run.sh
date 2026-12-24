@@ -4,6 +4,7 @@
 #   tests/run.sh asan       address and undefined-behaviour sanitizers
 #   tests/run.sh tsan       thread sanitizer
 cd "$(dirname "$0")" || exit 1
+. ./system.sh
 kind=${1:-release}
 case $kind in
   release) flags=(-O2) ;;
@@ -11,15 +12,14 @@ case $kind in
   tsan) flags=(-O1 -gline-tables-only -fsanitize=thread) ;;
   *) echo "usage: tests/run.sh [release|asan|tsan]" >&2; exit 2 ;;
 esac
-./ownership.py || exit 1
+$py ownership.py || exit 1
 ./headers.sh || exit 1
-./layers.py || exit 1
+$py layers.py || exit 1
+. ./lock.sh
 mkdir -p build
-bin=build/harness-$kind
+bin=build/harness-$kind$exe
 echo "building $bin"
-clang++ -std=c++17 "${flags[@]}" harness.cpp -o "$bin" \
-  -framework Cocoa -framework OpenGL -framework CoreText \
-  -framework CoreGraphics -framework AudioToolbox || exit 1
+clang++ -std=c++17 "${flags[@]}" harness.cpp -o "$bin" "${libs[@]}" || exit 1
 
 runs=("saves" "play 1 60" "play 2 60" "drive 3 90" "chase 4 90" "jobs 5 90" "audio 8 30"
   "saves 1 1 melbourne" "play 6 60 melbourne" "drive 7 90 melbourne" "chase 9 90 melbourne" "jobs 5 200 melbourne" "party 3 60 8" "party 4 60 8 melbourne"
@@ -29,6 +29,7 @@ runs=("saves" "play 1 60" "play 2 60" "drive 3 90" "chase 4 90" "jobs 5 90" "aud
 [ "$kind" = tsan ] && runs=("play 3 20" "chase 4 20" "audio 8 30" "party 3 20 8" "hunted 5 25 8" "crew 1 110" "race 1 230" "shops 1 30")
 pids=()
 for i in "${!runs[@]}"; do
+  while [ "$(jobs -rp | wc -l)" -ge "$most" ]; do wait -n; done
   # shellcheck disable=SC2086  # the words of a run are separate arguments
   "./$bin" ${runs[$i]} >"build/$kind-$i.log" 2>&1 &
   pids+=($!)

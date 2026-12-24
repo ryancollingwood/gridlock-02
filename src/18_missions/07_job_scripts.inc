@@ -51,7 +51,7 @@ void Missions::script(float dt) {
         }
         noGoal("Bank 800 points of tricks. Chain them for a multiplier");
         gSeat->dash.countName = "POINTS";
-        gSeat->dash.count = (int)(gSeat->sk8->score - (long)num[0]);
+        gSeat->dash.count = (int)(gSeat->sk8->score - (Big)num[0]);
         gSeat->dash.countMax = 800;
         if (gSeat->dash.count >= 800) {
           phone(C_MINA, "He stamped it! He stamped my HAND, but it counts!", 1);

@@ -34,6 +34,38 @@ struct Addr {
     return port > 0 && port < 65536 && inet_pton(AF_INET, s.substr(0, c).c_str(), &o.a.sin_addr) == 1;
   }
 };
+#ifdef _WIN32
+static void hangUp(int fd) { closesocket((SOCKET)fd); }
+static bool quietly(int fd) {
+  u_long on = 1;
+  SetHandleInformation((HANDLE)(uintptr_t)(unsigned)fd, HANDLE_FLAG_INHERIT, 0);  // the game starts itself again to change cities
+  return !ioctlsocket((SOCKET)fd, FIONBIO, &on);
+}
+// This computer's addresses, for the host to read out.
+static std::vector<Addr> myAddrs() {
+  std::vector<Addr> o;
+  std::vector<uint64_t> room(2048);
+  auto *l = (IP_ADAPTER_ADDRESSES *)room.data();
+  ULONG n = (ULONG)(room.size() * 8);
+  const ULONG skip = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+  ULONG e = GetAdaptersAddresses(AF_INET, skip, nullptr, l, &n);
+  if (e == ERROR_BUFFER_OVERFLOW) {
+    room.resize(n / 8 + 1);
+    l = (IP_ADAPTER_ADDRESSES *)room.data();
+    e = GetAdaptersAddresses(AF_INET, skip, nullptr, l, &n);
+  }
+  if (e != NO_ERROR) return o;
+  for (; l; l = l->Next)
+    if (l->OperStatus == IfOperStatusUp && l->IfType != IF_TYPE_SOFTWARE_LOOPBACK)
+      for (auto *q = l->FirstUnicastAddress; q; q = q->Next) {
+        Addr a;
+        a.a = *(const sockaddr_in *)q->Address.lpSockaddr;
+        if (a.ip() >> 16 != 0xa9fe) o.push_back(a);
+      }
+  return o;
+}
+#else
+static void hangUp(int fd) { ::close(fd); }
 static bool quietly(int fd) {
   const int on = 1;
   setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
@@ -54,6 +86,7 @@ static std::vector<Addr> myAddrs() {
   freeifaddrs(l);
   return o;
 }
+#endif
 
 struct Udp {
   static const int MOST = 1200;  // bytes in a packet: more would be cut into pieces on the way
@@ -73,13 +106,18 @@ struct Udp {
     if (everyone) setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &on, sizeof on);
     setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &room, sizeof room);
     setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &room, sizeof room);
+#ifdef _WIN32
+    BOOL tell = FALSE;  // else a guest who has gone makes the next recvfrom fail, whoever that is from
+    DWORD none = 0;
+    WSAIoctl((SOCKET)fd, SIO_UDP_CONNRESET, &tell, sizeof tell, nullptr, 0, &none, nullptr, nullptr);
+#endif
     const Addr a(INADDR_ANY, port);
     if (quietly(fd) && !bind(fd, (const sockaddr *)&a.a, sizeof a.a)) return true;
     shut();
     return false;
   }
   void shut() {
-    if (fd >= 0) ::close(fd);
+    if (fd >= 0) hangUp(fd);
     fd = -1;
     late.clear();
   }
@@ -122,7 +160,7 @@ struct Tcp {
   Tcp(const Tcp &) = delete;
   ~Tcp() { shut(); }
   void shut() {
-    if (fd >= 0) ::close(fd);
+    if (fd >= 0) hangUp(fd);
     fd = -1;
     lost = true;
   }
@@ -220,7 +258,7 @@ struct Door {
   int fd = -1;
   ~Door() { shut(); }
   void shut() {
-    if (fd >= 0) ::close(fd);
+    if (fd >= 0) hangUp(fd);
     fd = -1;
   }
   bool open(int port) {
@@ -228,7 +266,11 @@ struct Door {
     fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) return false;
     const int on = 1;
+#ifdef _WIN32
+    setsockopt(fd, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, &on, sizeof on);  // there the other word would let a second game in at the same door
+#else
     setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
+#endif
     const Addr a(INADDR_ANY, port);
     if (quietly(fd) && !bind(fd, (const sockaddr *)&a.a, sizeof a.a) && !listen(fd, 8)) return true;
     shut();

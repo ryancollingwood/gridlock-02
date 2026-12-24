@@ -45,11 +45,11 @@ The order that wastes least work would be other systems, then levels, then multi
 
 | Apple-specific code | Approximate lines | Replacement |
 | --- | --- | --- |
-| Drawing signs and lettering (Core Graphics, Core Text) | 200 | PlutoVG looks suitable, behind `Paint`; not tried yet |
+| Drawing signs and lettering (Core Graphics, Core Text) | 200 | Windows: **done**, `src/platform/lettering_windows.inc`, with GDI+, DirectWrite and the fonts of Windows. For Linux PlutoVG looks suitable; not tried yet |
 | Window, menus and input (Cocoa) | 500 | SDL 3: **done**, `src/platform/sdl.inc` |
 | Sound output (Core Audio) | 40 | SDL 3: **done**, `src/platform/sdl.inc` |
-| Sockets | 240, mostly the same on Linux | Small changes for Linux, Winsock for Windows |
-| Files, home folder and random numbers | 14 | Standard C++ or SDL |
+| Sockets | 240, mostly the same on Linux | Windows: **done**, `src/net/00_winsock.inc`. Small changes for Linux |
+| Files, home folder and random numbers | 14 | Windows: **done**, `src/platform/system.inc` |
 
 These figures were corrected on 2026-12-24; the first estimate was about 320 lines in all. The Cocoa version stays the default, because it needs nothing installed. A Rust version would need the same replacements **and** a rewrite of the other 99%.
 

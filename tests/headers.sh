@@ -8,7 +8,7 @@ check() {  # <header> <what may be included: names in src/, separated by |>
     echo "$h: does not compile alone"
     return 1
   fi
-  files=$(clang++ -std=c++17 -M -x c++ "$h" 2>/dev/null | tr ' ' '\n' | grep -E '^src/|\.framework/' | grep -vE "^src/($2)(\.h$|/)" | sort -u)
+  files=$(clang++ -std=c++17 -M -x c++ "$h" 2>/dev/null | tr ' \\' '\n/' | grep -E '^src/|\.framework/' | grep -vE "^src/($2)(\.h$|/)" | sort -u)
   [ -z "$files" ] && return 0
   echo "$h: must not include:"
   echo "$files" | head -n 5
