@@ -8,8 +8,10 @@
 //     platform/sdl.inc      SDL 3, with -DGRIDLOCK_SDL
 //     platform/restart.inc  starting the program again; for both
 //
-//     Lettering, saves, sockets and random numbers still speak to the system
-//     themselves: see docs/REARCHITECTURE.md.
+//     gridlock.cpp adds system.inc (files, chance, memory), and on Windows
+//     gl_windows.inc (OpenGL) and lettering_windows.inc (signs and words).
+//     Sockets are in net/. On a Mac lettering speaks to the system itself: see
+//     docs/REARCHITECTURE.md.
 // ============================================================================
 #pragma once
 

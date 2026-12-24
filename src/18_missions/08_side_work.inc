@@ -439,7 +439,7 @@ void Missions::tricks(float dt) {
     gSeat->sk8->recent.clear();
   }
   num[0] -= dt;
-  long got = gSeat->sk8->score - (long)num[1];
+  Big got = gSeat->sk8->score - (Big)num[1];
   bool open_ = gSeat->sk8->cb.on;
   gSeat->dash.timer = std::max(0.f, num[0]);
   gSeat->dash.countName = "POINTS";

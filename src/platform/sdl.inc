@@ -74,6 +74,9 @@ void Desk::open(DeskOwner *o, const char *title) {
   owner = o;
   auto fail = [](const char *what) {
     fprintf(stderr, "%s: %s\n", what, SDL_GetError());
+#ifdef _WIN32
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, what, SDL_GetError(), nullptr);  // started with a click it has no terminal
+#endif
     exit(1);
   };
   SDL_SetMainReady();
@@ -96,6 +99,12 @@ void Desk::open(DeskOwner *o, const char *title) {
   if (!sdl::win) fail("No window");
   SDL_SetWindowMinimumSize(sdl::win, 640, 360);
   if (!SDL_GL_CreateContext(sdl::win)) fail("OpenGL 4.1 is not available");
+#ifdef _WIN32
+  if (const char *f = loadGL()) {
+    SDL_SetError("%s is missing", f);
+    fail("OpenGL 4.1 is not complete");
+  }
+#endif
 #ifdef __APPLE__
   SDL_GL_SetSwapInterval(0);  // here SDL would wait for a beat that a sleeping or locked screen never gives, and everybody in the city with it; Pacer keeps time
 #else

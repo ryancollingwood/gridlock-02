@@ -65,7 +65,7 @@ struct TrickRec {
   bool valid = false, bail = false;
   long t0 = 0, t1 = 0;
   std::string title;
-  long pts = 0;
+  Big pts = 0;
   struct Ev {
     long t;
     int type;
@@ -118,7 +118,7 @@ struct Skater {
   std::vector<Safe> trail;
   float safeT = 0, resetT = 9;  // recent spots on open ground, newest last
   Combo cb;
-  long score = 0, best = 0, shown = 0;
+  Big score = 0, best = 0, shown = 0;
   std::vector<Popup> pops;
   std::string banner;
   float bannerT = 9;
@@ -180,7 +180,7 @@ struct Skater {
   }
   void bank() {
     if (!cb.on) return;
-    long v = (long)cb.base * std::max(1, cb.mult);
+    Big v = (Big)cb.base * std::max(1, cb.mult);
     score += v;
     best = std::max(best, v);
     int m = cb.mult;
@@ -189,7 +189,7 @@ struct Skater {
     last.pts = rec.pts = v;
     if (v >= 100) {
       const char *w = v >= 20000 ? "LEGENDARY!  " : v >= 8000 ? "UNREAL!  " : v >= 2500 ? "SICK!  " : v >= 900 ? "SOLID!  " : v >= 300 ? "NICE!  " : "";
-      banner = m > 1 ? fmt("%s%s x %d = %s", w, commas((long)cb.base).c_str(), m, commas(v).c_str()) : fmt("%s+%s", w, commas(v).c_str());
+      banner = m > 1 ? fmt("%s%s x %d = %s", w, commas((Big)cb.base).c_str(), m, commas(v).c_str()) : fmt("%s+%s", w, commas(v).c_str());
       bannerT = 0;
       bannerKind = v >= 2500 ? 2 : 1;
     }
@@ -207,7 +207,7 @@ struct Skater {
     rec.bail = bail;
     rec.title = comboTitle();
     if (rec.title.empty()) rec.title = why;
-    rec.pts = (long)cb.base * std::max(1, cb.mult);
+    rec.pts = (Big)cb.base * std::max(1, cb.mult);
     last = rec;
   }
 

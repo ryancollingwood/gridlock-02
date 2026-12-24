@@ -9,7 +9,7 @@ struct Tally {  // since the game was started
   double way[4] = {};
   int stolen = 0, crashes = 0, wrecks = 0, busts = 0, wipes = 0;
   float air = 0, top = 0;
-  long earned = 0, cashWas = 40;
+  Big earned = 0, cashWas = 40;
   double secs = 0;
   float airT = 0;
   vec3 last;
@@ -279,7 +279,7 @@ struct Front {
     }
     if (netRead) return;
     netRead = true;
-    if (FILE *f = fopen((saves.dir + "/multiplayer.txt").c_str(), "rb")) {
+    if (FILE *f = disk::read(saves.dir + "/multiplayer.txt")) {
       char b[128] = {};
       const std::string s(b, fread(b, 1, sizeof b - 1, f));
       fclose(f);

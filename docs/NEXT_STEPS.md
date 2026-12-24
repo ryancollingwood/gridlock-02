@@ -118,7 +118,9 @@ City-specific facts are spread over:
 
 ### Other operating systems
 
-Window, keys, mouse, clock and sound output are behind `src/platform.h`, with one version for Cocoa and one for SDL 3. Outside it, direct use of macOS is limited to `03_text.inc` (lettering and drawing), `19_ink.inc` (type for the screen), the icon in `24_game.inc`, `22_saves.inc` (home folder), `net/03_sockets.inc` (sockets), `arc4random` in `22a_session/` and `23_front.inc`, and a few drawing calls in `04a_vehicle_printing.inc` and five painting parts of `05_world/`.
+Window, keys, mouse, clock and sound output are behind `src/platform.h`, with one version for Cocoa and one for SDL 3. Files, memory and random numbers are in `src/platform/system.inc`, sockets in `src/net/`; both know Windows too. Outside them, direct use of macOS is limited to `03_text.inc` (lettering and drawing), `19_ink.inc` (type for the screen), the icon in `24_game.inc`, and a few drawing calls in `04a_vehicle_printing.inc` and five painting parts of `05_world/`.
+
+The game runs on Windows with SDL 3. `src/platform/lettering_windows.inc` gives it the drawing and lettering functions of macOS that it uses. **Linux is what is missing**: lettering, and small changes to files and sockets.
 
 **For now:** do not add macOS calls anywhere else. Draw through `Paint`. `Mixer::render` already takes plain buffers; keep it that way.
 

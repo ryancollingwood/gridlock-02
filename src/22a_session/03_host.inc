@@ -127,7 +127,7 @@ struct Host {
     Addr from;
     for (int f; (f = door.knock(from)) >= 0;) {
       if (!from.home() || peers.size() >= SEATS + 4) {  // only people in the same house
-        ::close(f);
+        hangUp(f);
         continue;
       }
       peers.emplace_back(new Peer);

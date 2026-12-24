@@ -109,7 +109,7 @@ static void stuntStep(float dt) {
   }
   gSeat->sk8->onBike = b && (b->man || b->burn > .5f || b->slideD > 6);
   if (gSeat->sk8->cb.on && !busy && (gSeat->sk8->cb.timer -= dt) <= 0) {
-    long v = (long)gSeat->sk8->cb.base * std::max(1, gSeat->sk8->cb.mult);
+    Big v = (Big)gSeat->sk8->cb.base * std::max(1, gSeat->sk8->cb.mult);
     int m = gSeat->sk8->cb.mult;
     gSeat->sk8->bank();
     gSeat->sk8->rec.valid = false;
