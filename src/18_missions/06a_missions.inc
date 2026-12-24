@@ -18,6 +18,7 @@ struct Missions : JobTools {
     float rangT = -9, restT = 0;  // restT: so long he is offered nothing
     int failed = -1, quest = 0;   // the job that he may try again, and which quest it was
     float failT = 0;
+    float giftT = 0;  // so long he has been told that this car is good for a shift
     int soon = -1;  // the job that he is about to begin by himself, and for how long its streets have been loading
     float soonT = 0;
   } worker[SEATS];
@@ -139,7 +140,7 @@ struct Missions : JobTools {
   // ---- what is on offer while nothing is running ----
   CastMember host[DEF_N];
   uint32_t told = 0;
-  float callT = 0, awake = -1, bell = 0, rangT = -9, giftT = 0;
+  float callT = 0, awake = -1, bell = 0, rangT = -9;
   Slot gift;
   bool giftGone = false;
   int bought = 0, garage = VK_SPORT;
@@ -151,10 +152,13 @@ struct Missions : JobTools {
   int dawn = 24;
   std::vector<int> wanted;
   float best = 0;
-  uint32_t beaten = 0, raced = 0;
+  uint32_t raced = 0;
   void offers(float dt);
   void ask(int m, const char *name);
   void idle(float dt);
+  bool spot(vec3 p, unsigned col, int icon, const char *name, const std::string &what, bool ok, const char *need_, float R = 3.2f);
+  void personal(float dt);
+  void personalForAll(float dt);
   void before(float dt);
   void pager(float dt);
   void home(float dt);

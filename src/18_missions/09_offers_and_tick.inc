@@ -71,11 +71,70 @@ void Missions::offers(float dt) {
     }
   }
 }
+// Somewhere to stand for whoever wants to begin something. True when he does.
+bool Missions::spot(vec3 p, unsigned col, int icon, const char *name, const std::string &what, bool ok, const char *need_, float R) {
+  gSeat->dash.blip(p, col, icon, false, name);
+  if (len2(flat(p - gSeat->hero.p)) > 110 * 110) return false;
+  vec3 q = onLand(p);
+  beacons.add(q, 1, col, false);
+  if (!near2(q, gSeat->hero.p, R, 3) || my().restT > 0) return false;
+  if (!ok) {
+    gSeat->dash.hint(std::string(name) + ": " + need_, .2f);
+    return false;
+  }
+  gSeat->dash.hint("E: " + what, .2f);
+  if (!gSeat->keys.act) return false;
+  gSeat->keys.act = false;
+  return true;
+}
+// What one player does alone: skate spots and shifts. He asks nobody, and begins at once.
+void Missions::personal(float dt) {
+  Vehicle *c = mine();
+  const bool several = gTaken > 1, wanted_ = several && gSeat->hero.heat > 0;
+  if (several && (invitation.m >= 0 || my().soon >= 0 || gSeat->hero.dead || gSeat->hero.busted)) {  // there is something else for him to decide
+    for (int i = 0; i < SPOTS.n(); i++) gSeat->dash.blip(SPOTS[i].p, 0xff8ad0, BI_SKATE, false, SPOTS[i].name);
+    return;
+  }
+  auto his = [](Job &j) -> Job & {
+    j.crew = 1u << gSeat->no(), j.boss = gSeat->no(), j.shared = false;
+    return j;
+  };
+  for (int i = 0; i < SPOTS.n(); i++)
+    if (spot(SPOTS[i].p, 0xff8ad0, BI_SKATE, SPOTS[i].name, fmt("%s, %s points", SPOTS[i].name, commas(SPOTS[i].score).c_str()),
+             !wanted_ && (gSeat->hero.mode == PM_BOARD || (c && c->kind == VK_BMX)), wanted_ ? "lose the police first" : "bring the board (G) or a BMX",
+             2.2f)) {
+      his(vacant()).sideBegin(TRICKS, i);
+      return;
+    }
+  if (gTaken > 1) return;  // shifts are for one player: with several there are none yet
+  if (c && (c->kind == VK_CAB || c->kind == VK_POLICE) && !c->wrecked && my().restT <= 0) {
+    float &giftT = my().giftT;
+    giftT = giftT < 0 ? 0 : giftT + dt;
+    if (giftT < 7) gSeat->dash.hint(c->kind == VK_CAB ? "E: start a taxi shift" : "E: answer police calls", .2f);
+    if (gSeat->keys.act) {
+      gSeat->keys.act = false;
+      job.sideBegin(c->kind == VK_CAB ? TAXI : VIGIL);
+      if (job.cur == VIGIL) job.level = 0;
+      return;
+    }
+  } else
+    my().giftT = -1;
+}
+void Missions::personalForAll(float dt) {
+  const uint32_t idle_ = idlers();
+  for (Seat &s : seats()) {
+    if (!(idle_ >> s.no() & 1)) continue;
+    const Turn turn(s);
+    beacons.who = 1u << s.no();
+    personal(dt);
+  }
+  beacons.who = idlers();
+}
 void Missions::idle(float dt) {
-  const bool alone = gTaken == 1;  // tricks and shifts are for one player: with several there are none yet
+  const bool alone = gTaken == 1;
   offers(dt);
-  if (jobOf(*gSeat)) {  // what follows is for the first player only, apart from the races
-    if (!alone) raceOffers();
+  if (jobOf(*gSeat)) {  // what follows is for the first player only, apart from the races and what everybody does alone
+    if (!alone) raceOffers(), personalForAll(dt);
     return;
   }
   if (alone && !melbourne() && gStory && awake > 2.2f && !(done & 1) && !(told & 1)) {
@@ -84,21 +143,6 @@ void Missions::idle(float dt) {
     return;
   }
   yard();
-  auto spot = [&](vec3 p, unsigned col, int icon, const char *name, const std::string &what, bool ok, const char *need_, float R = 3.2f) {
-    gSeat->dash.blip(p, col, icon, false, name);
-    if (len2(flat(p - gSeat->hero.p)) > 110 * 110) return false;
-    vec3 q = onLand(p);
-    beacons.add(q, 1, col, false);
-    if (!near2(q, gSeat->hero.p, R, 3) || my().restT > 0) return false;
-    if (!ok) {
-      gSeat->dash.hint(std::string(name) + ": " + need_, .2f);
-      return false;
-    }
-    gSeat->dash.hint("E: " + what, .2f);
-    if (!gSeat->keys.act) return false;
-    gSeat->keys.act = false;
-    return true;
-  };
   Vehicle *c = mine();
   if ((done & 2) && alone)
     for (int i = 0; i < RACE_N; i++) {
@@ -130,6 +174,7 @@ void Missions::idle(float dt) {
   }
   if (!alone) {
     raceOffers();
+    personalForAll(dt);
     return;
   }
   if (!melbourne() && spot(LAP_AT, 0xff8a4a, BI_JOB, "THE PIT", best > 0 ? fmt("one lap (best %.2f)", best) : "one lap against the clock", c && c->s().cls != VC_CAR,
@@ -137,23 +182,7 @@ void Missions::idle(float dt) {
     job.sideBegin(CROSS);
     return;
   }
-  for (int i = 0; i < SPOTS.n(); i++)
-    if (spot(SPOTS[i].p, 0xff8ad0, BI_SKATE, SPOTS[i].name, fmt("%s, %s points", SPOTS[i].name, commas(SPOTS[i].score).c_str()),
-             gSeat->hero.mode == PM_BOARD || (c && c->kind == VK_BMX), "bring the board (G) or a BMX", 2.2f)) {
-      job.sideBegin(TRICKS, i);
-      return;
-    }
-  if (c && (c->kind == VK_CAB || c->kind == VK_POLICE) && !c->wrecked && my().restT <= 0) {
-    giftT = giftT < 0 ? 0 : giftT + dt;
-    if (giftT < 7) gSeat->dash.hint(c->kind == VK_CAB ? "E: start a taxi shift" : "E: answer police calls", .2f);
-    if (gSeat->keys.act) {
-      gSeat->keys.act = false;
-      job.sideBegin(c->kind == VK_CAB ? TAXI : VIGIL);
-      if (job.cur == VIGIL) job.level = 0;
-      return;
-    }
-  } else
-    giftT = -1;
+  personal(dt);
 }
 
 void Missions::before(float dt) {

@@ -3,8 +3,8 @@
 // when all places are taken, those who have accepted are taken to where it starts. Whoever is wanted has to lose the police first: he can neither propose nor
 // accept, and an acceptance is void once he is wanted.
 // One job at a time is shared by several. Beside it everybody else may have one to himself: because nobody else has accepted, or because the others in it were
-// killed, were arrested or have left the city. Those who are alone in theirs are asked to join the next one, too, and give up their own if they do. While a shared
-// job runs nobody is asked: whoever has nothing to do begins the next one by himself, at once.
+// killed, were arrested or have left the city. Those who are alone in theirs are asked to join the next one, too, and give up their own if they do. While
+// a shared job runs nobody is asked: whoever has nothing to do begins the next one by himself, at once.
 void Missions::ask(int m, const char *name) {
   if (gSeat->hero.heat > 0) {
     gSeat->dash.hint("Lose the police first. Nobody works with that behind him", .3f);

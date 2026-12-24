@@ -433,12 +433,12 @@ void Job::tricks(float dt) {
   noGoal("Skate or ride: bank the points before the time is up");
   beacons.add(onLand(d.p), .6f, 0xff8ad0, false);
   if (got >= d.score) {
-    bool first = !(missions.beaten >> cnt & 1);
-    missions.beaten |= 1u << cnt;
+    bool first = !(places.my().beaten >> cnt & 1);
+    places.my().beaten |= 1u << cnt;
     long p = first ? d.pay : d.pay / 4;
     places.pay(p);
-    gSeat->dash.say("SPOT CLEARED", fmt("%s  %d/%d  $%s", d.name, __builtin_popcount(missions.beaten), SPOTS.n(), commas(p).c_str()), 0xff8ad0, 4);
-    if (first && __builtin_popcount(missions.beaten) == SPOTS.n()) places.pay(5000, melbourne() ? "Every spot in town" : "Every spot in two states");
+    gSeat->dash.say("SPOT CLEARED", fmt("%s  %d/%d  $%s", d.name, __builtin_popcount(places.my().beaten), SPOTS.n(), commas(p).c_str()), 0xff8ad0, 4);
+    if (first && __builtin_popcount(places.my().beaten) == SPOTS.n()) places.pay(5000, melbourne() ? "Every spot in town" : "Every spot in two states");
     snd.play(SX_CHEER, .8f);
     quit("");
   } else if (len(flat(gSeat->hero.p - d.p)) > d.r)
