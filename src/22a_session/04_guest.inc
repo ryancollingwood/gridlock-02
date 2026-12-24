@@ -71,6 +71,7 @@ struct Guest {
   Hist<TramS> tram[TRAM_N];
   Hist<RoadS> road[1000];
   Hist<CastS> cast[24];
+  Hist<CoinS> coin[Places::COINS];
   std::vector<float> lag = std::vector<float>(SLOTS);
   uint32_t bentGen[VEH_MAX + DEB_N] = {};
   bool bent[VEH_MAX + DEB_N] = {};
@@ -114,6 +115,8 @@ struct Guest {
     std::copy(d.ammo, d.ammo + WP_N, h.ammo);
     h.score = d.score;
     h.best = d.combo;
+    h.tapes = (uint64_t)d.tapes;
+    h.jumps = (uint64_t)d.jumps;
     line.say(MSG_HELLO, packed(h));
   }
   void end(const std::string &because) {
@@ -145,6 +148,7 @@ struct Guest {
     fx.marked = 0;
     fx.live = -1;
     beacons.list.clear();
+    places.coins.clear();
     label.assign(1, "");
     gSeat->dash.blips.clear();
     gSeat->dash.clearJob();
@@ -269,6 +273,7 @@ struct Guest {
       case ST_CAST:
         if (i < ACTS + HOSTS) hold(cast[i], t, p, n, [](CastS &q) { return q.on = true; });
         break;
+      case ST_COIN: return hold(coin[i], t, p, n, [](CoinS &q) { return q.on = true; });
     }
   }
   template <class T>
@@ -443,6 +448,12 @@ struct Guest {
       see(ST_CAST, i, cast[i], q, [](const CastS &x) { return x.p; });
       CastMember &m = castOf(i);
       m.on = q.on, m.who = q.who, m.p = q.p, m.yaw = q.yaw, m.sp = q.sp, m.ph = q.ph;
+    }
+    places.coins.clear();
+    for (int i = 0; i < Places::COINS; i++) {
+      CoinS q;
+      see(ST_COIN, i, coin[i], q, [](const CoinS &x) { return x.p; });
+      if (q.on) places.coins.push_back({q.p, {0, 0, 0}, 0, q.t, i});
     }
     lists(s, me, dt);
     happen(t);

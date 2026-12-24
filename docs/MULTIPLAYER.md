@@ -2,7 +2,7 @@
 
 The plan for 8 or more people in one shared city: free roam first, then races and contests, fighting, and jobs together. Decided with the repository owner on 2026-12-23.
 
-**Where it stands:** milestone 1 is done: everything that belongs to a player is in a `Seat`. Alone, the game plays as before. Melbourne is merged. Up to eight players share one city over the home network, each with traffic, people and police of their own, and can race and do jobs together. Of milestone 2, the places (pickups, paint shops) are open; of milestone 3, playing on two real Macs.
+**Where it stands:** milestone 1 is done: everything that belongs to a player is in a `Seat`. Alone, the game plays as before. Melbourne is merged. Up to eight players share one city over the home network, each with traffic, people and police of their own, and can race and do jobs together. They also share pickups and paint shops. A game between two real Macs has worked; a long one has not been tried.
 
 ## Decisions
 
@@ -74,7 +74,7 @@ Each one leaves a working game.
 - [x] Hidden state: the skater's `Rig`, the combo on a bike, the last safe place, how long since a car struck him
 - [x] Which player: `DR_PLAYER` and `PED_HERO` are the first of a range
 
-**Still about one player:** `Places` (the landlady, the paint shop, unique jumps), `Missions`, the snapshot, the cameras and the statistics in `Front`.
+**Still about one player:** `Missions`, the snapshot, the cameras and the statistics in `Front`.
 
 **Done when** all scenes compare as identical.
 
@@ -87,7 +87,8 @@ Each one leaves a working game.
    - [x] Crowd. `Life` keeps a `Circle` for each player. Everybody deals with the nearest player; players who stand together share one crowd.
    - [x] `unseen()` and the other questions about sight ask everybody.
    - [x] Police. `Police::hunt` keeps what is known about each player: where he was last seen, the search, the reports. Every officer, car and helicopter has a `prey` and acts during that player's turn, so `gSeat` is the one he is after and `his()` what is known about him.
-   - [ ] Places (pickups, paint shops, stalls), pigeons and debris still know only the first player.
+   - [x] Places. What lies about, dropped money and the paint shops are shared: what one player takes is gone for all until it comes back. `Places::visitor` keeps what belongs to each: tapes, unique jumps, the paint job he is in, bonuses for damage. `harness shops` tries it.
+   - [ ] Pigeons and debris still know only the first player.
 4. [x] Limits. The lists have a fixed length, and `vehicleSlots()`, `personSlots()`, `figureSlots()` and `Traffic::agents()` say how much of them is in use: for one player as before, and more for each other one. With eight: 156 vehicles, 156 passers-by, 600 distant figures and 980 drivers. More than 999 drivers need other numbers in `Traffic::Ob::who`.
 5. [x] Each player has their own wanted level. The whole city has 14 police cars for one player and two more for each other one, up to 28, and shares them among those who are wanted. There is one helicopter. `harness hunted <seed> <seconds> <players>` tries it.
 
@@ -106,7 +107,7 @@ Before the limits were raised, a driver in New York had 21 to 25 cars and 6 to 1
 
 ### 3. Free roam between Macs (large)
 
-It works between programs on one Mac. **Open: playing on two real Macs.** Races and shared jobs go over the network too.
+It works between two real Macs. **Open: playing for longer, and judging how driving feels.** Races and shared jobs go over the network too.
 
 **To play:** MULTIPLAYER on the title or in the pause menu. One player opens a city; the others see it in the list, or type the address that the host's page shows. Everybody needs the same version. A guest whose game shows the other city is sent there first.
 
@@ -126,7 +127,7 @@ It works between programs on one Mac. **Open: playing on two real Macs.** Races 
 - **To send something new,** add it to a struct that has a `pass`, with its limits, and raise `NET_VERSION`.
 - **Leaving.** The city of a guest's own computer is gone while he visits, so his program starts again afterwards, with `--note` to say why. `--join <address>` joins at once.
 - **Pausing** only opens the menu. Replays and sleeping are off. Time and weather are the host's.
-- **Saving.** Guests keep money, weapons, armour and trick scores, saved every five seconds or so on their own Mac. Jobs done count for the host.
+- **Saving.** Guests keep money, weapons, armour, trick scores, tapes and unique jumps, saved every five seconds or so on their own Mac. Jobs done count for the host.
 - **In the background** host and guest go on without drawing.
 
 **Safety.** Only addresses of a home network are let in or called. There is no password: anybody in the same network can join an open city. Nothing is encrypted. Every value is checked, and `harness rubbish` feeds damaged messages to both sides under the memory checker.
@@ -142,7 +143,6 @@ It works between programs on one Mac. **Open: playing on two real Macs.** Races 
 Open:
 
 - [ ] Two real Macs over Wi-Fi for 30 minutes. Does driving feel right? If not, first show less late (`Clock`), then predict walking and skating on the guest.
-- [ ] Guests cannot pick things up or use paint shops, and do not see them: see milestone 2.
 - [ ] Chat.
 
 **Then stop and play**, before the port and the other modes.

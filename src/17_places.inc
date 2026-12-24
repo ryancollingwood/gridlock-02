@@ -322,30 +322,18 @@ static const Both<Jump> JUMPS(JUMPS_NY, JUMPS_MEL);
 static const int JUMP_N = sizeof JUMPS_NY / sizeof *JUMPS_NY;  // the most that a city has
 static_assert(JUMP_N >= (int)(sizeof JUMPS_MEL / sizeof *JUMPS_MEL), "a jump has no place to be remembered");
 
-struct Places {
-  float back[PICK_N] = {};
+// What the places know about one player. The tapes and jumps he has found are his own: he brings them along and takes them home.
+struct Visitor {
   bool tape[TAPE_N] = {};
   int tapes = 0;
   bool jump[JUMP_N] = {};
   int jumps = 0;
-  float clock = 0;
-  struct Coin {
-    vec3 p, v;
-    long amt;
-    float t;
-  };
-  std::vector<Coin> coins;
-  Rng r{1977};
-  // the spray shop at work, and the dip to black that hides what must not be seen
+  // the spray shop at work
   int spray = -1;
   float sprayT = 0;
   uint32_t sprayed = 0;
-  bool freebie = false;
-  float dipT = -1;
-  std::function<void()> dipDo;
-  int dipFor = 0;  // seat number of whoever it is done to; the screen goes dark only for the first
-  long spent = 0, earned = 0;
   int hues = 0;
+  long spent = 0, earned = 0;
   // the jump he is in the middle of
   int fly = -1;
   float airT = 0, landT = -1;
@@ -359,6 +347,44 @@ struct Places {
   float rageT = 0;
   int rage = 0;
   long rageSum = 0;
+
+  uint64_t tapeBits() const {
+    uint64_t k = 0;
+    for (int i = 0; i < TAPE_N; i++) k |= (uint64_t)tape[i] << i;
+    return k;
+  }
+  uint64_t jumpBits() const {
+    uint64_t k = 0;
+    for (int i = 0; i < JUMP_N; i++) k |= (uint64_t)jump[i] << i;
+    return k;
+  }
+  void found(uint64_t t, uint64_t j) {  // these and no others
+    tapes = jumps = 0;
+    for (int i = 0; i < TAPE_N; i++) tapes += tape[i] = t >> i & 1;
+    for (int i = 0; i < JUMP_N; i++) jumps += jump[i] = j >> i & 1;
+  }
+};
+struct Places {
+  static const int COINS = 60;
+  // for everybody: what somebody has taken is gone for the others too
+  float back[PICK_N] = {};
+  struct Coin {
+    vec3 p, v;
+    long amt;
+    float t;
+    int slot;  // 0 .. COINS-1, a different one for each
+  };
+  std::vector<Coin> coins;
+  float shut[SPRAY_N] = {};  // the shutter of each spray shop, 1: closed
+  Rng r{1977};
+  uint32_t freebie = 0;  // whose next paint is paid for, a bit for each seat
+  // the dip to black that hides what must not be seen
+  float dipT = -1;
+  std::function<void()> dipDo;
+  int dipFor = 0;  // seat number of whoever it is done to; only his screen goes dark
+  Visitor visitor[SEATS];
+  Visitor &my() { return visitor[gSeat->no()]; }  // of the player whose turn it is
+  const Visitor &my() const { return visitor[gSeat->no()]; }
 
   static void solid(vec3 c, vec3 h, float yaw, bool ramp = false) {
     W.add(ramp ? makeSolid(SOL_WEDGE, c, h, yaw, c.y - 1.5f, c.y, c.y + h.y, SF_WOOD)
@@ -381,7 +407,7 @@ struct Places {
   // ---- money, and what it says about it ----
   void pay(long d, const char *why = nullptr) {
     gSeat->hero.earn(d);
-    if (gSeat->front()) earned += d;
+    my().earned += d;
     gEvents.push(EV_CASH, gSeat->hero.p, (float)d, -1, gSeat->driver());
     snd.play(SX_CASH, .7f);
     if (why) gSeat->dash.say("$" + commas(d), why, 0x7af08a, 2.4f);
@@ -393,7 +419,7 @@ struct Places {
       return false;
     }
     gSeat->hero.spend(d);
-    spent += d;
+    my().spent += d;
     snd.play(SX_CASH, .6f);
     return true;
   }
@@ -404,8 +430,8 @@ struct Places {
       dipFor = gSeat->no();
     }
   }
-  float dark() const { return dipT < 0 || dipFor ? 0 : dipT < .5f ? smooth(0, .4f, dipT) : 1 - smooth(.55f, 1.05f, dipT); }
-  bool busy() const { return spray >= 0 || (dipT >= 0 && dipT < .6f && !dipFor); }  // nobody drives just now
+  float dark() const { return dipT < 0 || dipFor != gSeat->no() ? 0 : dipT < .5f ? smooth(0, .4f, dipT) : 1 - smooth(.55f, 1.05f, dipT); }
+  bool busy() const { return my().spray >= 0 || (dipT >= 0 && dipT < .6f && dipFor == gSeat->no()); }  // he does not drive just now
 
   static void mend(Vehicle &c) {
     c.health = 1;
@@ -420,26 +446,34 @@ struct Places {
     memset(c.set, 0, sizeof c.set);
     memset(c.toe, 0, sizeof c.toe);
   }
+  // Whether c has just been painted: by whoever drives it now, or by somebody who still stands there.
+  bool paintedHere(const Vehicle &c, const Booth &s) const {
+    if (my().sprayed == c.gen) return true;
+    for (const Seat &o : seats())
+      if (visitor[o.no()].sprayed == c.gen && len(flat(s.p - o.hero.p)) < 9) return true;
+    return false;
+  }
   void sprayStep(float dt) {
+    Visitor &m = my();
     static const struct {
       const char *n;
       unsigned c;
     } hue[] = {{"SALMON REGRET", 0xf08a80}, {"MUSTARD ALIBI", 0xd8a21a},    {"MINT CONDITION", 0x7ad8b0}, {"PLAUSIBLE BLUE", 0x3a6ad0},
                {"GETAWAY GRAY", 0x8a9096},  {"PURPLE TESTIMONY", 0x7a4ab8}, {"HEARING ORANGE", 0xe8641a}, {"BACHELOR BEIGE", 0xc8b48a},
                {"ROOT BEER", 0x5a2e1c},     {"LAWYER GREEN", 0x1f6a48}};
-    if (spray < 0) {
+    if (m.spray < 0) {
       for (int i = 0; i < SPRAY_N; i++) {
         const Booth &s = SPRAY[i];
         if (len2(flat(s.p - gSeat->hero.p)) > 900) continue;
         vec3 l = qrot(qaxis({0, 1, 0}, s.yaw), gSeat->hero.p - s.p);
-        if (len(flat(s.p - gSeat->hero.p)) > 9) sprayed = 0;
+        if (len(flat(s.p - gSeat->hero.p)) > 9) m.sprayed = 0;
         if (gSeat->hero.veh < 0) {
           if (fabsf(l.x) < 5.5f && fabsf(l.z) < 3) gSeat->dash.hint("Bring a car in. New color, new plates, no questions: $150", .2f);
           continue;
         }
         Vehicle &c = cars.v[gSeat->hero.veh];
         bool in = l.x < 2.6f && l.x > -4.2f && fabsf(l.z) < 2.3f && fabsf(l.y) < 2;
-        if (!in || sprayed == c.gen || c.s().cls == VC_BICYCLE || c.wrecked) {
+        if (!in || paintedHere(c, s) || c.s().cls == VC_BICYCLE || c.wrecked) {
           if (in && c.s().cls == VC_BICYCLE) gSeat->dash.hint("\"We don't do bicycles. Buy it some stickers.\"", .2f);
           continue;
         }
@@ -451,38 +485,44 @@ struct Places {
           gSeat->dash.hint("\"That does not fit in here, pal. Something smaller.\"", .2f);
           continue;
         }
-        if (!freebie) {
+        bool taken = false;
+        for (const Visitor &v : visitor) taken |= v.spray == i;
+        if (taken) {
+          gSeat->dash.hint("Somebody is in there. Wait your turn.", .2f);
+          continue;
+        }
+        if (!(freebie >> gSeat->no() & 1)) {
           const long price = std::min(150L, gSeat->hero.cash);
           if (price < 150)
             gSeat->dash.talk("NO QUESTIONS", price > 0 ? "A hundred and fifty. You have that much? Fine. I'll take that much." : "No money? No questions.");
           spend(price);
         }
-        spray = i;
-        sprayT = 0;
+        m.spray = i;
+        m.sprayT = 0;
         snd.play(SX_SHUTTER, .6f);
       }
       return;
     }
     Vehicle &c = cars.v[std::max(0, gSeat->hero.veh)];
-    const Booth &s = SPRAY[spray];
+    const Booth &s = SPRAY[m.spray];
     vec3 f = yawDir(s.yaw);
-    float t0 = sprayT;
-    sprayT += dt;
+    float t0 = m.sprayT;
+    m.sprayT += dt;
     if (gSeat->hero.veh >= 0) c.v *= .9f;
-    if (t0 < .8f && sprayT >= .8f) {
+    if (t0 < .8f && m.sprayT >= .8f) {
       snd.play(SX_SPRAY, .55f);
       snd.play(SX_BLOWER, .30f);
     }
-    if (t0 < 2.55f && sprayT >= 2.55f) snd.play(SX_SHUTTER, .55f, 0, 1.12f);
-    if (sprayT > .8f && sprayT < 2.6f && fmodf(sprayT, .24f) < dt) {
-      fx.burst(s.p + f * 4.7f + vec3{0, r.r(.1f, .5f), r.r(-1.8f, 1.8f)}, f * .8f, 2, .6f, rgb(hue[(hues + 1) % 10].c) * .8f, .30f, .5f, Fx::VAPOUR, -.2f,
+    if (t0 < 2.55f && m.sprayT >= 2.55f) snd.play(SX_SHUTTER, .55f, 0, 1.12f);
+    if (m.sprayT > .8f && m.sprayT < 2.6f && fmodf(m.sprayT, .24f) < dt) {
+      fx.burst(s.p + f * 4.7f + vec3{0, r.r(.1f, .5f), r.r(-1.8f, 1.8f)}, f * .8f, 2, .6f, rgb(hue[(m.hues + 1) % 10].c) * .8f, .30f, .5f, Fx::VAPOUR, -.2f,
                1.6f);
     }
-    if (t0 < 1.5f && sprayT >= 1.5f && gSeat->hero.veh >= 0) {
-      hues = (hues + 1) % 10;
-      if (freebie) hues = 0;
+    if (t0 < 1.5f && m.sprayT >= 1.5f && gSeat->hero.veh >= 0) {
+      m.hues = (m.hues + 1) % 10;
+      if (freebie >> gSeat->no() & 1) m.hues = 0;
       mend(c);
-      c.col = rgb(hue[hues].c);
+      c.col = rgb(hue[m.hues].c);
       c.p = s.p + f * -.2f;
       c.p.y = W.ground(c.p.x, c.p.z, c.p.y + .5f).y;
       c.q = qaxis({0, 1, 0}, -s.yaw);
@@ -491,15 +531,15 @@ struct Places {
       police.forgive();
       gSeat->viewer.turn(s.yaw);
     }
-    if (sprayT > 3.1f) {
-      gSeat->dash.say(hue[hues].n, "New paint. New plates. Nobody saw anything.", hue[hues].c, 3);
+    if (m.sprayT > 3.1f) {
+      gSeat->dash.say(hue[m.hues].n, "New paint. New plates. Nobody saw anything.", hue[m.hues].c, 3);
       snd.play(SX_BELL, .5f);
-      sprayed = c.gen;
-      spray = -1;
-      freebie = false;
+      m.sprayed = c.gen;
+      m.spray = -1;
+      if (freebie >> gSeat->no() & 1) freebie = 0;
     }
   }
-  float shutter() const { return spray < 0 ? 0 : smooth(0, .7f, sprayT) - smooth(2.6f, 3.1f, sprayT); }
+  float shutter() const { return my().spray < 0 ? 0 : smooth(0, .7f, my().sprayT) - smooth(2.6f, 3.1f, my().sprayT); }
 
   // ---- everything that is walked into ----
   void take(int kind) {
@@ -533,7 +573,6 @@ struct Places {
   bool full(int kind) const { return kind == PU_FOOD ? gSeat->hero.hp > .99f : kind == PU_ARMOR ? gSeat->hero.armor > .99f
       : kind == PU_BRIBE ? gSeat->hero.heat <= 0 : false; }
   void step(float dt) {
-    clock += dt;
     if (dipT >= 0) {
       float a = dipT;
       dipT += dt;
@@ -545,16 +584,39 @@ struct Places {
       }
       if (dipT > 1.1f) dipT = -1;
     }
-    sprayStep(dt);
-    const bool up = !gSeat->hero.dead && !gSeat->hero.busted && gSeat->hero.mode != PM_RAGDOLL;
-    const float reach = gSeat->hero.riding() ? 2.6f : 1.5f;
+    each([&] { sprayStep(dt); });
+    for (float &q : shut) q = 0;
+    each([&] {
+      if (my().spray >= 0) shut[my().spray] = shutter();
+    });
+    for (float &b : back) b = std::max(0.f, b - dt);
+    each([&] { find(); });
+    coinStep(dt);
+    each([&] {
+      visit();
+      breakage(dt);
+      flying(dt);
+    });
+  }
+  template <class F>
+  static void each(F &&f) {  // everybody in turn
+    for (Seat &s : seats()) {
+      const Turn turn(s);
+      f();
+    }
+  }
+  static bool up() { return !gSeat->hero.dead && !gSeat->hero.busted && gSeat->hero.mode != PM_RAGDOLL; }
+  static float reach() { return gSeat->hero.riding() ? 2.6f : 1.5f; }
+  // What lies about, and the tapes.
+  void find() {
+    const bool up = Places::up();
+    const float reach = Places::reach();
     int buy = -1;
     for (int i = 0; i < PICK_N; i++)
       if (PICKS[i].price && near2(onLand(PICKS[i].p), gSeat->hero.p, reach, 2.4f) &&
           (buy < 0 || len2(PICKS[i].p - gSeat->hero.p) < len2(PICKS[buy].p - gSeat->hero.p)))
         buy = i;  // of the goods on a table only the nearest is offered
     for (int i = 0; i < PICK_N; i++) {
-      back[i] = std::max(0.f, back[i] - dt);
       const Pick &q = PICKS[i];
       if (back[i] > 0 || len2(flat(q.p - gSeat->hero.p)) > 60 * 60) continue;
       if (q.kind != PU_BRIBE || gSeat->hero.heat > 0) gSeat->dash.blip(q.p, PICK_COL[q.kind], q.kind >= PU_BAT && q.kind <= PU_SMG ? BI_GUN : BI_DOT);
@@ -575,25 +637,27 @@ struct Places {
       }
     }
     for (int i = 0; i < TAPE_N; i++)
-      if (!tape[i] && len2(flat(TAPES[i] - gSeat->hero.p)) < 45 * 45) {
+      if (!my().tape[i] && len2(flat(TAPES[i] - gSeat->hero.p)) < 45 * 45) {
         vec3 p = onLand(TAPES[i]);
         if (fabsf(p.y - gSeat->hero.p.y) < 25) gSeat->dash.blip(p, PICK_COL[PU_TAPE], BI_DOT);
         if (up && near2(p, gSeat->hero.p, reach + .2f, 2.6f)) {
-          tape[i] = true;
-          tapes++;
-          pay(50 + 5 * tapes);
+          my().tape[i] = true;
+          my().tapes++;
+          pay(50 + 5 * my().tapes);
           snd.play(SX_TAPE, .7f, 0, 1.3f);
-          gSeat->dash.say(fmt("TAPE %d OF %d", tapes, TAPE_N),
-                    tapes == TAPE_N ? "That is the whole video. Mina is crying. In a good way."
-                    : tapes == 1    ? "Somebody lost the summer's skate video. All sixty reels of it."
+          gSeat->dash.say(fmt("TAPE %d OF %d", my().tapes, TAPE_N),
+                    my().tapes == TAPE_N ? "That is the whole video. Mina is crying. In a good way."
+                    : my().tapes == 1    ? "Somebody lost the summer's skate video. All sixty reels of it."
                                     : "",
                     0xff5fa2, 3);
-          if (tapes % 10 == 0) {
-            pay(1000 * (tapes / 10), "Ten more tapes back");
-            if (tapes == TAPE_N) pay(20000, "The world premiere");
+          if (my().tapes % 10 == 0) {
+            pay(1000 * (my().tapes / 10), "Ten more tapes back");
+            if (my().tapes == TAPE_N) pay(20000, "The world premiere");
           }
         }
       }
+  }
+  void coinStep(float dt) {
     for (size_t i = 0; i < coins.size();) {
       Coin &c = coins[i];
       c.t += dt;
@@ -604,31 +668,40 @@ struct Places {
         c.p.y = g;
         c.v = {c.v.x * .4f, c.v.y < -1.5f ? -c.v.y * .35f : 0, c.v.z * .4f};
       }
-      bool got = up && c.t > .35f && near2(c.p, gSeat->hero.p, reach + .3f, 2);
-      if (got) {
+      bool got = false;
+      each([&] {
+        if (got || !up() || c.t <= .35f || !near2(c.p, gSeat->hero.p, reach() + .3f, 2)) return;
+        got = true;
         gSeat->hero.earn(c.amt);
-        earned += c.amt;
+        my().earned += c.amt;
         snd.play(SX_CASH, .35f, 0, 1.4f);
-      }
+      });
       if (got || c.t > 45) {
         coins[i] = coins.back();
         coins.pop_back();
       } else
         i++;
     }
+  }
+  // Places he may go to.
+  void visit() {
+    const bool up = Places::up();
     for (int i = 0; i < SPRAY_N; i++) gSeat->dash.blip(SPRAY[i].p, 0x4aa8ff, BI_SPRAY, false, SPRAY[i].name);
     for (auto &s : STALL) gSeat->dash.blip(s.p, 0xffa24a, BI_GUN, false, s.name);
     const Booth &home = safeHouse();
     gSeat->dash.blip(home.p, 0x5fe07a, BI_FRIEND, false, home.name);
     if (len2(flat(home.p - gSeat->hero.p)) < 90 * 90) {
       vec3 p = onLand(home.p);
+      beacons.who = 1u << gSeat->no();
       beacons.add(p, .7f, 0x5fe07a, false);
+      beacons.who = ~0u;
       if (up && gSeat->hero.veh < 0 && near2(p, gSeat->hero.p, 1.5f)) {
         if (gSeat->hero.heat > 0)
           gSeat->dash.hint("Not with the police behind you. Your landlady has rules.", .2f);
         else {
-          if (!gOnline) gSeat->dash.hint("E: go upstairs, sleep six hours", .2f);  // the clock is everybody's
-          if (gSeat->keys.act && !gOnline) {
+          const bool alone = !gOnline && playing() == 1;
+          if (alone) gSeat->dash.hint("E: go upstairs, sleep six hours", .2f);  // the clock is everybody's
+          if (gSeat->keys.act && alone) {
             gSeat->keys.act = false;
             dip([] {
               gEnv.hour = fmodf(gEnv.hour + 6, 24.f);
@@ -657,41 +730,52 @@ struct Places {
         }
       }
     }
-    breakage(dt);
-    flying(dt);
+  }
+  // Who has done this: whoever is known to have, or else the nearest player within ten metres. Coins must not fall out once for each.
+  static const Seat *culprit(const Event &e) {
+    if (isPlayer(e.by)) return &seatOf(e.by);
+    const Seat *b = nullptr;
+    for (const Seat &s : seats())
+      if (len2(flat(e.p - s.hero.p)) < (b ? len2(flat(e.p - b->hero.p)) : 100)) b = &s;
+    return b;
+  }
+  int freeSlot() const {  // for one more coin
+    bool used[COINS] = {};
+    for (const Coin &c : coins) used[c.slot] = true;
+    return int(std::find(used, used + COINS, false) - used);
   }
   // Parking meters and pay phones are full of quarters. Breaking a lot in a short time is an art form.
   void breakage(float dt) {
-    rageT = std::max(0.f, rageT - dt);
-    if (rageT <= 0 && rage) {
-      if (rageSum >= 400) {
-        long d = rageSum / 2;
-        pay(d, fmt("Property damage, %d pieces", rage).c_str());
+    Visitor &m = my();
+    m.rageT = std::max(0.f, m.rageT - dt);
+    if (m.rageT <= 0 && m.rage) {
+      if (m.rageSum >= 400) {
+        long d = m.rageSum / 2;
+        pay(d, fmt("Property damage, %d pieces", m.rage).c_str());
       }
-      rage = 0;
-      rageSum = 0;
+      m.rage = 0;
+      m.rageSum = 0;
     }
     for (auto &e : gEvents.last) {
       if (e.type == EV_PROP && e.who >= 0 && e.who < (int)W.props.size()) {
         const Prop &q = W.props[e.who];
         int k = q.kind;
-        bool his = e.by == gSeat->driver() || len2(flat(e.p - gSeat->hero.p)) < 100;
-        if (!his) continue;
+        if (culprit(e) != gSeat) continue;
         int n = k == PR_METER                                                        ? 3
                 : k == PR_PHONE                                                      ? 4
                 : k == PR_NEWSBOX || k == PR_NEWS2 || k == PR_NEWS3 || k == PR_NEWS4 ? 1
                 : k == PR_TOLLARM                                                    ? 2
                 : k == PR_HOTDOG || k == PR_CART                                     ? 3
                                                                                      : 0;
-        for (int i = 0; i < n && coins.size() < 60; i++)
-          coins.push_back({q.p + vec3{0, .9f, 0}, vec3{r.r(-1.6f, 1.6f), r.r(2, 4), r.r(-1.6f, 1.6f)}, (long)r.i(6) + (k == PR_PHONE ? 4 : 2), 0});
-        rage++;
-        rageSum += 15 + 5 * std::min(rage, 20);
-        rageT = 6;
+        for (int i = 0; i < n && coins.size() < COINS; i++)
+          coins.push_back({q.p + vec3{0, .9f, 0}, vec3{r.r(-1.6f, 1.6f), r.r(2, 4), r.r(-1.6f, 1.6f)}, (long)r.i(6) + (k == PR_PHONE ? 4 : 2), 0, freeSlot()});
+        m.rage++;
+        m.rageSum += 15 + 5 * std::min(m.rage, 20);
+        m.rageT = 6;
       } else if (e.type == EV_WRECKED && e.by == gSeat->driver()) {
-        rage++;
-        rageSum += 200;
-        rageT = 8;
+        m.rage++;
+        m.rageSum += 200;
+        m.rageT = 8;
       }
     }
   }
@@ -705,97 +789,99 @@ struct Places {
     return gSeat->hero.p.y > W.ground(gSeat->hero.p.x, gSeat->hero.p.z, gSeat->hero.p.y + .5f).y + .25f;
   }
   void flying(float dt) {
+    Visitor &m = my();
     bool a = airborne();
-    if (a && !wasUp && landT < 0) {
-      from = gSeat->hero.p;
-      airT = flyTop = 0;
-      fly = -1;
-      flyVeh = gSeat->hero.veh;
-      fly0 = gPast.count;
+    if (a && !m.wasUp && m.landT < 0) {
+      m.from = gSeat->hero.p;
+      m.airT = m.flyTop = 0;
+      m.fly = -1;
+      m.flyVeh = gSeat->hero.veh;
+      m.fly0 = gPast.count;
       vec3 h = flat(gSeat->hero.v);
       if (len(h) > 4.5f)
         for (int i = 0; i < JUMPS.n(); i++)
-          if (near2(JUMPS[i].p, gSeat->hero.p, JUMPS[i].r, 6) && dot(norm(h), yawDir(JUMPS[i].yaw)) > .72f) fly = i;
+          if (near2(JUMPS[i].p, gSeat->hero.p, JUMPS[i].r, 6) && dot(norm(h), yawDir(JUMPS[i].yaw)) > .72f) m.fly = i;
     }
-    wasUp = a;
+    m.wasUp = a;
     if (a) {
-      airT += dt;
+      m.airT += dt;
       float g = W.ground(gSeat->hero.p.x, gSeat->hero.p.z, gSeat->hero.p.y).y;
-      flyTop = std::max(flyTop, gSeat->hero.p.y - g);
+      m.flyTop = std::max(m.flyTop, gSeat->hero.p.y - g);
     }
-    if (landT >= 0) {
-      landT += dt;
-      bool ok = !gSeat->hero.dead && (JUMPS[fly].wet          ? true
+    if (m.landT >= 0) {
+      m.landT += dt;
+      bool ok = !gSeat->hero.dead && (JUMPS[m.fly].wet          ? true
                                : gSeat->hero.mode == PM_BOARD ? gSeat->sk8->st != SK_BAIL
                                                        : gSeat->hero.riding() && !cars.v[gSeat->hero.veh].wrecked && cars.v[gSeat->hero.veh].up().y > .3f);
       if (!ok) {
-        landT = -1;
-        camOn = false;
-        gSeat->dash.say("SO CLOSE", std::string(JUMPS[fly].name) + ": land it on your wheels", 0xff8a4a, 2.5f);
-        fly = -1;
+        m.landT = -1;
+        m.camOn = false;
+        gSeat->dash.say("SO CLOSE", std::string(JUMPS[m.fly].name) + ": land it on your wheels", 0xff8a4a, 2.5f);
+        m.fly = -1;
         return;
       }
-      if (landT > .7f) {
-        landT = -1;
-        camOn = false;
+      if (m.landT > .7f) {
+        m.landT = -1;
+        m.camOn = false;
         land();
-        fly = -1;
+        m.fly = -1;
       }
       return;
     }
-    if (fly < 0) return;
-    const Jump &j = JUMPS[fly];
+    if (m.fly < 0) return;
+    const Jump &j = JUMPS[m.fly];
     if (a) {
-      if (airT > .28f && !camOn) {
-        camOn = true;
+      if (m.airT > .28f && !m.camOn) {
+        m.camOn = true;
         vec3 d = yawDir(j.yaw), sd{-d.z, 0, d.x};
         float best = -1;
         for (float q : {1.f, -1.f})
           for (float up_ : {2.5f, 7.f}) {
-            vec3 e = from + d * (j.d * .7f + 6) + sd * (q * 13) + vec3{0, up_, 0}, o = from + d * (j.d * .4f) + vec3{0, 2, 0}, w = e - o;
+            vec3 e = m.from + d * (j.d * .7f + 6) + sd * (q * 13) + vec3{0, up_, 0}, o = m.from + d * (j.d * .4f) + vec3{0, 2, 0}, w = e - o;
             float L = len(w), t = W.ray(o, w / L, L);
             if (t > best) {
               best = t;
-              camAt = o + w * ((std::max(1.f, t - .5f)) / L);
+              m.camAt = o + w * ((std::max(1.f, t - .5f)) / L);
             }
           }
-        float g = W.ground(camAt.x, camAt.z, camAt.y + 2).y;
-        camAt.y = std::max(camAt.y, g + 1);
+        float g = W.ground(m.camAt.x, m.camAt.z, m.camAt.y + 2).y;
+        m.camAt.y = std::max(m.camAt.y, g + 1);
       }
       return;
     }
-    flyD = len(flat(gSeat->hero.p - from));
-    if (flyD > j.d * .9f || (j.wet && gSeat->hero.mode != PM_BOARD && waterY(gSeat->hero.p.x, gSeat->hero.p.z) > gSeat->hero.p.y - 3))
-      landT = 0;
+    m.flyD = len(flat(gSeat->hero.p - m.from));
+    if (m.flyD > j.d * .9f || (j.wet && gSeat->hero.mode != PM_BOARD && waterY(gSeat->hero.p.x, gSeat->hero.p.z) > gSeat->hero.p.y - 3))
+      m.landT = 0;
     else {
-      if (airT > .5f && flyD > j.d * .4f) gSeat->dash.say(fmt("%.0f FT", flyD * 3.28f), fmt("%s wants %.0f", j.name, j.d * 3.28f), 0xff8a4a, 2);
-      fly = -1;
-      camOn = false;
+      if (m.airT > .5f && m.flyD > j.d * .4f) gSeat->dash.say(fmt("%.0f FT", m.flyD * 3.28f), fmt("%s wants %.0f", j.name, j.d * 3.28f), 0xff8a4a, 2);
+      m.fly = -1;
+      m.camOn = false;
     }
   }
   void land() {
-    const Jump &j = JUMPS[fly];
+    Visitor &m = my();
+    const Jump &j = JUMPS[m.fly];
     gSeat->sk8->last = TrickRec();
     gSeat->sk8->last.valid = true;
-    gSeat->sk8->last.t0 = std::max(gPast.oldest, fly0 - 90);
+    gSeat->sk8->last.t0 = std::max(gPast.oldest, m.fly0 - 90);
     gSeat->sk8->last.t1 = gPast.count - 40;
     gSeat->sk8->last.title = j.name;
-    gSeat->sk8->last.pts = (long)(flyD * 40);
-    gSeat->sk8->last.ev = {{fly0, 0}, {gPast.count - 84, 3}};
-    if (!jump[fly]) {
-      jump[fly] = true;
-      jumps++;
-      long d = 500 + 100 * jumps;
+    gSeat->sk8->last.pts = (long)(m.flyD * 40);
+    gSeat->sk8->last.ev = {{m.fly0, 0}, {gPast.count - 84, 3}};
+    if (!m.jump[m.fly]) {
+      m.jump[m.fly] = true;
+      m.jumps++;
+      long d = 500 + 100 * m.jumps;
       gSeat->hero.earn(d);
-      earned += d;
+      m.earned += d;
       snd.play(SX_CASH, .7f);
       snd.play(SX_CHEER, .8f);
-      gSeat->dash.say(fmt("%s  %d/%d", j.name, jumps, JUMPS.n()), fmt("%.0f ft, %.1f s in the air. $%s. Z: watch it again", flyD * 3.28f, airT,
-          commas(d).c_str()),
+      gSeat->dash.say(fmt("%s  %d/%d", j.name, m.jumps, JUMPS.n()), fmt("%.0f ft, %.1f s in the air. $%s.%s", m.flyD * 3.28f, m.airT,
+          commas(d).c_str(), gOnline ? "" : " Z: watch it again"),
                 0xffd84a, 4.5f);
-      if (jumps == JUMPS.n()) pay(15000, melbourne() ? "Every jump in town" : "Every jump in two states");
+      if (m.jumps == JUMPS.n()) pay(15000, melbourne() ? "Every jump in town" : "Every jump in two states");
     } else
-      gSeat->dash.say(j.name, fmt("%.0f ft, %.1f s", flyD * 3.28f, airT), 0xffd84a, 2);
+      gSeat->dash.say(j.name, fmt("%.0f ft, %.1f s", m.flyD * 3.28f, m.airT), 0xffd84a, 2);
   }
 
 };

@@ -91,7 +91,7 @@ void Missions::script(float dt) {
           keep();
           police.wantAtLeast(1);
           snd.play(SX_BELL, 1, 0, .7f);
-          places.freebie = true;
+          places.freebie = crew;
           say(C_LOTT, "Attention. A customer is leaving WITHOUT VALIDATING. Security!");
           phone(C_MURRAY, "Cops? For a parking lot? OK. My cousin sprays cars on Eleventh Avenue. 'No Questions'. Drive in, it's on me.", 4);
         }
@@ -103,7 +103,7 @@ void Missions::script(float dt) {
           next();
       } else if (st == 3) {
         if (fresh) {
-          places.freebie = false;
+          places.freebie = 0;
           phone(C_MURRAY, "Now bring her home, kid. Tenth and 47th. I'll be the one weeping.");
         }
         if (!atWheel(0, "Get back in Doris")) break;

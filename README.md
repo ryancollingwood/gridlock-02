@@ -48,7 +48,7 @@ Progress is saved in `~/Library/Application Support/GRIDLOCK 02/save.txt`.
 
 Up to eight Macs in the same home network can share one city. One player chooses **Multiplayer** on the title page, or in the pause menu, and opens the city. The others find it on the same page, or type the address shown there. All need the same version of the game.
 
-Everybody brings and keeps their own money and weapons. Races and jobs ask all players: press **T** to join. The city closes when the player who opened it quits. Anybody in your network can join an open city, and macOS may ask whether the game may use the network.
+Everybody brings and keeps their own money, weapons, tapes and stunt jumps. Pickups are shared: what one player takes is gone for the others until it comes back. Races and jobs ask all players: press **T** to join. The city closes when the player who opened it quits. Anybody in your network can join an open city, and macOS may ask whether the game may use the network.
 
 ## Melbourne
 

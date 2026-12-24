@@ -172,13 +172,13 @@ static void pass(IO &io, Hero &h) {
 }
 
 // ---- slots: a number for everything that is sent as a picture of itself ----
-enum SlotKind { ST_SELF, ST_MAN, ST_NPC, ST_BIRD, ST_VEH, ST_DEB, ST_RAG, ST_FAR, ST_LAW, ST_TRAM, ST_ROAD, ST_CAST, ST_KINDS };
-// ROAD: traffic far away, CAST: people of the story
-static const int SLOT_N[ST_KINDS] = {1, SEATS, NPC_ALL, BIRD_N, VEH_MAX, DEB_N, RAG_ALL, FAR_N, 1, TRAM_N, 1000, 24};
+enum SlotKind { ST_SELF, ST_MAN, ST_NPC, ST_BIRD, ST_VEH, ST_DEB, ST_RAG, ST_FAR, ST_LAW, ST_TRAM, ST_ROAD, ST_CAST, ST_COIN, ST_KINDS };
+// ROAD: traffic far away, CAST: people of the story, COIN: money on the ground
+static const int SLOT_N[ST_KINDS] = {1, SEATS, NPC_ALL, BIRD_N, VEH_MAX, DEB_N, RAG_ALL, FAR_N, 1, TRAM_N, 1000, 24, 60};
 struct SlotMap {
   int from[ST_KINDS + 1] = {};
   constexpr SlotMap() {
-    const int n[] = {1, SEATS, NPC_ALL, BIRD_N, VEH_MAX, DEB_N, RAG_ALL, FAR_N, 1, TRAM_N, 1000, 24};
+    const int n[] = {1, SEATS, NPC_ALL, BIRD_N, VEH_MAX, DEB_N, RAG_ALL, FAR_N, 1, TRAM_N, 1000, 24, 60};
     for (int k = 0; k < ST_KINDS; k++) from[k + 1] = from[k] + n[k];
   }
 };
