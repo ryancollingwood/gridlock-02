@@ -266,7 +266,9 @@ static void testRubbish(int seed, double seconds) {
   // the host's side
   front.leave();
   game.mode = Game::PLAY;
-  check(host.open("HOST", 27500 + seed), "the port is free");
+  bool open = false;  // nobody calls here, so any port will do, and somebody else may have one of them
+  for (int i = 0; i < 20 && !open; i++) open = host.open("HOST", 27500 + seed + i * 10);
+  check(open, "a port is free");
   for (int i = 0; i < 240; i++) game.tick(false);
   long hellos = 0, in = 0;
   for (int n = 0; n < 3000; n++) {
