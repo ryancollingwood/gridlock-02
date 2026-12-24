@@ -148,7 +148,7 @@ void Job::taxi(float dt) {
       return;
     }
     float d = len(flat(a.p - gSeat->hero.p));
-    if (d > 260) {
+    if (d > 260 && !othersSee(a.p)) {
       a.on = false;
       return;
     }
@@ -281,6 +281,13 @@ void Job::vigil(float dt) {
     gSeat->dash.countMax = 0;
     if (!q) {
       next(0);
+      return;
+    }
+    if (isPlayer(q->driver)) {  // another player has pulled him out: the car is his now
+      q->mission = false;
+      car[0] = Slot();
+      gSeat->dash.talk("DISPATCH", "Somebody has taken his car. That is a different form. Next one.");
+      next(2);
       return;
     }
     nurse(.5f);

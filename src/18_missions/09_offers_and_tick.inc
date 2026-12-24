@@ -107,11 +107,16 @@ void Missions::personal(float dt) {
       return;
     }
   const bool cab = c && c->kind == VK_CAB;
-  if (c && (cab || c->kind == VK_POLICE) && !c->wrecked && my().restT <= 0) {
+  if (c && (cab || c->kind == VK_POLICE) && !c->wrecked && my().restT <= 0 && !my().offered) {
     float &giftT = my().giftT;
+    if (wanted_) {
+      giftT = 0;
+      if (gSeat->keys.act) gSeat->dash.hint("Lose the police first, then you can start a shift", 2);
+      return;
+    }
     giftT = giftT < 0 ? 0 : giftT + dt;
-    if (giftT < 7) gSeat->dash.hint(wanted_ ? "Lose the police first, then you can start a shift" : cab ? "E: start a taxi shift" : "E: answer police calls", .2f);
-    if (gSeat->keys.act && !wanted_) {
+    if (giftT < 7) gSeat->dash.hint(cab ? "E: start a taxi shift" : "E: answer police calls", .2f);
+    if (gSeat->keys.act) {
       gSeat->keys.act = false;
       Job &j = his(vacant());
       j.sideBegin(cab ? TAXI : VIGIL);
@@ -129,6 +134,7 @@ void Missions::personalForAll(float dt) {
     beacons.who = 1u << s.no();
     personal(dt);
   }
+  for (Worker &w : worker) w.offered = false;
   beacons.who = idlers();
 }
 void Missions::idle(float dt) {

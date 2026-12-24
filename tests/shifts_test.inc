@@ -9,6 +9,8 @@ struct ShiftTest {
   };
   Way story, skater, driver, officer[2];  // player 0 is on duty from the start, and player 5 when he has had enough of his cab
   long earned = 0;
+  int taken = -1;            // the suspect's car that player 4 drives off with
+  bool chased[2] = {};       // whether an officer was wanted while he had a suspect
   int A = 1, B = 2, C = 3;
   long start[SEATS] = {}, owed[SEATS] = {};
   static constexpr int END = 7;
@@ -52,6 +54,7 @@ struct ShiftTest {
         SoloTest::alone(j, 4, "he skates by himself");
         check(j && j->cur == JobTools::TRICKS && gSeat->dash.countName == "POINTS" && gSeats[2].dash.countName != "POINTS", "only he counts points");
         check(missions.shared(), "beside a shared job");
+        check(SoloTest::lit(4, d.p) && !SoloTest::lit(1, d.p) && !SoloTest::lit(2, d.p), "its light is for him");
         gSeat->sk8->score += d.score + 100;
         w.next();
         break;
@@ -151,6 +154,12 @@ struct ShiftTest {
           w.at = 9;
           break;
         }
+        if (j->act[0].on) {
+          check(!missions.waits(j->act[0].p), "his own fare is his");
+          const Turn other(gSeats[0]);
+          check(missions.waits(j->act[0].p), "and nobody else's");
+        }
+        check(JobTools::othersSee(gSeats[4].hero.p), "nothing appears beside another player");
         if (j->st == 1) {
           w.next();
           break;
@@ -216,14 +225,22 @@ struct ShiftTest {
         if (!q || j->st != 1 || w.t < 3) break;
         check(q->driver == DR_GANG && q->mission && gSeat->dash.meterName == "SUSPECT", "he drives away from him");
         for (const Job &o : missions.jobs) check(&o == j || o.cur < 0 || !o.veh(0) || o.veh(0) != q, "everybody has a suspect of his own");
-        for (const Seat &s : seats()) check(s.hero.heat <= 0, "nobody is wanted because of him");
+        check(!chased[n], "nobody is wanted because of him");
         if (!n && officer[1].at < 3) break;  // until both have one
+        if (n && taken < 0) {
+          taken = q->id;
+          const Turn thief(gSeats[4]);
+          gSeat->player->enter(taken);
+          w.t = 0;
+          break;
+        }
+        check(!n || (cars.v[taken].driver == gSeats[4].driver() && q->id != taken && !j->streak), "a car that somebody else has taken is not the suspect's any more");
         q->health = .4f;
         w.next();
         break;
       case 4:
         if (w.t < .1f) break;
-        check(j && j->streak == 1 && j->shift == 250, "one arrest, and the money for it");
+        check(j && j->streak == 1 && j->shift == (n ? 400 : 250), "one arrest, and the money for it");
         w.next();
         break;
       case 5:
@@ -234,7 +251,7 @@ struct ShiftTest {
       case 6:
         if (w.t < .2f) break;
         check(!j, "E ends the shift");
-        owed[k] += 250;
+        owed[k] += n ? 400 : 250;  // the second suspect is worth more
         w.next();
         break;
       default: break;
@@ -246,6 +263,7 @@ struct ShiftTest {
     w.t += dt;
     for (Seat &s : seats()) {
       if (!s.hero.dead) s.hero.hp = 1;
+      for (int n : {0, 1}) chased[n] |= s.no() == (n ? 5 : 0) && officer[n].at == 3 && s.hero.heat > 0;
       if (const Turn turn(s); s.hero.heat > 0) police.clear();
     }
     skate(dt);

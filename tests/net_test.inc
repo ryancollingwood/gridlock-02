@@ -238,6 +238,14 @@ static void testRubbish(int seed, double seconds) {
   game.mode = Game::PLAY;
   check(host.open("HOST", 27500 + seed), "the port is free");
   for (int i = 0; i < 240; i++) game.tick(false);
+  {
+    Host::Peer p;
+    HelloS h;
+    h.city = (int)gCity, h.world = worldSum(), h.name = "SOMEBODY", h.beaten = 5;
+    host.hello(p, packed(h), true);
+    check(p.seat && places.visitor[p.seat].beaten == 5, "the host knows which skate spots a guest has cleared before");
+    if (p.seat) standUp(gSeats[p.seat]);
+  }
   long hellos = 0, in = 0;
   for (int n = 0; n < 3000; n++) {
     Host::Peer p;

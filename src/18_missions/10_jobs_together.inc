@@ -6,6 +6,7 @@
 // killed, were arrested or have left the city. Those who are alone in theirs are asked to join the next one, too, and give up their own if they do. While
 // a shared job runs nobody is asked: whoever has nothing to do begins the next one by himself, at once.
 void Missions::ask(int m, const char *name) {
+  my().offered = true;
   if (gSeat->hero.heat > 0) {
     gSeat->dash.hint("Lose the police first. Nobody works with that behind him", .3f);
     return;
@@ -22,7 +23,7 @@ void Missions::ask(int m, const char *name) {
 void Missions::byHimself(int m) {
   if (running(m) || jobOf(*gSeat)) return;
   Worker &w = my();
-  w.soon = m, w.soonT = 0, w.failT = 0;
+  w.soon = m, w.soonT = 0;
 }
 // Whoever begins one by himself does so as soon as the streets are there: he may be far from them, and the others must not have to wait for that.
 void Missions::beginAlone(float dt) {
@@ -30,7 +31,7 @@ void Missions::beginAlone(float dt) {
     Worker &w = worker[s.no()];
     const int m = w.soon;
     if (m < 0) continue;
-    if (s.hero.dead || s.hero.busted || s.hero.heat > 0 || jobOf(s) || running(m)) {
+    if (s.hero.dead || s.hero.busted || s.hero.heat > 0 || jobOf(s) || doing(m)) {
       w.soon = -1;
       continue;
     }

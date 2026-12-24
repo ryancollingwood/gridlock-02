@@ -21,6 +21,7 @@ struct Missions : JobTools {
     float giftT = 0;  // so long he has been told that this car is good for a shift
     int soon = -1;  // the job that he is about to begin by himself, and for how long its streets have been loading
     float soonT = 0;
+    bool offered = false;  // he stands where a job is offered, and E is for that
   } worker[SEATS];
   Missions() {
     for (int i = 0; i < SEATS; i++) jobs[i].no = i;
@@ -36,10 +37,15 @@ struct Missions : JobTools {
       if (j.cur >= 0 && j.shared) return &j;
     return nullptr;
   }
-  bool running(int m) const {  // its cars and people stand in fixed places, so it cannot be done twice at a time
+  bool doing(int m) const {
     for (const Job &j : jobs)
       if (j.cur >= 0 && j.name() == m) return true;
     return false;
+  }
+  bool running(int m) const {  // or about to. Its cars and people stand in fixed places, so it cannot be done twice at a time
+    for (const Worker &w : worker)
+      if (m >= 0 && w.soon == m) return true;
+    return doing(m);
   }
   Job &vacant() {
     for (Job &j : jobs)

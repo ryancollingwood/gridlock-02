@@ -111,6 +111,10 @@ struct SoloTest {
         check(!of(3) && places.freebie == 0b100, "the dead man is out, and what the job pays for is not for him");
         places.freebie = 0;
         alone(of(1), 1, "the first job does not notice");
+        missions.worker[5].soon = C;
+        propose(4, C);
+        check(ask.m < 0, "what somebody is about to begin is not proposed");
+        missions.worker[5].soon = -1;
         propose(4, C);
         check(ask.m == C, "and the next one can be proposed at once");
         next();
