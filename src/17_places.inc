@@ -332,6 +332,7 @@ struct Visitor {
   int tapes = 0;
   bool jump[JUMP_N] = {};
   int jumps = 0;
+  uint32_t beaten = 0;  // the skate spots he has cleared, a bit for each
   // the spray shop at work
   int spray = -1;
   float sprayT = 0;

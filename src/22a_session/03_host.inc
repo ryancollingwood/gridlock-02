@@ -52,7 +52,7 @@ static std::string plainName(const std::string &s) {  // what the game's letteri
 // ---- the host ----
 // hear() before the ticks of a picture, tell() after them.
 struct Host {
-  static constexpr double PATIENCE = 8, EVERY = 1 / 75.;  // seconds without a word until a guest is taken for lost; between two tellings
+  static constexpr double EVERY = 1 / 75.;  // seconds between two tellings
   struct Peer {
     Tcp line;
     Addr addr;
@@ -145,7 +145,7 @@ struct Host {
         else if (type == MSG_SAY && p.seat)
           listen(p, b, now);
       p.line.flush();
-      if (p.line.lost || now - (p.seat ? p.heard : p.since) > PATIENCE) {
+      if (p.line.lost || now - (p.seat ? p.heard : p.since) > gWeather.patience) {
         farewell(p);
         peers.erase(peers.begin() + (long)i);
       } else
@@ -177,7 +177,7 @@ struct Host {
   void sorry(Peer &p, int why) {
     SorryS s{why, (int)gCity};
     p.line.say(MSG_SORRY, packed(s));
-    p.since = std::min(p.since, netNow() - PATIENCE + 1);  // long enough to read it
+    p.since = std::min(p.since, netNow() - gWeather.patience + 1);  // long enough to read it
   }
   void hello(Peer &p, const std::vector<uint8_t> &b, bool playing_) {
     HelloS h;
@@ -204,6 +204,7 @@ struct Host {
     s->sk8->best = h.best;
     places.visitor[s->no()] = Visitor();
     places.visitor[s->no()].found(h.tapes, h.jumps);
+    places.visitor[s->no()].beaten = h.beaten & ((1u << SPOTS.n()) - 1);
     p.seat = s->no();
     do arc4random_buf(&p.key, sizeof p.key);
     while (!p.key);

@@ -1,5 +1,5 @@
 // ---- messages ----
-static const int NET_VERSION = 4, NET_PORT = 27202;  // the version goes up with every change of what is sent
+static const int NET_VERSION = 5, NET_PORT = 27202;  // the version goes up with every change of what is sent
 static const uint32_t NET_MAGIC = 0x32304447;        // "GD02"
 enum NetMsg : uint8_t {
   MSG_HELLO, MSG_WELCOME, MSG_SORRY, MSG_NAMES, MSG_LOOK, MSG_DENT,
@@ -19,6 +19,7 @@ struct HelloS {
   int weapon = 0, guns = 1, ammo[WP_N] = {};
   Big score = 0, best = 0;
   uint64_t tapes = 0, jumps = 0;  // what he owns and has done, from his own saved game
+  uint32_t beaten = 0;
 };
 template <class IO>
 static void pass(IO &io, HelloS &h) {  // the first fields stay as they are for ever, so that any two versions can tell each other apart
@@ -36,6 +37,7 @@ static void pass(IO &io, HelloS &h) {  // the first fields stay as they are for 
   io.whole(h.best, 8, 0, 1000000000000);
   io.whole(h.tapes, 8);
   io.whole(h.jumps, 4);
+  io.whole(h.beaten, 1, 0, (1 << SPOT_N) - 1);
 }
 struct SayS {
   std::string text;
@@ -88,7 +90,8 @@ static void pass(IO &io, Look &l) {
   io.whole(l.beard, 1, 0, 3);
   io.whole(l.hold, 1, 0, 2);
   io.whole(l.wear, 2, 0, 32767);
-  for (float *f : {&l.baggy, &l.scale, &l.bulk, &l.belly}) io.num(*f, 0, 4);
+  for (float *f : {&l.baggy, &l.bulk, &l.belly}) io.num(*f, 0, 4);
+  io.num(l.scale, .5f, 1.5f);  // never 0: the length of a step is divided by it
   for (bool *b : {&l.longS, &l.fem, &l.skirt, &l.stripes, &l.open, &l.glasses, &l.phones, &l.capBack, &l.hero}) io.flag(*b);
 }
 template <class IO>

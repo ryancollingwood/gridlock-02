@@ -310,6 +310,8 @@ inline void World::init(const std::function<void(float)> &show) {
   for (int i = 0; i < workers; i++) pool.emplace_back([this] { run(); });
 }
 inline void World::stream(vec3 p, vec3 v, bool block) {
+  // Somebody is about to be put there. `all` knows only where he was, and the next call in this frame would drop the place again under his feet.
+  if (block && !all.empty()) all.push_back({p, {0, 0, 0}});
   for (;;) {
     std::vector<Tile *> want;
     int busy = 0;

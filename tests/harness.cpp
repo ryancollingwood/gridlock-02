@@ -13,6 +13,7 @@
 //   harness shops [seed] [seconds]               six players use pickups, tapes, the stall and the paint shops
 //   harness dips [seed] [seconds]                six players, and the screen goes dark for several of them at once
 //   harness solo [seed] [seconds]                six players and several jobs at once
+//   harness shifts [seed] [seconds]              the same, and what each does by himself: skate spots, a cab, police work
 //   harness around [seed] [seconds] [players]  wreckage and pigeons around players who are far apart, and together
 //   harness hunted [seed] [seconds] [players]  the same, and all but one are wanted by the police
 //   harness host [port] [seconds] [guests]     runs a city for others, in real time: see tests/net.sh
@@ -745,6 +746,8 @@ struct RaceTest {
   enum { FULL, TWO, ALONE, KEPT, WAYS };  // all places taken; two and the clock runs out; nobody else; the one who asked is wanted when the others come
   int n = 0, stage = 0, by = 0, m = 0, turns = 0, wins = 0;
   float t = 0, still[SEATS] = {}, raced = 0;
+  float best[SEATS] = {}, vain[SEATS] = {};  // how near he has come to his gate, and for how long he has come no nearer
+  int gate[SEATS] = {};
   uint32_t ran = 0;
   long cash[SEATS] = {};
   uint32_t fell = 0;  // killed or arrested since they were asked
@@ -789,9 +792,18 @@ struct RaceTest {
     bool *d = s.in.down;
     d[K_UP] = w.thr > .1f, d[K_DOWN] = w.brk > .15f || w.thr < -.1f, d[K_LEFT] = w.steer < -.12f, d[K_RIGHT] = w.steer > .12f;
     still[k] = len(c->v) < 1 ? still[k] + dt : 0;
-    if (still[k] > 6) {  // wedged: a person would find a way out
-      still[k] = 0;
+    const float D = len(flat(s.dash.goal - c->p));
+    if (gate[k] != q->at || D < best[k] - 5)
+      gate[k] = q->at, best[k] = D, vain[k] = 0;
+    else
+      vain[k] += dt;
+    if (still[k] > 6 || vain[k] > 30) {  // wedged, or rocking to and fro in a jam: a person would find a way out
+      still[k] = vain[k] = 0, gate[k] = 0;
       lifts++;
+      const vec3 at = c->p;
+      for (const Vehicle &o : cars.v)  // what has hemmed him in would do so again
+        if (o.on && !o.mission && !Player::anyone(o.id) && len(o.p - at) < 40) cars.remove(o.id);
+      gSeat->player->toFoot(at, c->yaw());  // the game does it only with those on foot, and then takes the old car away
       missions.job.raceAgain(*missions.job.racer());
       ai[k].reset();
     }
@@ -886,7 +898,7 @@ struct RaceTest {
             check(s.hero.riding(), fmt("race %d: player %d sits in his car", m, k));
             place[k] = 0;
             ai[k].reset();
-            still[k] = 0;
+            still[k] = vain[k] = 0, gate[k] = 0;
           } else if (len(from[k] - missions.raceAt(m)) > 30)
             check(len(from[k] - s.hero.p) < 3, "whoever does not race stays where he is");
           from[k] = s.hero.p;
@@ -1122,6 +1134,7 @@ struct ShopTest {
 };
 #include "dips_test.inc"
 #include "solo_test.inc"
+#include "shifts_test.inc"
 #include "around_test.inc"
 static void testGame(const std::string &mode, int seed, float seconds, int players = 1) {
   GLuint fb = 0;
@@ -1199,14 +1212,16 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
   DipTest dips;
   const bool alone = mode == "solo";
   SoloTest solo;
+  const bool working = mode == "shifts";
+  ShiftTest shift;
   const bool around = mode == "around";
   AroundTest near_(seed);
   if (racing) missions.seed = 3000 + seed;  // other routes in Melbourne
-  const bool party = mode == "party" || mode == "hunted" || together || racing || shopping || dipping || alone || around;
+  const bool party = mode == "party" || mode == "hunted" || together || racing || shopping || dipping || alone || working || around;
   Guests guests;
   const bool hunted = mode == "hunted";
   guests.hunted = hunted;
-  if (party || ((jobs || quests) && players > 1)) guests.arrive(together || racing || shopping || dipping || alone ? 6 : players);
+  if (party || ((jobs || quests) && players > 1)) guests.arrive(together || racing || shopping || dipping || alone || working ? 6 : players);
   double worst = 0, sum = 0;
   std::vector<float> took;  // one for each picture: some scenes end before their time is up
   for (int f = 0; f < frames; f++) {
@@ -1226,6 +1241,10 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
     } else if (alone) {
       gSeat->in = Input();
       solo.step(F);
+    } else if (working) {
+      gSeat->in = Input();
+      if (shift.over()) break;
+      shift.step(F);
     } else if (around) {
       gSeat->in = Input();
       if (near_.over()) break;
@@ -1349,6 +1368,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
     if (shopping) check(shops.stage == 9, fmt("all steps in the shops were played, not only %d", shops.stage));
     if (dipping) check(dips.stage == 12, fmt("all steps in the dark were played, not only %d", dips.stage));
     if (alone) check(solo.stage > SoloTest::STAGES, fmt("all of it was played, not only %d steps", solo.stage));
+    if (working) check(shift.over(), fmt("all of the evening was played, not only %d steps", shift.story.at));
     if (around) check(near_.over(), fmt("all steps with players far apart were played, not only %d", near_.stage));
     if (racing) {
       if (seconds > 1000) check(rally.over(), fmt("all races were run, not only %d", rally.n));
@@ -1378,7 +1398,7 @@ int main(int c, char **v) {
 #endif
   if (mode == "saves")
     testSaves();
-  else if (mode == "crew" || mode == "race" || mode == "shops" || mode == "dips" || mode == "solo" || mode == "around" || mode == "hunted" || mode == "play" || mode == "drive" || mode == "chase" || mode == "jobs" || mode == "audio" || mode == "party")
+  else if (mode == "crew" || mode == "race" || mode == "shops" || mode == "dips" || mode == "solo" || mode == "shifts" || mode == "around" || mode == "hunted" || mode == "play" || mode == "drive" || mode == "chase" || mode == "jobs" || mode == "audio" || mode == "party")
     testGame(mode, c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : mode == "jobs" ? 90 : 60, c > 4 && atoi(v[4]) ? std::min(SEATS, atoi(v[4])) : mode == "jobs" ? 1 : SEATS);
   else if (mode == "host")
     testHost(c > 2 ? atoi(v[2]) : NET_PORT, c > 3 ? atof(v[3]) : 60, c > 4 ? atoi(v[4]) : 1);
@@ -1395,7 +1415,7 @@ int main(int c, char **v) {
   else if (mode == "guest")
     testGuest(c > 2 ? atoi(v[2]) : 1, c > 3 ? atoi(v[3]) : NET_PORT, c > 4 ? atof(v[4]) : 40);
   else {
-    fprintf(stderr, "usage: harness saves | play|drive|chase|jobs|audio|party|hunted|crew|race|shops|dips|solo|around [seed] [seconds] [players] [melbourne]\n");
+    fprintf(stderr, "usage: harness saves | play|drive|chase|jobs|audio|party|hunted|crew|race|shops|dips|solo|shifts|around [seed] [seconds] [players] [melbourne]\n");
     return 2;
   }
   printf("%s: %s\n", mode.c_str(), failures ? fmt("%d checks FAILED", failures).c_str() : "ok");

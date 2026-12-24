@@ -1,4 +1,4 @@
-// Somebody at the wheel of a mission car. Far from the player, where the streets are not loaded, the car glides along its route instead of being simulated, and
+// Somebody at the wheel of a mission car. Far from every player, where the streets are not loaded, the car glides along its route instead of being simulated, and
 // one that is stuck out of sight gets free the same way.
 struct Driver {
   Pilot ai;
@@ -18,7 +18,7 @@ struct Driver {
       c.in = VehCtl();
       return;
     }
-    float d = len(c.p - gSeat->hero.p);
+    float d = awayFromSeats(c.p);  // nobody may see him glide
     if (tick++ % 20 == 0) land = loaded(c.p) && loaded(c.p + c.fwd() * 12);
     if (c.health < .15f) c.health = .15f;
     if (!ghost) {

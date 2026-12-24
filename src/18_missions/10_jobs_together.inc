@@ -3,24 +3,49 @@
 // when all places are taken, those who have accepted are taken to where it starts. Whoever is wanted has to lose the police first: he can neither propose nor
 // accept, and an acceptance is void once he is wanted.
 // One job at a time is shared by several. Beside it everybody else may have one to himself: because nobody else has accepted, or because the others in it were
-// killed, were arrested or have left the city. Those who are alone in theirs are asked to join the next one, too, and give up their own if they do.
+// killed, were arrested or have left the city. Those who are alone in theirs are asked to join the next one, too, and give up their own if they do. While
+// a shared job runs nobody is asked: whoever has nothing to do begins the next one by himself, at once.
 void Missions::ask(int m, const char *name) {
+  my().offered = true;
   if (gSeat->hero.heat > 0) {
     gSeat->dash.hint("Lose the police first. Nobody works with that behind him", .3f);
     return;
   }
-  if (const Job *j = shared()) {
-    gSeat->dash.hint(fmt("Everybody is asked again when %s is over", nameOf(j->name())), .3f);
-    return;
-  }
-  gSeat->dash.hint(std::string("E: ask everybody to join ") + name, .2f);
+  const bool alone = shared();
+  gSeat->dash.hint(alone ? fmt("E: do %s by yourself", name) : std::string("E: ask everybody to join ") + name, .2f);
   if (!gSeat->keys.act) return;
   gSeat->keys.act = false;
-  propose(m);
+  if (alone)
+    byHimself(m);
+  else
+    propose(m);
+}
+void Missions::byHimself(int m) {
+  if (running(m) || jobOf(*gSeat)) return;
+  Worker &w = my();
+  w.soon = m, w.soonT = 0;
+}
+// Whoever begins one by himself does so as soon as the streets are there: he may be far from them, and the others must not have to wait for that.
+void Missions::beginAlone(float dt) {
+  for (Seat &s : seats()) {
+    Worker &w = worker[s.no()];
+    const int m = w.soon;
+    if (m < 0) continue;
+    if (s.hero.dead || s.hero.busted || s.hero.heat > 0 || jobOf(s) || doing(m)) {
+      w.soon = -1;
+      continue;
+    }
+    if (!tileReady(whereIs(m)) && (w.soonT += dt) < 10) {  // see whereabouts()
+      s.dash.hint(fmt("On your way to %s", nameOf(m)), .2f);
+      continue;
+    }
+    w.soon = -1;
+    vacant().start(m, 1u << s.no());
+  }
 }
 void Missions::propose(int m) {
   if (invitation.m >= 0 || shared() || running(m) || jobOf(*gSeat)) return;
-  invitation = {m, NOTICE, 1u << gSeat->no(), isRace(m) ? raceAt(m) : melbourne() ? post[m] : DEF[m].at, gSeat->no()};
+  invitation = {m, NOTICE, 1u << gSeat->no(), whereIs(m), gSeat->no()};
   for (Worker &w : worker)
     if ((w.failed == QUEST ? w.quest : w.failed) == m) w.failT = 0;
   for (Seat &s : seats())
@@ -252,15 +277,19 @@ void Missions::together(float dt) {
     Worker &w = my();
     w.failT = std::max(0.f, w.failT - dt);
     const int m = w.failed == QUEST ? w.quest : w.failed;
-    if (w.failT <= 0 || m < 0 || invitation.m >= 0 || jobOf(s) || shared() || running(m) || s.hero.dead || s.hero.busted) continue;
-    s.dash.hint(s.hero.heat > 0 ? "Lose the police to try again" : "T: ask everybody to try again", .2f);
+    if (w.failT <= 0 || m < 0 || invitation.m >= 0 || w.soon >= 0 || jobOf(s) || running(m) || s.hero.dead || s.hero.busted) continue;
+    s.dash.hint(s.hero.heat > 0 ? "Lose the police to try again" : shared() ? "T: try again by yourself" : "T: ask everybody to try again", .2f);
     if (!s.keys.retry || s.hero.heat > 0) continue;
     s.keys.retry = false;
-    propose(m);
+    if (shared())
+      byHimself(m);
+    else
+      propose(m);
   }
   beacons.who = idlers();
   idle(dt);  // what is on offer
   beacons.who = ~0u;
+  beginAlone(dt);
   invite(dt);
   for (Seat &s : seats()) s.keys = Keys();
 }

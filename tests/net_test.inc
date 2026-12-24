@@ -10,6 +10,7 @@ struct NetRun {
   FILE *log = nullptr;
   mutable double loading = 0;  // for the places to which the test has moved somebody, since the last picture
   double inGame = 0;
+  mutable double moving = 0;  // all of that together. It does not count for how long a test lasts: a sanitizer may need half a minute for it
   bool begin() {
     if (!openGL(fb)) {
       check(false, "OpenGL 4.1 is available");
@@ -17,6 +18,11 @@ struct NetRun {
     }
     if (const char *s = getenv("NET_LOSS")) gWeather.loss = (float)atof(s);
     if (const char *s = getenv("NET_DELAY")) gWeather.delay = (float)atof(s);
+#if defined(__has_feature)
+#if __has_feature(thread_sanitizer) || __has_feature(address_sanitizer)
+    gWeather.patience = 30;  // loading a new place takes the host several seconds then, in which he says nothing
+#endif
+#endif
     if (const char *s = getenv("NET_LOG")) check(log = fopen(s, "w"), "the log can be written");
     game.init();
     game.warm(fb, PW, PH, 1);
@@ -26,7 +32,7 @@ struct NetRun {
   template <class F>
   void run(double seconds, F &&picture) {
     double last = netNow(), end = last + seconds;
-    for (int f = 0; last < end; f++) {
+    for (int f = 0; last < end + moving; f++) {
       const double now = netNow();
       if (now - last < 1 / 60.) std::this_thread::sleep_for(std::chrono::duration<double>(1 / 60. - (now - last)));
       const double t = netNow();
@@ -82,7 +88,9 @@ struct NetRun {
     const double t0 = netNow();
     jump();
     const bool moved = len(s.hero.p - was) > 4;
-    if (moved && log) fprintf(log, "J %.4f %d %.4f\n", gTime, s.no(), netNow() - t0), loading += netNow() - t0;
+    const double took = netNow() - t0;
+    moving += took;
+    if (moved && log) fprintf(log, "J %.4f %d %.4f\n", gTime, s.no(), took), loading += took;
     return moved;
   }
   void things(const Snap &s, vec3 at, float R) const {
@@ -105,6 +113,8 @@ static void testHost(int port, double seconds, int want) {
   std::vector<float> took;
   ChatWatch words("HOST");
   double all = 0;  // since when everybody is there
+  const double begun = netNow();
+  double came[SEATS] = {}, seen[SEATS] = {}, before[SEATS] = {};  // of each guest: when he came, was last there, and `moving` when he came
   q.run(seconds, [&](int f, float dt) {
     if (!gSeat->hero.dead && !gSeat->hero.busted && gSeat->hero.mode != PM_ENTER && q.move(*gSeat, [&] { chauffeur.step(r, dt); })) visit = f + 60;
     if (f == visit) {  // the guests come after him soon, not just before he goes on to the next street: or they would hardly see him
@@ -124,6 +134,7 @@ static void testHost(int port, double seconds, int want) {
       for (Seat &s : seats())
         if (!s.front() && !places.visitor[s.no()].tapes && !s.hero.dead && !s.hero.busted && s.hero.mode != PM_ENTER) {  // a tape, and some money at his feet
           const Turn turn(s);
+          places.my().beaten |= 1u << s.no() % SPOTS.n();  // and a skate spot, as if he had just cleared it
           const vec3 p = onLand(TAPES[s.no()]);
           q.move(s, [&] {
             jumpTo(p, p.y + 1);
@@ -138,6 +149,11 @@ static void testHost(int port, double seconds, int want) {
     q.inGame = took.back() / 1000;
     game.mix();
     most = std::max(most, playing());
+    for (const Seat &s : seats())
+      if (const int k = s.no(); !s.front()) {
+        if (!came[k]) came[k] = netNow(), before[k] = q.moving;
+        seen[k] = netNow();
+      }
     words.step(playing() > 1, netNow());
     if (!all && playing() == want + 1) all = netNow();
     if (q.log && gTaken > 1) {
@@ -173,6 +189,9 @@ static void testHost(int port, double seconds, int want) {
   });
   std::sort(took.begin(), took.end());
   printf("one picture of the host: %.2f ms in the middle, %.1f ms for one in a hundred\n", took[took.size() / 2], took[took.size() * 99 / 100]);
+  for (int k = 1; k < SEATS; k++)
+    if (came[k]) printf("seat %d: came after %.1f s and was there for %.1f s, %.1f s of it at a standstill\n", k, came[k] - begun, seen[k] - came[k], q.moving - before[k]);
+  printf("%.1f s in all were spent on moving players about\n", q.moving);
   words.report();
   if (all && netNow() - all > 10)  // under a sanitizer somebody may come at the last moment
     check(words.others() == want, "every guest was heard to say something");
@@ -232,6 +251,7 @@ static void testGuest(int n, int port, double seconds) {
     check(d.cash == gSeat->hero.cash, "what he has would be saved");
     if (guest.packets > 1000) {  // under a sanitizer he may come so late that the host leaves at once
       check(d.tapes != 0, "and the tape he has found");
+      check(d.spots >> guest.seat % SPOTS.n() & 1, "and the skate spot he has cleared");
       check(coins > 0, "he has seen money on the ground");
       check(words && words->last["HOST"] > 0 && words->others() >= 2, "he has heard the host and the other guest");
       check(words && words->said > 2 && words->heard[words->me] >= words->said - 2 && words->refused > 0, "and himself, though not as often as he wanted");
@@ -270,11 +290,19 @@ static void testRubbish(int seed, double seconds) {
   for (int i = 0; i < 20 && !open; i++) open = host.open("HOST", 27500 + seed + i * 10);
   check(open, "a port is free");
   for (int i = 0; i < 240; i++) game.tick(false);
+  {
+    Host::Peer p;
+    HelloS h;
+    h.city = (int)gCity, h.world = worldSum(), h.name = "SOMEBODY", h.beaten = 5;
+    host.hello(p, packed(h), true);
+    check(p.seat && places.visitor[p.seat].beaten == 5, "the host knows which skate spots a guest has cleared before");
+    if (p.seat) standUp(gSeats[p.seat]);
+  }
   long hellos = 0, in = 0;
   for (int n = 0; n < 3000; n++) {
     Host::Peer p;
     HelloS h;
-    h.city = (int)gCity, h.world = worldSum(), h.name = "SOMEBODY";
+    h.city = (int)gCity, h.world = worldSum(), h.name = "SOMEBODY", h.beaten = 5;
     host.hello(p, harm(packed(h)), true);
     hellos++;
     if (!p.seat) continue;
@@ -317,7 +345,16 @@ static void testRubbish(int seed, double seconds) {
   {
     SelfS me;
     me.take(host.scratch);
+    me.beaten = 5;
     slot[0] = packed(me);
+  }
+  {
+    Look l = playerLook(3), z;
+    l.scale = 0;
+    const std::vector<uint8_t> b = packed(l);
+    Reader rd(b.data(), b.size());
+    pass(rd, z);
+    check(!rd.bad && z.scale >= .5f, "nobody arrives without a size");
   }
   std::vector<std::pair<int, std::vector<uint8_t>>> said;
   NamesS names;

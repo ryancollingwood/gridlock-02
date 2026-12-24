@@ -117,6 +117,7 @@ struct Guest {
     h.best = d.combo;
     h.tapes = (uint64_t)d.tapes;
     h.jumps = (uint64_t)d.jumps;
+    h.beaten = (uint32_t)d.spots;
     line.say(MSG_HELLO, packed(h));
   }
   void end(const std::string &because) {
@@ -241,7 +242,7 @@ struct Guest {
     }
     if (line.lost)
       end(state == CALLING ? "Nobody answers there." : "The host has left.");
-    else if (now - heard > (state == CALLING ? 6 : 8))
+    else if (now - heard > (state == CALLING ? 6 : gWeather.patience))
       end(state == CALLING ? "Nobody answers there." : "The connection to the host was lost.");
   }
   static bool fineP(vec3 p) { return fabsf(p.x) + fabsf(p.y) + fabsf(p.z) < 2e4f; }

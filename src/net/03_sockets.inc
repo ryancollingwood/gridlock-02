@@ -2,6 +2,7 @@
 // Loss and delay on purpose, so that tests on one computer meet what a bad connection does. Nothing by default.
 struct Weather {
   float loss = 0, delay = 0;  // share of the packets, seconds each way
+  double patience = 8;        // seconds without a word until a guest or the host is taken for lost. Longer only in tests under a sanitizer
   Rng r{4711};
 };
 static Weather gWeather;

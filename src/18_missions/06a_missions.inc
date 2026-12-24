@@ -18,6 +18,10 @@ struct Missions : JobTools {
     float rangT = -9, restT = 0;  // restT: so long he is offered nothing
     int failed = -1, quest = 0;   // the job that he may try again, and which quest it was
     float failT = 0;
+    float giftT = 0;  // so long he has been told that this car is good for a shift
+    int soon = -1;  // the job that he is about to begin by himself, and for how long its streets have been loading
+    float soonT = 0;
+    bool offered = false;  // he stands where a job is offered, and E is for that
   } worker[SEATS];
   Missions() {
     for (int i = 0; i < SEATS; i++) jobs[i].no = i;
@@ -33,15 +37,25 @@ struct Missions : JobTools {
       if (j.cur >= 0 && j.shared) return &j;
     return nullptr;
   }
-  bool running(int m) const {  // its cars and people stand in fixed places, so it cannot be done twice at a time
+  bool doing(int m) const {
     for (const Job &j : jobs)
       if (j.cur >= 0 && j.name() == m) return true;
     return false;
+  }
+  bool running(int m) const {  // or about to. Its cars and people stand in fixed places, so it cannot be done twice at a time
+    for (const Worker &w : worker)
+      if (m >= 0 && w.soon == m) return true;
+    return doing(m);
   }
   Job &vacant() {
     for (Job &j : jobs)
       if (j.cur < 0) return j;
     return job;  // cannot be: see above
+  }
+  bool waits(vec3 p) const {  // somebody else's fare stands there already
+    for (const Job &j : jobs)
+      if (j.cur == TAXI && !j.in(*gSeat) && j.act[0].on && len(j.act[0].p - p) < 6) return true;
+    return false;
   }
   int wantedCar() {  // the one the job of this player needs, for F
     Job *j = jobOf(*gSeat);
@@ -76,7 +90,10 @@ struct Missions : JobTools {
   Grid gridFor(int m) const;
   vec3 raceAt(int m) const;  // where its cars stand
   void raceOffers();
+  vec3 whereIs(int m) const { return isRace(m) ? raceAt(m) : melbourne() ? post[m] : DEF[m].at; }
   void propose(int m);
+  void byHimself(int m);
+  void beginAlone(float dt);
   void invite(float dt);
   void together(float dt);
 
@@ -134,7 +151,7 @@ struct Missions : JobTools {
   // ---- what is on offer while nothing is running ----
   CastMember host[DEF_N];
   uint32_t told = 0;
-  float callT = 0, awake = -1, bell = 0, rangT = -9, giftT = 0;
+  float callT = 0, awake = -1, bell = 0, rangT = -9;
   Slot gift;
   bool giftGone = false;
   int bought = 0, garage = VK_SPORT;
@@ -146,10 +163,13 @@ struct Missions : JobTools {
   int dawn = 24;
   std::vector<int> wanted;
   float best = 0;
-  uint32_t beaten = 0, raced = 0;
+  uint32_t raced = 0;
   void offers(float dt);
   void ask(int m, const char *name);
   void idle(float dt);
+  bool spot(vec3 p, unsigned col, int icon, const char *name, const std::string &what, bool ok, const char *need_, float R = 3.2f);
+  void personal(float dt);
+  void personalForAll(float dt);
   void before(float dt);
   void pager(float dt);
   void home(float dt);
