@@ -7,7 +7,7 @@ struct ShiftTest {
     float t = 0;
     void next() { at++, t = 0; }
   };
-  Way story, skater, driver;
+  Way story, skater, driver, officer[2];  // player 0 is on duty from the start, and player 5 when he has had enough of his cab
   long earned = 0;
   int A = 1, B = 2, C = 3;
   long start[SEATS] = {}, owed[SEATS] = {};
@@ -171,6 +171,62 @@ struct ShiftTest {
       default: break;
     }
   }
+  // Each of the two stops a suspect of his own.
+  void police_(int n, float dt) {
+    Way &w = officer[n];
+    const int k = n ? 5 : 0;
+    const Turn turn(gSeats[k]);
+    Job *j = of(k);
+    Vehicle *q = j && j->cur == JobTools::VIGIL ? j->veh(0) : nullptr;
+    if (over()) return;
+    w.t += dt;
+    switch (w.at) {
+      case 0:
+        if (n ? driver.at < 9 : story.at < 5 || w.t < 1) return;
+        seat(VK_POLICE, quiet(n ? 2 : 1));
+        w.next();
+        break;
+      case 1:
+        if (w.t < .3f) break;
+        check(gSeat->dash.tip == "E: answer police calls", "whoever sits in a police car is offered a shift: " + gSeat->dash.tip);
+        press(k, K_ACT);
+        w.next();
+        break;
+      case 2:
+        if (w.t < .2f) break;
+        SoloTest::alone(j, k, "he is on duty by himself");
+        check(j && j->cur == JobTools::VIGIL && j->level == 1, "a police shift, from its beginning");
+        w.next();
+        break;
+      case 3:
+        check(w.t < 25, fmt("player %d has somebody to chase", k));
+        if (!q || j->st != 1 || w.t < 3) break;
+        check(q->driver == DR_GANG && q->mission && gSeat->dash.meterName == "SUSPECT", "he drives away from him");
+        for (const Job &o : missions.jobs) check(&o == j || o.cur < 0 || !o.veh(0) || o.veh(0) != q, "everybody has a suspect of his own");
+        for (const Seat &s : seats()) check(s.hero.heat <= 0, "nobody is wanted because of him");
+        if (!n && officer[1].at < 3) break;  // until both have one
+        q->health = .4f;
+        w.next();
+        break;
+      case 4:
+        if (w.t < .1f) break;
+        check(j && j->streak == 1 && j->shift == 250, "one arrest, and the money for it");
+        w.next();
+        break;
+      case 5:
+        if (w.t < 1) break;
+        press(k, K_ACT);
+        w.next();
+        break;
+      case 6:
+        if (w.t < .2f) break;
+        check(!j, "E ends the shift");
+        owed[k] += 250;
+        w.next();
+        break;
+      default: break;
+    }
+  }
   void step(float dt) {
     if (game.mode != Game::PLAY) return;
     Way &w = story;
@@ -181,6 +237,7 @@ struct ShiftTest {
     }
     skate(dt);
     cab(dt);
+    for (int n : {0, 1}) police_(n, dt);
     Missions::Invitation &ask = missions.invitation;
     switch (w.at) {
       case 0:
@@ -249,5 +306,5 @@ struct ShiftTest {
     }
   }
   bool began() const { return skater.at > 3 && driver.at > 2; }
-  bool ended() const { return skater.at > 4 && driver.at > 8; }
+  bool ended() const { return skater.at > 4 && driver.at > 8 && officer[0].at > 6 && officer[1].at > 6; }
 };

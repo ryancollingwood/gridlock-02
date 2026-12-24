@@ -107,7 +107,7 @@ void Missions::personal(float dt) {
       return;
     }
   const bool cab = c && c->kind == VK_CAB;
-  if (c && (cab || (c->kind == VK_POLICE && !several)) && !c->wrecked && my().restT <= 0) {
+  if (c && (cab || c->kind == VK_POLICE) && !c->wrecked && my().restT <= 0) {
     float &giftT = my().giftT;
     giftT = giftT < 0 ? 0 : giftT + dt;
     if (giftT < 7) gSeat->dash.hint(wanted_ ? "Lose the police first, then you can start a shift" : cab ? "E: start a taxi shift" : "E: answer police calls", .2f);

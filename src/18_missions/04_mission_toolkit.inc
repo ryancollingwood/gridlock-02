@@ -116,7 +116,7 @@ struct Job : JobTools {
       float fd = 60;
       for (auto &c : cars.v)
         if (c.on && !c.mission && !Player::anyone(c.id) && c.driver != DR_COP) {
-          float d = len(c.p - gSeat->hero.p);
+          float d = awayFromSeats(c.p);
           if (d > fd) {
             fd = d;
             far = c.id;
