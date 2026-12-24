@@ -76,6 +76,9 @@ layout(location=5) in vec4 aI0; layout(location=6) in vec4 aI1; layout(location=
 uniform mat4 uVP; uniform sampler2D uDef; uniform float uGust;
 #ifdef MIRROR
 uniform float uPlane;
+#ifdef CLIP_BY_HAND
+out float vCut;
+#endif
 #endif
 #ifdef COLOUR
 out vec4 vN; out vec4 vC;
@@ -108,7 +111,14 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
   vP=w.xyz; vUV=aUV; vId=m|int(aM.w*255.+.5)<<8|int(aM.z*255.+.5)<<16; if(m==17&&aTint.w>0.&&fract(sin(dot(floor(aTint.rgb*63.),vec3(1.,7.,31.)))*43.7)>.42) vId|=1<<24; if(aDef>.5) vId|=1<<25;      // bit 24: this colour of car paint carries flakes; 25: the body is bent
 #endif
 #ifdef MIRROR
+#ifdef CLIP_BY_HAND
+  vCut=w.y-uPlane-.012;
+#else
   gl_ClipDistance[0]=w.y-uPlane-.012;
+#endif
+#endif
+#if defined(NO_DEPTH_CLAMP)&&!defined(COLOUR)
+  gl_Position.z=max(gl_Position.z,-gl_Position.w);      // what stands between the sun and the shadow map still casts a shadow
 #endif
 }
 )GLSL";
@@ -134,6 +144,9 @@ float crease(vec4 f,vec3 k){ return k.x*(.085*f.x+.075*f.y+.022*f.z)+k.y*(.085*f
 #endif
 layout(location=0) out vec4 oC;                    // alpha: how strongly wet ground here mirrors the screen, picked up by the reflection pass
 uniform sampler2DArray uAtlas; uniform sampler2D uRefl,uWear,uWords; uniform sampler2DArrayShadow uShadow; uniform float uPlane;
+#if defined(MIRROR)&&defined(CLIP_BY_HAND)
+in float vCut;
+#endif
 #ifdef LOW
 const bool hi=false;
 #else
@@ -145,7 +158,7 @@ float ns(vec2 p){return texture(uNoise,p).r;}
 
 float shadowTap(vec3 t,float c,mat2 R){
   const vec2 K[8]=vec2[8](vec2(-.32,-.94),vec2(.52,-.68),vec2(.96,-.1),vec2(.46,.52),vec2(-.15,.95),vec2(-.72,.45),vec2(-.85,-.32),vec2(.08,-.12));
-  float r=0.; const float px=1./2048.; for(int i=0;i<8;i++) r+=texture(uShadow,vec4(t.xy+R*K[i]*px,c,t.z)); return r/8.;
+  float r=0.; const float px=1./SHADOW_MAP; for(int i=0;i<8;i++) r+=texture(uShadow,vec4(t.xy+R*K[i]*px,c,t.z)); return r/8.;
 }
 float shadowAt(vec3 p,vec3 n){                     // four cascades, each fading into the next near its edge
   float an=h21(gl_FragCoord.xy)*6.283,r=1.,k=1.; mat2 R=mat2(cos(an),sin(an),-sin(an),cos(an));
@@ -311,6 +324,9 @@ vec3 screenCol(int ch,vec2 u,float a,float seed){
 #endif
 
 void main(){
+#if defined(MIRROR)&&defined(CLIP_BY_HAND)
+  if(vCut<0.) discard;
+#endif
   vec3 Ng=normalize(cross(dFdx(vP),dFdy(vP))); vec3 V=uCam-vP; float dist=length(V); V/=dist; if(dot(Ng,V)<0.) Ng=-Ng;
   vec3 N=normalize(vN.xyz); if(dot(N,Ng)<0.) N=-N;
   int id=vId&255; float par=float((vId>>8)&255)/255.; vec3 alb=vC.rgb; float rough=vC.a, metal=0., em=float((vId>>16)&255)/255.*8.*uGain, alpha=1., spec=.04, clear=0., wrap=0.; vec3 emi=alb*em; vec2 uv=vUV; vec3 wet=vec3(0.),film=vec3(0.);

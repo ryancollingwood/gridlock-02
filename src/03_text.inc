@@ -135,17 +135,29 @@ struct Atlas {  // pages of a texture array. A UV's page is the whole part of it
     glGenTextures(1, &R.atlas);
     glBindTexture(GL_TEXTURE_2D_ARRAY, R.atlas);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_LEVEL, 5);
+#ifdef GRIDLOCK_SMALL
+    const int half = 1;  // painted at full size, kept at half of it: a quarter of the memory
+#else
+    const int half = 0;
+#endif
+    const int S = N >> half;
     for (int l = 0; l < 6; l++)
-      glTexImage3D(GL_TEXTURE_2D_ARRAY, l, GL_SRGB8_ALPHA8, N >> l, N >> l, (GLsizei)page.size(), 0, GL_RGBA, GL_UNSIGNED_BYTE,
+      glTexImage3D(GL_TEXTURE_2D_ARRAY, l, GL_SRGB8_ALPHA8, S >> l, S >> l, (GLsizei)page.size(), 0, GL_RGBA, GL_UNSIGNED_BYTE,
                    nullptr);  // all sizes at once, and every page waited for: else the driver keeps two more copies of the lot, 400 MB
     for (size_t k = 0; k < page.size(); k++) {
       uint8_t *px = page[k];
-      for (size_t i = 0; i < BYTES; i += 4) {
+      if (half)
+        for (size_t y = 0; y < (size_t)S; y++)
+          for (size_t x = 0; x < (size_t)S * 4; x++) {
+            const uint8_t *const q = px + (y * 2 * N + (x >> 2) * 2) * 4 + (x & 3);
+            px[(y * S * 4) + x] = (uint8_t)((q[0] + q[4] + q[N * 4] + q[N * 4 + 4] + 2) >> 2);  // what is written lies before all that is still to be read
+          }
+      for (size_t i = 0; i < (size_t)S * S * 4; i += 4) {
         int a = px[i + 3];
         if (a && a < 255)
           for (int c = 0; c < 3; c++) px[i + c] = (uint8_t)std::min(255, px[i + c] * 255 / a);
       }
-      glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, (GLint)k, N, N, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
+      glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, (GLint)k, S, S, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
       glFinish();
       CGContextRelease(ctx[k]);
       givePages(px, BYTES);

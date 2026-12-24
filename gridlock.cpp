@@ -38,8 +38,14 @@
 //    replays - pickups - jobs - screens and saved progress - game loop and window
 // ============================================================================
 
-#if !defined(__APPLE__) && !(defined(_WIN32) && defined(GRIDLOCK_SDL))
-#error "This builds on macOS, and on Windows with -DGRIDLOCK_SDL: see CONTRIBUTING.md."
+#ifdef __ANDROID__
+#define GRIDLOCK_SDL         // window, sound and touch through SDL 3
+#define GRIDLOCK_ES          // OpenGL ES
+#define GRIDLOCK_PLAIN_TYPE  // lettering of our own, with the fonts in fonts/
+#define GRIDLOCK_SMALL       // smaller pictures and shadows: a phone has less memory
+#endif
+#if !defined(__APPLE__) && !defined(__ANDROID__) && !(defined(_WIN32) && defined(GRIDLOCK_SDL))
+#error "This builds on macOS, on Android, and on Windows with -DGRIDLOCK_SDL: see CONTRIBUTING.md."
 #endif
 
 #ifdef _WIN32
@@ -69,11 +75,30 @@ using std::min;
 #pragma comment(lib, "gdiplus")
 #pragma comment(lib, "SDL3")
 #pragma comment(linker, "/STACK:8388608")  // as much as the main thread has on a Mac
+#elif defined(__ANDROID__)
+#include <GLES3/gl31.h>
+#include <GLES2/gl2ext.h>
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+#include <algorithm>
+#include <fcntl.h>
+#include <jni.h>
+#include <memory>
+#include <mutex>
+#include <pthread.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #else
 #define GL_SILENCE_DEPRECATION
+#ifdef GRIDLOCK_PLAIN_TYPE
+#include <memory>
+#include <mutex>
+#else
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreGraphics/CoreGraphics.h>
 #include <CoreText/CoreText.h>
+#endif
 #include <OpenGL/OpenGL.h>
 #include <OpenGL/gl3.h>
 #include <OpenGL/gl3ext.h>
@@ -103,7 +128,9 @@ using std::min;
 #include "src/platform.h"
 #include "src/platform/system.inc"  // files, chance, memory
 #include "src/platform/lettering_windows.inc"  // what 03_text needs of Core Graphics and Core Text
+#include "src/platform/lettering_plain.inc"  // the same for Android
 #include "src/platform/gl_windows.inc"  // loadGL
+#include "src/platform/gl_es.inc"  // what OpenGL ES does otherwise
 
 #ifdef GRIDLOCK_SDL
 #include "src/platform/sdl.inc"  // window and sound through SDL 3
