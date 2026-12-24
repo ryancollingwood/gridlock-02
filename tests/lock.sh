@@ -6,7 +6,7 @@ if [ -z "$GRIDLOCK_TEST_LOCK" ] && command -v lockf >/dev/null; then
   exec 9>>"${TMPDIR:-/tmp}/gridlock-tests.lock" || exit 1
   if ! lockf -s -t 0 9; then
     echo "waiting: another test run is using this computer ($(tail -n 1 "${TMPDIR:-/tmp}/gridlock-tests.lock"))"
-    lockf -s 9 || { echo "no lock for the tests" >&2; exit 1; }
+    until lockf -s -t 0 9; do sleep 3; done  # left to wait by itself, lockf keeps a whole processor core busy, and so disturbs the very run it waits for
   fi
   echo "$PWD, process $$" >"${TMPDIR:-/tmp}/gridlock-tests.lock"
   export GRIDLOCK_TEST_LOCK=$$

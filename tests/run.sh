@@ -24,9 +24,9 @@ clang++ -std=c++17 "${flags[@]}" harness.cpp -o "$bin" "${libs[@]}" || exit 1
 runs=("saves" "play 1 60" "play 2 60" "drive 3 90" "chase 4 90" "jobs 5 90" "audio 8 30"
   "saves 1 1 melbourne" "play 6 60 melbourne" "drive 7 90 melbourne" "chase 9 90 melbourne" "jobs 5 200 melbourne" "party 3 60 8" "party 4 60 8 melbourne"
   "hunted 5 60 8" "hunted 6 60 8 melbourne"
-  "shops 1 30" "shops 2 30 6 melbourne" "dips 1 16" "dips 2 16 6 melbourne" "solo 1 45" "solo 2 45 6 melbourne" "crew 1 110" "crew 2 110 6 melbourne" "jobs 5 90 4" "jobs 5 200 4 melbourne"
+  "shops 1 30" "shops 2 30 6 melbourne" "dips 1 16" "dips 2 16 6 melbourne" "solo 1 45" "solo 2 45 6 melbourne" "around 1 230 2" "around 2 230 6 melbourne" "crew 1 110" "crew 2 110 6 melbourne" "jobs 5 90 4" "jobs 5 200 4 melbourne"
   "race 1 2100" "race 5 1700 6 melbourne")
-[ "$kind" = tsan ] && runs=("play 3 20" "chase 4 20" "audio 8 30" "party 3 20 8" "hunted 5 25 8" "crew 1 110" "race 1 230" "shops 1 30" "dips 1 16" "solo 1 45")
+[ "$kind" = tsan ] && runs=("play 3 20" "chase 4 20" "audio 8 30" "party 3 20 8" "hunted 5 25 8" "crew 1 110" "race 1 230" "shops 1 30" "dips 1 16" "solo 1 45" "around 1 230 2")
 pids=()
 for i in "${!runs[@]}"; do
   while [ "$(jobs -rp | wc -l)" -ge "$most" ]; do wait -n; done
