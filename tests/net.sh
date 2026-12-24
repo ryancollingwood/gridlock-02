@@ -44,11 +44,12 @@ play() {  # sets failed, and busy if the computer was
   unset NET_LOSS NET_DELAY NET_GONE
   if [ "$kind" != tsan ]; then
     go menu menu $((port + 3))
+    go chat chat $((port + 4))
     go rubbish-1 rubbish 1 15
     go rubbish-2 rubbish 2 15 melbourne
-    go together-host together 0 $((port + 4))
-    go together-1 together 1 $((port + 4))
-    NET_SHOT=$out/together go together-2 together 2 $((port + 4))
+    go together-host together 0 $((port + 5))
+    go together-1 together 1 $((port + 5))
+    NET_SHOT=$out/together go together-2 together 2 $((port + 5))
   fi
   for i in "${!pids[@]}"; do
     wait "${pids[$i]}"

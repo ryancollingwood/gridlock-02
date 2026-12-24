@@ -92,6 +92,7 @@ struct NetRun {
       if (const NpcS &o = s.npc[i]; o.id >= 0 && len(flat(o.p - at)) < R) fprintf(log, "N %.4f %d %d %.3f %.3f %.3f\n", s.t, i, (int)o.id, o.p.x, o.p.y, o.p.z);
   }
 };
+#include "chat_test.inc"
 static void testHost(int port, double seconds, int want) {
   NetRun q;
   if (!q.begin()) return;
@@ -102,6 +103,8 @@ static void testHost(int port, double seconds, int want) {
   Rng r(77);
   int most = 0, visit = -1, visits = 0;
   std::vector<float> took;
+  ChatWatch words("HOST");
+  double all = 0;  // since when everybody is there
   q.run(seconds, [&](int f, float dt) {
     if (!gSeat->hero.dead && !gSeat->hero.busted && gSeat->hero.mode != PM_ENTER && q.move(*gSeat, [&] { chauffeur.step(r, dt); })) visit = f + 60;
     if (f == visit) {  // the guests come after him soon, not just before he goes on to the next street: or they would hardly see him
@@ -135,6 +138,8 @@ static void testHost(int port, double seconds, int want) {
     q.inGame = took.back() / 1000;
     game.mix();
     most = std::max(most, playing());
+    words.step(playing() > 1, netNow());
+    if (!all && playing() == want + 1) all = netNow();
     if (q.log && gTaken > 1) {
       static bool near[VEH_MAX + NPC_ALL];
       std::fill(std::begin(near), std::end(near), false);
@@ -168,6 +173,10 @@ static void testHost(int port, double seconds, int want) {
   });
   std::sort(took.begin(), took.end());
   printf("one picture of the host: %.2f ms in the middle, %.1f ms for one in a hundred\n", took[took.size() / 2], took[took.size() * 99 / 100]);
+  words.report();
+  if (all && netNow() - all > 10)  // under a sanitizer somebody may come at the last moment
+    check(words.others() == want, "every guest was heard to say something");
+  check(words.heard["HOST"] == words.said, "and all that the host said");
   check(most == want + 1, fmt("%d players were there at once, not %d", most, want + 1));
   host.shut();
   q.end();
@@ -180,6 +189,7 @@ static void testGuest(int n, int port, double seconds) {
   Rng r(100 + (uint32_t)n);
   double in = 0;
   int pictures = 0, coins = 0, items = 0;
+  std::unique_ptr<ChatWatch> words;
   q.run(seconds + 90, [&](int f, float dt) {
     if (!gGuest) {
       if (in > 0) return false;
@@ -196,6 +206,8 @@ static void testGuest(int n, int port, double seconds) {
     const View v = game.advance(dt);
     game.mix();
     pictures++;
+    if (!words && !gMen.name[guest.seat].empty()) words.reset(new ChatWatch(gMen.name[guest.seat]));
+    if (words) words->step(true, netNow());
     coins += !places.coins.empty();
     items = std::max(items, (int)std::count(places.back, places.back + PICK_N, 0.f));
     check(Game::fine(gSeat->hero.p) && Game::fine(v.eye) && Game::fine(v.at), fmt("picture %d: player and camera are somewhere", f));
@@ -221,10 +233,13 @@ static void testGuest(int n, int port, double seconds) {
     if (guest.packets > 1000) {  // under a sanitizer he may come so late that the host leaves at once
       check(d.tapes != 0, "and the tape he has found");
       check(coins > 0, "he has seen money on the ground");
+      check(words && words->last["HOST"] > 0 && words->others() >= 2, "he has heard the host and the other guest");
+      check(words && words->said > 2 && words->heard[words->me] >= words->said - 2 && words->refused > 0, "and himself, though not as often as he wanted");
       check(items > PICK_N / 2, fmt("he sees what lies about, %d things", items));
     } else
       printf("he was not there for long enough to see much\n");
   }
+  if (words) words->report();
   check(!guest.nonsense, fmt("%ld times something made no sense", guest.nonsense));
   printf("guest %d: %d pictures, %ld packets, the clock is %.0f ms behind the newest, %zu things still to be taken away\n", n, pictures, guest.packets, guest.clock.back * 1000, guest.gone.size());
   guest.end("");
@@ -274,6 +289,12 @@ static void testRubbish(int seed, double seconds) {
       host.packet(Addr(0, 0), harm(w.b), netNow(), true);
       host.peers.pop_back();
     }
+    for (int k = 0; k < 20; k++) {
+      SayS s{std::string((size_t)r.i(101), (char)r.i(256))};
+      host.listen(p, harm(packed(s)), n + k);
+    }
+    for (auto &l : chat.line)
+      check(l.seat < SEATS && !l.text.empty() && l.text.size() <= Chat::LONGEST && plainText(l.text, 100) == l.text, "what is let through can be read");
     const Hero &q_ = gSeats[p.seat].hero;
     check(q_.cash >= 0 && q_.weapon >= 0 && q_.weapon < WP_N && Game::fine(q_.p), "whoever comes in is in one piece");
     if (n % 40 == 0) game.tick(true);
@@ -335,6 +356,10 @@ static void testRubbish(int seed, double seconds) {
   said.push_back({MSG_BIG, packed(big)});
   Dash::Line line{"Dex", "Hello.", 2};
   said.push_back({MSG_LINE, packed(line)});
+  ChatS words{2, "SOMEBODY", "Hello, everybody."};
+  said.push_back({MSG_CHAT, packed(words)});
+  SayS word{"Hello."};  // only a host should get this one
+  said.push_back({MSG_SAY, packed(word)});
   Viewer::Wish wish{true, true, 1, 2};
   said.push_back({MSG_WISH, packed(wish)});
   host.shut();

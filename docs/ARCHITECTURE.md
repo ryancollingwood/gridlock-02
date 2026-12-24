@@ -52,6 +52,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 18a | Drawing | [`18a_drawing.inc`](../src/18a_drawing.inc) | 12 | `drawPlayer`, `drawCrowd` and so on, `EffectsArt fxArt`, `GunArt`, `PlacesArt`, `Harbor` |
 | 19 | Ink | [`19_ink.inc`](../src/19_ink.inc) |  | `Ink ink`, flat drawing for the HUD and menus |
 | 20 | HUD | [`20_hud.inc`](../src/20_hud.inc) |  | `Hud hud` |
+| 20a | Chat | [`20a_chat.inc`](../src/20a_chat.inc) |  | `Chat chat`: the line being typed and the last few messages. They travel through 22a |
 | 21 | City plan | [`21_chart.inc`](../src/21_chart.inc) |  | `Chart chart`, radar and full map |
 | 22 | Saved progress | [`22_saves.inc`](../src/22_saves.inc) |  | `SaveData`, `Saves saves` |
 | 22a | Playing with others | [`22a_session.inc`](../src/22a_session.inc) | 4 | `Host host`, `Guest guest`, `Finder finder`, `sitDown`: see [MULTIPLAYER.md](MULTIPLAYER.md) |
@@ -233,7 +234,7 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 | A job's giver, place, pay or prerequisites | `DEF` in `18_missions/03_job_list.inc` |
 | What happens in a job | `Job::script` in `18_missions/07_job_scripts.inc` |
 | Vehicle handling | `VEH` in `07_vehicles/01_vehicle_specs.inc` and `Feel` in `09_crash/01_hulls_and_contacts.inc` |
-| Key bindings | `mapKey` in `24_game.inc` and `enum Key` in `core/01_maths_and_input.inc` |
+| Key bindings | `mapKey` in `24_game.inc` and `enum Key` in `core/01_maths_and_input.inc`. Y is `Chat::KEY`. The list that TAB shows is `keySheet` in `20_hud.inc` |
 | Wanted level | `Police::watch` in `14a_police_actions/03_wanted_level.inc`, and `Police::raise` |
 | Pickups | `PICKS` and `Places` in `17_places.inc` |
 | Radio stations | `ST_NAME` and `Band` in `08_audio/08_station_tunes.inc` |

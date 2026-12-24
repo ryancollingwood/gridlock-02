@@ -132,6 +132,8 @@ Street races and The Pit are offered to everybody already. Rules 1 and 2 are all
 
 ## D. Chat
 
+**Done:** Y opens a line. Nobody has tried it in a real window yet.
+
 A key opens a line of text, Enter sends it, Esc closes it. Messages show for some seconds with the sender's name in their colour (`MAN_COL`).
 
 - While typing, letters must not steer. `Front::typing()` and the key handler in `24_game.inc` do this for the menu; extend that. The keys the player holds down must be let go when the line opens.

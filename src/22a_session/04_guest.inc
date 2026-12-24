@@ -176,6 +176,10 @@ struct Guest {
     keys.eye = eye;
     keys.look = look;
   }
+  void say(const std::string &text) {
+    SayS q{text};
+    if (state == IN) line.say(MSG_SAY, packed(q));
+  }
   void send(double now) {
     if (state != IN || now - sentAt < 1 / 130.) return;
     sentAt = now;
@@ -361,6 +365,12 @@ struct Guest {
         if (!r.bad) d.talk(q.who, q.text, q.dur);
         break;
       }
+      case MSG_CHAT: {
+        ChatS q;
+        pass(r, q);
+        if (!r.bad) chat.add(q.seat, q.who, q.text);
+        break;
+      }
       case MSG_WISH: {
         Viewer::Wish q{};
         pass(r, q);
@@ -529,3 +539,16 @@ struct Guest {
   }
 };
 static Guest guest;
+
+// The player in front of this screen says something to all the others. False: he has just said so much that this has to wait.
+static bool speak(const std::string &s) {
+  static Pace pace;
+  const std::string text = plainText(s, Chat::LONGEST);
+  if (text.empty()) return true;
+  if (!pace.may(netNow(), 4)) return false;
+  if (gGuest)
+    guest.say(text);
+  else if (host.on)
+    host.spread(0, text);
+  return true;
+}
