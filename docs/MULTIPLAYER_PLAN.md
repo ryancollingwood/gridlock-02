@@ -4,7 +4,8 @@ Written on 2026-12-24, for a session that starts without any history. It covers 
 
 ## Start here
 
-- **Branch from `multiplayer`** (this file is on it), not from `main` or `restructure`. Those lack all of the network. Nothing has been pushed; do not push unless asked.
+- **Branch from `main`.** `multiplayer` was merged into it on 2026-12-24. `restructure` is older and lacks all of the network. Nothing has been pushed; do not push.
+- **This is a personal project for now.** Nothing gets published, so no licence file is needed yet.
 - **Another session is active** in the worktree `cross-platform-library-options-edd64b`. It started at `0b00e57`, so it lacks pickups and paint shops. On 2026-12-24 it had uncommitted changes in `gridlock.cpp`, `src/08_audio.inc`, `src/08_audio/11` and `13`, `src/24_game.inc`, `tests/headers.sh`, `tests/layers.py` and several guides, plus a new `src/platform/`. Leave its folder and its programs alone. Whoever merges second resolves the conflicts, most likely in `24_game.inc`.
 - **Two Macs have played together.** That was the version before pickups and paint shops. `a63b95f` has only been tested on one Mac.
 
@@ -15,7 +16,9 @@ Do not ask about these again:
 - Home network first. One player's game is the host, and the session ends when they quit. Up to eight players.
 - Everybody brings and keeps their own money and weapons.
 - Shared jobs: one at a time, by invitation, everybody in it is paid. Races are free for all, paid by position.
-- Personal jobs come after that. This plan is where they come.
+- **A shared job that begins with one player is a solo job. A shared job that everybody but one has dropped out of becomes a solo job.** Solo jobs do not keep others from starting a shared job, or solo jobs of their own.
+- Guests buying and keeping cars (Murray's, the garage) comes later: it is not part of this plan.
+- Work goes into `main` as soon as it is finished and passes all checks.
 
 ### Rules that hold for every task
 
@@ -30,28 +33,30 @@ Do not ask about these again:
 | --- | --- | --- | --- | --- |
 | **A** | Make the network tests dependable, and cover more | Medium | | `tests/` |
 | **B** | Birds and debris around every player | Small | | `09_crash/03`, `09_crash/05`, `11_street_life/12` |
-| **C** | Personal jobs | Large | | `17_places.inc`, `18_missions/` |
+| **C** | Solo jobs beside a shared one, and personal jobs | Large | | `17_places.inc`, `18_missions/` |
 | **D** | Chat | Small | | `22a_session/`, `20_hud.inc`, `24_game.inc` |
 | **E** | Play on two Macs and judge the delay | By hand | | none |
 | **F** | Less delay for guests | Medium to large | E says it is needed | `net/04`, `22a_session/04`, `24_game.inc` |
-| **G** | Loose ends of shared jobs | Medium | C, and answers from the user | `18_missions/` |
-| **H** | Housekeeping | Small | Answers from the user | `.gitignore`, licence |
+| **G** | Loose ends of shared jobs | Small to medium | C | `18_missions/` |
+| **H** | Housekeeping | Very small | | `.gitignore` |
 
 ### What can run in parallel
 
 ```
 first    A1  (lock for the network tests; very small)
             |
-wave 1   A2-A4     B     C1 -> C2 -> C3 -> C4 -> C5     D     E (the user)     H
-                         |                                    |
-wave 2                   G                                    F, if E asks for it
+wave 1   A2-A4     B     C1 -> C2 -> C3     D     E (the user)     H
+                               |            |
+wave 2                   C4  C5  C6         F, if E asks for it
+                               |
+wave 3                   C7, then G
 ```
 
 - **A, B, C and D can run at the same time,** each in its own worktree and branch. Their main files do not overlap.
-- **C1 to C5 run one after another.** They share `Missions` and mostly the same file.
+- **C1 to C3 run one after another,** because each rebuilds what the next one stands on. C4, C5 and C6 can then run side by side: three different functions, although in the same file, `08_side_work.inc`.
 - **D and F must not overlap:** both change the guest's side and `24_game.inc`.
 - **Expected small conflicts:** `NET_VERSION` (keep one number above both), the list of scenes in `tests/run.sh`, the end of `tests/harness.cpp`, and the checklists in `MULTIPLAYER.md`. Put each new test into a file of its own, `tests/<name>_test.inc`, and add it to the files that `tests/compare.sh` copies.
-- **Merge order:** B, D, A, C. The small ones first, so that the long one takes them in once. Run the full checks after every merge, not only before.
+- **Merge order:** B, D, A, C. The small ones first, so that the long one takes them in once. C1, C2 and C3 may each go into `main` on their own. Run the full checks after every merge, not only before.
 - **Full test runs must not coincide.** The network tests run in real time, and the suite already keeps every processor core busy. That is what A1 is for. Two to three tracks at once is a sensible limit on one Mac.
 
 ## A. Dependable network tests
@@ -77,29 +82,51 @@ wave 2                   G                                    F, if E asks for i
 
 **Done when** a test crashes a car beside a player 1 km from the host and finds the pieces there after five seconds, and each of two distant players has birds within a minute.
 
-## C. Personal jobs
+## C. Solo jobs and personal jobs
 
-**Problem.** With more than one player, `Missions::idle` offers none of these (`alone` in `18_missions/09_offers_and_tick.inc:68`). The reason is that a job in progress is a single set of variables in `Missions`: `cur`, `st`, `t`, `num`, `car`, `act`, `drv`, `streak`.
+**Problem.** The city can run one job, because its state is a single set of variables in `Missions`: `cur`, `st`, `t`, `num`, `car`, `act`, `drv`, `race`, `scene`, `call`, `after`, `crew`, `boss` and more. So whoever does a job alone blocks everybody, and with more than one player `Missions::idle` offers no skate spots and no shifts (`alone` in `18_missions/09_offers_and_tick.inc:68`).
 
-**Goal.** Any player can work a shift or try a skate spot while others do something else, including a shared job.
+**Goal.** Several jobs at once: at most one shared, and any number of solo ones, one for each player.
 
-**Suggested rules,** unless the user says otherwise:
+**Rules.** The first three are decided, the others are suggestions that can be built unless the user objects:
 
-- Personal and shared jobs do not block each other. Whoever accepts an invitation ends their own shift and keeps what they have earned.
-- Only the player concerned sees the goal, the timer and the lights (`beacons.who`).
-- Whoever is killed or arrested ends their own shift only.
+1. If the countdown ends and only one player is in, the job is solo from the start.
+2. If only one of several is left, because the others were killed, arrested or have left the city, the job goes on as a solo job. Its stage, cars and timer stay as they are. This holds for races too.
+3. In both cases somebody else can propose a shared job at once.
+4. A solo job never turns back into a shared one.
+5. The same job cannot run twice at a time: its cars and people stand in fixed places. It is not offered while somebody does it.
+6. Whoever accepts an invitation gives up his solo job or shift, and is told so before he accepts. What a shift has earned stays his.
+7. Only those in a job see its goal, timer and lights (`beacons.who`).
+8. Story jobs count in the host's saved game, whoever does them, as today.
 
-**Steps, in this order:**
+**Steps:**
 
-1. **C1. Foundation.** First give each player their own dip to black: `Places::dip` has a single `dipT`, and a second player's request is silently dropped while one is running. When Lorraine takes a car, that would leave the car standing there. Then move the state of side work into a `Shift`, one for each seat, and run it in that player's turn. No behaviour changes for one player.
-2. **C2. Skate spots** (`Missions::tricks`). The simplest: no cars and no people. It proves the foundation.
-3. **C3. Taxi** (`Missions::taxi`). Needs passengers for several drivers at once. Drawn people of the story have 24 slots (`ST_CAST`), and a static check guards their number.
-4. **C4. Police shifts** (`Missions::vigil`). Needs a suspect's car for each officer. Suspects must not count as the wanted player of `Police::hunt`. Watch `vehicleSlots()`.
-5. **C5. Own belongings.** Buying cars from Murray, the own car at the barricade and Lorraine's list know only the host (`idle`, `home`, `yard`). Send a guest's `owns`, `bought`, `wanted` and `beaten` along in `HelloS`, and back in `SelfS` or a message of its own. Never take away what a guest already had: `SelfS::give` does this for tapes. Decide with the user whether Murray's cars are in this step or later.
+1. **C1. Dips for each player.** `Places::dip` has a single `dipT`, and a second request is silently dropped while one is running. With several jobs that can skip a step of a script. Move it into `Visitor`. Small.
+2. **C2. Take `Missions` apart, without any change in behaviour.** What belongs to one job goes into a `struct Job`, with the scripts as its members, since they use these fields everywhere and capture `this`. What belongs to the city stays: story progress, belongings, the people who offer jobs (`host`), the invitation. There is still exactly one `Job`. `compare.sh` must report `same`. This is the largest step; do it in several commits.
+3. **C3. Several jobs.** A list of them, each run in its own crew's turn, and rules 1 to 6. Things that jobs share today and that need an answer for several:
 
-Street races and The Pit need nothing here: they are already offered to everybody, and one player can ride them alone.
+   | What | Now | With several jobs |
+   | --- | --- | --- |
+   | `traffic.ease`, `traffic.thin` | One value set by the job | `thin` is by player already; do the same for `ease`, or take the emptiest |
+   | `trams.power` | Off during one Melbourne quest | Off while anybody does that quest |
+   | `police.marked`, `hunt[].cap`, `.grip` | Set for the crew, or for everybody | Per player, by the job that he is in |
+   | `places.freebie` | A bit for each player | Clear only the bits of that crew |
+   | People and cars of the story | 24 slots (`ST_CAST`), 12 cars for each job | Raise the number and `NET_VERSION`, and measure what it costs |
+   | The talking scene and its camera | The first player's | Only with a single player in the city, as today |
+   | `T` for "try again" | One failed job | One for each player |
 
-**Done when** a new scene has six players in which two drive taxis, one is on a police shift, one skates and two do a shared job, all at once; everybody is paid only for their own work; and a guest's progress is in his saved game afterwards.
+4. **C4. Skate spots** (`Missions::tricks`). The simplest: no cars and no people.
+5. **C5. Taxi** (`Missions::taxi`). Passengers for several drivers at once.
+6. **C6. Police shifts** (`Missions::vigil`). A suspect's car for each officer. Suspects must not count as the wanted player of `Police::hunt`. Watch `vehicleSlots()`.
+7. **C7. What a guest takes home.** Beaten skate spots belong to each player: send `beaten` along in `HelloS` and back in `SelfS`, as with tapes, and never take away what a guest already had. Cars are not part of this.
+
+Street races and The Pit are offered to everybody already. Rules 1 and 2 are all that changes for them.
+
+**Done when:**
+
+- A new scene has six players: one starts a job that nobody joins; two others then start a shared job; one of these two is killed, and the other finishes it alone; meanwhile a third shared job can be proposed; one drives a taxi and one skates. Everybody is paid for their own work only.
+- `harness crew`, `race` and `jobs .. 4` still pass, and `compare.sh` reports `same`.
+- A guest's skate spots are in his saved game afterwards.
 
 ## D. Chat
 
@@ -139,18 +166,17 @@ In this order, stopping as soon as it feels right:
 
 ## G. Loose ends of shared jobs
 
-1. A shared job that somebody does alone, because nobody joined, still keeps everybody else from starting one. **Question for the user:** may others join later, or may somebody else's job replace it? Making it a personal job would mean one copy of every script's state for each player, which is far more work.
-2. In a new game only the block party is offered, because the other jobs of the story need it. With several players there should be more to do at once.
-3. Go through the scripts: what can the others do while the boss does the work?
+1. In a new game only the block party is offered, because the other jobs of the story need it. With several players there should be more to do at once.
+2. Go through the scripts: what can the others do while the boss does the work?
 
 ## H. Housekeeping
 
-- `.DS_Store` is not ignored; two such files lie in this worktree.
-- The licence is the Unlicense, by the user's word, but there is no licence file. **Ask first:** the code comes from `OminousIndustries/gridlock-02`, and the Melbourne map from somebody else's Minecraft world. What may be licensed is for the user to settle before anything is published.
-- `multiplayer` is not merged into `main`. **Ask** when the user wants that.
+`.DS_Store` is not ignored; two such files lie in the `multiplayer` worktree.
 
 ## Not in this plan
 
+- **Cars for guests:** Murray's Motors, the own car at the barricade, Lorraine's list. Decided: later.
+- **A licence.** To be settled only if the project is ever published: the code comes from `OminousIndustries/gridlock-02`, and the Melbourne map from somebody else's Minecraft world.
 - **Windows and Linux:** the cross-platform session.
 - **Contests for tricks and stunts,** and **players against each other:** milestones 5 and 6 in [MULTIPLAYER.md](MULTIPLAYER.md). Personal jobs make the first of them easier.
 - **Play over the internet.** There is no password and no encryption, so an open city is safe only among people you trust in the same network.
@@ -178,7 +204,7 @@ tests/compare.sh
 ## For whoever coordinates
 
 1. Do A1 yourself and merge it.
-2. Start B, C and D or A2 to A4, each in a worktree of its own from `multiplayer`. Give each one its section above plus "Start here".
+2. Start B, C and D or A2 to A4, each in a worktree of its own from `main`. Give each one its section above plus "Start here".
 3. Merge in the order given, with full checks after each.
-4. Ask the user the questions in C5, G and H together, not one at a time.
+4. The user's questions are answered: see "Decided by the user". Tell them which of the suggested rules in C were built.
 5. Bring the checklists in `MULTIPLAYER.md` up to date as things are done, and delete this file at the end.

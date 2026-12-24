@@ -193,7 +193,7 @@ The rules work inside one program, brought forward on 2026-12-24 (`18_missions/1
 Open:
 
 - [ ] Personal jobs, which one player does alone: skate spots, cab and police shifts. With several players they are not offered yet.
-- [ ] Whoever does a job alone because nobody has joined still keeps the others from beginning one. Should that become a personal job?
+- [ ] Whoever does a job alone, because nobody has joined or all others are out, still keeps the rest from beginning one. Decided on 2026-12-24: it becomes a solo job, and others can start a shared one beside it.
 - [ ] Reviewing the scripts one by one: what could the others do meanwhile?
 - [ ] The host's story jobs that need a first job done: today a new game offers only the block party.
 
