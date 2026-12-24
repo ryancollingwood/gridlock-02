@@ -132,7 +132,7 @@
         solidBox({bp.x - bx, y, bp.y - bz}, {bp.x + bx, y + bh, bp.y + bz}, SF_BRICK);
       }
     }
-    bool tank = !melbourne() && l.mat != M_CURTAIN && l.use != US_GARAGE && l.use != US_SHED && l.floors >= 4 && r.chance(l.floors > 7 ? .8f : .42f);
+    bool tank = cityStyle().tanks && l.mat != M_CURTAIN && l.use != US_GARAGE && l.use != US_SHED && l.floors >= 4 && r.chance(l.floors > 7 ? .8f : .42f);
     if (tank) {
       float s = l.floors > 12 ? 1.25f : 1.f;
       vec3 p = high ? vec3{bp.x + bx * .3f, y + bh, bp.y} : vec3{lerp(lo.x, hi.x, r.chance(.5f) ? .27f : .73f), y, lerp(lo.y, hi.y, r.r(.3f, .7f))};
@@ -280,7 +280,7 @@
         windows(m, l, w, 0, w, t.y0, t.y1);
         if (f >= FC_STREET && f != FC_INNER) upperDress(m, l, look, w, t.y0, t.y1, false);
         if (!farView && f == FC_REAR && small && ground0) {
-          if (!melbourne() && l.seed & 1) escapeLite(m, w * .25f, std::min(3.f, w * .5f), l.G, l.floors, l.F, l.seed + 9);
+          if (cityStyle().escapes && l.seed & 1) escapeLite(m, w * .25f, std::min(3.f, w * .5f), l.G, l.floors, l.F, l.seed + 9);
           downpipe(m, .3f, 0, t.y1);
         }
       }

@@ -21,7 +21,7 @@ clang++ -std=c++17 "${flags[@]}" harness.cpp -o "$bin" \
   -framework Cocoa -framework OpenGL -framework CoreText \
   -framework CoreGraphics -framework AudioToolbox || exit 1
 
-runs=("saves" "play 1 60" "play 2 60" "drive 3 90" "chase 4 90" "jobs 5 90" "audio 8 30"
+runs=("saves" "looks" "looks 1 1 melbourne" "play 1 60" "play 2 60" "drive 3 90" "chase 4 90" "jobs 5 90" "audio 8 30"
   "saves 1 1 melbourne" "play 6 60 melbourne" "drive 7 90 melbourne" "chase 9 90 melbourne" "jobs 5 200 melbourne" "party 3 60 8" "party 4 60 8 melbourne"
   "hunted 5 60 8" "hunted 6 60 8 melbourne"
   "shops 1 30" "shops 2 30 6 melbourne" "crew 1 110" "crew 2 110 6 melbourne" "jobs 5 90 4" "jobs 5 200 4 melbourne"

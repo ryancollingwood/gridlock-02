@@ -1,0 +1,49 @@
+  // ---- the look of each city: what its ordinary buildings may have, and how often ----
+  // The code that decides and draws knows only the table of the city that is loaded. A part whose share is nothing in a table cannot turn up in that
+  // city, so whatever belongs to one of them alone needs no test for melbourne() anywhere else. Melbourne's table is in 46b_melbourne_houses.inc.
+  struct Share {  // of the choices of an enum, in its order; each number is where the share of that choice ends, the last is 1
+    float to[8] = {1, 1, 1, 1, 1, 1, 1, 1};
+    Share() {}
+    Share(std::initializer_list<float> l) { std::copy(l.begin(), l.end(), to); }
+    int at(float q) const {
+      int i = 0;
+      while (i < 7 && q >= to[i]) i++;
+      return i;
+    }
+  };
+  enum HouseKind { HK_BROWNSTONE, HK_TENEMENT, HK_REST, HK_N };
+  static int houseKind(const Lot &l) { return l.use == US_BROWNSTONE ? HK_BROWNSTONE : l.use == US_TENEMENT ? HK_TENEMENT : HK_REST; }
+  struct CityStyle {
+    float shape[SP_N];             // ShopShape: times its usual weight
+    bool highSigns;                // shop signs may sit higher in high ground floors
+    bool escapes, tanks;           // iron stairs on tenements, water tanks on roofs
+    Share win[8];                  // UpperWin, by M_FACADE style
+    Share edge[HK_N], trim[HK_N];  // RoofEdge, WallTrim
+    float oriel[HK_N], balcony;    // chance of bay windows, and of balconies on a post-war block
+  };
+  static const CityStyle &newYorkStyle() {
+    static const CityStyle s = [] {
+      CityStyle c;
+      for (float &q : c.shape) q = 1;
+      c.highSigns = c.escapes = c.tanks = true;
+      //                                             plain arched hoods pairs
+      c.win[0] = c.win[7] = {.34f, .56f, .78f, 1};
+      c.win[1] = c.win[6] = {.4f, .6f, .8f, 1};
+      c.win[2] = {.6f, .6f, .6f, 1};
+      c.win[4] = c.win[5] = {.5f, .5f, .75f, 1};
+      //                       usual brackets parapet gable mansard
+      c.edge[HK_BROWNSTONE] = {.3f, .65f, .65f, .65f, 1};
+      c.edge[HK_TENEMENT] = {.3f, .56f, .8f, 1};
+      c.edge[HK_REST] = {.35f, .6f, .8f, 1};
+      //                                                none quoins belts piers
+      c.trim[HK_BROWNSTONE] = c.trim[HK_TENEMENT] = {.3f, .55f, .8f, 1};
+      c.trim[HK_REST] = {.5f, .5f, .7f, 1};
+      c.oriel[HK_BROWNSTONE] = .4f;
+      c.oriel[HK_TENEMENT] = .5f;
+      c.oriel[HK_REST] = 0;
+      c.balcony = .55f;
+      return c;
+    }();
+    return s;
+  }
+  static const CityStyle &cityStyle() { return melbourne() ? melbourneStyle() : newYorkStyle(); }

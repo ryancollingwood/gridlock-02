@@ -105,8 +105,8 @@
     o.hang = (o.awning == AW_NONE || o.awning == AW_FOLDED) &&
              shape != SP_OPEN && shape != SP_HATCH && !closed && hang < (shape == SP_PUB ? .6f : wood ? .45f : .2f);
     o.frieze = r.i(4);
-    const float room = l.G - 4.2f;  // the verandahs of Melbourne leave none
-    o.lift = !melbourne() && (shape == SP_USUAL || shape == SP_GLASS) && room > .35f && r.chance(.8f) ? std::min(room, 1.1f) : 0;
+    const float room = l.G - 4.2f;
+    o.lift = cityStyle().highSigns && (shape == SP_USUAL || shape == SP_GLASS) && room > .35f && r.chance(.8f) ? std::min(room, 1.1f) : 0;
     return o;
   }
 

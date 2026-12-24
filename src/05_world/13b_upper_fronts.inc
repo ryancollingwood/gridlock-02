@@ -1,5 +1,5 @@
   // ---- what sets one upper front apart from the next: windows, roof edge, bay windows, balconies, dressings of the wall ----
-  // upperLook decides it all from the lot, so that near and far agree. The layout of the city does not depend on it.
+  // upperLook decides it all from the lot and the table of the city, 13c_city_styles.inc, so that near and far agree. The layout of the city does not depend on it.
   enum UpperWin {     // goes to the M_FACADE shader with the style: see windows
     UW_PLAIN,
     UW_ARCH,
@@ -19,35 +19,21 @@
     bool oriel = false, balcony = false;
   };
   static bool smallHouse(const Lot &l) { return l.use == US_TENEMENT || l.use == US_BROWNSTONE; }
-  static bool hasEscape(const Lot &l, float w) { return !melbourne() && l.use == US_TENEMENT && l.floors >= 3 && w > 5 && (l.seed % 5); }
+  static bool hasEscape(const Lot &l, float w) { return cityStyle().escapes && l.use == US_TENEMENT && l.floors >= 3 && w > 5 && (l.seed % 5); }
   static UpperLook upperLook(const Lot &l) {
     UpperLook o;
     if (l.p.empty() || l.mat != M_FACADE || l.use == US_GARAGE || l.use == US_FIRE || l.use == US_THEATRE || l.use == US_SITE) return o;
-    const vec2 c = l.p[0];
-    if (!melbourne() && fabsf(c.x) < 88 && fabsf(c.y) < 62) return o;  // the old street: its near version is modelled by hand
-    Rng r((int)((unsigned)lroundf(c.x * 4) * 7919u + (unsigned)lroundf(c.y * 4) * 104729u + (unsigned)l.seed * 31u) & 0x3fffffff);
+    const vec2 at = l.p[0];
+    if (!melbourne() && fabsf(at.x) < 88 && fabsf(at.y) < 62) return o;  // the old street: its near version is modelled by hand
+    Rng r((int)((unsigned)lroundf(at.x * 4) * 7919u + (unsigned)lroundf(at.y * 4) * 104729u + (unsigned)l.seed * 31u) & 0x3fffffff);
     const float a = r.f(), b = r.f(), t = r.f(), p = r.f();
-    const int st = l.style;
-    if (st == 0 || st == 7)
-      o.win = a < .34f ? UW_PLAIN : a < .56f ? UW_ARCH : a < .78f ? UW_HOOD : UW_PAIRS;
-    else if (st == 1 || st == 6)
-      o.win = a < .4f ? UW_PLAIN : a < .6f ? UW_ARCH : a < .8f ? UW_HOOD : UW_PAIRS;
-    else if (st == 4 || st == 5)
-      o.win = a < .5f ? UW_PLAIN : a < .75f ? UW_HOOD : UW_PAIRS;
-    else if (st == 2)
-      o.win = a < .6f ? UW_PLAIN : UW_PAIRS;
-    if (l.use == US_BROWNSTONE)
-      o.edge = b < .3f ? RE_USUAL : b < .65f ? RE_BRACKETS : RE_MANSARD;
-    else if (l.use == US_TENEMENT)
-      o.edge = b < .3f ? RE_USUAL : b < .56f ? RE_BRACKETS : b < .8f ? RE_PARAPET : RE_GABLE;
-    else if (l.H > 9)
-      o.edge = b < .35f ? RE_USUAL : b < .6f ? RE_BRACKETS : b < .8f ? RE_PARAPET : RE_GABLE;
-    if (smallHouse(l)) {
-      o.trim = t < .3f ? WT_NONE : t < .55f ? WT_QUOINS : t < .8f ? WT_BELTS : WT_PIERS;
-      o.oriel = l.floors >= 2 && p < (l.use == US_BROWNSTONE ? .4f : .5f);
-    } else if (l.floors >= 3 && (st == 1 || st == 6 || st == 7))
-      o.trim = t < .5f ? WT_NONE : t < .7f ? WT_BELTS : WT_PIERS;
-    o.balcony = l.use == US_POSTWAR && p < .55f;
+    const CityStyle &c = cityStyle();
+    const int k = houseKind(l), st = l.style;
+    o.win = c.win[st].at(a);
+    if (k != HK_REST || l.H > 9) o.edge = c.edge[k].at(b);
+    if (k != HK_REST || (l.floors >= 3 && (st == 1 || st == 6 || st == 7))) o.trim = c.trim[k].at(t);
+    o.oriel = l.floors >= 2 && p < c.oriel[k];
+    o.balcony = l.use == US_POSTWAR && p < c.balcony;
     return o;
   }
   static float bayOf(const Lot &l, const UpperLook &o) { return l.mat == M_CURTAIN ? 1.6f : smallHouse(l) && o.win != UW_PAIRS ? 2.6f : 3.2f; }

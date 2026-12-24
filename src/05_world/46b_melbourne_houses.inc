@@ -61,6 +61,16 @@
                                           {'m', "MELBOURNE LOCKSMITHS", "KEYS * SAFES * 24 HOURS", 0xf5c518, 0xb3141b, 0x111111, 0, 0}};
     return f;
   }
+  // What its buildings may have, and how often: see 13c_city_styles.inc.
+  static const CityStyle &melbourneStyle() {
+    static const CityStyle s = [] {
+      CityStyle c = newYorkStyle();
+      c.shape[SP_TALL] = c.shape[SP_RAISED] = 0;  // the verandahs would run into them
+      c.highSigns = c.escapes = c.tanks = false;
+      return c;
+    }();
+    return s;
+  }
   static Lot melLot(const MelHouse &h) {
     Lot o;
     Rng r(h.b * 37 + 5);

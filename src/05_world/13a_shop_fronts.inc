@@ -24,11 +24,11 @@
     c[SP_OPEN] = is("g") ? 12 : is("sd") ? 1.2f : 0;
     c[SP_PUB] = is("b") ? 8 : 0;
     c[SP_HATCH] = w > 6.6f ? 0 : is("p") ? 5 : is("yd") ? 2 : 0;
-    c[SP_TALL] = l.G > 4.9f && !melbourne() && is("fcqyrxehv") ? (l.use == US_LOFT ? 5 : 2.5f) : 0;
-    c[SP_RAISED] = old && !melbourne() && w > 4 && w < 9 && is("hjnlmcrbto") ? 1.8f : 0;
+    c[SP_TALL] = l.G > 4.9f && is("fcqyrxehv") ? (l.use == US_LOFT ? 5 : 2.5f) : 0;
+    c[SP_RAISED] = old && w > 4 && w < 9 && is("hjnlmcrbto") ? 1.8f : 0;
     c[SP_EMPTY] = .3f;
     float sum = 0;
-    for (float q : c) sum += q;
+    for (int i = 0; i < SP_N; i++) sum += c[i] *= cityStyle().shape[i];
     Rng r(seed * 7 + 3);
     float at = r.f() * sum;
     for (int i = 0; i < SP_N; i++)

@@ -223,6 +223,7 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 | Signs, awnings, shutters and hanging signs of shops | `shopLook`, `05_world/12_shop_parts.inc`, decides which shop gets which; `shopSign`, `shopAwning`, `shopShutter`, `shopHang` and `shopFrieze` draw them |
 | Colour versions of a shop's name | `shopColours`, `05_world/12_shop_parts.inc`: the table there gives sets of colours per trade |
 | Windows, cornices, bay windows and balconies of ordinary buildings | `upperLook`, `05_world/13b_upper_fronts.inc`, decides which building gets which. The patterns of windows themselves are drawn by `M_FACADE` in `02_render/02_scene_shaders.inc`; `UpperWin` is packed with the style in `windows` |
+| What the buildings of each city may have, and how often | `05_world/13c_city_styles.inc` (New York), `05_world/46b_melbourne_houses.inc` (Melbourne) |
 | Radio stations | `ST_NAME` and `Band` in `08_audio/08_station_tunes.inc` |
 
 ## Running it without a window

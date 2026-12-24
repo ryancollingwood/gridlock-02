@@ -1,6 +1,8 @@
 // Headless checks for GRIDLOCK '02. No window opens, no sound plays and the player's save file is never touched.
 //
 //   harness saves                     save format: round trip, corrupted input, recovery on disk
+//   harness looks [write]             New York's ordinary buildings are as looks_new_york.txt has them; write: make that file anew
+//   harness looks 1 1 melbourne       Melbourne's have nothing that belongs to New York alone
 //   harness play  [seed] [seconds]    random key presses, with a jump to a random place every 15 s
 //   harness drive [seed] [seconds]    the game's own driver steers the player round town, in every kind of vehicle
 //   harness chase [seed] [seconds]    the same with the police after him, one star more every 12 s
@@ -1308,6 +1310,74 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 }
 
 #include "net_test.inc"
+// ---- looks -------------------------------------------------------------------
+// The cities share the code of their buildings, so work on one can change the other unnoticed. A line per block: triangles near and far, then sums over
+// the corners of where they are, of their colours and of what they are made of. Built without a picture: the shaders are not part of it.
+static void testLooks(bool write) {
+  gMap.build();
+  for (auto *q : {&Kit::tNeon, &Kit::tFascia, &Kit::tLetters, &Kit::tHang, &Kit::tHouse, &Kit::tInn, &Kit::tInnUp, &Kit::tShow, &Kit::tShop})
+    if (q->empty()) q->assign(200, {0, 0, .5f, .5f});
+  if (melbourne()) {
+    int odd = 0;
+    for (auto &l : Kit::melLots()) {
+      const auto o = Kit::upperLook(l);
+      odd += Kit::hasEscape(l, 8) || o.edge == Kit::RE_MANSARD;
+    }
+    check(!odd, fmt("%d buildings in Melbourne have parts that belong to New York", odd));
+    return;
+  }
+  struct Line {
+    long id = 0, tri[2] = {};
+    double at = 0, col = 0, mat = 0;
+  };
+  std::vector<Line> now, then;
+  for (auto &b : gMap.block) {
+    if (b.special != BK_CITY) continue;
+    Line o;
+    o.id = b.id;
+    for (int far = 0; far < 2; far++) {
+      Kit k;
+      k.farView = far;
+      for (auto &l : CityPlan::plan(b))
+        if (!l.tier.empty()) k.raise(l, b.id);
+      o.tri[far] = (long)(k.mesh.i.size() + k.glass.i.size()) / 3;
+      const vec2 c = b.pad[0][0];
+      for (auto *m : {&k.mesh, &k.glass})
+        for (const Vtx &q : m->v) {
+          o.at += fabs(q.p.x - c.x) + 3 * q.p.y + 5 * fabs(q.p.z - c.y);
+          o.col += q.c[0] + 3 * q.c[1] + 5 * q.c[2];
+          o.mat += (q.m[0] + 1) * (1 + q.m[1] + 3 * q.m[2] + 5 * q.m[3]);
+        }
+    }
+    now.push_back(o);
+  }
+  const char *path = "looks_new_york.txt";
+  if (write) {
+    FILE *f = fopen(path, "w");
+    check(f, "cannot write the file");
+    if (!f) return;
+    for (auto &q : now) fprintf(f, "%ld %ld %ld %.0f %.0f %.0f\n", q.id, q.tri[0], q.tri[1], q.at, q.col, q.mat);
+    fclose(f);
+    printf("%zu blocks written to tests/%s\n", now.size(), path);
+    return;
+  }
+  if (FILE *f = fopen(path, "r")) {
+    Line q;
+    while (fscanf(f, "%ld %ld %ld %lf %lf %lf", &q.id, &q.tri[0], &q.tri[1], &q.at, &q.col, &q.mat) == 6) then.push_back(q);
+    fclose(f);
+  }
+  check(then.size() == now.size(), fmt("%zu blocks, %zu in tests/%s", now.size(), then.size(), path));
+  if (then.size() != now.size()) return;
+  int odd = 0;
+  for (size_t i = 0; i < now.size(); i++) {
+    const Line &a = now[i], &b = then[i];
+    auto near = [](double p, double q) { return fabs(p - q) <= 2 + q * 1e-6; };  // compilers round differently
+    if (a.id == b.id && a.tri[0] == b.tri[0] && a.tri[1] == b.tri[1] && near(a.at, b.at) && near(a.col, b.col) && near(a.mat, b.mat)) continue;
+    if (odd++ < 5) printf("block %ld: %ld near, %ld far, was %ld, %ld\n", a.id, a.tri[0], a.tri[1], b.tri[0], b.tri[1]);
+  }
+  check(!odd, fmt("%d of %zu blocks of New York look different. If that was the aim: tests/build/harness-release looks write, from tests/", odd, now.size()));
+}
+
 int main(int c, char **v) {
   setvbuf(stdout, nullptr, _IOLBF, 0);
   const std::string mode = c > 1 ? v[1] : "";
@@ -1316,6 +1386,8 @@ int main(int c, char **v) {
 #endif
   if (mode == "saves")
     testSaves();
+  else if (mode == "looks")
+    testLooks(c > 2 && !strcmp(v[2], "write"));
   else if (mode == "crew" || mode == "race" || mode == "shops" || mode == "hunted" || mode == "play" || mode == "drive" || mode == "chase" || mode == "jobs" || mode == "audio" || mode == "party")
     testGame(mode, c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : mode == "jobs" ? 90 : 60, c > 4 && atoi(v[4]) ? std::min(SEATS, atoi(v[4])) : mode == "jobs" ? 1 : SEATS);
   else if (mode == "host")
@@ -1327,7 +1399,7 @@ int main(int c, char **v) {
   else if (mode == "guest")
     testGuest(c > 2 ? atoi(v[2]) : 1, c > 3 ? atoi(v[3]) : NET_PORT, c > 4 ? atof(v[4]) : 40);
   else {
-    fprintf(stderr, "usage: harness saves | play|drive|chase|jobs|audio|party|hunted|crew|race|shops [seed] [seconds] [players] [melbourne]\n");
+    fprintf(stderr, "usage: harness saves | looks | play|drive|chase|jobs|audio|party|hunted|crew|race|shops [seed] [seconds] [players] [melbourne]\n");
     return 2;
   }
   printf("%s: %s\n", mode.c_str(), failures ? fmt("%d checks FAILED", failures).c_str() : "ok");
