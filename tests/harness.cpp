@@ -740,7 +740,7 @@ struct RaceTest {
       jumpTo(c->p + c->right() * 25, c->p.y + 2);
       return;
     }
-    if (k == victim && !died && q->at > 1) {
+    if (k == victim && !died && (q->at > 1 || missions.race.t > 30)) {  // the same goes for him
       died = true;
       s.hero.hurt(9);
       return;
@@ -1099,7 +1099,9 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
   while (!snd.settled()) std::this_thread::sleep_for(std::chrono::milliseconds(2));  // or which sounds are ready would depend on the day
   FILE *trace = nullptr;
   if (const char *to = getenv("TRACE"); to && !(trace = fopen(to, "w"))) check(false, "the trace can be written");
-  if (trace) {  // tiles join the world in the order in which they are finished, and sounds and pictures follow that order: with one loading thread it is fixed
+  const bool racing = mode == "race";
+  const bool steady = trace || racing;  // the same again every time: a comparison needs it, and a race that has failed can be looked at
+  if (steady) {  // tiles join the world in the order in which they are finished, and sounds and pictures follow that order: with one loading thread it is fixed
     W.shut();
     for (auto &t : W.tile)
       if (t->state == Tile::LIVE) W.drop(*t);
@@ -1153,7 +1155,6 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 
   const bool together = mode == "crew";
   CrewTest crew;
-  const bool racing = mode == "race";
   RaceTest rally;
   const bool shopping = mode == "shops";
   ShopTest shops;
@@ -1220,11 +1221,11 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 
     const auto t0 = std::chrono::steady_clock::now();
     // or the picture would show how far the loading thread has come
-    if (trace) W.stream(W.hold ? game.shown.pos : gSeat->hero.p, W.hold ? vec3() : gSeat->hero.v, true);
+    if (steady) W.stream(W.hold ? game.shown.pos : gSeat->hero.p, W.hold ? vec3() : gSeat->hero.v, true);
     std::vector<bool> had;
     for (auto &t : W.tile) had.push_back(t->state == Tile::LIVE);
     const View v = game.advance(F);
-    if (trace) {  // a tile asked for just now fades in from this moment, whether or not the loading thread has already finished it
+    if (steady) {  // a tile asked for just now fades in from this moment, whether or not the loading thread has already finished it
       W.stream(W.hold ? game.shown.pos : gSeat->hero.p, W.hold ? vec3() : gSeat->hero.v, true);
       for (size_t i = 0; i < W.tile.size(); i++)
         if (W.tile[i]->state == Tile::LIVE && !had[i]) W.tile[i]->swap = gTime;
@@ -1241,7 +1242,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
     worst = std::max(worst, ms);
     if (jobs && missions.cur == f / per) started[f / per] = true;
     printWorld(world, v);
-    if (trace && chart.job.valid()) chart.job.wait();  // or the line on the radar would show whether another thread had found the way in time
+    if (steady && chart.job.valid()) chart.job.wait();  // or the line on the radar would show whether another thread had found the way in time
     if (f % 30 == 0) game.draw(v, F, fb, PW, PH, 1);
     if (!audio && f % 6 == 0) {
       check(sound(L, Rt), fmt("frame %d: sound is a number and not too loud", f));
