@@ -1,6 +1,5 @@
 struct Grid;
-struct Missions {
-  enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS, QUEST };
+struct Missions : JobTools {
   int cur = -1, st = 0;
   float t = 0, total = 0;
   bool fresh = false, enter = false;
@@ -8,11 +7,6 @@ struct Missions {
   int failed = -1;
   float failT = 0, restT = 0;
   bool story = false;
-  int calls = 0;
-  struct Slot {
-    int i = -1;
-    uint32_t gen = 0;
-  };
   Slot car[12];
   CastMember act[8];
   Race race;
@@ -22,7 +16,6 @@ struct Missions {
   std::vector<int> goons;
   vec3 mark[4];
   int cnt = 0;
-  Rng r{2002};
   // a talking scene: the player stands still, the camera cuts between the speakers
   struct Beat {
     int who;
@@ -53,9 +46,6 @@ struct Missions {
     int by = 0;        // who asked. His place is kept while the police are after him
     bool off = false;  // he has changed his mind
   } invitation;
-  static constexpr int RACE_M = 100, GRID = 4;  // so many can start in a race
-  static bool isRace(int m) { return m >= RACE_M || (melbourne() ? m == Q_RACE : m == 4 || m == 9); }
-  static int placesIn(int m) { return std::min(playing(), isRace(m) ? (int)GRID : SEATS); }  // how many can join
   static constexpr float NOTICE = 30;  // seconds to make up one's mind
   bool in(const Seat &s) const { return crew >> s.no() & 1; }
   void pay(long d, const char *why = nullptr) {  // the same for everybody in the job
@@ -85,10 +75,6 @@ struct Missions {
   void start(int m, uint32_t who);
   void chooseBoss();
   void together(float dt);
-  template <class F>
-  void tellAll(uint32_t whom, F &&f);
-  float ring = 0;
-  Look dex;
 
   void init() {
     places.init();
@@ -100,25 +86,8 @@ struct Missions {
     t = 0;
     enter = true;
   }
-  void say(int who, const char *s) { gSeat->dash.talk(CAST_NAME[who], s); }
   void phone(int who, const char *s, float in = 0) { call.push_back({in, who, s}); }
-  void task(const std::string &s) { gSeat->dash.task = s; }
-  void goal(vec3 p, const std::string &s, float R = 3, bool light = true) {
-    gSeat->dash.task = s;
-    gSeat->dash.goalOn = true;
-    gSeat->dash.goal = p;
-    gSeat->dash.blip(p, 0xffd040, BI_GOAL, true);
-    if (light) beacons.add(onLand(p), R, 0xffc030);
-  }
-  static void hint_(const std::string &s, float d = 5) { gSeat->dash.hint(s, d); }
   vec3 mine_right() const { return gSeat->hero.riding() && gSeat->hero.veh >= 0 ? cars.v[gSeat->hero.veh].right() : vec3{0, 0, 1}; }
-  void noGoal(const std::string &s) {
-    gSeat->dash.task = s;
-    gSeat->dash.goalOn = false;
-  }
-  bool at(vec3 p, float R) const { return near2(p, gSeat->hero.p, R, 5); }
-  bool driving(int kind) const { return gSeat->hero.riding() && gSeat->hero.veh >= 0 && cars.v[gSeat->hero.veh].kind == kind; }
-  Vehicle *mine() const { return gSeat->hero.riding() && gSeat->hero.veh >= 0 ? &cars.v[gSeat->hero.veh] : nullptr; }
   Vehicle *veh(int k) const {
     const Slot &s = car[k];
     return s.i >= 0 && cars.v[s.i].on && cars.v[s.i].gen == s.gen ? &cars.v[s.i] : nullptr;
@@ -151,15 +120,6 @@ struct Missions {
     cars.v[i].mission = true;
     car[k] = {i, cars.v[i].gen};
     return &cars.v[i];
-  }
-  // A car that has to last: it keeps its wheels, and only share f of any damage counts. `last` remembers its health.
-  static void tough(Vehicle *c, float f, float &last) {
-    if (!c || c->wrecked) return;
-    if (last <= 0 || c->health > last) last = c->health;
-    c->health = last = last - (last - c->health) * f;
-    c->broken &= ~(15u << VP_WHEEL_FL);
-    c->loose &= ~(15u << VP_WHEEL_FL);
-    for (float &q : c->toe) q = clampf(q, -.05f, .05f);
   }
   // The same for whatever the player drives on a job, so that one bad corner does not cost him the evening.
   void nurse(float f) {
@@ -266,12 +226,6 @@ struct Missions {
     }
     return false;
   }
-  bool reach(int i) const {
-    if (i < 0 || gSeat->hero.mode != PM_FOOT) return false;
-    const Vehicle &c = cars.v[i];
-    vec3 l = c.local(gSeat->hero.p + vec3{0, .5f, 0}), h = c.s().half;
-    return c.on && !c.wrecked && (c.up().y > .35f || c.s().cls != VC_CAR) && len(c.v) < 7 && fabsf(l.x) < h.x + 2 && fabsf(l.z) < h.z + 2 && fabsf(l.y) < 2;
-  }  // beside car i, and it can be got into
 
   // The last good moment of a long job: T goes back to it, in the same car.
   struct Save {

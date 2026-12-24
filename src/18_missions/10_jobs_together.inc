@@ -112,10 +112,9 @@ void Missions::chooseBoss() {
   }
   boss = b;
 }
-// Runs f in the boss's turn, and tells the others in `whom` what it told him.
 template <class F>
-void Missions::tellAll(uint32_t whom, F &&f) {
-  const Turn turn(gSeats[boss]);
+void JobTools::tellAll(int from, uint32_t whom, F &&f) {
+  const Turn turn(gSeats[from]);
   Dash &d = gSeat->dash;
   const size_t blips = d.blips.size(), lines = d.line.size(), bigs = d.big.size();
   const std::string tip = d.tip;
@@ -162,7 +161,7 @@ void Missions::together(float dt) {
       raceOver();
     else if (!crew) {
       crew = were;  // they are the ones to be told
-      tellAll(crew, [&] { fail("Nobody is left standing."); });
+      tellAll(boss, crew, [&] { fail("Nobody is left standing."); });
     }
   }
   if (cur >= 0 && race.racer.size()) {
@@ -173,7 +172,7 @@ void Missions::together(float dt) {
   } else if (cur >= 0) {
     chooseBoss();
     const uint32_t they = crew;
-    tellAll(they, [&] {
+    tellAll(boss, they, [&] {
       if (after) {
         auto f = std::move(after);
         after = nullptr;
@@ -199,7 +198,7 @@ void Missions::together(float dt) {
         s.keys.retry = false;
         propose(failed == QUEST ? quest : failed);
       }
-    tellAll(everybody, [&] { pager(dt); });
+    tellAll(boss, everybody, [&] { pager(dt); });
     work(dt);  // what is on offer
     invite(dt);
   }

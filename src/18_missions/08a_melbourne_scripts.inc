@@ -20,7 +20,7 @@ void Missions::questPosts() {
   }
 }
 // The kerb lane beside a place on the pavement: where a car can stop for it.
-vec3 Missions::kerbSide(vec3 p, float *yaw) const {
+vec3 JobTools::kerbSide(vec3 p, float *yaw) {
   float s;
   int l = gMap.nearest(p, &s, {0, 0, 0}, false, 60);
   if (l < 0) return p;

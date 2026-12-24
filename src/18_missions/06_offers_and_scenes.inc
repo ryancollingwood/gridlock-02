@@ -35,7 +35,6 @@
     shift = 0;
     streak = 0;
   }
-  vec3 kerb(vec3 c, float r0, float r1);
   void taxi(float dt);
   void vigil(float dt);
   void street(float dt);
@@ -50,7 +49,6 @@
   QuestPlan plan;
   uint32_t questSeed(int q, int round) const;
   void questPosts();
-  vec3 kerbSide(vec3 p, float *yaw = nullptr) const;
   QuestPlan questPlan(int q, int round) const;
   bool questOpen(int q) const;
   void questBegin(int q, bool again = false);
@@ -87,23 +85,6 @@
     beatD = 1.2f + strlen(b.text) * .048f;
     gSeat->dash.talk(CAST_NAME[b.who], b.text, beatD + .1f);
   }
-  // After a scene and at the start of a second try he looks down the road he has to take.
-  void look(vec3 to) {
-    vec3 w = flat(to - gSeat->hero.p);
-    if (len(w) > 60) {
-      auto r = gMap.route(gSeat->hero.p, to);
-      float go_ = 24;
-      for (size_t i = 1; i < r.size(); i++)
-        if ((go_ -= len(r[i] - r[i - 1])) < 0) {
-          w = flat(r[i] - gSeat->hero.p);
-          break;
-        }
-    }
-    if (len(w) < 1) return;
-    const float y = atan2f(w.z, w.x);
-    gSeat->viewer.turn(y);
-    if (gSeat->hero.mode == PM_FOOT) gSeat->player->face(y);
-  }
   vec3 headOf(int who, vec3 *f = nullptr) const {
     if (who != C_DEX)
       for (auto &a : act)
@@ -113,11 +94,6 @@
         }
     if (f) *f = yawDir(gSeat->hero.yaw);
     return game_head();
-  }
-  static vec3 game_head() {
-    return gSeat->hero.riding() && gSeat->hero.mode == PM_CAR ? cars.v[gSeat->hero.veh].at(cars.v[gSeat->hero.veh].s().seat + vec3{0, .72f, 0})
-           : gSeat->hero.mode == PM_BOARD              ? gSeat->sk8->sk.j[J_HEAD]
-                                                : gSeat->player->sk.j[J_HEAD];
   }
 };
 static Missions missions;

@@ -64,7 +64,7 @@ static const int LIST_N = 8;
 static const vec3 LAP_AT{-1771, 27, 694};
 
 // A free place to stand on a pavement between r0 and r1 metres away.
-vec3 Missions::kerb(vec3 c, float r0, float r1) {
+vec3 JobTools::kerb(vec3 c, float r0, float r1) {
   static std::vector<int> ln;
   gMap.around(c, r1, ln);
   for (int tr = 0; tr < 60 && !ln.empty(); tr++) {

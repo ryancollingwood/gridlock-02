@@ -2,6 +2,7 @@
 #include "18_missions/02_rival_drivers_and_race_state.inc"  // struct Driver, struct Race
 #include "18_missions/03_job_list.inc"  // the twelve jobs, places, stock and routes, as tables
 #include "18_missions/03a_melbourne_quests.inc"  // the eight quests of Melbourne, as a table
+#include "18_missions/03b_job_tools.inc"  // struct JobTools: what scripts and offers say to a player and ask about him
 #include "18_missions/04_mission_toolkit.inc"  // inside struct Missions: state, goals, mission cars, begin, pass, fail
 #include "18_missions/05_race_running.inc"  // inside struct Missions: gates, rivals, standings
 #include "18_missions/06_offers_and_scenes.inc"  // inside struct Missions: offer state, talking scenes
