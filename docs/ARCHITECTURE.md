@@ -131,6 +131,7 @@ In Melbourne the origin is the crossing of Swanston and Collins Streets, and the
 | Trams: tracks, stops and junctions | `city/08_tram_lines.inc` |
 | Trams: running them, drawing them | `16_traffic/09_trams.inc`, `18a_drawing/12_trams.inc` |
 | Ordinary buildings: styles, shop names, verandahs | `05_world/46b_melbourne_houses.inc` |
+| The backs of those buildings along the lanes: doors, pipes, hoists | `05_world/46c_melbourne_lanes.inc` |
 | Keeping left | `Streets::hand()`: +1 in New York, -1 in Melbourne |
 | Pavements and paths | `WalkNet::buildMelbourne` |
 | Pickups, tapes, shops, jumps, trick spots | tables of type `Both`, one list for each city |
@@ -226,6 +227,7 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 | What the buildings of each city may have, and how often | `05_world/13c_city_styles.inc` (New York), `05_world/46b_melbourne_houses.inc` (Melbourne) |
 | Bluestone, banded brick and render of Melbourne | `melLot` chooses `Lot::skin`, a `WallSkin`; `wallOf` and `facadeParam` hand it to the shaders `M_STONE` and `M_FACADE` |
 | Parapets of Melbourne with urns, names and years | `melParapet` and `melDates`, `05_world/46b_melbourne_houses.inc` |
+| Lanes of Melbourne: which are painted, murals, what stands on the walls | `melLaneWalls`, `melLaneArt` and `melLane`, `05_world/46c_melbourne_lanes.inc` |
 | Radio stations | `ST_NAME` and `Band` in `08_audio/08_station_tunes.inc` |
 
 ## Running it without a window

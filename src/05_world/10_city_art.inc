@@ -144,7 +144,7 @@
   void paintCity() { pack(&Kit::city_); }
   void city_(Sheet &A) {
     for (auto *v : {&tFascia, &tLetters, &tHang, &tShow, &tHouse, &tInn, &tInnUp, &tAvName, &tDates}) v->clear();
-    if (melbourne()) melDates(A);
+    if (melbourne()) melDates(A), melLaneArt(A);
     for (auto &s : fascias())
       tFascia.push_back(A.add(504, 63, [&](Paint &p) {
         CGContextScaleCTM(p.g, 504 / 640.f, 504 / 640.f);

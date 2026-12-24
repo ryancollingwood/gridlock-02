@@ -277,11 +277,16 @@
           }
           continue;
         }
-        windows(m, l, w, 0, w, t.y0, t.y1);
+        const bool lane = f == FC_REAR && ground0 && cityStyle().lanes;
+        if (lane) {
+          m.st = wallOf(l, .92f);
+          flatWall(m, 0, w, 0, l.floors ? l.G : t.y1);
+        }
+        if (!lane || l.floors) windows(m, l, w, 0, w, lane ? l.G : t.y0, t.y1);
         if (f >= FC_STREET && f != FC_INNER) upperDress(m, l, look, w, t.y0, t.y1, false);
         if (!farView && f == FC_REAR && small && ground0) {
           if (cityStyle().escapes && l.seed & 1) escapeLite(m, w * .25f, std::min(3.f, w * .5f), l.G, l.floors, l.F, l.seed + 9);
-          downpipe(m, .3f, 0, t.y1);
+          if (!lane) downpipe(m, .3f, 0, t.y1);
         }
       }
       roof(l, t, ti + 1 == l.tier.size());

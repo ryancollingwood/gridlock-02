@@ -16,6 +16,7 @@
   struct CityStyle {
     float shape[SP_N];             // ShopShape: times its usual weight
     bool highSigns;                // shop signs may sit higher in high ground floors
+    bool lanes = false;            // walls marked FC_REAR stand on lanes: no windows on the ground floor, melLane dresses it
     bool escapes, tanks, coolers;  // iron stairs on tenements, water tanks on roofs, air conditioners in windows (higher up the shader tests MELB)
     Share win[HK_N][8];            // UpperWin, by M_FACADE style
     Share edge[HK_N], trim[HK_N];  // RoofEdge, WallTrim

@@ -168,6 +168,7 @@
       CityStyle c = newYorkStyle();
       c.shape[SP_TALL] = c.shape[SP_RAISED] = 0;  // the verandahs would run into them
       c.highSigns = c.escapes = c.tanks = c.coolers = false;
+      c.lanes = true;
       //                          plain arched hoods pairs round rounds pointed
       Share *w = c.win[HK_TENEMENT], *b = c.win[HK_REST];
       w[0] = w[7] = {.16f, .28f, .42f, .5f, .7f, .9f, 1};
@@ -333,8 +334,7 @@
       m.st = S(rgb(l.trim) * .5f, M_STONE, .9f, 0, 1);
       flatWall(m, 0, w, -4, .02f);  // down to the ground where the street falls away
       if (l.face[i] < FC_STREET) {
-        if (!farView && l.face[i] == FC_REAR && w > 6)  // the lanes are painted from end to end
-          for (float x = .6f; x + 4 < w; x += 5.2f) gateTags(m, x, .3f, 4.2f, 2.8f, .02f, (int)(x * 3) + h.b);
+        if (l.face[i] == FC_REAR) melLane(m, l, h, melLaneWalls()[&h - MEL_HOUSE][i], i, a, r, w);
         continue;
       }
       if (l.use == US_SLAB || l.use == US_POSTWAR || l.use == US_HOTEL) continue;
