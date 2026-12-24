@@ -567,19 +567,20 @@ void Job::questStep(float dt) {
         num[0] = P.time[0];
         num[1] = (float)gSeat->sk8->score;
         gSeat->dash.say(s.name, fmt("%s points in %.0f seconds", commas(P.score).c_str(), num[0]), 0xff8ad0, 2.5f);
-        gSeat->sk8->recent.clear();
+        countTricks();
+        each([] { gSeat->sk8->recent.clear(); });
       }
       num[0] -= dt;
       gSeat->dash.timer = std::max(0.f, num[0]);
-      const Big got = gSeat->sk8->score - (Big)num[1];
-      count("POINTS", (int)got, (int)P.score);
+      const Big all = tricked(num[1]);
+      count("POINTS", (int)all, (int)P.score);
       noGoal("Bank the points before Jess finishes the form. Chain tricks for a multiplier");
-      if (got >= P.score)
+      if (all >= P.score)
         questPass();
-      else if (len(flat(gSeat->hero.p - s.p)) > s.r)
+      else if (offSpot(dt))
         fail("You rolled off. Jess has ticked 'nuisance'.");
-      else if (num[0] <= (gSeat->sk8->cb.on ? -12.f : 0.f))
-        fail(fmt("%s points short. Jess is writing 'loitering'.", commas(P.score - got).c_str()));
+      else if (num[0] <= (anyone([&] { return gSeat->sk8->cb.on && onSpot(); }) ? -12.f : 0.f))
+        fail(fmt("%s points short. Jess is writing 'loitering'.", commas(P.score - all).c_str()));
       break;
     }
 

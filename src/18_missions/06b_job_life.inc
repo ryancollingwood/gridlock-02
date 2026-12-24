@@ -19,6 +19,7 @@ void Job::begin(int m, bool place, bool again) {
     cnt = 0;
     shift = 0;
     streak = 0;
+    offT = 0;
     each([] { missions.my().failed = -1, missions.my().failT = 0; });  // or T would still offer a job that is no longer there
     for (auto &n : num) n = 0;
     for (int i = 1; i < 8; i++) act[i].on = false;
@@ -119,6 +120,7 @@ void Job::sideBegin(int kind, int n) {
   cnt = n;
   shift = 0;
   streak = 0;
+  offT = 0;
   for (auto &q : num) q = 0;
   for (auto &a : act) a.on = false;
   race = Race();

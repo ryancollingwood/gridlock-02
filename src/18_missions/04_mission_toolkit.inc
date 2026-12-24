@@ -37,6 +37,9 @@ struct Job : JobTools {
   // How it stands in the story, decided as it begins, so that nobody who comes or goes changes it. early: before its turn, so the story does not count it.
   // repeat: done already. Both pay a quarter
   bool early = false, repeat = false;
+  // points for tricks: what each has scored since they count, and his score when that was last looked at. offT: so long nobody has been where they count
+  Big got[SEATS] = {}, scoreWas[SEATS] = {};
+  float offT = 0;
   // a shift
   long shift = 0;
   int streak = 0, level = 0;
@@ -55,6 +58,12 @@ struct Job : JobTools {
         const Turn turn(s);
         f();
       }
+  }
+  template <class F>
+  bool anyone(F &&f) {  // whether it is true of somebody in the job, in his turn
+    bool b = false;
+    each([&] { b |= f(); });
+    return b;
   }
   void pay(long d, const char *why = nullptr) {  // the same for everybody in the job
     each([&] { places.pay(d, gSeat->no() == boss ? why : nullptr); });
@@ -85,6 +94,11 @@ struct Job : JobTools {
   // with several players
   void together(float dt);
   void chooseBoss();
+  bool trickSpot(vec3 &p, float &R) const;
+  bool onSpot() const;
+  bool offSpot(float dt);
+  void countTricks();
+  Big tricked(float start);
   void raceBegin(int m, uint32_t who);
   void raceTogether(float dt);
   void raceOver();

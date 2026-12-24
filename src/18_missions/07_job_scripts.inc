@@ -15,7 +15,7 @@ void Job::script(float dt) {
   nurse(cur == 11 ? .18f : cur == 4 || cur == 9 ? .3f : .45f);
   switch (cur) {
     case 0:  // skate the block: a flip, the rail, a combo
-      if (len(flat(gSeat->hero.p)) > 170) {
+      if (offSpot(dt)) {
         say(C_MINA, "Dex? DEX? He just rolled off. We'll be here!");
         clean();
         cur = -1;
@@ -31,27 +31,31 @@ void Job::script(float dt) {
           num[0] = (float)gSeat->sk8->score;
         }
         task("Show Mina a kickflip: SPACE to jump, then J");
-        if (gSeat->hero.mode != PM_BOARD) task("Press G to get on the board");
+        if (!anyone([] { return gSeat->hero.mode == PM_BOARD; })) task("Press G to get on the board");
         static const char *flips[] = {"flip", "Flip", "hove", "mpossible"};
-        bool f = false;
-        for (auto &n : gSeat->sk8->cb.names)
-          for (auto *w : flips) f |= n.find(w) != std::string::npos;
-        if (f) next();
+        auto flip = [&] {
+          bool f = false;
+          for (auto &n : gSeat->sk8->cb.names)
+            for (auto *w : flips) f |= n.find(w) != std::string::npos;
+          return f && onSpot();
+        };
+        if (anyone(flip)) next();
       } else if (st == 1) {
         if (fresh) {
           phone(C_MINA, "He wrote something down! Now something with metal. The blue rail, right in front of you.");
           snd.play(SX_CHEER, .4f);
         }
         goal({-23.5f, 1, 1.2f}, "Grind the blue rail: roll alongside, hold and release SPACE", 1.2f);
-        if (gSeat->sk8->st == SK_GRIND || (gSeat->hero.mode == PM_BIKE && gSeat->sk8->st == SK_GRIND)) next();
+        if (anyone([&] { return gSeat->sk8->st == SK_GRIND && onSpot(); })) next();
       } else {
         if (fresh) {
           phone(C_MINA, "He's tapping his foot, Dex. String a few together. Big finish!");
           num[0] = (float)gSeat->sk8->score;
+          countTricks();
         }
         noGoal("Bank 800 points of tricks. Chain them for a multiplier");
         gSeat->dash.countName = "POINTS";
-        gSeat->dash.count = (int)(gSeat->sk8->score - (Big)num[0]);
+        gSeat->dash.count = (int)tricked(num[0]);
         gSeat->dash.countMax = 800;
         if (gSeat->dash.count >= 800) {
           phone(C_MINA, "He stamped it! He stamped my HAND, but it counts!", 1);

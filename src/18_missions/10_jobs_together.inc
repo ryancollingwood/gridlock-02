@@ -137,11 +137,47 @@ void Job::start(int m, uint32_t who) {
     s.dash.say(missions.nameOf(m), shared ? "You are all in this together" : "You are on your own", 0xffc020, 3);
   }
 }
-// Whom the scripts mean by "the player": whoever sits in the car that the job is about, or else whoever is clearly nearest to where it goes on. What counts
-// for one person only (a race, points for tricks) stays with him.
+// Where tricks count in the jobs that are about them, for everybody in the job.
+bool Job::trickSpot(vec3 &p, float &R) const {
+  if (cur == 0) {
+    p = {0, 0, 0}, R = 170;
+    return true;
+  }
+  if (cur != QUEST || quest != Q_SKATE || st < 2) return false;
+  p = SPOTS[plan.pick].p, R = SPOTS[plan.pick].r;
+  return true;
+}
+bool Job::onSpot() const {
+  vec3 p;
+  float R = 0;
+  return !trickSpot(p, R) || len(flat(gSeat->hero.p - p)) <= R;
+}
+// Alone it is over as soon as he rolls away. With several players one of them has to be there. When the only one was killed the others need a moment to come.
+bool Job::offSpot(float dt) {
+  offT = anyone([&] { return onSpot(); }) ? 0 : offT + dt;
+  return offT > (gTaken > 1 ? 15.f : 0.f);
+}
+void Job::countTricks() {  // from now on
+  std::fill(got, got + SEATS, 0);
+  each([&] { scoreWas[gSeat->no()] = gSeat->sk8->score; });
+}
+// What all of them have scored there. Whoever is killed or leaves scores no more, but what he has done stays. start: the score at the beginning, for somebody
+// who has been alone all the time, as it has always been counted.
+Big Job::tricked(float start) {
+  Big all = 0;
+  each([&] {
+    const int k = gSeat->no();
+    if (onSpot()) got[k] += gSeat->sk8->score - scoreWas[k];
+    scoreWas[k] = gSeat->sk8->score;
+  });
+  for (const Big &g : got) all += g;
+  return gTaken > 1 ? all : gSeat->sk8->score - (Big)start;
+}
+// Whom the scripts mean by "the player": whoever sits in the car that the job is about, or else whoever is clearly nearest to where it goes on. A race that
+// somebody runs alone stays with him.
 void Job::chooseBoss() {
   if (!(crew >> boss & 1)) boss = __builtin_ctz(crew);
-  const bool his = own || places.visitor[boss].dipT >= 0 || (race.gate.size() && !race.over) || (cur == 0) || (cur == QUEST && quest == Q_SKATE && st > 1);
+  const bool his = own || places.visitor[boss].dipT >= 0 || (race.gate.size() && !race.over);
   if (his) return;
   auto works = [&](const Seat &s) {
     if (!s.hero.riding() || s.hero.veh < 0) return false;
@@ -248,6 +284,14 @@ void Job::together(float dt) {
     if (cur >= 0) work(dt);
     for (const Seat &s : seats())
       if (they >> s.no() & 1) police.hunt[s.no()].cap = police.his().cap, police.hunt[s.no()].grip = police.his().grip;
+  });
+  each([&] {  // tricks count in one place only, and not everybody has to be there
+    vec3 p;
+    float R = 0;
+    if (cur < 0 || onSpot() || !trickSpot(p, R)) return;
+    gSeat->dash.goalOn = true;
+    gSeat->dash.goal = p;
+    gSeat->dash.hint(std::string("Tricks count only ") + (cur ? std::string("at ") + SPOTS[plan.pick].name : "around the block"), .2f);
   });
   each([&] {
     if (cur >= 0 && police.his().cap <= 0 && gSeat->hero.heat > 0) police.clear();
