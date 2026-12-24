@@ -23,7 +23,8 @@ struct DipTest {
   void step(float dt) {
     if (game.mode != Game::PLAY) return;
     t += dt;
-    for (Seat &s : seats()) s.hero.hp = 1;
+    for (Seat &s : seats())
+      if (!s.hero.dead) s.hero.hp = 1;
     switch (stage) {
       case 0:  // two in the same tick, and a third a moment later
         ask(1);
@@ -93,6 +94,38 @@ struct DipTest {
         next();
         break;
       }
+      case 7: {  // the one a job is waiting for is killed
+        if (missions.job.cur >= 0) break;
+        missions.job.start(melbourne() ? 0 : 1, 0b000110);
+        const Turn turn(gSeats[1]);
+        missions.job.dip([this] { done[6] += gSeat->no() == 2 ? 1 : 100; });
+        next();
+        break;
+      }
+      case 8:
+        if (t < .2f) break;
+        gSeats[1].hero.hurt(9);
+        next();
+        break;
+      case 9: {
+        if (t < 1.5f) break;
+        check(done[6] == 1, "it is done to somebody who still stands, and not to him");
+        check(missions.job.cur >= 0 && missions.job.crew == 0b000100, "who has the job to himself now");
+        const Turn turn(gSeats[2]);
+        missions.job.dip([this] { done[7]++; });
+        next();
+        break;
+      }
+      case 10:
+        if (t < .2f) break;
+        gSeats[2].hero.hurt(9);
+        next();
+        break;
+      case 11:
+        if (t < 1.5f) break;
+        check(missions.job.cur < 0 && !done[7], "with the last one down the job is over, and nothing more is done to him");
+        next();
+        break;
       default: break;
     }
   }

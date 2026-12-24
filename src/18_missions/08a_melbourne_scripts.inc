@@ -162,7 +162,7 @@ void Job::questBegin(int q, bool again) {
     return;
   }
   clean();
-  places.dip([this, q, go_] {
+  dip([this, q, go_] {
     if (gSeat->hero.veh >= 0) {
       cars.v[gSeat->hero.veh].driver = DR_NONE;
       cars.v[gSeat->hero.veh].in = VehCtl();
@@ -488,7 +488,7 @@ void Job::questStep(float dt) {
         goal(P.at[0], "Drive to the starting line", 4);
         if (!at(P.at[0], 9) || len(gSeat->hero.v) > 4 || places.busy()) break;
         next();
-        places.dip([this] {
+        dip([this] {
           if (cur != QUEST || quest != Q_RACE || !mine()) return;
           float s;
           const int l = gMap.nearest(plan.at[0], &s);

@@ -401,7 +401,7 @@ void Job::script(float dt) {
       } else if (st == 4) {
         noGoal("Back to one");
         if (t > 2.2f && !gSeat->hero.dead) {
-          places.dip([this] {
+          dip([this] {
             if (cur != 5) return;
             if (gSeat->hero.veh >= 0) cars.v[gSeat->hero.veh].driver = DR_NONE;
             cars.remove(car[0].i);
@@ -858,7 +858,7 @@ void Job::script(float dt) {
         num[2] = !g || !aboard(0) || gSeat->hero.p.y < 7 || len(g->v) > 1.5f ? 0.f : num[2] + (fabsf(g->in.thr) > .3f ? dt : 0.f);
         if (num[2] > 3.5f && !places.busy()) {
           num[2] = 0;
-          places.dip([this] {
+          dip([this] {
             if (cur != 10 || !aboard(0)) return;
             const vec3 p{-625, 15.3f, 44};
             gSeat->player->toFoot(p, PI);
@@ -1039,7 +1039,7 @@ void Job::script(float dt) {
         police.forgive();
         noGoal("Hold your breath");
         if (t > 7) {
-          places.dip([this] {
+          dip([this] {
             if (cur != 11) return;
             vec3 p = onLand(DEF[11].at + vec3{0, .5f, -2.2f});
             W.stream(p, {0, 0, 0}, true);

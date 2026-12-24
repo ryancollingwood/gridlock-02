@@ -28,7 +28,7 @@ void Job::begin(int m, bool place, bool again) {
     go_();
     return;
   }
-  places.dip([this, m, go_] {
+  dip([this, m, go_] {
     const Def &d = DEF[m];
     vec3 p = d.at + yawDir(d.yaw) * (d.phone ? .9f : 2.f);
     if (gSeat->hero.veh >= 0) {

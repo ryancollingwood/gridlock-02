@@ -155,6 +155,7 @@ void Missions::together(float dt) {
         const bool there = job.race.racer.size() && !job.racer();  // he has his place already
         job.crew &= ~(1u << s.no());
         s.dash.clearJob();
+        if (job.crew && places.my().dipBy == &job) places.dipLeft(job.crew);  // what was to be done to him in the dark is done to one of the others
         if (job.crew && !there) s.dash.say("OUT OF THE JOB", "The others carry on", 0xff5a4a, 3);
       }
     if (!job.crew && job.race.racer.size())

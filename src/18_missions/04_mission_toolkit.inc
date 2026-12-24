@@ -48,6 +48,7 @@ struct Job : JobTools {
         places.pay(d, s.no() == boss ? why : nullptr);
       }
   }
+  void dip(std::function<void()> f) { places.dip(std::move(f), this); }  // its next step, done in the dark unless the job is over before
   // its beginning and its end: 06b_job_life.inc
   void begin(int m, bool place, bool again = false);
   void sideBegin(int kind, int n = 0);
@@ -272,6 +273,7 @@ struct Job : JobTools {
     }
     scene.clear();
     after = nullptr;
+    places.dipOff(this);
     own = false;
     gSeat->dash.clearJob();
   }
