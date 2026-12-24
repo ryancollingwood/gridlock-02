@@ -24,6 +24,7 @@ inline int Traffic::pick(const Agent &a, int id) {  // the way across the next j
     if (a.panic > 0) q *= dot(norm(flat(l.p.back() - l.p[0])), norm(flat(l.p[0] - a.fear))) > .3f ? 1.f : .1f;
     if (l.next.empty()) q *= .01f;
     q *= geo[out].ease;
+    if (tramStreet(l) && k.turn != 0) q *= .5f;  // few turn into a street with trams
     if (k.turn == 0 && gMap.road[l.road].kind != gMap.road[gMap.lane[id].road].kind) q *= .2f;
     if (geo[nx[i]].shut || geo[out].shut) q = 1e-9f;
     w[i] = q;
