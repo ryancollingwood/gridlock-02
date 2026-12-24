@@ -23,7 +23,9 @@
   }
 
   // ---- ground floor modules, each x0..x0+w wide and G high ----
-  void shopLite(MB &m, float x0, float w, float G, int k, unsigned trim, int seed) {
+  void shopLite(MB &m, float x0, float w, const Lot &l, int k, int seed) {
+    const float G = l.G;
+    const unsigned trim = l.trim;
     const Fascia &s = fascias()[k];
     Rng r(seed);
     const float gt = 2.85f, sg = 3.0f, sh = .84f, st = sg + sh + .06f;
@@ -39,6 +41,7 @@
                                                                     : u0)) *
                   25.2f +
               r.r(2.7f, 12);  // the same trade comes in four kinds: a bar has bottles, a restaurant tables or a kitchen
+    if (const int shape = shopShape(l, s.trade, w, seed)) return shapedShop(m, shape, {x0, w, G, k, u, x0 + .3f, trim, seed & 0xffffff});
     if (farView) {
       m.st = S(0xffffff, M_SHOPWIN, .1f);
       m.quadUV({x0 + .3f, 0, .02f}, {x0 + w - .3f, 0, .02f}, {x0 + w - .3f, sg, .02f}, {x0 + .3f, sg, .02f}, {u, 0, u + w - .6f, sg});
@@ -622,7 +625,7 @@
   void module(MB &m, const Lot &l, const Module &q, int seed, float walk) {
     switch (q.kind) {
       case MD_SHOP:
-        shopLite(m, q.x, q.w, l.G, q.art, l.trim, seed);
+        shopLite(m, q.x, q.w, l, q.art, seed);
         break;
       case MD_OLD:
         if (farView) {

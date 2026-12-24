@@ -217,6 +217,9 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 | Key bindings | `mapKey` in `24_game.inc` and `enum Key` in `core/01_maths_and_input.inc` |
 | Wanted level | `Police::watch` in `14a_police_actions/03_wanted_level.inc`, and `Police::raise` |
 | Pickups | `PICKS` and `Places` in `17_places.inc` |
+| Shop names and trades | `fascias` in `05_world/10_city_art.inc`, `melFascias` in `05_world/46b_melbourne_houses.inc` |
+| What is sold where | `CityPlan::tradesAt` and `melTrades` in `city/04_lot_plans.inc`: a letter that stands twice is twice as likely. `deal` hands out the names |
+| Shapes of shop fronts | `ShopShape` and the weights in `shopShape`, `05_world/13a_shop_fronts.inc`. Each shape draws itself near and far |
 | Radio stations | `ST_NAME` and `Band` in `08_audio/08_station_tunes.inc` |
 
 ## Running it without a window
