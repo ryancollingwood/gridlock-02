@@ -276,8 +276,8 @@
     melPodium(o, h);
     return o;
   }
-  // A verandah: a flat roof hung from the wall over the footway, as far as the footway goes.
-  void melVerandah(MB &m, const Lot &l, vec2 a, vec2 r, float x0, float x1) {
+  // A verandah: a flat roof hung from the wall over the footway, as far as the footway goes, or one with posts and iron lace. level: how high the house stands.
+  void melVerandah(MB &m, const Lot &l, vec2 a, vec2 r, float x0, float x1, float level) {
     const MelLand &g = melLand();
     const vec2 n{-r.y, r.x};
     float d = 3.2f;
@@ -293,6 +293,14 @@
       if (u > x0 - .5f && u < x1 + .5f && v > 0 && v < d + .5f) d = v - .5f;
     }
     if (d < 1.2f) return;
+    if (const int kind = melVerandahKind(l, d); kind != VK_HANGING) {
+      auto foot = [&](float x, float z) {
+        const vec2 p = a + r * x + n * z;
+        const int c = g.cover(p.x, p.y);
+        return c == MC_ROAD || c == MC_TRACK ? 9.f : g.floor(p.x, p.y, level + 1.5f) - level;  // no post on a road
+      };
+      if (melIronVerandah(m, l, kind, x0, x1, d, foot)) return;
+    }
     static const unsigned K[] = {0x2f5a4a, 0x5a1c20, 0x2a3440, 0xc8beaa, 0x3a3632, 0x6a7a80, 0x8a7a58};
     const float y = 3.95f, w = x1 - x0;
     m.st = S(K[l.seed % 7], M_METAL, .6f, 0, .1f);
@@ -327,6 +335,7 @@
     const size_t v0 = mesh.v.size(), g0 = glass.v.size(), s0 = sol.size(), r0 = rails.size(), e0 = emit.size(), l0 = lights.size(), p0 = props.size();
     raise(l, h.b);
     melTower(l, &h - MEL_HOUSE);
+    melTurret(l);
     for (size_t i = 0; i < l.p.size(); i++) {
       const vec2 a = l.p[i], b = l.p[(i + 1) % l.p.size()], r = norm(b - a);
       const float w = len(b - a);
@@ -342,7 +351,7 @@
       if (l.use == US_SLAB || l.use == US_POSTWAR || l.use == US_HOTEL) continue;
       float s = -1, e = 0;
       auto done = [&] {
-        if (s >= 0 && e - s > 3) melVerandah(m, l, a, r, s, e);
+        if (s >= 0 && e - s > 3) melVerandah(m, l, a, r, s, e, h.y);
         s = -1;
       };
       for (const Module &q : modules(l, i, h.b)) {

@@ -133,6 +133,7 @@ In Melbourne the origin is the crossing of Swanston and Collins Streets, and the
 | Ordinary buildings: styles, shop names, verandahs | `05_world/46b_melbourne_houses.inc` |
 | The backs of those buildings along the lanes: doors, pipes, hoists | `05_world/46c_melbourne_lanes.inc` |
 | The towers of Melbourne: podiums, fins, panels, sunshades, frames, balconies | `05_world/46d_melbourne_towers.inc` |
+| Verandahs with iron lace and towers on street corners | `05_world/46e_melbourne_ironwork.inc` |
 | Keeping left | `Streets::hand()`: +1 in New York, -1 in Melbourne |
 | Pavements and paths | `WalkNet::buildMelbourne` |
 | Pickups, tapes, shops, jumps, trick spots | tables of type `Both`, one list for each city |
@@ -230,6 +231,7 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 | Parapets of Melbourne with urns, names and years | `melParapet` and `melDates`, `05_world/46b_melbourne_houses.inc` |
 | Lanes of Melbourne: which are painted, murals, what stands on the walls | `melLaneWalls`, `melLaneArt` and `melLane`, `05_world/46c_melbourne_lanes.inc` |
 | Towers of Melbourne: which front a tower gets, podiums, the towers beyond the edge | `melTowerFront`, `melPodium` and `melBackdropWall`, `05_world/46d_melbourne_towers.inc` |
+| Verandahs and corner towers of Melbourne: which house gets one | `melVerandahKind` and `melHasTurret`, `05_world/46e_melbourne_ironwork.inc` |
 | Radio stations | `ST_NAME` and `Band` in `08_audio/08_station_tunes.inc` |
 
 ## Running it without a window
