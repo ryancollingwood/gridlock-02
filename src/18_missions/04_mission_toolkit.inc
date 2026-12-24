@@ -174,12 +174,17 @@ struct Job : JobTools {
       if (len2(q.p - gSeat->hero.p) < len2(b - gSeat->hero.p)) b = q.p;
     return b;
   }
-  // How hard the player ran into mission car k in this tick, m/s. Ramming hurts these more than it hurts the rest of the city.
+  // How hard somebody in the job ran into mission car k in this tick, m/s. Ramming hurts these more than it hurts the rest of the city.
   float rammed(int k) const {
     float m = 0;
+    auto theirs = [&](int c) {  // the car of somebody in the job
+      for (const Seat &s : seats())
+        if (in(s) && s.hero.veh == c && (c >= 0 || gTaken == 1)) return true;
+      return false;
+    };
     if (veh(k))
       for (auto &e : gEvents.last)
-        if (e.type == EV_CRASH && ((e.who == car[k].i && isPlayer(e.by)) || (e.who == gSeat->hero.veh && len2(flat(e.p - cars.v[car[k].i].p)) < 16)))
+        if (e.type == EV_CRASH && ((e.who == car[k].i && isPlayer(e.by) && in(seatOf(e.by))) || (theirs(e.who) && len2(flat(e.p - cars.v[car[k].i].p)) < 16)))
           m = std::max(m, e.mag);
     return m;
   }

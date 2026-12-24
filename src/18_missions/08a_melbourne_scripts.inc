@@ -608,11 +608,15 @@ void Job::questStep(float dt) {
           next();
         break;
       }
-      Vehicle *q = need(1, VK_COMPACT, P.at[0], num[5], rgb(P.col));
+      Vehicle *q = [&] {
+        const Turn turn(nearestIn(P.at[0]));  // whoever finds it first
+        return need(1, VK_COMPACT, P.at[0], num[5], rgb(P.col));
+      }();
+      const auto near_ = [&] { return len(q->p - nearestIn(q->p).hero.p); };
       if (st == 2) {
         if (fresh) kerbSide(P.at[0], &num[5]);
         goal(q ? q->p : P.at[0], std::string("The hatchback was seen on ") + gMap.nameAt(P.at[0]), 3);
-        if (q && len(q->p - gSeat->hero.p) < 38) {
+        if (q && near_() < 38) {
           q->driver = DR_GANG;
           q->mode = VM_SIM;
           q->engine = true;
@@ -630,8 +634,10 @@ void Job::questStep(float dt) {
       }
       if (clock("He finished the tin. There is no case.")) break;
       if (const float m = rammed(1)) q->health = std::max(.05f, q->health - m * .025f);
-      if (mine() && len(q->p - gSeat->hero.p) < q->s().half.x + mine()->s().half.x + 1.2f)
-        q->health = std::max(.05f, q->health - (len(q->v) < 3 ? .12f : .05f) * dt);
+      each([&] {  // two cars beside him wear him down twice as fast
+        if (mine() && len(q->p - gSeat->hero.p) < q->s().half.x + mine()->s().half.x + 1.2f)
+          q->health = std::max(.05f, q->health - (len(q->v) < 3 ? .12f : .05f) * dt);
+      });
       if (q->wrecked || q->health < .5f) {
         q->in = VehCtl();
         q->in.brk = 1;
@@ -640,7 +646,7 @@ void Job::questStep(float dt) {
         break;
       }
       if (near2(P.at[cnt], q->p, 30, 12)) cnt = cnt + 1 < n ? cnt + 1 : 1;
-      drv[1].drive(*q, P.at[cnt], {0, 0, 0}, (13.f + .5f * std::min(missions.quests[quest], 6)) * (len(q->p - gSeat->hero.p) > 110 ? .55f : 1.f), true, dt);
+      drv[1].drive(*q, P.at[cnt], {0, 0, 0}, (13.f + .5f * std::min(missions.quests[quest], 6)) * (near_() > 110 ? .55f : 1.f), true, dt);
       goal(q->p, "Ram the hatchback, or box it in", 1.5f);
       gSeat->dash.meter = sat((q->health - .5f) * 2);
       gSeat->dash.meterName = "BICKIES";
