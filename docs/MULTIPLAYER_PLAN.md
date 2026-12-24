@@ -65,7 +65,7 @@ wave 3                   C7, then G
 
 1. **A1. One run at a time. Done:** `tests/lock.sh`, taken by `run.sh`, `net.sh` and `compare.sh`. The system holds the lock, so none can be left behind.
 2. **A2. Tell a slow computer from a wrong picture.** Let host and guests log how long their pictures took. If pictures came too late, `net_compare.py` says "computer too busy" and the run is repeated once. It must not count as passed.
-3. **A3. The jump in position.** The test itself moves guests about, and now and then a comparison across such a move gives an error of hundreds of metres. Log the moves and leave those moments out.
+3. **A3. The jump in position. Done.** The test itself moves guests about, and now and then a comparison across such a move gives an error of hundreds of metres. Log the moves and leave those moments out.
 4. **A4. Cover what has not been tried over the network:** a whole race and a whole shared job with two guests; a paint job by a guest; and a picture of a guest's screen that shows a job's goal light. Guests did not see these lights until `a63b95f`, and nobody has looked at one since.
 
 **Done when** ten runs in a row pass on a quiet Mac, a run on a busy Mac says so, and a deliberately wrong position is still noticed.
