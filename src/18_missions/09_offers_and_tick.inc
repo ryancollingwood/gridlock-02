@@ -5,6 +5,28 @@ int Missions::rival(int m) const {
     if (samePlace(m, n) && offered(n) && !running(n)) return n;
   return -1;
 }
+// He has nothing to offer any more. With several players he goes when nobody sees it: it may be because somebody else has left the city.
+void Missions::noOffer(CastMember &h, float dt) {
+  if (gTaken > 1 && h.on && !unseen(h.p))
+    h.step(dt);
+  else
+    h.on = false;
+}
+// Somebody has work to offer, and may still stand there from the last job. There is only one of him: he goes back to his place from where he is, or, when that is
+// far and somebody sees him, stays where he is for now.
+void Missions::comesBack(CastMember &h) {
+  bool back = false;
+  for (Job &j : jobs)
+    for (auto &a : j.act) {
+      if (j.cur >= 0 || !a.on || a.who != h.who) continue;
+      if (gTaken > 1 && !unseen(a.p)) {
+        if (back || len(flat(a.p - h.home)) > 60) continue;
+        back = true;
+        h.p = a.p, h.yaw = h.face = a.yaw;
+      }
+      a.on = false;
+    }
+}
 // Nothing is running: people who have work stand about, phones ring, and whatever he sits in may be worth a living.
 void Missions::offers(float dt) {
   if (melbourne()) {
@@ -17,10 +39,13 @@ void Missions::offers(float dt) {
       host[m].on = false;
       continue;
     }
-    const int other = several() ? rival(m) : -1;
+    const int other = gTaken > 1 ? rival(m) : -1;
     auto rank = [&](int n) { return n == liked ? 0 : !quarter(n) ? 1 : done >> n & 1 ? 3 : 2; };
     if (!offered(m) || (other >= 0 && (rank(other) < rank(m) || (rank(other) == rank(m) && other < m)))) {
-      host[m].on = false;
+      if (other >= 0)
+        host[m].on = false;  // he stands there for the other one
+      else
+        noOffer(host[m], dt);
       continue;
     }
     const Def &d = DEF[m];
@@ -52,9 +77,7 @@ void Missions::offers(float dt) {
     } else {
       if (!host[m].on) {
         host[m].put(d.who, d.at, d.yaw);
-        for (Job &j : jobs)
-          if (several() && j.cur < 0)
-            for (auto &a : j.act) a.on &= a.who != d.who;  // the same person, still there from the last job
+        if (gTaken > 1) comesBack(host[m]);
       }
       host[m].step(dt);
       vec3 w = gSeat->hero.p - host[m].p;

@@ -208,8 +208,12 @@ void Missions::questOffers(float dt) {
       }
   const uint32_t free_ = idlers();
   for (int q = 0; q < QUEST_N; q++) {
-    if (!questOpen(q) || running(q)) {
+    if (running(q)) {
       host[q].on = false;
+      continue;
+    }
+    if (!questOpen(q)) {
+      noOffer(host[q], dt);
       continue;
     }
     const bool again = quests[q] > 0;
@@ -225,9 +229,7 @@ void Missions::questOffers(float dt) {
     CastMember &h = host[q];
     if (!h.on) {
       h.put(QUESTS[q].who, post[q], postYaw[q]);
-      for (Job &j : jobs)
-        if (j.cur < 0)
-          for (auto &a : j.act) a.on &= a.who != h.who;  // the same person, still there from the last round
+      comesBack(h);
     }
     h.step(dt);
     if (D < 9) h.face = atan2f(gSeat->hero.p.z - h.p.z, gSeat->hero.p.x - h.p.x);

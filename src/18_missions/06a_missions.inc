@@ -55,7 +55,13 @@ struct Missions : JobTools {
       if (samePlace(m, n) && (doing(n) || soonBy(n))) return true;
     return false;
   }
-  Job &vacant() {
+  Job &vacant() {  // the next one puts its people where those of the last one were: rather one with nobody left in it, or at least nobody whom a player sees
+    for (int k = 0; k < 2 && gTaken > 1; k++)
+      for (Job &j : jobs) {
+        bool free_ = j.cur < 0;
+        for (const auto &a : j.act) free_ = free_ && (!a.on || (k && unseen(a.p)));
+        if (free_) return j;
+      }
     for (Job &j : jobs)
       if (j.cur < 0) return j;
     return job;  // cannot be: see above
@@ -180,6 +186,8 @@ struct Missions : JobTools {
   float best = 0;
   uint32_t raced = 0;
   void offers(float dt);
+  void noOffer(CastMember &h, float dt);
+  void comesBack(CastMember &h);
   void ask(int m, const char *name, int other = -1);
   void idle(float dt);
   bool spot(vec3 p, unsigned col, int icon, const char *name, const std::string &what, bool ok, const char *need_, float R = 3.2f);

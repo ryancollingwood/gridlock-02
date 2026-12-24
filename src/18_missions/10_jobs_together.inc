@@ -274,7 +274,7 @@ void Missions::together(float dt) {
     }
     police.marked[j.no] = j.cur >= 0 ? j.crew : everybody();
     for (auto &a : j.act) {
-      if (j.cur < 0 && fromSeats(a.p) > 60) a.on = false;  // nobody sees him go
+      if (j.cur < 0 && a.on && a.tick % 20 == 0 && fromSeats(a.p) > 60 && unseen(a.p)) a.on = false;  // nobody sees him go
       const Turn turn(nearestSeat(a.p));
       a.step(dt);
     }
