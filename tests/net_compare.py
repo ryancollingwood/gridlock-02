@@ -6,6 +6,9 @@
 Lines, written by tests/net_test.inc:  S time seat x y z cash stars health mode   a player as his own screen has him
 M time seat x y z   another player    V time slot generation x y z   a vehicle    N time slot person x y z   somebody on foot
 J time seat took   the test has put this player somewhere else, and the host was busy with that for so many seconds
+H time 0 took   the host has been held up by something else, for so many seconds: for guests that is the same
+
+Ends with 0 when they agree and with 1 when they do not. Whether the computer had time for it all is for net_busy.py to say.
 """
 import bisect
 import sys
@@ -17,12 +20,15 @@ def dist(a, b):
 
 
 def read(path):
-    tracks, moves = defaultdict(list), []
+    tracks, moves, held = defaultdict(list), [], 0
     for line in open(path):
         w = line.split()
         t = float(w[1])
-        if w[0] == "J":
-            moves.append((t, float(w[3])))
+        if w[0] in "JH":
+            # what he has not yet caught up with after the last time comes on top
+            left = max(0, moves[-1][1] - 0.15 * (t - moves[-1][0])) if moves else 0
+            moves.append((t, float(w[3]) + left))
+            held += float(w[3]) if w[0] == "H" else 0
             continue
         if w[0] == "S":
             tracks["S", int(w[2])].append((t, tuple(map(float, w[3:6])), (int(w[6]), float(w[7]), float(w[8]), int(w[9]))))
@@ -30,7 +36,7 @@ def read(path):
             tracks["M", int(w[2])].append((t, tuple(map(float, w[3:6])), None))
         else:
             tracks[w[0], int(w[2]), int(w[3])].append((t, tuple(map(float, w[4:7])), None))
-    return tracks, moves
+    return tracks, moves, held
 
 
 def at(track, keys, t):
@@ -65,7 +71,7 @@ def share(v, q):
 
 
 def main():
-    host, moves = read(sys.argv[1])
+    host, moves, held = read(sys.argv[1])
     keys = {k: [e[0] for e in v] for k, v in host.items()}
     bad = 0
 
@@ -76,7 +82,7 @@ def main():
             print("FAIL:", what)
 
     for path in sys.argv[2:]:
-        guest, _ = read(path)
+        guest, _, _ = read(path)
         seat = next(k[1] for k in guest if k[0] == "S")
         me = {e[0]: e[1] for e in guest["S", seat]}
         off = defaultdict(list)
@@ -125,6 +131,7 @@ def main():
             check(missing[k] <= there[k] * 0.02, f"hardly any {name} are missing")
         print(f"  money, stars or what he does are wrong in {money} pictures")
         check(money <= len(me) * 0.03, "money and stars are right")
+    print(f"apart from the moves of the test the host was held up for {held:.2f} s")
     sys.exit(bad > 0)
 
 
