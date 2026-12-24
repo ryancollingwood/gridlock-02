@@ -13,7 +13,7 @@ void Missions::ask(int m, const char *name) {
   propose(m);
 }
 void Missions::propose(int m) {
-  if (cur >= 0 || invitation.m >= 0) return;
+  if (job.cur >= 0 || invitation.m >= 0) return;
   invitation = {m, NOTICE, 1u << gSeat->no(), isRace(m) ? raceAt(m) : melbourne() ? post[m] : DEF[m].at, gSeat->no()};
   failT = 0;
   for (Seat &s : seats())
@@ -50,13 +50,13 @@ void Missions::invite(float dt) {
   const Invitation z = q;
   q = Invitation();
   if (z.yes) {  // that may be the one who asked and nobody else: then he does it by himself
-    start(z.m, z.yes);
+    job.start(z.m, z.yes);
     return;
   }
   restT = 3;
   for (Seat &s : seats()) s.dash.say("CALLED OFF", std::string(nameOf(z.m)) + ": nobody was free", 0xff5a4a, 3);
 }
-void Missions::start(int m, uint32_t who) {
+void Job::start(int m, uint32_t who) {
   if (isRace(m)) {
     raceBegin(m, who);
     return;
@@ -68,8 +68,8 @@ void Missions::start(int m, uint32_t who) {
     questBegin(m);
   else
     begin(m, false);
-  const float yaw = melbourne() ? postYaw[m] : DEF[m].yaw;
-  const vec3 f = yawDir(yaw), p = (melbourne() ? post[m] : DEF[m].at) + f * (!melbourne() && DEF[m].phone ? .9f : 2.f);
+  const float yaw = melbourne() ? missions.postYaw[m] : DEF[m].yaw;
+  const vec3 f = yawDir(yaw), p = (melbourne() ? missions.post[m] : DEF[m].at) + f * (!melbourne() && DEF[m].phone ? .9f : 2.f);
   if (!tileReady(p)) W.stream(p, {0, 0, 0}, true);  // it was loaded while they were asked: see Game::whereabouts
   int k = 0;
   for (Seat &s : seats()) {
@@ -83,14 +83,14 @@ void Missions::start(int m, uint32_t who) {
     s.viewer.look = yawDir(s.hero.yaw);
     s.hero.healAll();
     s.dash.tipT = 0;
-    s.dash.say(nameOf(m), k > 1 || (who & (who - 1)) ? "You are all in this together" : "You are on your own", 0xffc020, 3);
+    s.dash.say(missions.nameOf(m), k > 1 || (who & (who - 1)) ? "You are all in this together" : "You are on your own", 0xffc020, 3);
   }
 }
 // Whom the scripts mean by "the player": whoever sits in the car that the job is about, or else whoever is clearly nearest to where it goes on. What counts
 // for one person only (a race, points for tricks) stays with him.
-void Missions::chooseBoss() {
+void Job::chooseBoss() {
   if (!(crew >> boss & 1)) boss = __builtin_ctz(crew);
-  const bool his = own || places.dipT >= 0 || (race.gate.size() && !race.over) || (cur == 0) || (cur == QUEST && quest == Q_SKATE && st > 1);
+  const bool his = own || places.visitor[boss].dipT >= 0 || (race.gate.size() && !race.over) || (cur == 0) || (cur == QUEST && quest == Q_SKATE && st > 1);
   if (his) return;
   auto works = [&](const Seat &s) {
     if (!s.hero.riding() || s.hero.veh < 0) return false;
@@ -112,10 +112,9 @@ void Missions::chooseBoss() {
   }
   boss = b;
 }
-// Runs f in the boss's turn, and tells the others in `whom` what it told him.
 template <class F>
-void Missions::tellAll(uint32_t whom, F &&f) {
-  const Turn turn(gSeats[boss]);
+void JobTools::tellAll(int from, uint32_t whom, F &&f) {
+  const Turn turn(gSeats[from]);
   Dash &d = gSeat->dash;
   const size_t blips = d.blips.size(), lines = d.line.size(), bigs = d.big.size();
   const std::string tip = d.tip;
@@ -148,61 +147,61 @@ void Missions::together(float dt) {
     police.his().cap = 5;
     police.his().grip = 1;
   }
-  if (cur >= 0) {
-    const uint32_t were = crew;
+  if (job.cur >= 0) {
+    const uint32_t were = job.crew;
     for (Seat &s : seats())
-      if (in(s) && (s.hero.dead || s.hero.busted)) {
+      if (job.in(s) && (s.hero.dead || s.hero.busted)) {
         const Turn turn(s);
-        const bool there = race.racer.size() && !racer();  // he has his place already
-        crew &= ~(1u << s.no());
+        const bool there = job.race.racer.size() && !job.racer();  // he has his place already
+        job.crew &= ~(1u << s.no());
         s.dash.clearJob();
-        if (crew && !there) s.dash.say("OUT OF THE JOB", "The others carry on", 0xff5a4a, 3);
+        if (job.crew && !there) s.dash.say("OUT OF THE JOB", "The others carry on", 0xff5a4a, 3);
       }
-    if (!crew && race.racer.size())
-      raceOver();
-    else if (!crew) {
-      crew = were;  // they are the ones to be told
-      tellAll(crew, [&] { fail("Nobody is left standing."); });
+    if (!job.crew && job.race.racer.size())
+      job.raceOver();
+    else if (!job.crew) {
+      job.crew = were;  // they are the ones to be told
+      tellAll(job.boss, job.crew, [&] { job.fail("Nobody is left standing."); });
     }
   }
-  if (cur >= 0 && race.racer.size()) {
-    raceTogether(dt);
+  if (job.cur >= 0 && job.race.racer.size()) {
+    job.raceTogether(dt);
     for (Seat &s : seats())
-      if (const Turn turn(s); cur >= 0 && in(s) && s.hero.heat > 0) police.clear();
-    police.marked = crew;
-  } else if (cur >= 0) {
-    chooseBoss();
-    const uint32_t they = crew;
-    tellAll(they, [&] {
-      if (after) {
-        auto f = std::move(after);
-        after = nullptr;
+      if (const Turn turn(s); job.cur >= 0 && job.in(s) && s.hero.heat > 0) police.clear();
+    police.marked = job.crew;
+  } else if (job.cur >= 0) {
+    job.chooseBoss();
+    const uint32_t they = job.crew;
+    tellAll(job.boss, they, [&] {
+      if (job.after) {
+        auto f = std::move(job.after);
+        job.after = nullptr;
         f();
       }
       pager(dt);
-      if (cur >= 0) work(dt);
+      if (job.cur >= 0) job.work(dt);
       for (const Seat &s : seats())
         if (they >> s.no() & 1) police.hunt[s.no()].cap = police.his().cap, police.hunt[s.no()].grip = police.his().grip;
     });
     for (Seat &s : seats())
-      if (const Turn turn(s); cur >= 0 && in(s) && police.his().cap <= 0 && s.hero.heat > 0) police.clear();
-    police.marked = cur >= 0 ? crew : everybody;
+      if (const Turn turn(s); job.cur >= 0 && job.in(s) && police.his().cap <= 0 && s.hero.heat > 0) police.clear();
+    police.marked = job.cur >= 0 ? job.crew : everybody;
   } else {
-    boss = 0;
+    job.boss = 0;
     police.marked = everybody;
     failT = std::max(0.f, failT - dt);
     for (Seat &s : seats())
-      if (failT > 0 && failed >= 0 && invitation.m < 0 && in(s) && !s.hero.dead && !s.hero.busted) {
+      if (failT > 0 && failed >= 0 && invitation.m < 0 && job.in(s) && !s.hero.dead && !s.hero.busted) {
         const Turn turn(s);
         s.dash.hint(s.hero.heat > 0 ? "Lose the police to try again" : "T: ask everybody to try again", .2f);
         if (!s.keys.retry || s.hero.heat > 0) continue;
         s.keys.retry = false;
-        propose(failed == QUEST ? quest : failed);
+        propose(failed == QUEST ? job.quest : failed);
       }
-    tellAll(everybody, [&] { pager(dt); });
-    work(dt);  // what is on offer
+    tellAll(job.boss, everybody, [&] { pager(dt); });
+    job.work(dt);  // what is on offer
     invite(dt);
   }
-  for (auto &a : act) a.step(dt);
+  for (auto &a : job.act) a.step(dt);
   for (Seat &s : seats()) s.keys = Keys();
 }

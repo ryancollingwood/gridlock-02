@@ -1,0 +1,104 @@
+// ---- the beginning and the end of a job ----
+void Job::phone(int who, const char *s, float in) { missions.phone(who, s, in); }
+void Job::begin(int m, bool place, bool again) {
+  if (!place || save.m != m) save.m = -1;
+  rerun = again;
+  auto go_ = [this, m] {
+    cur = m;
+    story = true;
+    st = 0;
+    t = total = 0;
+    enter = true;
+    cnt = 0;
+    missions.failed = -1;
+    missions.failT = 0;  // or T would still offer a job that is no longer there
+    for (auto &n : num) n = 0;
+    for (int i = 1; i < 8; i++) act[i].on = false;
+    for (auto &c : car) c = Slot();
+    race = Race();
+    for (auto &d : drv) d = Driver();
+    gSeat->dash.clearJob();
+    if (DEF[m].phone)
+      act[0].on = false;
+    else
+      act[0].put(DEF[m].who, DEF[m].at, DEF[m].yaw);
+  };
+  clean();
+  if (!place) {
+    go_();
+    return;
+  }
+  places.dip([this, m, go_] {
+    const Def &d = DEF[m];
+    vec3 p = d.at + yawDir(d.yaw) * (d.phone ? .9f : 2.f);
+    if (gSeat->hero.veh >= 0) {
+      cars.v[gSeat->hero.veh].driver = DR_NONE;
+      cars.v[gSeat->hero.veh].in = VehCtl();
+    }
+    W.stream(p, {0, 0, 0}, true);
+    if (m == 0) {
+      gSeat->player->toFoot({-33, 0, -1}, 0);
+      gSeat->player->toBoard();
+      gSeat->sk8->respawn(gSeat->hero.p, 0);
+    } else
+      gSeat->player->toFoot(Player::freeNear(onLand(p), p.y + .5f), wrapPi(d.yaw + PI));
+    gSeat->viewer.turnAll(gSeat->hero.yaw);
+    gSeat->hero.healAll();
+    police.forgive();
+    go_();
+    if (save.m == m) resume();
+  });
+}
+void Job::pass(const char *last) {
+  save.m = -1;
+  const Def &d = DEF[cur];
+  int m = cur;
+  bool again = missions.done >> m & 1;
+  missions.done |= 1u << m;
+  pay(again ? d.pay / 4 : d.pay);
+  gSeat->dash.say("JOB DONE", std::string(d.name) + (again ? "  (again)  $" : "  $") + commas(again ? d.pay / 4 : d.pay), 0xffc020, 5);
+  snd.play(SX_PASSED, .75f);
+  if (last) say(d.who, last);
+  if (m == 11 && !again) missions.finale();
+  clean();
+  cur = -1;
+  story = false;
+  missions.restT = 6;
+}
+void Job::fail(const std::string &why) {
+  int m = cur;
+  bool s = story;
+  clean();
+  cur = -1;
+  story = false;
+  missions.restT = 5;
+  gSeat->dash.say(s ? "JOB BUNGLED" : "OVER", why, 0xff5a4a, 4);
+  snd.play(SX_FAILED, .65f);
+  if (s) {
+    missions.failed = m;
+    missions.failT = 25;
+  }
+}
+void Job::quit(const std::string &why) {
+  clean();
+  cur = -1;
+  missions.restT = 2;
+  if (!why.empty()) gSeat->dash.say(why, shift ? "Earned $" + commas(shift) : "", 0xffc020, 3);
+  shift = 0;
+  streak = 0;
+}
+void Job::sideBegin(int kind, int n) {
+  clean();
+  cur = kind;
+  story = false;
+  st = 0;
+  t = total = 0;
+  enter = true;
+  cnt = n;
+  shift = 0;
+  streak = 0;
+  for (auto &q : num) q = 0;
+  for (auto &a : act) a.on = false;
+  race = Race();
+  for (auto &d : drv) d = Driver();
+}

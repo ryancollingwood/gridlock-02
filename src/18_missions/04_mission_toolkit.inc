@@ -1,28 +1,26 @@
-struct Grid;
-struct Missions {
-  enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS, QUEST };
-  int cur = -1, st = 0;
-  float t = 0, total = 0;
-  bool fresh = false, enter = false;
-  uint32_t done = 0;
-  int failed = -1;
-  float failT = 0, restT = 0;
-  bool story = false;
-  int calls = 0;
-  struct Slot {
-    int i = -1;
-    uint32_t gen = 0;
-  };
+// ---- one job, while it is done ----
+// Everything that belongs to it and to nothing else: how far it is, its cars and people, the race, the talking scene, and who is in it. What belongs to the
+// city (what has been done, who offers what, what he owns) is in Missions.
+// The scripts speak of one player. With several it is the boss of the moment, one of the crew: gSeat is he while they run, and what they tell him the others
+// are told too. See 10_jobs_together.inc.
+struct Job : JobTools {
+  int cur = -1, st = 0;  // which one, numbered as in DEF, or TAXI and so on; -1: none. st: its stage
+  float t = 0, total = 0;  // seconds in this stage, and in all
+  bool fresh = false, enter = false;  // the first tick of a stage; the next tick will be one
+  bool story = false;                 // it can be tried again when it goes wrong
+  uint32_t crew = 1;                  // who is in it: a bit for each seat
+  int boss = 0;
   Slot car[12];
   CastMember act[8];
   Race race;
+  int came[SEATS] = {};  // the place of each player in the last race, 0 for whoever did not come in
+  long prize[SEATS] = {};
   Driver drv[8];
-  float num[8] = {}, nurseHp = 0, tipT = 0, stuckT = 0;
+  float num[8] = {}, nurseHp = 0, tipT = 0, stuckT = 0;  // num: whatever the script wants to remember
   int nurseV = -1, pull = -1;
   std::vector<int> goons;
   vec3 mark[4];
   int cnt = 0;
-  Rng r{2002};
   // a talking scene: the player stands still, the camera cuts between the speakers
   struct Beat {
     int who;
@@ -34,29 +32,14 @@ struct Missions {
   int with = 0;
   std::function<void()> after;
   bool own = false, rerun = false, face = false;  // rerun: a second try, which skips the opening scene. face: the camera is about to turn to the next goal
-  struct Call {
-    float t;
-    int who;
-    const char *text;
-  };
-  std::vector<Call> call;
-  // ---- several players: one job at a time for the whole city ----
-  // The scripts below speak of one player. With several it is the boss of the moment, one of the crew: gSeat is he while they run, and what they tell him the
-  // others are told too. See 10_jobs_together.inc.
-  uint32_t crew = 1;  // who is in the job: a bit for each seat
-  int boss = 0;
-  struct Invitation {
-    int m = -1;  // the job, or the quest in Melbourne, or RACE_M + a street race; -1: there is none
-    float left = 0;
-    uint32_t yes = 0;
-    vec3 at;
-    int by = 0;        // who asked. His place is kept while the police are after him
-    bool off = false;  // he has changed his mind
-  } invitation;
-  static constexpr int RACE_M = 100, GRID = 4;  // so many can start in a race
-  static bool isRace(int m) { return m >= RACE_M || (melbourne() ? m == Q_RACE : m == 4 || m == 9); }
-  static int placesIn(int m) { return std::min(playing(), isRace(m) ? (int)GRID : SEATS); }  // how many can join
-  static constexpr float NOTICE = 30;  // seconds to make up one's mind
+  // a shift
+  long shift = 0;
+  int streak = 0, level = 0;
+  std::string where;
+  // a quest of Melbourne
+  int quest = 0;
+  QuestPlan plan;
+
   bool in(const Seat &s) const { return crew >> s.no() & 1; }
   void pay(long d, const char *why = nullptr) {  // the same for everybody in the job
     for (Seat &s : seats())
@@ -65,60 +48,43 @@ struct Missions {
         places.pay(d, s.no() == boss ? why : nullptr);
       }
   }
-  const char *nameOf(int m) const;
-  Grid gridFor(int m) const;
-  vec3 raceAt(int m) const;  // where its cars stand
-  void raceOffers();
+  // its beginning and its end: 06b_job_life.inc
+  void begin(int m, bool place, bool again = false);
+  void sideBegin(int kind, int n = 0);
+  void questBegin(int q, bool again = false);
+  void start(int m, uint32_t who);
+  void pass(const char *last = nullptr);
+  void questPass();
+  void fail(const std::string &why);
+  void quit(const std::string &why);
+  void phone(int who, const char *s, float in = 0);
+  // its stages
+  void work(float dt);
+  void script(float dt);
+  void side(float dt);
+  void taxi(float dt);
+  void vigil(float dt);
+  void street(float dt);
+  void cross(float dt);
+  void tricks(float dt);
+  void questStep(float dt);
+  // with several players
+  void chooseBoss();
   void raceBegin(int m, uint32_t who);
   void raceTogether(float dt);
-  void dirt(Vehicle &c, Race::Foe &o, float top, float dt);
-  static void gridClear(const vec3 *p);
-  void raceAgain(Race::Racer &me);
   void raceOver();
   long racePrize(int n) const;
-  Race::Racer *racer();
-  int came[SEATS] = {};  // the place of each player in the last race, 0 for whoever did not come in
-  long prize[SEATS] = {};
   int wantedCar();
-  void propose(int m);
-  void invite(float dt);
-  void start(int m, uint32_t who);
-  void chooseBoss();
-  void together(float dt);
-  template <class F>
-  void tellAll(uint32_t whom, F &&f);
-  float ring = 0;
-  Look dex;
-
-  void init() {
-    places.init();
-    if (melbourne()) questPosts();
-  }
+  Race::Racer *racer();
+  void raceAgain(Race::Racer &me);
+  void dirt(Vehicle &c, Race::Foe &o, float top, float dt);
   // ---- what the scripts are written with ----
   void next(int s = -1) {
     st = s < 0 ? st + 1 : s;
     t = 0;
     enter = true;
   }
-  void say(int who, const char *s) { gSeat->dash.talk(CAST_NAME[who], s); }
-  void phone(int who, const char *s, float in = 0) { call.push_back({in, who, s}); }
-  void task(const std::string &s) { gSeat->dash.task = s; }
-  void goal(vec3 p, const std::string &s, float R = 3, bool light = true) {
-    gSeat->dash.task = s;
-    gSeat->dash.goalOn = true;
-    gSeat->dash.goal = p;
-    gSeat->dash.blip(p, 0xffd040, BI_GOAL, true);
-    if (light) beacons.add(onLand(p), R, 0xffc030);
-  }
-  static void hint_(const std::string &s, float d = 5) { gSeat->dash.hint(s, d); }
   vec3 mine_right() const { return gSeat->hero.riding() && gSeat->hero.veh >= 0 ? cars.v[gSeat->hero.veh].right() : vec3{0, 0, 1}; }
-  void noGoal(const std::string &s) {
-    gSeat->dash.task = s;
-    gSeat->dash.goalOn = false;
-  }
-  bool at(vec3 p, float R) const { return near2(p, gSeat->hero.p, R, 5); }
-  bool driving(int kind) const { return gSeat->hero.riding() && gSeat->hero.veh >= 0 && cars.v[gSeat->hero.veh].kind == kind; }
-  Vehicle *mine() const { return gSeat->hero.riding() && gSeat->hero.veh >= 0 ? &cars.v[gSeat->hero.veh] : nullptr; }
   Vehicle *veh(int k) const {
     const Slot &s = car[k];
     return s.i >= 0 && cars.v[s.i].on && cars.v[s.i].gen == s.gen ? &cars.v[s.i] : nullptr;
@@ -151,15 +117,6 @@ struct Missions {
     cars.v[i].mission = true;
     car[k] = {i, cars.v[i].gen};
     return &cars.v[i];
-  }
-  // A car that has to last: it keeps its wheels, and only share f of any damage counts. `last` remembers its health.
-  static void tough(Vehicle *c, float f, float &last) {
-    if (!c || c->wrecked) return;
-    if (last <= 0 || c->health > last) last = c->health;
-    c->health = last = last - (last - c->health) * f;
-    c->broken &= ~(15u << VP_WHEEL_FL);
-    c->loose &= ~(15u << VP_WHEEL_FL);
-    for (float &q : c->toe) q = clampf(q, -.05f, .05f);
   }
   // The same for whatever the player drives on a job, so that one bad corner does not cost him the evening.
   void nurse(float f) {
@@ -251,27 +208,6 @@ struct Missions {
     gSeat->dash.lineT = 0;
   }
   bool talking() const { return !scene.empty(); }
-  // Sees the keys before the player does. True while his hands are tied.
-  bool keys(const Input &in) {
-    if (awake < 0) awake = 0;
-    if (in.hit[K_ACT]) gSeat->keys.act = true;
-    if (in.hit[K_T]) gSeat->keys.retry = true;
-    if (in.hit[K_OK] || in.hit[K_OLLIE] || in.hit[K_ENTER]) gSeat->keys.ok = true;
-    if (talking() && (gTaken == 1 || this->in(*gSeat))) return true;
-    if (places.busy() || (own && boss == gSeat->no()) || (race.count > 0 && racer())) return true;
-    // F takes the car the job needs, also when something else is parked closer
-    if (in.hit[K_ENTER] && gSeat->player->sinceMode > .2f && reach(wantedCar())) {
-      gSeat->player->beginEnter(wantedCar());
-      return true;
-    }
-    return false;
-  }
-  bool reach(int i) const {
-    if (i < 0 || gSeat->hero.mode != PM_FOOT) return false;
-    const Vehicle &c = cars.v[i];
-    vec3 l = c.local(gSeat->hero.p + vec3{0, .5f, 0}), h = c.s().half;
-    return c.on && !c.wrecked && (c.up().y > .35f || c.s().cls != VC_CAR) && len(c.v) < 7 && fabsf(l.x) < h.x + 2 && fabsf(l.z) < h.z + 2 && fabsf(l.y) < 2;
-  }  // beside car i, and it can be got into
 
   // The last good moment of a long job: T goes back to it, in the same car.
   struct Save {
@@ -312,55 +248,6 @@ struct Missions {
     gSeat->viewer.turnAll(save.yaw);
     police.resume(save.heat);
   }
-  void begin(int m, bool place, bool again = false) {
-    if (!place || save.m != m) save.m = -1;
-    rerun = again;
-    auto go_ = [this, m] {
-      cur = m;
-      story = true;
-      st = 0;
-      t = total = 0;
-      enter = true;
-      cnt = 0;
-      failed = -1;
-      failT = 0;  // or T would still offer a job that is no longer there
-      for (auto &n : num) n = 0;
-      for (int i = 1; i < 8; i++) act[i].on = false;
-      for (auto &c : car) c = Slot();
-      race = Race();
-      for (auto &d : drv) d = Driver();
-      gSeat->dash.clearJob();
-      if (DEF[m].phone)
-        act[0].on = false;
-      else
-        act[0].put(DEF[m].who, DEF[m].at, DEF[m].yaw);
-    };
-    clean();
-    if (!place) {
-      go_();
-      return;
-    }
-    places.dip([this, m, go_] {
-      const Def &d = DEF[m];
-      vec3 p = d.at + yawDir(d.yaw) * (d.phone ? .9f : 2.f);
-      if (gSeat->hero.veh >= 0) {
-        cars.v[gSeat->hero.veh].driver = DR_NONE;
-        cars.v[gSeat->hero.veh].in = VehCtl();
-      }
-      W.stream(p, {0, 0, 0}, true);
-      if (m == 0) {
-        gSeat->player->toFoot({-33, 0, -1}, 0);
-        gSeat->player->toBoard();
-        gSeat->sk8->respawn(gSeat->hero.p, 0);
-      } else
-        gSeat->player->toFoot(Player::freeNear(onLand(p), p.y + .5f), wrapPi(d.yaw + PI));
-      gSeat->viewer.turnAll(gSeat->hero.yaw);
-      gSeat->hero.healAll();
-      police.forgive();
-      go_();
-      if (save.m == m) resume();
-    });
-  }
   int goon(vec3 p, float yaw, float hp = .35f) {
     static Rng q(77);
     int i = police.thug(onLand(p), yaw, WP_FISTS, bootLook(q), false, hp);
@@ -388,62 +275,3 @@ struct Missions {
     own = false;
     gSeat->dash.clearJob();
   }
-  // It is done: the credits roll beside whatever he does next (Front::credits), the limousine comes home, and from now on the block pays rent.
-  void finale() {
-    roll = 0;
-    park(VK_LIMO, 0x0c0d10);
-    phone(C_LORRAINE, "Checked the river, hon. Your limousine FLOATS. I left it outside your place. It smells like mints and bass.", 24);
-    phone(C_MINA, "We own a parking lot now, Dex. A small one. Four spaces. You get the rent every morning. Don't be weird about it.", 34);
-  }
-  void park(int kind, unsigned col) {
-    owns.push_back({kind, col});
-    fetch(owns.size() - 1);
-  }  // his from now on, and outside home
-  void fetch(size_t i) {
-    pick = i;
-    garage = owns[i].first;
-    garageCol = owns[i].second;
-    giftGone = false;
-    if (gift.i >= 0 && cars.v[gift.i].on && cars.v[gift.i].gen == gift.gen) {
-      cars.v[gift.i].mission = false;
-      if (!Player::anyone(gift.i)) cars.remove(gift.i);
-    }
-    gift = Slot();
-  }
-  void pass(const char *last = nullptr) {
-    save.m = -1;
-    const Def &d = DEF[cur];
-    int m = cur;
-    bool again = done >> m & 1;
-    done |= 1u << m;
-    pay(again ? d.pay / 4 : d.pay);
-    gSeat->dash.say("JOB DONE", std::string(d.name) + (again ? "  (again)  $" : "  $") + commas(again ? d.pay / 4 : d.pay), 0xffc020, 5);
-    snd.play(SX_PASSED, .75f);
-    if (last) say(d.who, last);
-    if (m == 11 && !again) finale();
-    clean();
-    cur = -1;
-    story = false;
-    restT = 6;
-  }
-  void fail(const std::string &why) {
-    int m = cur;
-    bool s = story;
-    clean();
-    cur = -1;
-    story = false;
-    restT = 5;
-    gSeat->dash.say(s ? "JOB BUNGLED" : "OVER", why, 0xff5a4a, 4);
-    snd.play(SX_FAILED, .65f);
-    if (s) {
-      failed = m;
-      failT = 25;
-    }
-  }
-  bool open(int m) const {
-    if (m && !(done & 1)) return false;
-    for (int n : DEF[m].need)
-      if (n >= 0 && !(done >> n & 1)) return false;
-    return true;
-  }
-

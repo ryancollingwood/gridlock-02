@@ -381,7 +381,7 @@ struct Saves {
            (s < 3600 ? fmt(",  %d min", std::max(1, s / 60)) : fmt(",  %d h %d min", s / 3600, s / 60 % 60));
   }
   void mark() const {  // a small tape under the bars at the upper right
-    if (markT > 1.9f || missions.talking()) return;
+    if (markT > 1.9f || missions.job.talking()) return;
     Ink::Dim d(ink, .85f * sat(markT * 6) * sat((1.9f - markT) * 2.5f));
     const float x = ink.W - 28, y = hud.cornerY + 14, w = ink.width(FN_CAPS, 12.5f, "SAVED", .06f);
     Ink::Fx f = Hud::ol(1.8f);

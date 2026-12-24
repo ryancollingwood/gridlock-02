@@ -48,7 +48,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 15a | Stunts | [`15a_stunts.inc`](../src/15a_stunts.inc) | 3 | `Garage::people`, bike tricks, `Moments` |
 | 16 | Traffic | [`16_traffic.inc`](../src/16_traffic.inc) | 9 | `Traffic` and `Trams` functions |
 | 17 | Things to find | [`17_places.inc`](../src/17_places.inc) |  | `Places places`, pickups, stunt jumps |
-| 18 | Missions | [`18_missions.inc`](../src/18_missions.inc) | 13 | `DEF` (the job table), `Missions missions` |
+| 18 | Missions | [`18_missions.inc`](../src/18_missions.inc) | 16 | `DEF` (the job table), `Job` (one job while it is done), `Missions missions` (all jobs of the city) |
 | 18a | Drawing | [`18a_drawing.inc`](../src/18a_drawing.inc) | 12 | `drawPlayer`, `drawCrowd` and so on, `EffectsArt fxArt`, `GunArt`, `PlacesArt`, `Harbor` |
 | 19 | Ink | [`19_ink.inc`](../src/19_ink.inc) |  | `Ink ink`, flat drawing for the HUD and menus |
 | 20 | HUD | [`20_hud.inc`](../src/20_hud.inc) |  | `Hud hud` |
@@ -173,7 +173,7 @@ To add a rule, write a dataclass that derives from `Rule`, with a `table` and an
 
 ### Quests
 
-Melbourne has eight quests instead of the twelve jobs. The table `QUESTS` says who gives each one and where. `Missions::questStep` runs its stages, with the same tools as the jobs.
+Melbourne has eight quests instead of the twelve jobs. The table `QUESTS` says who gives each one and where. `Job::questStep` runs its stages, with the same tools as the jobs.
 
 `Missions::questPlan(q, round)` decides where a quest leads: stops, passengers, parked cars, race gates, target scores and time limits. It draws everything from three numbers: the seed of the saved game, the quest, and how often it has been done. It changes nothing and reads no clock, so the same numbers always give the same plan. A second try is therefore the same quest again, and the next round is a new one. Only places that a car can reach by road are used, and a bus never has to turn back in the road.
 
@@ -231,7 +231,7 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 | To change | Look at |
 | --- | --- |
 | A job's giver, place, pay or prerequisites | `DEF` in `18_missions/03_job_list.inc` |
-| What happens in a job | `Missions::script` in `18_missions/07_job_scripts.inc` |
+| What happens in a job | `Job::script` in `18_missions/07_job_scripts.inc` |
 | Vehicle handling | `VEH` in `07_vehicles/01_vehicle_specs.inc` and `Feel` in `09_crash/01_hulls_and_contacts.inc` |
 | Key bindings | `mapKey` in `24_game.inc` and `enum Key` in `core/01_maths_and_input.inc` |
 | Wanted level | `Police::watch` in `14a_police_actions/03_wanted_level.inc`, and `Police::raise` |

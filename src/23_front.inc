@@ -234,7 +234,7 @@ struct Front {
     if (id == 5 && !title)
       return host.on && playing() > 1 ? "The others have to go home when you quit."
              : saves.lost          ? "The save file cannot be written on this Mac."
-             : missions.cur >= 0 ? "The job you are on starts over next time."
+             : missions.job.cur >= 0 ? "The job you are on starts over next time."
                                  : "Next time you start at home, with all you have.";
     return "";
   }
@@ -919,7 +919,7 @@ struct Front {
       chart.radar(s, v, dt, 28 + 84, ink.H - 28 - 84, 84, ink.dim);
     }
     if (play && places.dark() > 0) ink.box(0, 0, ink.W, ink.H, 0, Ink::C(0x000000, places.dark()));
-    if (play && missions.roll > 5 && !missions.talking()) credits(missions.roll - 5);
+    if (play && missions.roll > 5 && !missions.job.talking()) credits(missions.roll - 5);
     if (play) {
       saves.mark();
       hud.ending();
@@ -1038,20 +1038,20 @@ void Saves::apply(const SaveData &d) {
     cars.v[gSeat->hero.veh].driver = DR_NONE;
     cars.v[gSeat->hero.veh].in = VehCtl();
   }
-  M.clean();
-  M.cur = -1;
-  M.story = M.rerun = M.face = M.fresh = M.enter = false;
-  M.after = nullptr;
-  M.failed = M.save.m = -1;
+  M.job.clean();
+  M.job.cur = -1;
+  M.job.story = M.job.rerun = M.job.face = M.job.fresh = M.job.enter = false;
+  M.job.after = nullptr;
+  M.failed = M.job.save.m = -1;
   M.failT = M.restT = 0;
   M.call.clear();
   M.callT = 2.5f;
   M.awake = 0;
   M.roll = -1;
   M.dawn = 24;
-  for (auto &a : M.act) a.on = false;
+  for (auto &a : M.job.act) a.on = false;
   for (auto &a : M.host) a.on = false;
-  M.race = Race();
+  M.job.race = Race();
   M.done = M.told = (uint32_t)d.jobs;
   std::copy(d.quests, d.quests + QUEST_N, M.quests);
   M.seed = (uint32_t)d.seed;
@@ -1082,8 +1082,7 @@ void Saves::apply(const SaveData &d) {
   for (float &b : places.back) b = 0;
   places.coins.clear();
   for (float &q : places.shut) q = 0;
-  places.dipT = -1;
-  places.dipDo = nullptr;
+  for (Visitor &v : places.visitor) v.dipT = -1, v.dipDo = nullptr;
   places.freebie = 0;
   police.clear();
   gSeat->hero.restore(d.cash, d.armor, d.weapon, d.guns, d.ammo);

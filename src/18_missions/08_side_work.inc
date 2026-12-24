@@ -64,7 +64,7 @@ static const int LIST_N = 8;
 static const vec3 LAP_AT{-1771, 27, 694};
 
 // A free place to stand on a pavement between r0 and r1 metres away.
-vec3 Missions::kerb(vec3 c, float r0, float r1) {
+vec3 JobTools::kerb(vec3 c, float r0, float r1) {
   static std::vector<int> ln;
   gMap.around(c, r1, ln);
   for (int tr = 0; tr < 60 && !ln.empty(); tr++) {
@@ -87,23 +87,8 @@ vec3 Missions::kerb(vec3 c, float r0, float r1) {
   }
   return {0, -1e6f, 0};
 }
-void Missions::sideBegin(int kind, int n) {
-  clean();
-  cur = kind;
-  story = false;
-  st = 0;
-  t = total = 0;
-  enter = true;
-  cnt = n;
-  shift = 0;
-  streak = 0;
-  for (auto &q : num) q = 0;
-  for (auto &a : act) a.on = false;
-  race = Race();
-  for (auto &d : drv) d = Driver();
-}
 
-void Missions::taxi(float dt) {
+void Job::taxi(float dt) {
   static const char *chat[] = {"Take the scenic route. No, the OTHER scenic route.",
                                "Is it always this fast, or am I having a stroke?",
                                "I'm late for my own surprise party.",
@@ -235,7 +220,7 @@ void Missions::taxi(float dt) {
   }
 }
 
-void Missions::vigil(float dt) {
+void Job::vigil(float dt) {
   static const char *who[] = {"A man who microwaves fish at the office",
                               "The guy who sold the bridge. Twice",
                               "A dentist in Rotterdam's worst enemy",
@@ -343,7 +328,7 @@ void Missions::vigil(float dt) {
 }
 
 // In the dark while the grid lines up the traffic is laid out anew (last), as thin as a race wants it.
-void Missions::street(float dt) {
+void Job::street(float dt) {
   const RaceDef &d = RACES[cnt];
   vec3 f = yawDir(d.yaw), s{-f.z, 0, f.x};
   if (st == 0) {
@@ -381,9 +366,9 @@ void Missions::street(float dt) {
   num[0] = 0;
   nurse(.4f);
   if (raceStep(dt, d.name)) {
-    bool first = !(raced >> cnt & 1);
+    bool first = !(missions.raced >> cnt & 1);
     if (race.place == 1) {
-      raced |= 1u << cnt;
+      missions.raced |= 1u << cnt;
       long p = first ? d.purse : d.purse / 3;
       places.pay(p);
       gSeat->dash.say("FIRST PLACE", std::string(d.name) + "  $" + commas(p) + fmt("  in %d:%02d", (int)race.t / 60, (int)race.t % 60), 0xffc020, 4);
@@ -395,7 +380,7 @@ void Missions::street(float dt) {
   }
 }
 
-void Missions::cross(float dt) {
+void Job::cross(float dt) {
   if (fresh) {
     raceStart(NJ_TRACK, 1, 11, false);
     race.gate.push_back(NJ_TRACK[0]);
@@ -418,19 +403,19 @@ void Missions::cross(float dt) {
   gSeat->dash.count = race.at - 1;
   gSeat->dash.countMax = race.last();
   if (e) {
-    bool rec = best == 0 || race.t < best;
+    bool rec = missions.best == 0 || race.t < missions.best;
     const char *m = race.t < 62 ? "GOLD" : race.t < 75 ? "SILVER" : race.t < 95 ? "BRONZE" : "FINISHED";
     long p = race.t < 62 ? 1200 : race.t < 75 ? 600 : race.t < 95 ? 300 : 50;
     if (!rec) p /= 4;
-    if (rec) best = race.t;
+    if (rec) missions.best = race.t;
     places.pay(p);
-    gSeat->dash.say(fmt("%s  %.2f", m, race.t), rec ? "Best lap so far. $" + commas(p) : fmt("Your best is %.2f", best), 0xffc020, 4.5f);
+    gSeat->dash.say(fmt("%s  %.2f", m, race.t), rec ? "Best lap so far. $" + commas(p) : fmt("Your best is %.2f", missions.best), 0xffc020, 4.5f);
     snd.play(SX_CHEER, .7f);
     quit("");
   }
 }
 
-void Missions::tricks(float dt) {
+void Job::tricks(float dt) {
   const TrickDef &d = SPOTS[cnt];
   if (fresh) {
     num[0] = d.time;
@@ -448,12 +433,12 @@ void Missions::tricks(float dt) {
   noGoal("Skate or ride: bank the points before the time is up");
   beacons.add(onLand(d.p), .6f, 0xff8ad0, false);
   if (got >= d.score) {
-    bool first = !(beaten >> cnt & 1);
-    beaten |= 1u << cnt;
+    bool first = !(missions.beaten >> cnt & 1);
+    missions.beaten |= 1u << cnt;
     long p = first ? d.pay : d.pay / 4;
     places.pay(p);
-    gSeat->dash.say("SPOT CLEARED", fmt("%s  %d/%d  $%s", d.name, __builtin_popcount(beaten), SPOTS.n(), commas(p).c_str()), 0xff8ad0, 4);
-    if (first && __builtin_popcount(beaten) == SPOTS.n()) places.pay(5000, melbourne() ? "Every spot in town" : "Every spot in two states");
+    gSeat->dash.say("SPOT CLEARED", fmt("%s  %d/%d  $%s", d.name, __builtin_popcount(missions.beaten), SPOTS.n(), commas(p).c_str()), 0xff8ad0, 4);
+    if (first && __builtin_popcount(missions.beaten) == SPOTS.n()) places.pay(5000, melbourne() ? "Every spot in town" : "Every spot in two states");
     snd.play(SX_CHEER, .8f);
     quit("");
   } else if (len(flat(gSeat->hero.p - d.p)) > d.r)
@@ -504,7 +489,7 @@ void Missions::yard() {
   }
 }
 
-void Missions::side(float dt) {
+void Job::side(float dt) {
   switch (cur) {
     case TAXI:
       taxi(dt);

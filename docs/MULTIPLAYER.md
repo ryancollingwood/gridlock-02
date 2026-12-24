@@ -89,7 +89,7 @@ Each one leaves a working game.
    - [x] Crowd. `Life` keeps a `Circle` for each player. Everybody deals with the nearest player; players who stand together share one crowd.
    - [x] `unseen()` and the other questions about sight ask everybody.
    - [x] Police. `Police::hunt` keeps what is known about each player: where he was last seen, the search, the reports. Every officer, car and helicopter has a `prey` and acts during that player's turn, so `gSeat` is the one he is after and `his()` what is known about him.
-   - [x] Places. What lies about, dropped money and the paint shops are shared: what one player takes is gone for all until it comes back. `Places::visitor` keeps what belongs to each: tapes, unique jumps, the paint job he is in, bonuses for damage. `harness shops` tries it.
+   - [x] Places. What lies about, dropped money and the paint shops are shared: what one player takes is gone for all until it comes back. `Places::visitor` keeps what belongs to each: tapes, unique jumps, the paint job he is in, bonuses for damage, and the dip to black (`Places::dip`), so it can be dark around several at once. `harness shops` and `harness dips` try it.
    - [ ] Pigeons and debris still know only the first player.
 4. [x] Limits. The lists have a fixed length, and `vehicleSlots()`, `personSlots()`, `figureSlots()` and `Traffic::agents()` say how much of them is in use: for one player as before, and more for each other one. With eight: 156 vehicles, 156 passers-by, 600 distant figures and 980 drivers. More than 999 drivers need other numbers in `Traffic::Ob::who`.
 5. [x] Each player has their own wanted level. The whole city has 14 police cars for one player and two more for each other one, up to 28, and shares them among those who are wanted. There is one helicopter. `harness hunted <seed> <seconds> <players>` tries it.
@@ -163,7 +163,7 @@ The rules of races work inside one program, brought forward on 2026-12-24 (`18_m
 - **On the way.** Every racer has his own next gate, place and rivals, and sees only his own gates. Whoever is without wheels for 12 seconds gets new ones at his last gate. Computer drivers follow the first of the players. There is little traffic around racers only (`Traffic::thin`).
 - **The prizes.** The first gets the whole purse, the second a half, the third a quarter, the fourth a tenth, paid at the line. Computer drivers take the prize of their place with them. Whoever races only against the computer and has won before gets less, as in the game for one.
 - **The end.** 30 seconds after the first player is in, or 90 after the first computer driver. Whoever is still on the way gets nothing. Then everybody in it reads the results.
-- In The Pit computer riders follow the course (`Missions::dirt`), and a car does not count as wheels. Alone it is still a lap against the clock.
+- In The Pit computer riders follow the course (`Job::dirt`), and a car does not count as wheels. Alone it is still a lap against the clock.
 - When any player wins, the race counts as won in the host's story.
 
 `harness race` runs them all. Open:
@@ -183,7 +183,7 @@ The rules work inside one program, brought forward on 2026-12-24 (`18_missions/1
 - **Asking.** Whoever stands beside somebody with a job presses E. Everybody is asked, and 30 seconds run. T joins, T again leaves. `placesIn` says how many can join; when all places are taken it begins at once. The place of whoever asked is kept while the police are after him. When the time is up and nobody else has joined, he does it alone.
 - **The police.** Whoever is wanted can neither propose nor join, and an acceptance is void as soon as he is wanted. Once he has lost them he can press T again.
 - **The start.** Those who have accepted are taken there. The place is loaded while the countdown runs.
-- **The job.** There is one at a time. The scripts were written for one player: with several they speak to the `boss` of the moment, who is whoever sits in the car that the job is about, or else whoever is clearly nearest to the goal. So each of them can move it on. `tellAll` passes tasks, goals and messages on to the others. When points for tricks count, the boss stays the same. Races have no boss: see milestone 5.
+- **The job.** There is one at a time: `Missions::job`. Everything that belongs to it is in a `Job`, with the scripts as its members; `Missions` keeps what belongs to the city. The scripts were written for one player: with several they speak to the `boss` of the moment, who is whoever sits in the car that the job is about, or else whoever is clearly nearest to the goal. So each of them can move it on. `tellAll` passes tasks, goals and messages on to the others. When points for tricks count, the boss stays the same. Races have no boss: see milestone 5.
 - **The end.** Everybody in it gets the full pay. Whoever is killed or arrested is out, and when nobody is left the job has failed. T asks everybody again.
 - Conversations do not stop anybody: they are heard on the way.
 - The story belongs to the host: jobs done count in the host's saved game.
