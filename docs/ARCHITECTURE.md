@@ -220,6 +220,8 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 | Shop names and trades | `fascias` in `05_world/10_city_art.inc`, `melFascias` in `05_world/46b_melbourne_houses.inc` |
 | What is sold where | `CityPlan::tradesAt` and `melTrades` in `city/04_lot_plans.inc`: a letter that stands twice is twice as likely. `deal` hands out the names |
 | Shapes of shop fronts | `ShopShape` and the weights in `shopShape`, `05_world/13a_shop_fronts.inc`. Each shape draws itself near and far |
+| Signs, awnings, shutters and hanging signs of shops | `shopLook`, `05_world/12_shop_parts.inc`, decides which shop gets which; `shopSign`, `shopAwning`, `shopShutter`, `shopHang` and `shopFrieze` draw them |
+| Colour versions of a shop's name | `shopColours`, `05_world/12_shop_parts.inc`: the table there gives sets of colours per trade |
 | Radio stations | `ST_NAME` and `Band` in `08_audio/08_station_tunes.inc` |
 
 ## Running it without a window

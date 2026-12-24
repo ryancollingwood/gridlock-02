@@ -8,6 +8,7 @@
 #include "05_world/09_old_street.inc"  // inside struct Kit: the original block: plaza, skate park, street, houses
 #include "05_world/10_city_art.inc"  // inside struct Kit: shop, show and hotel names; painted signs and road markings
 #include "05_world/11_corners_and_signals.inc"  // inside struct Kit: pads, signal housings, corner posts
+#include "05_world/12_shop_parts.inc"  // inside struct Kit: colours, signs, awnings and shutters of shops, and who gets which
 #include "05_world/13_ground_floors.inc"  // inside struct Kit: wall helpers; shops, lobbies, docks, garages, theatres, banks
 #include "05_world/13a_shop_fronts.inc"  // inside struct Kit: the shapes a shop front can have, and which shop gets which
 #include "05_world/14_upper_floors_and_roofs.inc"  // inside struct Kit: light fire escapes, roofs, raising a building, roof billboards

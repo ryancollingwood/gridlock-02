@@ -36,25 +36,11 @@
     return SP_USUAL;
   }
 
-  struct Shopfront {
-    float x0, w, G;
-    int k;       // which sign
-    float u, a;  // what the window shows: u is its place in M_SHOPWIN at x = a
-    unsigned trim;
-    int seed;
-    float mid() const { return x0 + w * .5f; }
-  };
   // The room behind the window. floor: where that room begins.
   static void shopPane(MB &m, const Shopfront &f, float p, float q, float y0, float y1, float z, float floor = 0) {
     if (q - p < .05f) return;
     m.st = S(0xffffff, M_SHOPWIN, .1f);
     m.quadUV({p, y0, z}, {q, y0, z}, {q, y1, z}, {p, y1, z}, {f.u + p - f.a, y0 - floor, f.u + q - f.a, y1 - floor});
-  }
-  // The name, no wider than its board and not stretched.
-  static void shopName(MB &m, const Shopfront &f, float y, float h, float z, float shade = .82f) {
-    const float sw = std::min(f.w - .5f, h * 8), c = f.mid();
-    m.st = S({shade, shade, shade}, M_SIGN, .5f, .05f, 1);
-    m.quadUV({c - sw * .5f, y, z}, {c + sw * .5f, y, z}, {c + sw * .5f, y + sw / 8, z}, {c - sw * .5f, y + sw / 8, z}, tFascia[f.k]);
   }
   // A glass door d behind the front, with the walls, floor and ceiling of its recess.
   static void shopDoor(MB &m, const Shopfront &f, float x, float dw, float y0, float top, float d, const Finish &side, const Finish &frame) {
@@ -88,20 +74,23 @@
   }
 
   void shopGlass(MB &m, const Shopfront &f) {
-    const Fascia &s = fascias()[f.k];
-    const float a = f.x0 + .1f, b = f.x0 + f.w - .1f, top = 3.12f, st = 3.72f;
+    const Fascia &s = f.look.s;
+    const float a = f.x0 + .1f, b = f.x0 + f.w - .1f, lift = f.look.lift, top = 3.0f, sy = 3.12f + lift, st = 3.72f + lift;
     shopPane(m, f, a, b, farView ? 0 : .1f, top, farView ? .02f : -.05f);
-    shopName(m, f, top + .02f, .56f, farView ? .08f : .096f);
+    if (lift > 0) shopPane(m, f, a, b, 3.08f, sy, farView ? .02f : -.05f, lift + .1f);
+    shopSign(m, f, sy, st, .09f);
+    shopAwning(m, f, a, b, 3.1f);
     if (farView) return;
     Rng r(f.seed + 1);
     const Finish steel = S(r.chance(.5f) ? 0x24272a : 0xa8acae, M_METAL, .3f, 0, .8f);
-    m.st = S(rgb(s.bg) * .82f, M_PLAIN, .4f);
-    m.bbox({f.x0, top, -.3f}, {f.x0 + f.w, st, .09f}, 16);
-    m.st = S(f.trim, M_STONE, .5f, 0, .5f);
-    flatWall(m, f.x0, f.x0 + f.w, st, f.G);
+    shopFrieze(m, f, st);
+    shopHang(m, f, f.x0 + f.w - .4f, 2.86f);
+    m.st = steel;
+    m.bbox({f.x0, top, -.2f}, {f.x0 + f.w, 3.12f, .02f}, 16);
+    if (lift > 0) shopBars(m, a, b, 3.12f, sy, -.05f, .018f, 1.7f);
     m.st = steel;
     m.bbox({f.x0, 0, -.2f}, {f.x0 + f.w, .1f, 0}, 16 | 4);
-    for (float q : {f.x0, b}) m.bbox({q, .1f, -.2f}, {q + .1f, top, .02f}, 28);
+    for (float q : {f.x0, b}) m.bbox({q, .1f, -.2f}, {q + .1f, sy, .02f}, 28);
     const float dw = 1.7f, dx = r.chance(.5f) ? f.mid() - dw * .5f : r.chance(.5f) ? a + .5f : b - dw - .5f;
     auto bars = [&](float p, float q) {
       if (q - p > .4f) shopBars(m, p, q, .1f, top, -.05f, .018f, 1.7f);
@@ -115,14 +104,14 @@
       const float q = r.r(a + .1f, b - .7f);
       if (q < dx - .6f || q > dx + dw) decal(m, {q, r.r(.9f, 1.6f), -.042f}, {.52f, 0, 0}, {0, .72f, 0}, tPosters[r.i(12)]);
     }
-    if (r.chance(.5f)) {  // a line of light under the sign
+    if (r.chance(.5f) && f.look.awning == AW_NONE) {  // a line of light under the sign
       m.st = S(s.trim, M_GLOW, .5f, .14f);
       m.bbox({a, top - .035f, .02f}, {b, top, .06f}, 16 | 8 | 3);
     }
   }
 
   void shopTimber(MB &m, const Shopfront &f) {
-    const Fascia &s = fascias()[f.k];
+    const Fascia &s = f.look.s;
     const float a = f.x0 + .26f, b = f.x0 + f.w - .26f, sill = .68f, bar = 2.28f, top = 2.96f, st = 3.84f;
     static const unsigned paint[] = {0x1f3a2c, 0x4a1418, 0x1c2a44, 0x2a2622, 0x5a3a22, 0x6e7a6a, 0xc8bea4, 0x274a50};
     const Finish wood = S(paint[f.seed % 8], M_PAINT, .45f), deep = S(rgb(paint[f.seed % 8]) * .72f, M_PAINT, .5f);
@@ -130,7 +119,8 @@
       m.st = wood;
       flatWall(m, f.x0, f.x0 + f.w, 0, st + .08f, .02f);
       shopPane(m, f, a, b, sill, top, .04f);
-      shopName(m, f, top + .04f, .8f, .1f);
+      shopSign(m, f, top, st, .1f, &wood);
+      shopAwning(m, f, a, b, top - .02f);
       return;
     }
     Rng r(f.seed + 1);
@@ -143,9 +133,10 @@
       m.bbox({q + .05f, top - .1f, .1f}, {q + .21f, st, .2f}, 16);
     }
     m.bbox({f.x0 - .04f, st, -.02f}, {f.x0 + f.w + .04f, st + .08f, .3f}, 16);
-    m.st = S(f.trim, M_STONE, .8f, 0, .5f);
-    flatWall(m, f.x0, f.x0 + f.w, st, f.G);
-    shopName(m, f, top + .04f, .8f, .106f);
+    shopFrieze(m, f, st + .08f);
+    shopSign(m, f, top + .02f, st - .02f, f.look.sign == SG_LETTERS ? .1f : .13f, &wood);
+    shopAwning(m, f, a, b, top - .02f);
+    shopHang(m, f, f.x0 + f.w - .62f, 2.88f);
     auto window = [&](float p, float q) {
       if (q - p < .3f) return;
       shopPane(m, f, p, q, sill, top, -.1f);
@@ -171,38 +162,25 @@
   }
 
   void shopOpen(MB &m, const Shopfront &f) {
-    const Fascia &s = fascias()[f.k];
+    const Fascia &s = f.look.s;
     const float a = f.x0 + .22f, b = f.x0 + f.w - .22f, top = 2.75f, sg = 3.0f, st = 3.84f;
-    const vec3 cloth = rgb(s.bg) * .9f;
     if (farView) {
       shopPane(m, f, a, b, 0, top, .02f);
-      shopName(m, f, sg, .84f, .1f);
-      m.st = S(cloth, M_CLOTH, .9f);
-      m.quad({a, 2.4f, 1.5f}, {b, 2.4f, 1.5f}, {b, sg - .02f, .1f}, {a, sg - .02f, .1f});
+      shopSign(m, f, sg, st, .15f);
+      shopAwning(m, f, a, b, sg - .02f);
       return;
     }
     Rng r(f.seed + 1);
     shopPane(m, f, a, b, 0, top, -.12f);  // no further in: a lobby round the corner may reach to just behind the wall
     m.st = S(f.trim, M_STONE, .8f, 0, .5f);
     for (float q : {f.x0, b}) m.bbox({q, 0, -.35f}, {q + .22f, sg, .06f}, 28);
-    flatWall(m, f.x0, f.x0 + f.w, st, f.G);
     m.st = S(0x6a655c, M_STONE, .8f);
     m.quad({a, .012f, 0}, {b, .012f, 0}, {b, .012f, -.13f}, {a, .012f, -.13f});
     m.st = S(0x565b5e, M_METAL, .5f, 0, .3f);  // the rolled-up gate
     m.bbox({a, top, -.35f}, {b, sg, .08f}, 16 | 3);
-    m.st = S(rgb(s.bg) * .82f, M_PLAIN, .55f);
-    m.bbox({f.x0 + .05f, sg, -.3f}, {f.x0 + f.w - .05f, st, .15f}, 16);
-    shopName(m, f, sg + .03f, .84f, .156f);
-    const float d = 1.5f, y = 2.4f;
-    const int n = std::max(4, (int)(f.w / .7f));
-    for (int i = 0; i < n; i++) {
-      const float p = lerp(a, b, (float)i / n), q = lerp(a, b, (i + 1.f) / n);
-      m.st = S(i & 1 ? cloth : rgb(0xd8d2c4) * .9f, M_CLOTH, .9f);
-      m.quad({p, y, d}, {q, y, d}, {q, sg - .02f, .1f}, {p, sg - .02f, .1f});
-      m.quad({p, y - .16f, d}, {q, y - .16f, d}, {q, y, d}, {p, y, d});
-    }
-    m.st = S(0xa8acae, M_METAL, .35f, 0, .8f);
-    for (float q : {a + .08f, b - .08f}) m.cyl({q, y - .02f, d - .02f}, {q, 2.75f, .02f}, .013f, .013f, 4, false);
+    shopFrieze(m, f, st);
+    shopSign(m, f, sg, st, .15f);
+    shopAwning(m, f, a, b, sg - .02f);
     // two stands of crates, with a way in between them
     const float way = std::min(1.5f, (b - a) * .4f), dx = r.chance(.5f) ? f.mid() - way * .5f : r.chance(.5f) ? a + .1f : b - way - .1f;
     static const unsigned fruit[] = {0xc8261c, 0xe07a18, 0xe0b81e, 0x5a8a2a, 0x8aae3a, 0x6a2a4a, 0xb0502a, 0xd8c890};
@@ -241,10 +219,11 @@
     static const unsigned paint[] = {0x14241c, 0x3a0e10, 0x141c30, 0x18181a, 0x3a2416, 0x5a1a14};
     const vec3 col = rgb(paint[f.seed % 6]);
     if (farView) {
-      m.st = S(col, M_PAINT, .4f);
+      const Finish wood = S(col, M_PAINT, .4f);
+      m.st = wood;
       flatWall(m, f.x0, f.x0 + f.w, 0, st, .02f);
       shopPane(m, f, a, b, sill, top, .04f);
-      shopName(m, f, top + .06f, .84f, .1f);
+      shopSign(m, f, top + .04f, st - .04f, .1f, &wood);
       return;
     }
     Rng r(f.seed + 1);
@@ -254,9 +233,9 @@
     m.bbox({f.x0, top, -.3f}, {f.x0 + f.w, st, .12f}, 16);
     m.st = gold;
     for (float y : {top + .015f, st - .035f}) m.bbox({f.x0 + .04f, y, .12f}, {f.x0 + f.w - .04f, y + .02f, .135f}, 16);
-    m.st = S(f.trim, M_STONE, .8f, 0, .5f);
-    flatWall(m, f.x0, f.x0 + f.w, st, f.G);
-    shopName(m, f, top + .06f, .84f, .126f);
+    shopFrieze(m, f, st);
+    shopSign(m, f, top + .04f, st - .04f, f.look.sign == SG_LETTERS ? .12f : .14f, &wood);
+    shopHang(m, f, f.x0 + f.w - .75f, 2.9f);
     auto post = [&](float x) {
       m.st = wood;
       m.bbox({x, 0, -.3f}, {x + .3f, top, .12f}, 28);
@@ -310,7 +289,7 @@
   }
 
   void shopHatch(MB &m, const Shopfront &f) {
-    const Fascia &s = fascias()[f.k];
+    const Fascia &s = f.look.s;
     const float a = f.x0 + .3f, b = f.x0 + f.w - .3f, sg = 3.0f, st = 3.84f, y0 = 1.06f, y1 = 2.35f, dw = 1.0f;
     static const unsigned tile[] = {0xd8d4c6, 0xb8c8c0, 0xc8b898, 0x8a2a20, 0x2a4a5a, 0xd0a83a};
     const Finish wall = S(tile[f.seed % 6], M_STONE, .3f, 0, .5f);
@@ -320,7 +299,7 @@
     if (farView) {
       flatWall(m, f.x0, f.x0 + f.w, 0, sg, .02f);
       shopPane(m, f, p, q, y0, y1, .04f);
-      shopName(m, f, sg, .84f, .1f);
+      shopSign(m, f, sg, st, .1f);
       return;
     }
     flatWall(m, f.x0, p, 0, sg);
@@ -343,11 +322,8 @@
     for (float x : {p, q}) m.cyl({x, y1 - .4f, .02f}, {x, y1 + .06f, .9f}, .012f, .012f, 4, false);
     m.st = S(0xffe2b4, M_GLOW, .5f, .3f);
     m.bbox({p + .1f, y1 - .05f, -.1f}, {q - .1f, y1 - .01f, -.04f}, 8);
-    m.st = S(rgb(s.bg) * .82f, M_PLAIN, .55f);
-    m.bbox({f.x0 + .05f, sg, -.1f}, {f.x0 + f.w - .05f, st, .15f}, 16);
-    shopName(m, f, sg + .03f, .84f, .156f);
-    m.st = S(f.trim, M_STONE, .8f, 0, .5f);
-    flatWall(m, f.x0, f.x0 + f.w, st, f.G);
+    shopSign(m, f, sg, st, .15f);
+    shopFrieze(m, f, st);
     if (door) steelDoor(m, left ? a + .1f : b - dw - .1f, 0);
     Rng r(f.seed + 1);
     for (float x = p + .1f; x + .5f < q; x += .62f)
@@ -355,21 +331,24 @@
   }
 
   void shopTall(MB &m, const Shopfront &f) {
-    const Fascia &s = fascias()[f.k];
     const float a = f.x0 + .2f, b = f.x0 + f.w - .2f, mid = 2.95f, up = 3.22f, sh = .8f, top = f.G - sh - .1f, st = f.G - .1f;
     const float z = farView ? .02f : -.12f;
     shopPane(m, f, a, b, farView ? 0 : .5f, mid, z);
     shopPane(m, f, a, b, up, top, z, up - .9f);  // the upper level has a room of its own; from the street one sees its upper part
-    shopName(m, f, top + .02f, sh, farView ? .1f : .146f);
-    if (farView) return;
-    Rng r(f.seed + 1);
     static const unsigned paint[] = {0x24282a, 0x2c4038, 0x8a8478, 0x4a2a24, 0x34404c};
     const Finish iron = S(paint[f.seed % 5], M_PAINT, .45f), deep = S(rgb(paint[f.seed % 5]) * .7f, M_PAINT, .5f);
+    if (farView && f.look.sign == SG_LETTERS) {
+      m.st = iron;
+      flatWall(m, f.x0, f.x0 + f.w, top, st, .02f);
+    }
+    shopSign(m, f, top, st, .14f, &iron);
+    if (farView) return;
+    Rng r(f.seed + 1);
     const int n = std::max(1, (int)roundf((b - a) / 2.6f)), at = r.i(n);
     const float e = (b - a) / n, dw = 1.1f, dx = a + e * (at + .5f) - dw * .5f;
-    m.st = S(rgb(s.bg) * .82f, M_PLAIN, .5f);
-    m.bbox({f.x0, top, -.3f}, {f.x0 + f.w, st, .14f}, 16);
+    shopHang(m, f, f.x0 + f.w - .5f, 2.95f);
     m.st = iron;
+    m.bbox({f.x0, top, -.3f}, {f.x0 + f.w, st, f.look.sign == SG_LETTERS ? .14f : .05f}, 16);
     flatWall(m, f.x0, f.x0 + f.w, st, f.G);
     m.bbox({f.x0, mid, -.2f}, {f.x0 + f.w, up, .03f}, 16 | 3);
     m.st = deep;
@@ -401,11 +380,11 @@
   }
 
   void shopRaised(MB &m, const Shopfront &f) {
-    const Fascia &s = fascias()[f.k];
+    const Fascia &s = f.look.s;
     const float a = f.x0 + .28f, b = f.x0 + f.w - .28f, fl = .95f, sill = fl + .4f, top = 3.05f, sg = 3.12f, st = 3.92f;
     if (farView) {
       shopPane(m, f, a, b, sill, top, .02f, fl);
-      shopName(m, f, sg, .8f, .1f);
+      shopSign(m, f, sg, st, .1f);
       return;
     }
     Rng r(f.seed + 1);
@@ -413,10 +392,9 @@
     const Finish stone = S(f.trim, M_STONE, .8f, 0, .5f), iron = S(0x1d2322, M_METAL, .6f), wood = S(rgb(s.trim) * .5f, M_PAINT, .5f);
     m.st = stone;
     for (float q : {f.x0, b}) m.bbox({q, 0, -.3f}, {q + .28f, sg, .08f}, 28);
-    flatWall(m, f.x0, f.x0 + f.w, st, f.G);
-    m.st = S(rgb(s.bg) * .82f, M_PLAIN, .55f);
-    m.bbox({f.x0 + .05f, sg, -.3f}, {f.x0 + f.w - .05f, st, .15f}, 16);
-    shopName(m, f, sg + .01f, .8f, .156f);
+    shopFrieze(m, f, st);
+    shopSign(m, f, sg, st, .15f);
+    shopHang(m, f, f.x0 + f.w - .45f, 2.95f);
     m.st = S(0x1c1f20, M_PLAIN, .5f);
     m.bbox({a, top, -.2f}, {b, sg, .02f}, 16 | 8 | 3);
     const float p = dx + dw, q = b;
@@ -458,16 +436,14 @@
     if (farView) {
       m.st = S(pc, M_PLAIN, .6f);
       flatWall(m, a, b, 0, gt, .02f);
-      shopName(m, f, sg, .84f, .1f, .34f);
+      shopSign(m, f, sg, st, .1f, nullptr, .34f);
       return;
     }
     const float dx = r.chance(.5f) ? a + .1f : b - dw - .1f;
     m.st = S(f.trim, M_STONE, .85f, 0, .5f);
     for (float q : {f.x0, b}) m.bbox({q, 0, -.3f}, {q + .28f, sg, .08f}, 28);
-    flatWall(m, f.x0, f.x0 + f.w, st, f.G);
-    m.st = S(0x5a564e, M_PLAIN, .8f);
-    m.bbox({f.x0 + .05f, sg, -.3f}, {f.x0 + f.w - .05f, st, .12f}, 16);
-    shopName(m, f, sg + .03f, .84f, .126f, .34f);
+    shopFrieze(m, f, st);
+    shopSign(m, f, sg, st, .12f, nullptr, .34f);
     const float p = dx > f.mid() ? a : dx + dw, q = dx > f.mid() ? dx : b;
     m.st = S(0x3a3c3c, M_PLAIN, .6f);
     m.bbox({a, gt, -.2f}, {b, sg, .02f}, 16 | 8 | 3);
