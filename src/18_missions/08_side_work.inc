@@ -129,7 +129,7 @@ void Job::taxi(float dt) {
       float way = 1e9f;
       for (int k = 0; k < 8; k++) {
         const vec3 q = kerb(gSeat->hero.p, 45, 125);
-        if (q.y < -1e5f) continue;
+        if (q.y < -1e5f || othersSee(q) || missions.waits(q)) continue;
         float l = 0;
         const auto w = gMap.route(gSeat->hero.p, q, c->fwd());
         for (size_t i = 1; i < w.size(); i++) l += len(w[i] - w[i - 1]);

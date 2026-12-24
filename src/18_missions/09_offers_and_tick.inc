@@ -106,15 +106,16 @@ void Missions::personal(float dt) {
       his(vacant()).sideBegin(TRICKS, i);
       return;
     }
-  if (gTaken > 1) return;  // shifts are for one player: with several there are none yet
-  if (c && (c->kind == VK_CAB || c->kind == VK_POLICE) && !c->wrecked && my().restT <= 0) {
+  const bool cab = c && c->kind == VK_CAB;
+  if (c && (cab || (c->kind == VK_POLICE && !several)) && !c->wrecked && my().restT <= 0) {
     float &giftT = my().giftT;
     giftT = giftT < 0 ? 0 : giftT + dt;
-    if (giftT < 7) gSeat->dash.hint(c->kind == VK_CAB ? "E: start a taxi shift" : "E: answer police calls", .2f);
-    if (gSeat->keys.act) {
+    if (giftT < 7) gSeat->dash.hint(wanted_ ? "Lose the police first, then you can start a shift" : cab ? "E: start a taxi shift" : "E: answer police calls", .2f);
+    if (gSeat->keys.act && !wanted_) {
       gSeat->keys.act = false;
-      job.sideBegin(c->kind == VK_CAB ? TAXI : VIGIL);
-      if (job.cur == VIGIL) job.level = 0;
+      Job &j = his(vacant());
+      j.sideBegin(cab ? TAXI : VIGIL);
+      if (j.cur == VIGIL) j.level = 0;
       return;
     }
   } else

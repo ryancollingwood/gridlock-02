@@ -65,6 +65,12 @@ struct JobTools {
            : gSeat->hero.mode == PM_BOARD              ? gSeat->sk8->sk.j[J_HEAD]
                                                 : gSeat->player->sk.j[J_HEAD];
   }
+  // Whether somebody else is looking there: nothing may appear in front of him only because another player's job needs it.
+  static bool othersSee(vec3 p) {
+    for (const Seat &s : seats())
+      if (&s != gSeat && !unseenBy(s.hero, p, 30)) return true;
+    return false;
+  }
   static void gridClear(const vec3 *p);
   static vec3 kerb(vec3 c, float r0, float r1);
   static vec3 kerbSide(vec3 p, float *yaw = nullptr);

@@ -7,7 +7,8 @@ struct ShiftTest {
     float t = 0;
     void next() { at++, t = 0; }
   };
-  Way story, skater;
+  Way story, skater, driver;
+  long earned = 0;
   int A = 1, B = 2, C = 3;
   long start[SEATS] = {}, owed[SEATS] = {};
   static constexpr int END = 7;
@@ -64,6 +65,112 @@ struct ShiftTest {
       default: break;
     }
   }
+  // The middle of a street where nobody offers anything.
+  static vec3 quiet(int n) {
+    for (const Lane &l : gMap.lane) {
+      const vec3 p = l.p[l.p.size() / 2];
+      bool far_ = !l.link && l.len > 60 && p.x > -400 && (melbourne() || p.x < 900);
+      for (int m = 0; m < (melbourne() ? (int)QUEST_N : DEF_N); m++) far_ &= len(flat(p - (melbourne() ? missions.post[m] : DEF[m].at))) > 40;
+      for (int m = 0; m < SPOTS.n(); m++) far_ &= len(flat(p - SPOTS[m].p)) > 40;
+      if (far_ && n-- <= 0) return p;
+    }
+    check(false, "there is a quiet street");
+    return {};
+  }
+  // Puts somebody into a car of this kind on the nearest street.
+  static void seat(int kind, vec3 p) {
+    jumpTo(p, p.y + 4);
+    float at_ = 0;
+    const int l = gMap.nearest(p, &at_);
+    vec3 d;
+    const vec3 q = gMap.at(l, at_, &d);
+    for (auto &c : cars.v)
+      if (c.on && !c.mission && !Player::anyone(c.id) && len(c.p - q) < 8) cars.remove(c.id);
+    const int i = cars.spawn(kind, q, atan2f(d.z, d.x), VM_PARKED);
+    check(i >= 0, "there is room for his car");
+    if (i >= 0) gSeat->player->enter(i);
+    missions.my().restT = 0;
+  }
+  // Takes him there with his car, to the middle of the street.
+  static void drive(vec3 p) {
+    W.stream(p, {0, 0, 0}, true);
+    Vehicle *c = ride();
+    if (!c) return;
+    float at_ = 0;
+    const int l = gMap.nearest(p, &at_);
+    vec3 d;
+    const vec3 q = gMap.at(l, at_, &d);
+    for (auto &o : cars.v)
+      if (o.on && o.id != c->id && !o.mission && !Player::anyone(o.id) && len(o.p - q) < 9) cars.remove(o.id);
+    c->p = q + vec3{0, .3f, 0};
+    c->q = qaxis({0, 1, 0}, -atan2f(d.z, d.x));
+    c->v = c->w = {0, 0, 0};
+  }
+  // Player 5 drives a cab: two fares, then he has had enough.
+  void cab(float dt) {
+    Way &w = driver;
+    const Turn turn(gSeats[5]);
+    Job *j = of(5);
+    if (over()) return;
+    w.t += dt;
+    switch (w.at) {
+      case 0:
+        if (story.at < 3) return;
+        seat(VK_CAB, quiet(0));
+        w.next();
+        break;
+      case 1:
+        if (w.t < .3f) break;
+        check(gSeat->dash.tip == "E: start a taxi shift", "whoever sits in a cab is offered a shift: " + gSeat->dash.tip);
+        press(5, K_ACT);
+        w.next();
+        break;
+      case 2:
+        if (w.t < .2f) break;
+        SoloTest::alone(j, 5, "he drives by himself");
+        check(j && j->cur == JobTools::TAXI && gSeat->dash.countName == "FARES", "a cab shift");
+        w.next();
+        break;
+      case 3:  // to somebody who waits
+      case 5:
+        if (!j || j->cur != JobTools::TAXI || w.t > 25) {
+          check(false, fmt("the shift goes on, step %d", w.at));
+          w.at = 9;
+          break;
+        }
+        if (j->st == 1) {
+          w.next();
+          break;
+        }
+        if (j->act[0].on && j->st == 0 && len(flat(j->act[0].home - gSeat->hero.p)) > 8 && fmodf(w.t, 1) < dt) drive(j->act[0].home);
+        break;
+      case 4:  // and with him to where he wants to go
+      case 6:
+        if (w.t < .3f) break;
+        if (!j || j->streak >= w.at / 2 - 1) {
+          check(j && j->streak == w.at / 2 - 1, "a fare has been brought home");
+          if (j) earned = j->shift;
+          check(gSeat->hero.cash == start[5] + earned && earned > 0, "and has paid");
+          w.next();
+          break;
+        }
+        check(w.t < 20, "he gets there");
+        if (j->st == 1 && fmodf(w.t, 1) < dt) drive(j->mark[0]);
+        break;
+      case 7:
+        if (w.t < 1) break;
+        press(5, K_ACT);
+        w.next();
+        break;
+      case 8:
+        if (w.t < .2f) break;
+        check(!j, "E ends the shift");
+        owed[5] += earned;
+        w.next();
+        break;
+      default: break;
+    }
+  }
   void step(float dt) {
     if (game.mode != Game::PLAY) return;
     Way &w = story;
@@ -73,6 +180,7 @@ struct ShiftTest {
       if (const Turn turn(s); s.hero.heat > 0) police.clear();
     }
     skate(dt);
+    cab(dt);
     Missions::Invitation &ask = missions.invitation;
     switch (w.at) {
       case 0:
@@ -140,6 +248,6 @@ struct ShiftTest {
       default: break;
     }
   }
-  bool began() const { return skater.at > 3; }
-  bool ended() const { return skater.at > 4; }
+  bool began() const { return skater.at > 3 && driver.at > 2; }
+  bool ended() const { return skater.at > 4 && driver.at > 8; }
 };

@@ -46,6 +46,11 @@ struct Missions : JobTools {
       if (j.cur < 0) return j;
     return job;  // cannot be: see above
   }
+  bool waits(vec3 p) const {  // somebody else's fare stands there already
+    for (const Job &j : jobs)
+      if (j.cur == TAXI && !j.in(*gSeat) && j.act[0].on && len(j.act[0].p - p) < 6) return true;
+    return false;
+  }
   int wantedCar() {  // the one the job of this player needs, for F
     Job *j = jobOf(*gSeat);
     return j ? j->wantedCar() : -1;
