@@ -72,6 +72,8 @@ wave 3                   C7, then G
 
 ## B. Birds and debris
 
+**Done.** `Life::shareBirds` and `awayFromSeats`; `harness around` tries both. Nobody has watched it on a screen yet.
+
 **Problem.** Both still follow the host only.
 
 - `Debris::step` in `09_crash/03_wreckage.inc` removes everything farther than 190 m from `gSeat`, which is the host at that point. Wreckage beside a distant guest disappears at once. `Debris::add` picks the piece to give up in the same way.

@@ -189,7 +189,7 @@ static void driveCar(Shell &b, float dt) {
         c.marking |= 1 << w;
         c.mark[w] = q;
       }
-      if (debris.r.chance((soft ? .06f * sat(a / 12) + mk * .2f : mk * mk * .34f)) && len(gp - gSeat->hero.p) < 90)
+      if (debris.r.chance((soft ? .06f * sat(a / 12) + mk * .2f : mk * mk * .34f)) && awayFromSeats(gp) < 90)
         fx.tyre(gp, c.v * .25f + u * (vx - c.wv[w] * s.wheelR) * .12f, soft ? sat(a / 14) : mk, sf);
     } else
       c.marking &= ~(1 << w);
