@@ -6,7 +6,7 @@ static void drawCast(const CastMember &m, MB &b, const Snap &s, const View &v, b
   n.yaw = m.yaw;
   n.phase = m.ph;
   n.speed = m.sp;
-  if (gViewer.replaying) {
+  if (gSeat->viewer.replaying) {
     if (m.past.empty() || s.t < m.past[0].t) return;
     for (size_t i = m.past.size(); i-- > 0;)
       if (m.past[i].t <= s.t) {
@@ -37,7 +37,7 @@ static void film(View &v) {
     d = D > .3f ? d / D : yawDir(missions.act[missions.with].yaw);
     vec3 sd{-d.z, 0, d.x};
     int k = (int)missions.beat;
-    const Vehicle *in = hero.mode == PM_CAR && hero.veh >= 0 ? &cars.v[hero.veh] : nullptr;
+    const Vehicle *in = gSeat->hero.mode == PM_CAR && gSeat->hero.veh >= 0 ? &cars.v[gSeat->hero.veh] : nullptr;
     bool wide = k == 1, over = !wide && !in && k % 3 == 0 && D > 1 && D < 5;
     float push = missions.beatT * .05f;
     vec3 mid = (S_ + O) * .5f, eye, at;
@@ -86,9 +86,9 @@ static void film(View &v) {
   filmPlaces(v);
 }
 static void drawMissions(MB &b, const Snap &s, const View &v) {
-  const std::string *w = gDash.line.empty() ? nullptr : &gDash.line.front().who;
+  const std::string *w = gSeat->dash.line.empty() ? nullptr : &gSeat->dash.line.front().who;
   auto cast = [&](const CastMember &a) {
-    if (a.on || gViewer.replaying) drawCast(a, b, s, v, w && *w == CAST_NAME[a.who]);
+    if (a.on || gSeat->viewer.replaying) drawCast(a, b, s, v, w && *w == CAST_NAME[a.who]);
   };
   for (auto &a : missions.act) cast(a);
   for (auto &a : missions.host) cast(a);

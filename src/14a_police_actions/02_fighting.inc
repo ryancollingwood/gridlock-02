@@ -1,8 +1,9 @@
 // ---- fighting ----
 // Where to aim: at his chest, or at the car he sits in, or at one of its tyres.
 vec3 Police::mark(bool tyre) {
-  if (hero.veh < 0 || hero.mode != PM_CAR) return hero.p + vec3{0, hero.mode == PM_RAGDOLL ? .3f : hero.mode == PM_BIKE ? 1.0f : 1.15f, 0};
-  const Vehicle &c = cars.v[hero.veh];
+  if (gSeat->hero.veh < 0 || gSeat->hero.mode != PM_CAR) return gSeat->hero.p + vec3{0,
+      gSeat->hero.mode == PM_RAGDOLL ? .3f : gSeat->hero.mode == PM_BIKE ? 1.0f : 1.15f, 0};
+  const Vehicle &c = cars.v[gSeat->hero.veh];
   return tyre ? c.at(wheelHub(c.kind, 2 + r.i(2), c.susp[2], nullptr)) : c.at({r.r(-.6f, .5f), c.s().cy + .25f, 0});
 }
 bool Police::lineFree(vec3 o, vec3 to, int self) {
@@ -21,19 +22,19 @@ bool Police::lineFree(vec3 o, vec3 to, int self) {
   }
   int c = -1;
   float t = carsRay(o, d, L, &c);
-  return t > L - 1.5f || c == hero.veh;
+  return t > L - 1.5f || c == gSeat->hero.veh;
 }
 void Police::shoot(int k) {
   Actor &n = a[k];
-  const bool smg = n.weapon == WP_SMG, tyre = hero.stars() >= 4 && n.role != AR_THUG && r.chance(.35f);
+  const bool smg = n.weapon == WP_SMG, tyre = gSeat->hero.stars() >= 4 && n.role != AR_THUG && r.chance(.35f);
   vec3 to = mark(tyre), f = yawDir(n.yaw), o = eye(n) + f * .62f + vec3{-f.z, 0, f.x} * .14f - vec3{0, .14f, 0};
-  float d = len(to - o), hv = len(hero.riding() ? hero.v * .5f : hero.v),
+  float d = len(to - o), hv = len(gSeat->hero.riding() ? gSeat->hero.v * .5f : gSeat->hero.v),
         ok = lerp(.42f, .10f, sat((d - 4) / 26)) *
              (hv > 5      ? .5f
               : hv > 2.5f ? .75f
                           : 1) *
              (smg ? .62f : 1) * (n.shots == 0 ? .25f : 1) *
-             (dot(norm(flat(n.p - hero.p)), norm(flat(hero.look) + vec3{1e-3f, 0, 0})) < .3f ? .5f : 1);  // from behind his back they seldom hit
+             (dot(norm(flat(n.p - gSeat->hero.p)), norm(flat(gSeat->hero.look) + vec3{1e-3f, 0, 0})) < .3f ? .5f : 1);  // from behind his back they seldom hit
   n.shots++;
   n.flash = .05f;
   n.kick = 1;
@@ -43,10 +44,11 @@ void Police::shoot(int k) {
   noiseAt(smg ? SX_SMG : SX_SHOT, o, .75f, r.r(.9f, 1.02f));
   fx.flash(o + e * .2f, e);
   gEvents.push(EV_SHOT, o, 1, NPC_N + k, n.role == AR_THUG ? DR_GANG : DR_COP);
-  float t = player.bullet(o, e, 70, (smg ? .13f : .22f) * (hero.mode == PM_CAR ? .5f : 1.f), n.role == AR_THUG ? DR_GANG : DR_COP, NPC_N + k);
-  if (tyre && hero.veh >= 0)
+  float t = gSeat->player->bullet(o, e, 70, (smg ? .13f : .22f) * (gSeat->hero.mode == PM_CAR ? .5f : 1.f), n.role == AR_THUG ? DR_GANG : DR_COP, NPC_N + k);
+  if (tyre && gSeat->hero.veh >= 0)
     for (int w = 0; w < 4; w++)
-      if (len(o + e * t - cars.v[hero.veh].at(wheelHub(cars.v[hero.veh].kind, w, .4f, nullptr))) < .5f && r.chance(.3f)) flats.puncture(hero.veh, w, r);
+      if (len(o + e * t - cars.v[gSeat->hero.veh].at(wheelHub(cars.v[gSeat->hero.veh].kind, w, .4f, nullptr))) < .5f &&
+          r.chance(.3f)) flats.puncture(gSeat->hero.veh, w, r);
 }
 // Fists, a bat or a nightstick: two at a time come close, the others wait around him.
 void Police::brawl(int k, vec3 h, float d, float dt) {
@@ -59,14 +61,14 @@ void Police::brawl(int k, vec3 h, float d, float dt) {
     float at = n.blow == 0 ? .09f : n.blow == 1 ? .13f : n.blow == 2 ? .19f : .26f, t0 = n.swing;
     n.swing += dt;
     go(n, n.p + e * std::max(0.f, d - .8f), 2.4f, dt, false);
-    if (t0 < at && n.swing >= at && d < reach + .45f && fabsf(hero.p.y - n.p.y) < 1.1f && !hero.dead && hero.mode != PM_CAR) {
+    if (t0 < at && n.swing >= at && d < reach + .45f && fabsf(gSeat->hero.p.y - n.p.y) < 1.1f && !gSeat->hero.dead && gSeat->hero.mode != PM_CAR) {
       float hurt = bat ? .085f : n.blow == 2 ? .06f : .035f;
-      hero.hurt(hurt * (n.role == AR_THUG ? 1.f : .8f));
-      hurtT = 0;
-      player.shake = std::max(player.shake, .16f);
+      gSeat->hero.hurt(hurt * (n.role == AR_THUG ? 1.f : .8f));
+      his().hurtT = 0;
+      gSeat->player->shake = std::max(gSeat->player->shake, .16f);
       snd.play(SX_PUNCH, .8f, 0, bat ? .8f : r.r(.95f, 1.1f));
-      gEvents.push(EV_PUNCH, h + vec3{0, 1.3f, 0}, 1, PED_HERO, n.role == AR_THUG ? DR_GANG : DR_COP);
-      if (bat && r.chance(.22f) && hero.mode == PM_FOOT) player.thrown(e * 3.4f + vec3{0, .8f, 0});
+      gEvents.push(EV_PUNCH, h + vec3{0, 1.3f, 0}, 1, gSeat->ped(), n.role == AR_THUG ? DR_GANG : DR_COP);
+      if (bat && r.chance(.22f) && gSeat->hero.mode == PM_FOOT) gSeat->player->thrown(e * 3.4f + vec3{0, .8f, 0});
     }
     if (n.swing > (bat ? .62f : n.blow == 2 ? .48f : .34f)) {
       n.swing = -1;
@@ -75,8 +77,8 @@ void Police::brawl(int k, vec3 h, float d, float dt) {
     }
     return;
   }
-  const bool mine = melee < 2;
-  if (d < 6) melee += mine;
+  const bool mine = his().melee < 2;
+  if (d < 6) his().melee += mine;
   vec3 ring = h - turned(e, sinf(gTime * .35f + k * 2.4f) * 1.0f) * (mine ? reach * .85f : 2.7f);
   n.yaw = lerpAng(n.yaw, atan2f(e.z, e.x), 1 - expf(-(d < 4 ? 9 : 0) * dt));
   go(n, d > 4 ? h : ring, d > 4 ? (n.role == AR_THUG ? 5.4f : 5.7f) : mine ? 3 : 1.8f, dt, d > 4);
@@ -112,7 +114,7 @@ void Police::shootout(int k, vec3 h, float d, float dt) {
     float best = 9;
     if (n.job != Actor::POST)
       for (auto &c : cars.v)
-        if (c.on && c.id != hero.veh && c.s().cls == VC_CAR && len(c.v) < .5f && !c.wrecked && len(c.p - n.p) < 14) {
+        if (c.on && c.id != gSeat->hero.veh && c.s().cls == VC_CAR && len(c.v) < .5f && !c.wrecked && len(c.p - n.p) < 14) {
           vec3 w = norm(flat(c.p - h)), q = c.p + w * (fabsf(dot(w, c.fwd())) * c.s().half.x + fabsf(dot(w, c.right())) * c.s().half.z + .55f) +
                                             turned(w, PI / 2) * ((k % 4 - 1.5f) * .95f);
           float g = len(flat(q - n.p)), x = len(flat(q - h));
@@ -138,8 +140,8 @@ void Police::shootout(int k, vec3 h, float d, float dt) {
   n.pitch = damp(n.pitch, atan2f(m.y - eye(n).y + .1f, std::max(1.f, d)), 9, dt);
   n.at = m;
   n.fire -= dt;
-  if (n.aim > .85f && n.fire <= 0 && shooters < most[std::min(5, hero.stars())] + (n.role == AR_THUG) && !hero.dead && !hero.busted &&
-      hero.mode != PM_RAGDOLL) {
+  if (n.aim > .85f && n.fire <= 0 && his().shooters < most[std::min(5, gSeat->hero.stars())] + (n.role == AR_THUG) && !gSeat->hero.dead &&
+      !gSeat->hero.busted && gSeat->hero.mode != PM_RAGDOLL) {
     n.open = lineFree(eye(n) - vec3{0, .24f, 0}, m, NPC_N + k);
     if (!n.open) {
       n.fire = .4f;
@@ -154,7 +156,7 @@ void Police::shootout(int k, vec3 h, float d, float dt) {
       if (n.block >= 0 && r.chance(.5f)) n.duck = r.r(.9f, 1.7f);
     }
   }
-  if (n.fire < 1.0f && n.aim > .5f && n.open) shooters++;
+  if (n.fire < 1.0f && n.aim > .5f && n.open) his().shooters++;
 }
 
 // His round: along the pavement, now and then a stop to look about. Never over the road, and never standing in it.
@@ -185,7 +187,7 @@ void Police::stroll(Actor &n, float d, float dt) {
   if (n.beat < -9) n.beat = off(n.block) < 2.5f && q->kind != WalkNet::CROSS ? r.r(4, 14) : -5;
   go(n, n.beat > 0 ? n.p : q->p + q->d * std::min(q->len, s + 2.5f) + WalkNet::side(q->d) * lerp(q->lo, q->hi, .3f + .4f * ((n.id & 7) / 7.f)), 1.25f, dt);
   if (n.beat > 0 && d < 12) {
-    vec3 e = flat(hero.p - n.p);
+    vec3 e = flat(gSeat->hero.p - n.p);
     n.yaw = lerpAng(n.yaw, atan2f(e.z, e.x), 1 - expf(-3 * dt));
   }
 }
@@ -198,7 +200,7 @@ void Police::act(int k, float dt) {
   n.kick = damp(n.kick, 0, 14, dt);
   n.flash -= dt;
   if ((n.sayT -= dt) <= 0) n.say = nullptr;
-  vec3 h = hero.p;
+  vec3 h = gSeat->hero.p;
   float d = len(h - n.p);
   if (n.rag >= 0) {
     Ragdoll &g = rag[n.rag];
@@ -231,15 +233,15 @@ void Police::act(int k, float dt) {
       return;
     }
   } else {
-    const bool law = n.role != AR_THUG, wantd = law ? hero.heat > 0 : n.hostile;
-    const float hv = len(flat(hero.v));
+    const bool law = n.role != AR_THUG, wantd = law ? gSeat->hero.heat > 0 : n.hostile;
+    const float hv = len(flat(gSeat->hero.v));
     n.lost += dt;
     if ((k + tick) % 22 == 0) {
-      n.sees = d < (law ? 32.f + 4 * hero.stars() : 60.f) && W.clear(eye(n), h + vec3{0, 1.1f, 0});
+      n.sees = d < (law ? 32.f + 4 * gSeat->hero.stars() : 60.f) && W.clear(eye(n), h + vec3{0, 1.1f, 0});
       if (n.sees) {
         n.lost = 0;
-        bool odd = hero.riding() && hero.veh >= 0 && known != cars.v[hero.veh].gen + 1;
-        if (law && wantd && (!odd || d < 14 || unseen < 1)) spotted();
+        bool odd = gSeat->hero.riding() && gSeat->hero.veh >= 0 && his().known != cars.v[gSeat->hero.veh].gen + 1;
+        if (law && wantd && (!odd || d < 14 || his().unseen < 1)) spotted();
       }
     }
     if (d > 115 && ::unseen(n.p, 30)) {
@@ -248,8 +250,8 @@ void Police::act(int k, float dt) {
     }
     // a car bearing down on him: out of the way
     bool dodge = false;
-    if (hero.riding() && hero.veh >= 0 && hv > 6 && d < 22 && (n.id & 3)) {
-      vec3 f = norm(flat(hero.v)), e = flat(n.p - h);
+    if (gSeat->hero.riding() && gSeat->hero.veh >= 0 && hv > 6 && d < 22 && (n.id & 3)) {
+      vec3 f = norm(flat(gSeat->hero.v)), e = flat(n.p - h);
       float al = dot(e, f), sd = dot(e, vec3{-f.z, 0, f.x});
       if (al > 0 && al < hv * .85f && fabsf(sd) < 1.9f) {
         dodge = true;
@@ -271,7 +273,7 @@ void Police::act(int k, float dt) {
       const Vehicle *c = n.unit >= 0 && m.on && cars.v[m.car].on && cars.v[m.car].gen == m.gen ? &cars.v[m.car] : nullptr;
       n.aim = damp(n.aim, 0, 8, dt);
       n.crouch = damp(n.crouch, 0, 8, dt);
-      if (!c || c->wrecked || c->driver == DR_PLAYER) {
+      if (!c || c->wrecked || isPlayer(c->driver)) {
         n.unit = -1;
         n.job = law ? Actor::HUNT : Actor::BEAT;
       } else {
@@ -292,14 +294,14 @@ void Police::act(int k, float dt) {
           return;
         }
       }
-    } else if (!wantd || hero.dead || hero.busted) {  // nothing to do: walk the round, or stand and watch
+    } else if (!wantd || gSeat->hero.dead || gSeat->hero.busted) {  // nothing to do: walk the round, or stand and watch
       n.aim = damp(n.aim, 0, 5, dt);
       n.crouch = damp(n.crouch, 0, 5, dt);
       n.hold = 0;
       if (law && n.job == Actor::HUNT) n.job = Actor::BEAT;
-      if (law && n.unit >= 0 && len(flat(n.post - n.p)) > 1.2f && !hero.busted)
+      if (law && n.unit >= 0 && len(flat(n.post - n.p)) > 1.2f && !gSeat->hero.busted)
         go(n, n.post, 1.7f, dt);
-      else if (!law || n.unit >= 0 || hero.busted) {
+      else if (!law || n.unit >= 0 || gSeat->hero.busted) {
         go(n, n.p, 0, dt);
         if (d < 9) {
           vec3 e = flat(h - n.p);
@@ -308,9 +310,9 @@ void Police::act(int k, float dt) {
       } else
         stroll(n, d, dt);
     } else {
-      const int st = law ? hero.stars() : 0;
-      const bool deadly = n.gun() && (law ? st >= 3 || (armed > 0 && st >= 2) : true), moving = hero.riding() && hv > 5.5f;
-      vec3 to = n.sees || !law || unseen < 1.5f ? h : last;
+      const int st = law ? gSeat->hero.stars() : 0;
+      const bool deadly = n.gun() && (law ? st >= 3 || (his().armed > 0 && st >= 2) : true), moving = gSeat->hero.riding() && hv > 5.5f;
+      vec3 to = n.sees || !law || his().unseen < 1.5f ? h : his().last;
       Squad *m = n.unit >= 0 ? &u[n.unit] : nullptr;
       if (m && m->on && n.job == Actor::HUNT && ((moving && d > 14) || d > 60)) {
         n.job = Actor::BOARD;
@@ -321,7 +323,8 @@ void Police::act(int k, float dt) {
         n.job = Actor::FLEE;
         say(n, "I'm outta here!");
       }
-      const bool down = hero.mode == PM_RAGDOLL || hero.hp < .22f, grab = law && (!deadly || (down && d < 7)) && !(fought > 0 && !down && hero.mode != PM_CAR);
+      const bool down = gSeat->hero.mode == PM_RAGDOLL || gSeat->hero.hp < .22f, grab = law && (!deadly || (down && d < 7)) && !(his().fought > 0 && !down &&
+          gSeat->hero.mode != PM_CAR);
       if (law && !deadly && !grab) {
         int w = n.weapon;
         n.weapon = WP_BAT;
@@ -334,10 +337,10 @@ void Police::act(int k, float dt) {
         } else
           brawl(k, h, d, dt);
       } else {  // the arrest: catch up with him, take hold, keep hold
-        vec3 q = to + flat(hero.v) * std::min(d / 8, .8f);
-        const bool car = hero.riding() && hero.veh >= 0;
+        vec3 q = to + flat(gSeat->hero.v) * std::min(d / 8, .8f);
+        const bool car = gSeat->hero.riding() && gSeat->hero.veh >= 0;
         if (car) {
-          const Vehicle &c = cars.v[hero.veh];
+          const Vehicle &c = cars.v[gSeat->hero.veh];
           vec3 dr = c.s().door;
           dr.z = (c.local(n.p).z < 0 ? -1.f : 1.f) * (fabsf(dr.z) - .25f);
           q = c.at(dr);
@@ -367,9 +370,9 @@ void Police::act(int k, float dt) {
           n.hold += dt * (hv < 1.5f ? 1.f : hv < 4.3f ? st < 2 ? .2f : hv > 3.2f ? .3f : .6f : -.8f);
           if (static int told = 0; h0 < .15f && n.hold >= .15f && told < 4) {
             told++;
-            gDash.hint("Keep moving or you get cuffed", 1.6f);
+            gSeat->dash.hint("Keep moving or you get cuffed", 1.6f);
           }
-          if (n.hold > (car ? st < 2 ? 2.6f : st < 3 ? 2.f : 1.5f : st < 2 ? 1.4f : 1.15f) * grip) bust();
+          if (n.hold > (car ? st < 2 ? 2.6f : st < 3 ? 2.f : 1.5f : st < 2 ? 1.4f : 1.15f) * his().grip) bust();
         } else
           n.hold = std::max(0.f, n.hold - dt * 2);
       }
@@ -385,9 +388,9 @@ void Police::act(int k, float dt) {
   o.react = n.react;
 }
 void Police::bust() {
-  if (hero.busted || hero.dead) return;
-  hero.catchHim();
-  gEvents.push(EV_BUSTED, hero.p);
+  if (gSeat->hero.busted || gSeat->hero.dead) return;
+  gSeat->hero.catchHim();
+  gEvents.push(EV_BUSTED, gSeat->hero.p);
   snd.play(SX_DOOR, .8f, 0, 1.6f);
 }
 

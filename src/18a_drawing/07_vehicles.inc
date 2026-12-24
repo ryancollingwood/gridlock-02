@@ -363,9 +363,9 @@ static void drawVehicles(const Snap &s, const View &vw) {
     // people: posed and steering close by, frozen stand-ins farther off, fares and passengers in the back
     if (Z > 40) continue;
     if (o.driver >= 0) {
-      bool me = o.driver == DR_PLAYER;
+      bool me = isPlayer(o.driver);
       vec3 hd = o.p + qrot(o.q, sp.seat + vec3{0, .7f, 0});
-      if (me && !(s.flags & SNF_HIDE)) {
+      if (at == s.veh && me && !(s.flags & SNF_HIDE)) {  // drawPlayer does it
       } else if (len(hd - vw.eye) < .5f) {
       } else if (me || (Z < 13 && crews < 3)) {
         crews++;

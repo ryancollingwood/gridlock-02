@@ -9,3 +9,5 @@
 #include "18_missions/08_side_work.inc"  // cab fares, police work, races, laps, tricks, export list
 #include "18_missions/08a_melbourne_scripts.inc"  // the quests of Melbourne: what the seed decides, offers, the stages
 #include "18_missions/09_offers_and_tick.inc"  // Missions: job offers, idle time, step
+#include "18_missions/10_jobs_together.inc"  // Missions with several players: asking everybody, the countdown, the crew
+#include "18_missions/11_races_together.inc"  // Missions with several players: races, everybody for himself

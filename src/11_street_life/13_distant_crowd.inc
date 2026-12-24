@@ -7,12 +7,10 @@
     float s = 0, lat = 0, want = 1.3f, v = 0, wait = 0, to = 0;
   };  // mate: the figure he walks behind. to: where he would rather walk, to pass a lamp post
   Fig fig[FAR_N];
-  int figs = 0;
-  float rIn = 60, rOut = 130, wantIn = 30, wantFar = 100;  // rIn: people live within, rOut: figures within
   vec3 spot(const WalkNet::Link &l, float s, float lat) const { return l.p + l.d * s + side(l.d) * lat; }
   static float figPhase(int kit, float s, float scale) { return kit & (FG_JOG | FG_RUN) ? s * TAU / strideOf(kit & FG_RUN ? 4.5f : 3.1f) : s * 4.75f / scale; }
   int blank() const {
-    for (int i = 0; i < FAR_N; i++)
+    for (int i = 0; i < figureSlots(); i++)
       if (fig[i].link < 0) return i;
     return -1;
   }
@@ -28,7 +26,7 @@
     vec3 p;
     if (i < 0) return;
     int id = somewhere(now ? rIn : spd > 6 ? rIn + 25 : rIn, rOut, s, lat, p);
-    if (id < 0 || (!now && len(p - me) < rOut - 9 && (seen(p) || (spd > 8 && len(p - me) < 80)))) return;
+    if (id < 0 || (now && others_see(p)) || (!now && len(p - me) < rOut - 9 && (seen(p) || (spd > 8 && len(p - me) < 80)))) return;
     Npc n;
     n.link = id;
     n.p = p;
@@ -213,6 +211,7 @@
               f.to += o;
               break;
             }
+        if (gTaken > 1) turnTo(nearestSeat(spot(at(f.link), f.s, f.lat)).no());
         float d = len(flat(spot(at(f.link), f.s, f.lat) - me));
         if (rain > .3f && !(f.kit & (15 | FG_JOG)) && f.id % 3) f.kit |= KT_UMBRELLA;
         if (rain < .1f) f.kit &= ~KT_UMBRELLA;
@@ -261,12 +260,20 @@
     if (tick % 60 == 0) {
       tally();
       staff(false);
-      for (auto &q : folk())
-        if (q.on && q.lk >= 0) gWardrobe.worn[q.lk] = gTime;
-      for (auto &q : fig)
-        if (q.link >= 0) gWardrobe.worn[q.look] = gTime;
+      keepClothes();
     }
-    int i = (int)(tick % NPC_N);
+    review((int)(tick % personSlots()));
+    invite();
+    figures(dt);
+  }
+  void keepClothes() {
+    for (auto &q : folk())
+      if (q.on && q.lk >= 0) gWardrobe.worn[q.lk] = gTime;
+    for (auto &q : fig)
+      if (q.link >= 0) gWardrobe.worn[q.look] = gTime;
+  }
+  // Does this one still belong here?
+  void review(int i) {
     Npc &n = npc[i];
     if (n.on && !n.puppet) {
       vec3 d = n.p - me;
@@ -274,7 +281,7 @@
       const bool hid = L > 24 && !seen(n.p);
       if (L > rIn + 5 && demote(i))
         count--;
-      else if (L > rIn + 45 || fabsf(d.y) > 40 || (hid && (L > rIn + 8 || (spd > 7 && L > 45) || count > wantIn + 14 || n.downT > 40))) {
+      else if (L > rIn + 45 || fabsf(d.y) > 40 || (hid && (L > rIn + 8 || (spd > 7 && L > 45) || count > wantIn * share + 14 || n.downT > 40))) {
         drop(i);
         count--;
       } else if (n.on && gEnv.rain > .3f && !n.kit && !n.jog && n.mode == M_WALK && !n.look.hold && r.chance(.08f))
@@ -282,9 +289,111 @@
       else if (gEnv.rain < .1f)
         n.kit &= ~KT_UMBRELLA;
     }
-    if (count < wantIn * .7f && count < NPC_N - 4 && arrive(false) >= 0) count++;
-    if (figs < wantFar)
+  }
+  void invite() {
+    if (count < wantIn * share * .7f && count < personSlots() - 4 && arrive(false) >= 0) count++;
+    if (figs < wantFar * share)
       for (int k = 0; k < (spd > 8 ? 4 : 2); k++) newcomer(false);
+  }
+
+  // ---- several players ----
+  // Everybody is there for whoever is nearest, but counts for all he is close to: players who stand together share one crowd.
+  void recount() {
+    count = figs = 0;
+    for (auto &n : folk()) count += n.on && len(flat(n.p - me)) < rIn + 5;
+    for (auto &f : fig) figs += f.link >= 0 && len(flat(spot(at(f.link), f.s, f.lat) - me)) < rOut + 7;
+  }
+  // There are only so many bodies and figures. Every group of players gets the same part of what it wants.
+  void deal() {
+    float in = 0, far = 0;
+    for (const Seat &s : seats()) {
+      int near = 0;
+      for (const Seat &o : seats()) near += len(flat(s.hero.p - o.hero.p)) < 60;
+      turnTo(s.no());
+      in += wantIn / near;
+      far += wantFar / near;
+    }
+    const float f = std::min({1.f, (personSlots() - 6) / std::max(1.f, in), (figureSlots() - 14) / std::max(1.f, far)});
+    for (const Seat &s : seats()) {
+      turnTo(s.no());
+      share = f;
+    }
+  }
+  // He has just been put here: people at once, but not before the eyes of the others.
+  void fillHere() {
+    recount();
+    staff(true);
+    for (int k = 0; k < 400 && count < wantIn * share && slot() >= 0; k++) count += arrive(true) >= 0;
+    for (int k = 0; k < 900 && figs < wantFar * share && blank() >= 0; k++) newcomer(true);
+  }
+  // Those whom nobody is near any more, all at once.
+  void clearOut() {
+    for (int i = 0; i < NPC_N; i++)
+      if (npc[i].on && !npc[i].puppet && npc[i].want != 0 && beyond(npc[i].p, 119)) drop(i);
+    for (int i = 0; i < FAR_N; i++)
+      if (fig[i].link >= 0 && beyond(spot(at(fig[i].link), fig[i].s, fig[i].lat), 157)) lose(i);
+  }
+  void stepAll(float dt) {
+    tick++;
+    uint32_t fresh = 0;
+    bool moved = false;
+    for (const Seat &s : seats()) {
+      turnTo(s.no());
+      if (len(s.hero.p - me) > 30) fresh |= 1u << s.no();
+      me = s.hero.p;
+      mv = s.hero.v;
+      spd = len(flat(mv));
+      moved |= len(flat(me - seenAt)) > 28;
+      if (fresh >> s.no() & 1 || len(flat(me - poolAt)) > 14) poll();
+    }
+    if (fresh) clearOut();
+    if (fresh || ((W.version != seenVer || moved) && tick % 12 == 0)) {
+      survey();
+      for (const Seat &s : seats()) {
+        turnTo(s.no());
+        seenAt = me;
+      }
+    }
+    if (fresh || tick % 30 == 0) deal();
+    for (const Seat &s : seats()) {
+      turnTo(s.no());
+      if (fell[s.no()] && !wasBailed) gasp(me, L_GASP);
+      wasBailed = fell[s.no()];
+    }
+    turnTo(0);
+    news(dt);
+    if (tick % 3 == 0) threats(dt * 3);
+    if (tick % 60 == 0) keepClothes();
+    for (Seat &s : seats()) {
+      const Turn turn(s);
+      turnTo(s.no());
+      if (fresh >> s.no() & 1) {
+        fillHere();
+        continue;
+      }
+      if ((tick + s.no() * 7) % 30 == 0) recount();
+      if ((tick + s.no() * 7) % 60 == 0) staff(false);
+      invite();
+    }
+    {
+      const int i = (int)(tick % personSlots());
+      turnTo(nearestSeat(npc[i].p).no());
+      review(i);
+    }
     figures(dt);
+    turnTo(0);
+    hushT -= dt;
+    fightT -= dt;
+    chatter();
+    for (int i = 0; i < NPC_N; i++) {
+      if (!npc[i].on) continue;
+      Seat &s = nearestSeat(npc[i].p);
+      const Turn turn(s);
+      turnTo(s.no());
+      if (person(i, dt, fell[s.no()])) ranInto[s.no()] = i;
+    }
+    turnTo(0);
+    apart(dt);
+    flock(dt);
   }
 

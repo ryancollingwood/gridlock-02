@@ -16,20 +16,20 @@
     n.sp = 0;
   }
   bool aimedAt(const Npc &n) const {
-    if (hero.aim < .6f || hero.weapon < WP_PISTOL || hero.veh >= 0) return false;
+    if (gSeat->hero.aim < .6f || gSeat->hero.weapon < WP_PISTOL || gSeat->hero.veh >= 0) return false;
     vec3 d = n.p + vec3{0, 1.1f, 0} - (me + vec3{0, 1.5f, 0});
     float L = len(d);
-    return L < 13 && dot(d / std::max(L, .1f), norm(hero.look)) > cosf(std::min(.5f, .45f / std::max(L, .8f) + .05f));
+    return L < 13 && dot(d / std::max(L, .1f), norm(gSeat->hero.look)) > cosf(std::min(.5f, .45f / std::max(L, .8f) + .05f));
   }
 
   // Cars that are about to go through somebody: he throws himself aside at the last moment, or steps back in time.
   void threats(float dt) {
     for (auto &c : cars.v) {
       float v = len(flat(c.v));
-      if (!c.on || v < 2.4f || len(c.p - me) > 95) continue;
+      if (!c.on || v < 2.4f || beyond(c.p, 95)) continue;
       vec3 f = flat(c.v) / v, rt = side(f);
       const float hx = c.s().half.x, w = c.s().half.z + .38f;
-      const bool wild = c.driver == DR_PLAYER || c.driver == DR_NONE || c.driver == DR_RACER || c.driver == DR_COP;
+      const bool wild = isPlayer(c.driver) || c.driver == DR_NONE || c.driver == DR_RACER || c.driver == DR_COP;
       for (int i = 0; i < NPC_N; i++) {
         Npc &n = npc[i];
         if (!up(n) || fabsf(n.p.y - c.p.y) > 2.5f) continue;
@@ -63,7 +63,7 @@
           n.slide = n.dir * 1.2f;
           speak(n, L_DODGE, true);
           shout(n, .4f);
-          if (c.driver == DR_PLAYER) gEvents.push(EV_PED_SCARED, n.p, v, i, 0);
+          if (isPlayer(c.driver)) gEvents.push(EV_PED_SCARED, n.p, v, i, c.driver);
         } else if (wild && t < 1.5f && n.cool <= 0 && len(c.v) > 4) {
           vec3 out = rt * (fabsf(o) > .1f ? sgn(o) : 1.f);
           n.cool = 1.6f;
@@ -89,16 +89,16 @@
   void chatter() {
     if (hushT > 0) return;
     hushT = r.r(1.6f, 4.2f);
-    for (int k = 0, i0 = r.i(NPC_N); k < NPC_N; k++) {
-      Npc &n = npc[(i0 + k) % NPC_N];
+    for (int k = 0, i0 = r.i(personSlots()); k < personSlots(); k++) {
+      Npc &n = npc[(i0 + k) % personSlots()];
       if (!up(n) || upset(n) || n.sayT > 0 || n.puppet) continue;
       float d = len(n.p - me);
       if (d > 17) continue;
-      if (d < 1.5f && spd < .3f && hero.veh < 0 && n.sp < .3f) {
+      if (d < 1.5f && spd < .3f && gSeat->hero.veh < 0 && n.sp < .3f) {
         speak(n, L_STARE);
         return;
       }
-      if (d < 1.8f && spd > .5f && n.sp > .5f && hero.mode == PM_FOOT) {
+      if (d < 1.8f && spd > .5f && n.sp > .5f && gSeat->hero.mode == PM_FOOT) {
         speak(n, L_THANKS);
         return;
       }
@@ -120,7 +120,7 @@
         l = n.mode == M_GAWK ? &L_LOOK : &L_PIC;
       else if (n.act == AC_DANCE || n.act == AC_NOD)
         l = &L_DANCE;
-      else if (n.fan && hero.mode == PM_BOARD)
+      else if (n.fan && gSeat->hero.mode == PM_BOARD)
         l = &L_WATCH;
       else if (n.mode == M_GAWK)
         l = &L_LOOK;
@@ -209,7 +209,7 @@
       }
     const bool street = l.kind == WalkNet::SIDE || l.kind == WalkNet::TOWN;
     const float ks = kerbSide(l), u = r.f();
-    if (hero.mode == PM_BOARD && len(n.p - me) < 17 && r.chance(.6f)) {
+    if (gSeat->hero.mode == PM_BOARD && len(n.p - me) < 17 && r.chance(.6f)) {
       go(n.p + l.d * .8f, toYaw(me - n.p), AC_WATCH, r.r(5, 14));
       return;
     }
@@ -317,13 +317,13 @@
       n.limp = 0;
       return;
     }
-    if (n.mood && n.by == 0) {
+    if (n.mood && isPlayer(n.by)) {
       provoke(i, n.from);
       if (n.mode == M_FIGHT) return;
     }
     speak(n, L_RISE, true);
     resume(n);
-    if (n.mode == M_WALK && n.by == 0 && len(n.p - me) < 12 && n.limp <= 0) {
+    if (n.mode == M_WALK && isPlayer(n.by) && len(n.p - me) < 12 && n.limp <= 0) {
       n.dread = .2f;
       n.from = me;
       n.fuss = 7;

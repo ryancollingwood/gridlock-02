@@ -68,7 +68,8 @@ inline void Traffic::obstacles() {
       ob.push_back({n.p, f, f * n.speed, .3f, .3f, 2000 + i, -1});
     }
   }
-  if (!hero.riding() && hero.mode != PM_SWIM) ob.push_back({hero.p, yawDir(hero.yaw), hero.v, .32f, .32f, 3000, -1});
+  for (const Seat &s : seats())
+    if (!s.hero.riding() && s.hero.mode != PM_SWIM) ob.push_back({s.hero.p, yawDir(s.hero.yaw), s.hero.v, .32f, .32f, WALKER + s.no(), -1});
   std::fill(cell.begin(), cell.end(), -1);
   for (int i = 0; i < (int)ob.size(); i++) {
     int k = ((int)floorf(ob[i].p.x / 20) & 31) * 32 + ((int)floorf(ob[i].p.z / 20) & 31);
@@ -76,14 +77,17 @@ inline void Traffic::obstacles() {
     cell[k] = i;
   }
 }
-inline void Traffic::step(float dt, vec3 c) {
+inline void Traffic::step(float dt) {
   if (!ready) init();
   tick++;
   clock_ = gTime;
   actT -= dt;
-  if (len(flat(c - last)) > 60) reset(c);
-  last = c;
-  hear(c);
+  for (const Seat &s : seats()) {
+    vec3 &last = round[s.no()].last;
+    if (len(flat(s.hero.p - last)) > 60) gTaken > 1 ? settle(s) : reset();
+    last = s.hero.p;
+  }
+  hear();
   for (int i = 0; i < AG; i++) {
     Agent &a = ag[i];
     if (!a.on || a.car < 0) continue;
@@ -93,7 +97,7 @@ inline void Traffic::step(float dt, vec3 c) {
       a.on = false;
       continue;
     }
-    if (v.driver == DR_PLAYER || v.stolen || v.mission) {
+    if (isPlayer(v.driver) || v.stolen || v.mission) {
       slot[a.car] = 0;
       stray.push_back({a.car, a.gen, gTime});
       a.on = false;
@@ -126,11 +130,11 @@ inline void Traffic::step(float dt, vec3 c) {
     a.at = a.car >= 0 || !ph ? tick : a.at;
     if (((tick + i) & 31) == 0 && ag[i].on) ponder(i, 32 * dt);
   }
-  refill(c);
+  refill();
   if ((tick & 3) == 0) {
-    promote(c);
+    promote();
     record();
   }
-  if (tick % 5 == 0) parked(c);
+  if (tick % 5 == 0) parked();
 }
 

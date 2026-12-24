@@ -24,12 +24,12 @@ Usage counts come from a text search. Short names such as `R` and `W` are also u
 
 ## Long-term goals
 
-Set by the repository owner on 2026-12-23. They are directions to keep open, **not current work**.
+Set by the repository owner on 2026-12-23. They were directions to keep open when this was written; multiplayer has since begun, see [`MULTIPLAYER.md`](MULTIPLAYER.md).
 
 | Goal | What stands in the way today | What it changes in this plan |
 | --- | --- | --- |
 | New or different levels | Manhattan is built into the code: the street grid is constants and formulas, `Kit` has code for particular places, and jobs use fixed coordinates | In stage 2, keep city-specific data and code apart from the general map, streaming and building code |
-| Multiplayer | There is one global `hero`, and police, traffic, crowd, missions and tile loading all assume a single player. Replays rewind the global clock | In stage 2, giving `hero` one owner matters more. Avoid adding new code that assumes one player. The `Sim` object in stage 4 becomes a prerequisite |
+| Multiplayer | There is one global `hero`, and police, traffic, crowd, missions and tile loading all assume a single player. Replays rewind the global clock | In stage 2, giving `hero` one owner matters more. Avoid adding new code that assumes one player. The later plan in [`MULTIPLAYER.md`](MULTIPLAYER.md) uses a seat for each player and does not need the `Sim` object |
 | Windows and Linux | Window and input use Cocoa, sound output uses Core Audio, and signs and lettering use Core Text and Core Graphics with macOS fonts | Stage 3 becomes necessary. Put these behind a small `platform` layer. OpenGL 4.1 itself is available on both systems |
 
 Two cautions:
@@ -37,20 +37,23 @@ Two cautions:
 - **Repeatable is not the same as identical everywhere.** Results matched across runs on one Mac. Different systems and compilers may round differently, so multiplayer should not rely on every machine computing the same result unless that is tested first.
 - **All three goals move well away from upstream's single file**, so taking later upstream updates would become impractical.
 
-If they are taken up, the order that wastes least work is: other systems, then levels, then multiplayer. Multiplayer is by far the largest.
+The order that wastes least work would be other systems, then levels, then multiplayer, by far the largest. The owner chose to make multiplayer playable between Macs first, because it holds the most unknowns.
 
 ## Would Rust help with other systems?
 
 **Recommendation: stay with C++ for the port.** The language is not what ties the game to macOS.
 
-| Apple-specific code | Approximate lines | Likely replacement |
+| Apple-specific code | Approximate lines | Replacement |
 | --- | --- | --- |
-| Drawing signs and lettering (Core Graphics, Core Text) | 200 | A small 2D drawing and font library, behind `Paint` |
-| Window, menus and input (Cocoa) | 90 | SDL |
-| Sound output (Core Audio) | 17 | SDL |
-| Clock, files and home folder | 14 | Standard C++ or SDL |
+| Drawing signs and lettering (Core Graphics, Core Text) | 200 | PlutoVG looks suitable, behind `Paint`; not tried yet |
+| Window, menus and input (Cocoa) | 500 | SDL 3: **done**, `src/platform/sdl.inc` |
+| Sound output (Core Audio) | 40 | SDL 3: **done**, `src/platform/sdl.inc` |
+| Sockets | 240, mostly the same on Linux | Small changes for Linux, Winsock for Windows |
+| Files, home folder and random numbers | 14 | Standard C++ or SDL |
 
-That is about 320 of 74,537 lines, or 0.4%. A Rust version would need the same replacements **and** a rewrite of the other 99.6%.
+These figures were corrected on 2026-12-24; the first estimate was about 320 lines in all. The Cocoa version stays the default, because it needs nothing installed. A Rust version would need the same replacements **and** a rewrite of the other 99%.
+
+On a Mac the SDL version does not wait for the screen's beat: SDL 3.4.18 waits forever while the screen sleeps or is locked, which would stop a shared city. `Pacer` keeps time instead. The owner played both versions one after the other on 2026-12-24 and they felt the same.
 
 The hardest item is lettering, in either language. About 430 calls draw text with ten macOS fonts such as Helvetica Neue and Marker Felt. They would need freely licensed substitutes, and signs would need checking by eye.
 
@@ -83,7 +86,7 @@ Each layer may use only the layers above it in this table.
 | `present` | Renderer, city geometry, characters, HUD, map, audio, cameras, replay editing | 2, 3, 6, 8, 15, 18a, 19 to 21, most of 5 |
 | `app` | Saves, menus, game loop, window | 22 to 24 |
 
-The key rule is that **`sim` never calls the renderer, HUD or menus.** Drawing works mainly from `Snap` and has a section of its own (18a), and `gEvents` already carries messages. `gDash`, `snd` and `fx` can remain as one-way outboxes that the simulation writes to.
+The key rule is that **`sim` never calls the renderer, HUD or menus.** Drawing works mainly from `Snap` and has a section of its own (18a), and `gEvents` already carries messages. `gSeat->dash`, `snd` and `fx` can remain as one-way outboxes that the simulation writes to.
 
 ## Stages
 
@@ -135,7 +138,7 @@ Turn the fragments into ordinary `.cpp` files, with shared globals declared `ext
 
 | Change | Do it when |
 | --- | --- |
-| Put the globals in one `Sim` object | Multiplayer work begins, or you want tests that reset cleanly |
+| Put the globals in one `Sim` object | You want tests that reset cleanly, or several cities in one process |
 | Break up the 1,000-line mission `switch` into one function per job | You are adding or changing jobs |
 | Put a narrow interface in front of OpenGL, then write a Metal version | Apple announces removal of OpenGL. Windows and Linux do not need this |
 

@@ -166,7 +166,7 @@ struct Hud {
     y = (.5f - c.y / w * .5f) * ink.H;
     return true;
   }
-  static bool gun() { return hero.weapon >= WP_PISTOL; }
+  static bool gun() { return gSeat->hero.weapon >= WP_PISTOL; }
   static int guide(int mode, int veh) {
     return mode == PM_BOARD  ? GU_BOARD
            : mode == PM_CAR  ? GU_CAR
@@ -396,19 +396,19 @@ struct Hud {
   void corner(float dt) {
     const float xr = ink.W - 28;
     float y = 24;
-    if ((double)hero.cash != cashFrom && fabs((double)hero.cash - cashFrom) > .5) {
-      gain = (long)((double)hero.cash - cashFrom);
-      cashFrom = (double)hero.cash;
+    if ((double)gSeat->hero.cash != cashFrom && fabs((double)gSeat->hero.cash - cashFrom) > .5) {
+      gain = (long)((double)gSeat->hero.cash - cashFrom);
+      cashFrom = (double)gSeat->hero.cash;
       cashT = 0;
     }
     cashT += dt;
-    cash = chase(cash, (double)hero.cash, dt, 30);
-    if (hero.hp < hpA - .004f) hurtT = 0;
+    cash = chase(cash, (double)gSeat->hero.cash, dt, 30);
+    if (gSeat->hero.hp < hpA - .004f) hurtT = 0;
     hurtT += dt;
-    hpA = damp(hpA, hero.hp, 7, dt);
+    hpA = damp(hpA, gSeat->hero.hp, 7, dt);
     // weapon sticker
-    if (hero.weapon != weapWas) {
-      weapWas = hero.weapon;
+    if (gSeat->hero.weapon != weapWas) {
+      weapWas = gSeat->hero.weapon;
       weapT = 0;
     }
     weapT += dt;
@@ -419,15 +419,15 @@ struct Hud {
       ink.box(xr - 64, y, 64, 64, 13, C(0xffffff));
       ink.box(xr - 60.5f, y + 3.5f, 57, 57, 10, C(Ink::CAB), C(0xf09a12), 2.2f, C(Ink::NIGHT));
       static const int ic[] = {IC_FIST, IC_BAT, IC_PISTOL, IC_SMG};
-      ink.icon(ic[hero.weapon], xr - 32, y + 32, 43, C(Ink::NIGHT));
+      ink.icon(ic[gSeat->hero.weapon], xr - 32, y + 32, 43, C(Ink::NIGHT));
     }
-    if (hero.weapon >= WP_PISTOL) {
-      int n = hero.ammo[hero.weapon];
+    if (gSeat->hero.weapon >= WP_PISTOL) {
+      int n = gSeat->hero.ammo[gSeat->hero.weapon];
       ink.text(FN_STEN, 23, xr - 3, y + 62, C(n > 0 ? 0xffffff : Ink::STOP), fmt("%d", n), 1, ol(2.6f, Ink::NIGHT, 1));
     }
     // time and money, on a soft shade that keeps them readable over bright signs
     ink.shade(xr - 196, y - 2, 132, 62, 30, 44, C(Ink::NIGHT, .15f));
-    ink.shade(xr - 166, y + 68, 168, hero.heat > .05f ? 56 : 26, 14, 30, C(Ink::NIGHT, .15f));
+    ink.shade(xr - 166, y + 68, 168, gSeat->hero.heat > .05f ? 56 : 26, 14, 30, C(Ink::NIGHT, .15f));
     float x = xr - 78;
     int m = (int)(fmodf(gEnv.hour + 24, 24.f) * 60), hh = m / 60 % 12;
     std::string clk = fmt("%d:%02d %s", hh ? hh : 12, m % 60, m >= 720 ? "PM" : "AM");
@@ -455,26 +455,26 @@ struct Hud {
       segments(q, y, bw - h * .42f, h, v, 12, C(hot ? 0xffffff : on), C(Ink::NIGHT, .74f));
       y += h + 8;
     };
-    bar(IC_HEART, hpA, 0xff5546, 11.5f, hero.hp < .28f || hurtT < .3f);
-    if (hero.armor > .005f) bar(IC_SHIELD, hero.armor, 0x86c8ff, 11.5f, false);
-    if (hero.stamina < .97f && !hero.riding()) {
+    bar(IC_HEART, hpA, 0xff5546, 11.5f, gSeat->hero.hp < .28f || hurtT < .3f);
+    if (gSeat->hero.armor > .005f) bar(IC_SHIELD, gSeat->hero.armor, 0x86c8ff, 11.5f, false);
+    if (gSeat->hero.stamina < .97f && !gSeat->hero.riding()) {
       ink.box(xr - bw, y - 2, bw, 4, 2, C(Ink::NIGHT, .7f));
-      ink.box(xr - bw, y - 2, bw * hero.stamina, 4, 2, C(Ink::CAB));
+      ink.box(xr - bw, y - 2, bw * gSeat->hero.stamina, 4, 2, C(Ink::CAB));
       y += 9;
     }
     // wanted
-    int st = hero.stars();
+    int st = gSeat->hero.stars();
     if (st > starsWas) {
       starK = 1;
       wantT = 0;
     }
-    if (!st && starsWas && player.black() < .5f) clearT = 0;
+    if (!st && starsWas && gSeat->player->black() < .5f) clearT = 0;
     starsWas = st;
     wantT += dt;
     clearT += dt;
     starK = damp(starK, 0, 4, dt);
-    coolT = hero.heat < heatWas - 1e-6f ? 0 : coolT + dt;
-    heatWas = hero.heat;
+    coolT = gSeat->hero.heat < heatWas - 1e-6f ? 0 : coolT + dt;
+    heatWas = gSeat->hero.heat;
     heatA = damp(heatA, st ? 1.f : 0.f, 6, dt);
     if (heatA > .02f) {
       bool lost = coolT < .3f, off = lost && fmodf(t, .62f) > .34f;
@@ -872,14 +872,14 @@ struct Hud {
   float taskT = 9, taskA = 0, tipA = 0, tipIn = 0;
   std::vector<std::vector<Tok>> tipSet;
   float task(float y, float dt) {
-    if (gDash.task != taskSeen) {
-      if (!gDash.task.empty()) taskT = 0;
-      taskSeen = gDash.task;
+    if (gSeat->dash.task != taskSeen) {
+      if (!gSeat->dash.task.empty()) taskT = 0;
+      taskSeen = gSeat->dash.task;
     }
     taskT += dt;
-    taskA = damp(taskA, gDash.task.empty() ? 0.f : 1.f, 9, dt);
-    if (gDash.task.empty() || taskA < .02f) return y;
-    const auto l = set(18, gDash.task, 262);
+    taskA = damp(taskA, gSeat->dash.task.empty() ? 0.f : 1.f, 9, dt);
+    if (gSeat->dash.task.empty() || taskA < .02f) return y;
+    const auto l = set(18, gSeat->dash.task, 262);
     float w = 0;
     for (auto &q : l) w = std::max(w, lineW(q, 18));
     const float h = 16 + l.size() * 22.f, x = 28 - 30 * (1 - taskA), W_ = w + 58;
@@ -939,7 +939,7 @@ struct Hud {
       camSeen[0] = cam.mode;
       camSeen[1] = mcam.mode;
       musicSeen = snd.music;
-      station = gDash.station;
+      station = gSeat->dash.station;
       seeded = true;
     }
     if (cam.mode != camSeen[0] || mcam.mode != camSeen[1]) {
@@ -952,14 +952,14 @@ struct Hud {
       say(musicSeen ? "MUSIC ON" : "MUSIC OFF", IC_RADIO);
     }
     {
-      const bool dial = (hero.mode == PM_CAR || hero.mode == PM_BIKE) && hero.veh >= 0 && cars.v[hero.veh].s().cls != VC_BICYCLE;
-      gDash.station = dial ? snd.stationName() : "";
-      gDash.song = dial ? snd.stationStyle() : "";
+      const bool dial = (gSeat->hero.mode == PM_CAR || gSeat->hero.mode == PM_BIKE) && gSeat->hero.veh >= 0 && cars.v[gSeat->hero.veh].s().cls != VC_BICYCLE;
+      gSeat->dash.station = dial ? snd.stationName() : "";
+      gSeat->dash.song = dial ? snd.stationStyle() : "";
     }
-    if (gDash.station != station || gDash.song != song) {
-      bool st = gDash.station != station;
-      station = gDash.station;
-      song = gDash.song;
+    if (gSeat->dash.station != station || gSeat->dash.song != song) {
+      bool st = gSeat->dash.station != station;
+      station = gSeat->dash.station;
+      song = gSeat->dash.song;
       if (!station.empty() && (st || !song.empty())) tuneT = 0;
     }
     tuneT += dt;
@@ -971,11 +971,11 @@ struct Hud {
         float w;
       };
       std::vector<Chip> c;
-      std::string tm = gDash.timer >= 0 ? fmt("%d:%02d", (int)ceilf(gDash.timer) / 60, (int)ceilf(gDash.timer) % 60) : "",
-                  ct = gDash.countMax > 0 ? fmt("%d/%d", gDash.count, gDash.countMax) : fmt("%d", gDash.count);
-      if (!tm.empty()) c.push_back({0, digitW(FN_STEN, 31) * 3 + ink.width(FN_STEN, 31, ":") + (gDash.timer > 599 ? digitW(FN_STEN, 31) : 0) + 26});
-      if (!gDash.countName.empty()) c.push_back({1, ink.width(FN_CAPS, 14, gDash.countName) + 10 + ink.width(FN_STEN, 25, ct) + 28});
-      if (gDash.meter >= 0) c.push_back({2, std::max(130.f, ink.width(FN_CAPS, 12.5f, gDash.meterName)) + 28});
+      std::string tm = gSeat->dash.timer >= 0 ? fmt("%d:%02d", (int)ceilf(gSeat->dash.timer) / 60, (int)ceilf(gSeat->dash.timer) % 60) : "",
+                  ct = gSeat->dash.countMax > 0 ? fmt("%d/%d", gSeat->dash.count, gSeat->dash.countMax) : fmt("%d", gSeat->dash.count);
+      if (!tm.empty()) c.push_back({0, digitW(FN_STEN, 31) * 3 + ink.width(FN_STEN, 31, ":") + (gSeat->dash.timer > 599 ? digitW(FN_STEN, 31) : 0) + 26});
+      if (!gSeat->dash.countName.empty()) c.push_back({1, ink.width(FN_CAPS, 14, gSeat->dash.countName) + 10 + ink.width(FN_STEN, 25, ct) + 28});
+      if (gSeat->dash.meter >= 0) c.push_back({2, std::max(130.f, ink.width(FN_CAPS, 12.5f, gSeat->dash.meterName)) + 28});
       const float room = ink.W - 2 * 362;
       size_t i = 0;
       while (i < c.size()) {
@@ -988,17 +988,17 @@ struct Hud {
           ink.plate(x, y, q.w, 38, .82f, 7);
           take(x, y, q.w, 38);
           if (q.k == 0) {
-            bool hot = gDash.timer < 10.01f;
-            float z = 31 * (hot ? 1 + .12f * (1 - fmodf(gDash.timer, 1.f)) * (gDash.timer > 0) : 1);
+            bool hot = gSeat->dash.timer < 10.01f;
+            float z = 31 * (hot ? 1 + .12f * (1 - fmodf(gSeat->dash.timer, 1.f)) * (gSeat->dash.timer > 0) : 1);
             ink.text(FN_STEN, z, x + q.w * .5f, y + 19.5f, C(hot ? Ink::STOP : 0xffffff), tm, 0);
           }
           if (q.k == 1) {
-            ink.text(FN_CAPS, 14, x + 14, y + 19.5f, C(Ink::CAB), gDash.countName);
+            ink.text(FN_CAPS, 14, x + 14, y + 19.5f, C(Ink::CAB), gSeat->dash.countName);
             ink.text(FN_STEN, 25, x + q.w - 14, y + 19.5f, C(0xffffff), ct, 1);
           }
           if (q.k == 2) {
-            ink.text(FN_CAPS, 12.5f, x + 14, y + 11.5f, C(Ink::CAB), gDash.meterName);
-            segments(x + 14, y + 21.5f, q.w - 28 - 4, 9, gDash.meter, 14, C(gDash.meter < .25f ? Ink::STOP : Ink::GO), C(0x3a3741));
+            ink.text(FN_CAPS, 12.5f, x + 14, y + 11.5f, C(Ink::CAB), gSeat->dash.meterName);
+            segments(x + 14, y + 21.5f, q.w - 28 - 4, 9, gSeat->dash.meter, 14, C(gSeat->dash.meter < .25f ? Ink::STOP : Ink::GO), C(0x3a3741));
           }
           x += q.w + 8;
         }
@@ -1027,7 +1027,7 @@ struct Hud {
       take(X - w * .5f, y, w, 30);
       y += 38;
     }
-    if (wantT < 2.4f && !hero.busted && !hero.dead) {
+    if (wantT < 2.4f && !gSeat->hero.busted && !gSeat->hero.dead) {
       float a = sat(wantT * 8) * sat((2.4f - wantT) * 3);
       bool r = fmodf(t, .36f) < .18f;
       Ink::Dim d(ink, a);
@@ -1049,16 +1049,16 @@ struct Hud {
     return y;
   }
   void title(float dt) {  // MISSION PASSED / $500
-    if (gDash.big.empty()) {
-      gDash.bigT = 0;
+    if (gSeat->dash.big.empty()) {
+      gSeat->dash.bigT = 0;
       return;
     }
-    auto &b = gDash.big.front();
-    float q = gDash.bigT, a = sat(q * 7) * sat((b.dur - q) * 3);
-    gDash.bigT += dt;
+    auto &b = gSeat->dash.big.front();
+    float q = gSeat->dash.bigT, a = sat(q * 7) * sat((b.dur - q) * 3);
+    gSeat->dash.bigT += dt;
     if (q >= b.dur) {
-      gDash.big.pop_front();
-      gDash.bigT = 0;
+      gSeat->dash.big.pop_front();
+      gSeat->dash.bigT = 0;
       return;
     }
     const float X = ink.W * .5f, y = ink.H * .37f, room = ink.W * .82f;
@@ -1087,16 +1087,16 @@ struct Hud {
     take(X - w * .5f, y - 60, w, 170);
   }
   float talk(float yb, float dt) {  // subtitles, from yb upwards; returns the height
-    if (gDash.line.empty()) {
-      gDash.lineT = 0;
+    if (gSeat->dash.line.empty()) {
+      gSeat->dash.lineT = 0;
       return 0;
     }
-    auto &l = gDash.line.front();
-    float q = gDash.lineT, a = sat(q * 9) * sat((l.dur - q) * 7);
-    gDash.lineT += dt;
+    auto &l = gSeat->dash.line.front();
+    float q = gSeat->dash.lineT, a = sat(q * 9) * sat((l.dur - q) * 7);
+    gSeat->dash.lineT += dt;
     if (q >= l.dur) {
-      gDash.line.pop_front();
-      gDash.lineT = 0;
+      gSeat->dash.line.pop_front();
+      gSeat->dash.lineT = 0;
       return 0;
     }
     const float X = ink.W * .5f, z = 22, room = std::min(ink.W - 2 * 240, 760.f), ww = l.who.empty() ? 0 : ink.width(FN_CAPS, z * .92f, l.who + ":") + 9;
@@ -1173,32 +1173,33 @@ struct Hud {
   float lessonT = 0, quiet = 0, wallT = 0;
   std::string heard;
   std::string teach(const Skater &k, const Snap &s, float dt, bool &done) {
-    const bool foot = s.mode == PM_FOOT, wall = foot && !book[L_WALL].done && len(player.hv) < .5f && [] {
+    const bool foot = s.mode == PM_FOOT, wall = foot && !book[L_WALL].done && len(gSeat->player->hv) < .5f && [] {
       Player::Ledge l;
-      return player.findLedge(yawDir(hero.yaw), .7f, 2.35f, l);
+      return gSeat->player->findLedge(yawDir(gSeat->hero.yaw), .7f, 2.35f, l);
     }();
     wallT = wall ? wallT + dt : 0;
-    if (!hero.riding())
+    if (!gSeat->hero.riding())
       heard.clear();
     else if (modeT > 1.5f) {
       if (!heard.empty() && station != heard) book[L_RADIO].done = true;
       heard = station;
     }
-    if (hero.riding()) book[L_CAR].done = true;
-    if (hero.aim > .6f && gun()) book[L_GUN].done = true;
-    if (foot && (player.act == Player::A_CLIMB || player.act == Player::A_FENCE || player.act == Player::A_VAULT)) book[L_WALL].done = true;
+    if (gSeat->hero.riding()) book[L_CAR].done = true;
+    if (gSeat->hero.aim > .6f && gun()) book[L_GUN].done = true;
+    if (foot && (gSeat->player->act == Player::A_CLIMB || gSeat->player->act == Player::A_FENCE ||
+        gSeat->player->act == Player::A_VAULT)) book[L_WALL].done = true;
     if (k.manual) book[L_MANUAL].done = true;
     if (foot && book[L_SWIM].told) book[L_SWIM].done = true;
     const bool on[L_N] = {s.mode == PM_SWIM && modeT > 2.5f,
-                          hero.hp < .45f && !hero.riding(),
-                          hero.stars() > 0 && s.mode == PM_CAR && wantT > 14,
+                          gSeat->hero.hp < .45f && !gSeat->hero.riding(),
+                          gSeat->hero.stars() > 0 && s.mode == PM_CAR && wantT > 14,
                           foot && gun(),
                           wallT > .5f,
-                          foot && modeT > 7 && player.nearVeh < 0,
+                          foot && modeT > 7 && gSeat->player->nearVeh < 0,
                           !heard.empty() && modeT > 7,
                           s.mode == PM_BIKE && modeT > 16,
                           s.mode == PM_BOARD && hint > 3 && modeT > 9,
-                          playT > 75 && gDash.task.empty() && !hero.heat};
+                          playT > 75 && gSeat->dash.task.empty() && !gSeat->hero.heat};
     quiet -= dt;
     done = false;
     if (lesson < 0) {
@@ -1222,6 +1223,20 @@ struct Hud {
     return q.s;
   }
 
+  // ---- the others who play: their names above their heads ----
+  void names(const View &v) {
+    for (int i = 0; i < SEATS; i++) {
+      const ManS &m = gMen.shown[i];
+      if (!m.on || i == gMen.me || gMen.name[i].empty()) continue;
+      const float d = len(m.pos - v.eye);
+      const vec3 top = m.mode == PM_CAR ? m.pos + vec3{0, 1.5f, 0} : m.sk.j[J_HEAD] + vec3{0, .36f, 0};
+      float x, y;
+      if (d > 300 || !project(top + vec3{0, d * .012f, 0}, x, y) || x < 0 || x > ink.W || y < 0) continue;
+      Ink::Fx f = ol(2);
+      f.track = .04f;
+      ink.text(FN_CAPS, clampf(170 / std::max(d, 1.f), 11.5f, 17), x, y, C(MAN_COL[i], sat((300 - d) / 60)), gMen.name[i], 0, f);
+    }
+  }
   // ---- people talking ----
   void bubbles(const Snap &s, const View &v) {
     struct B {
@@ -1308,9 +1323,10 @@ struct Hud {
         return;
       }
     }
+    names(v);
     bubbles(s, v);
-    bool over = hero.dead || hero.busted;
-    Ink::Dim all(ink, over ? sat(1 - hero.deadT * 2.5f) : 1);
+    bool over = gSeat->hero.dead || gSeat->hero.busted;
+    Ink::Dim all(ink, over ? sat(1 - gSeat->hero.deadT * 2.5f) : 1);
     corner(dt);
     dial(s, dt);
     float yc;
@@ -1324,16 +1340,16 @@ struct Hud {
       float y = score(k, s, dt, 24);
       Ink::Dim calm(ink, 1 - helpA);
       y = task(y, dt);
-      const bool wait = !gDash.big.empty() && y > 122;
+      const bool wait = !gSeat->dash.big.empty() && y > 122;
       bool done = false;
       std::string line;
       float left = 1;
       if (wait)
         line.clear();
-      else if (gDash.tipT > 0) {
-        gDash.tipT -= dt;
-        line = gDash.tip;
-        left = gDash.tipT;
+      else if (gSeat->dash.tipT > 0) {
+        gSeat->dash.tipT -= dt;
+        line = gSeat->dash.tip;
+        left = gSeat->dash.tipT;
       } else {
         line = coach(k, s, dt, done);
         if (line.empty() && !over) line = teach(k, s, dt, done);
@@ -1344,7 +1360,7 @@ struct Hud {
         promptOf = k.last.t1;
         prompts++;
       }
-      if (gDash.tipT > 0 && !gDash.tip.compare(0, 3, "Z: ")) hushed = k.last.t1;
+      if (gOnline || (gSeat->dash.tipT > 0 && !gSeat->dash.tip.compare(0, 3, "Z: "))) hushed = k.last.t1;  // no replays while others play
       bool show = k.last.valid && hushed != k.last.t1 && age > .15f && age < (prompts > 6 && k.last.pts < 500 ? 0.f : 9.f) &&
                   (k.st == SK_GROUND || k.st == SK_BAIL) && !over && !wait;
       promptT = damp(promptT, show ? 1.f : 0.f, 10, dt);
@@ -1369,7 +1385,7 @@ struct Hud {
     if (stripA > .02f) {
       Ink::Dim d(ink, stripA);
       std::vector<KeyRow> row = keySheet(g).brief;
-      if (g == GU_FOOT && hero.weapon)
+      if (g == GU_FOOT && gSeat->hero.weapon)
         for (size_t i = 0; i < row.size(); i++)
           if (!strcmp(row[i].d, "Punch")) {
             row[i].d = gun() ? "Fire" : "Swing";
@@ -1385,11 +1401,11 @@ struct Hud {
     {
       Ink::Dim calm(ink, 1 - helpA);
       yb -= talk(yb, dt);
-      int nv = missions.pull >= 0 && missions.reach(missions.pull) ? missions.pull : player.nearVeh;
+      int nv = missions.reach(missions.wantedCar()) ? missions.wantedCar() : gSeat->player->nearVeh;
       bool ride = nv >= 0 && nv < VEH_MAX && cars.v[nv].on && (s.mode == PM_FOOT || s.mode == PM_BOARD || s.mode == PM_SWIM) && !over;
       if (ride) {
         rideName = cars.v[nv].s().name;
-        stealing = cars.v[nv].driver > 0;
+        stealing = isOther(cars.v[nv].driver);
       }
       rideA = damp(rideA, ride ? 1.f : 0.f, 12, dt);
       if (rideA > .02f) {
@@ -1404,7 +1420,7 @@ struct Hud {
       }
       around(k, s);
       combo(k, yb - 4, dt);
-      if (gDash.big.empty()) banner(k, yc + 14);
+      if (gSeat->dash.big.empty()) banner(k, yc + 14);
       title(dt);
     }
     sheet(g, helpA);
@@ -1416,12 +1432,12 @@ struct Hud {
   }
   // Knocked out or arrested: over everything, the black included.
   void ending() {
-    if (!(hero.dead || hero.busted)) return;
-    const float q = hero.deadT, X = ink.W * .5f, y = ink.H * .245f, a = sat((q - .35f) * 6) * sat((3.85f - q) * 5);
+    if (!(gSeat->hero.dead || gSeat->hero.busted)) return;
+    const float q = gSeat->hero.deadT, X = ink.W * .5f, y = ink.H * .245f, a = sat((q - .35f) * 6) * sat((3.85f - q) * 5);
     if (a < .01f) return;
     Ink::Dim d(ink, a);
     float z = 138 * lerp(1.5f, 1, smooth(.35f, .55f, q)) * (1 + .02f * q);
-    if (hero.busted) {
+    if (gSeat->hero.busted) {
       bool r = fmodf(q, .5f) < .25f;
       float w = ink.width(FN_STEN, 138, "BUSTED");
       ink.box(0, y - 74, ink.W, 148, 0, C(Ink::NIGHT, .72f));
@@ -1441,7 +1457,7 @@ struct Hud {
       f.wear = 2.2f;
       ink.text(FN_STEN, z, X, y, C(Ink::PAPER), "WIPED OUT", 0, f);
     }
-    const auto &r = player.refuge(hero.p, hero.busted);
+    const auto &r = gSeat->player->refuge(gSeat->hero.p, gSeat->hero.busted);
     std::string n = std::string("NEXT STOP:  ") + r.name;
     float b = sat((q - 1.1f) * 4);
     ink.text(FN_CAPS, 22, X, y + 128, C(Ink::PAPER, b), n, 0, ol(2.4f));

@@ -8,7 +8,7 @@ struct Audio : Mixer {
     vec3 p;
     float vol = 0, pan = 0, pitch = 1;
     int16_t sfx = 0;
-    int8_t where = 0;
+    int8_t where = 0, who = 0;
   };
   enum { NOTES = 2048 };  // AT_SCREEN: menus and money, no place in the world and not part of a replay
   std::vector<Note> note = std::vector<Note>(NOTES);
@@ -22,19 +22,20 @@ struct Audio : Mixer {
   // Sounds the player makes himself, or that belong to the screen. Volume 1 is loud.
   void play(int sfx, float vol = 1, float pan = 0, float pitch = 1) {
     bool ui = sfx == SX_BANK || sfx == SX_CASH || sfx == SX_STAR || sfx == SX_TAPE || (sfx >= SX_PAGER && sfx <= SX_CHECKPOINT);
-    jot({gTime, hero.p, vol, pan, pitch, (int16_t)sfx, (int8_t)(ui ? AT_SCREEN : AT_HERO)});
+    jot({gTime, gSeat->hero.p, vol, pan, pitch, (int16_t)sfx, (int8_t)(ui ? AT_SCREEN : AT_HERO), (int8_t)gSeat->no()});
   }
   // Sounds that happen somewhere. vol is how loud it is from a few steps away; distance, direction, walls and the time sound takes to arrive are worked out
   // here.
   void at(int sfx, vec3 p, float vol = 1, float pitch = 1) {
-    if (vol > .01f && dot(p - hero.p, p - hero.p) < 700 * 700) jot({gTime, p, vol, 0, pitch, (int16_t)sfx, AT_PLACE});
+    if (vol > .01f && (dot(p - gSeat->hero.p, p - gSeat->hero.p) < 700 * 700 || (gTaken > 1 && fromSeats(p) < 700)))
+      jot({gTime, p, vol, 0, pitch, (int16_t)sfx, AT_PLACE});
   }
   // A footfall at speed v on a kind of ground.
   void step(int surf, bool wet, float v) { play(stepSfx(surf, wet), .21f + .045f * v, 0, .94f + .012f * v); }
   static int stepSfx(int surf, bool wet) {
     return wet ? SX_STEP_WET : surf == SF_METAL ? SX_STEP_METAL : surf == SF_WOOD ? SX_STEP_WOOD : surf == SF_GRASS || surf == SF_DIRT ? SX_STEP_SOFT : SX_STEP;
   }
-  void jot(const Note &q) { note[notes++ % NOTES] = q; }
+  void jot(const Note &q) { note[notes++ % NOTES] = q; }  // who: the seat of the player it belongs to
   void push(const Ev &e) {
     uint32_t h = head.load(std::memory_order_relaxed);
     if (h - tail.load(std::memory_order_acquire) >= QN) return;
@@ -52,7 +53,7 @@ struct Audio : Mixer {
   }
   // The B key: the next station at the wheel, the tape on or off anywhere else.
   void button() {
-    if (hero.riding() && hero.veh >= 0 && cars.v[hero.veh].s().cls != VC_BICYCLE) {
+    if (gSeat->hero.riding() && gSeat->hero.veh >= 0 && cars.v[gSeat->hero.veh].s().cls != VC_BICYCLE) {
       tune((station + 1) % ST_N);
       play(SX_CLICK, .25f, 0, 1.3f);
     } else
@@ -146,47 +147,16 @@ struct Audio : Mixer {
     crew.clear();
   }
   void render(float *L, float *Rr, int n) {
-    while (!unit && !settled()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    while (!out.on() && !settled()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
     Mixer::render(L, Rr, n);
   }  // offline: waits for the sounds to be made
-  static OSStatus cb(void *self, AudioUnitRenderActionFlags *, const AudioTimeStamp *, UInt32, UInt32 n, AudioBufferList *io) {
-    if (io->mNumberBuffers < 2) {
-      for (UInt32 i = 0; i < io->mNumberBuffers; i++) memset(io->mBuffers[i].mData, 0, io->mBuffers[i].mDataByteSize);
-      return noErr;
-    }
-    ((Audio *)self)->Mixer::render((float *)io->mBuffers[0].mData, (float *)io->mBuffers[1].mData, (int)n);
-    return noErr;
-  }
-  // Tells an output unit where the samples come from and what they look like. The unit converts them to whatever the device runs at, also when the player plugs
-  // in something else.
-  bool wire(AudioUnit u) {
-    AURenderCallbackStruct rc = {cb, this};
-    AudioStreamBasicDescription f = {
-        SR, kAudioFormatLinearPCM, (UInt32)kAudioFormatFlagsNativeFloatPacked | (UInt32)kAudioFormatFlagIsNonInterleaved, 4, 1, 4, 2, 32, 0};
-    return !AudioUnitSetProperty(u, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0, &rc, sizeof rc) &&
-           !AudioUnitSetProperty(u, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &f, sizeof f);
-  }
   void start() {
     prepare();
     radio.start((double)(time(nullptr) % 90000));
-    AudioComponentDescription d = {kAudioUnitType_Output, kAudioUnitSubType_DefaultOutput, kAudioUnitManufacturer_Apple, 0, 0};
-    AudioComponent c = AudioComponentFindNext(nullptr, &d);
-    if (!c || AudioComponentInstanceNew(c, &unit)) {
-      unit = nullptr;
-      return;
-    }
-    if (!wire(unit) || AudioUnitInitialize(unit) || AudioOutputUnitStart(unit)) {
-      AudioComponentInstanceDispose(unit);
-      unit = nullptr;
-    }
+    out.start(SR, [](void *self, float *L, float *Rr, int n) { ((Audio *)self)->Mixer::render(L, Rr, n); }, this);
   }
   void stop() {
-    if (unit) {
-      AudioOutputUnitStop(unit);
-      AudioUnitUninitialize(unit);
-      AudioComponentInstanceDispose(unit);
-      unit = nullptr;
-    }
+    out.stop();
     job = SX_N + 3;
     join();
     radio.stop();

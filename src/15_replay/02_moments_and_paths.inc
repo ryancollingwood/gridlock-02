@@ -13,10 +13,10 @@ static Moment lastSeconds() {
   const long b = recd.count - 2, a = std::max(recd.oldest() + 40, b - 780);
   if (b - a < 200 || len(recd.head(b).pos - recd.head(a).pos) < 9) return m;
   m.id = -(int)(b / 240) - 2;
-  m.title = hero.riding() ? VEH[cars.v[hero.veh].kind].name : hero.mode == PM_BOARD ? "ROLLING" : "ON FOOT";
+  m.title = gSeat->hero.riding() ? VEH[cars.v[gSeat->hero.veh].kind].name : gSeat->hero.mode == PM_BOARD ? "ROLLING" : "ON FOOT";
   m.tag = "LAST 6 SECONDS";
   m.t1 = b;
-  m.beat.push_back({BT_RIDE, a, (a + b) / 2, b, 0, hero.p, -1, -1});
+  m.beat.push_back({BT_RIDE, a, (a + b) / 2, b, 0, gSeat->hero.p, -1, -1});
   return m;
 }
 

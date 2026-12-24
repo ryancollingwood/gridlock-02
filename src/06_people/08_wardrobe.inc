@@ -320,3 +320,24 @@ static Look skaterLook() {
   l.beard = 3;
   return l;
 }
+// The first player is the skater himself; the others have clothes and colours by which they are told apart.
+static const unsigned MAN_COL[8] = {0x4ac8d8, 0xffb020, 0xff5a8a, 0x7af08a, 0xb48aff, 0xff7a3a, 0xf4f0e0, 0x5a9aff};
+static Look playerLook(int seat) {
+  Look l = skaterLook();
+  if (!seat) return l;
+  static const unsigned skin[] = {0xb67f5a, 0x8a5a3a, 0xe0b090, 0x6a4228, 0xd09a70, 0xc08a62, 0x9a6a48, 0xe8bc9c},
+                        pants[] = {0x33456a, 0x2a2a2e, 0x6a6048, 0x24324a, 0x4a4a50, 0x5a3a2a, 0x2e4a3a, 0x3a3a5a},
+                        hair[] = {0x2c1c12, 0x14100e, 0xc89a4a, 0x1a1210, 0x7a3a1a, 0x3a2a1a, 0x9a9a94, 0x4a2a1a};
+  static const int hat[] = {1, 0, 2, 1, 0, 2, 3, 0}, top[] = {0, 1, 0, 6, 1, 2, 0, 1};
+  seat &= 7;
+  l.skin = rgb(skin[seat]);
+  l.top = rgb(MAN_COL[seat]) * .72f;
+  l.pants = rgb(pants[seat]);
+  l.hair = rgb(hair[seat]);
+  l.hat = rgb(MAN_COL[(seat + 3) & 7]) * .7f;
+  l.hatT = hat[seat];
+  l.topT = top[seat];
+  l.hairT = seat % 3;
+  l.beard = seat % 2 ? 0 : 3;
+  return l;
+}

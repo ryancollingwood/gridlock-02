@@ -44,7 +44,7 @@
     const float hf = std::max(hi, 3.9f);
     for (float h = .30f; h <= hf + .15f; h += .15f) {
       int s, c;
-      float q = cast(hero.p + vec3{0, h, 0}, d, reach, &s, &c);
+      float q = cast(gSeat->hero.p + vec3{0, h, 0}, d, reach, &s, &c);
       if (s < 0 && c < 0) {
         if (t < 1e8f) break;
         continue;
@@ -56,16 +56,16 @@
       car = c;
     }
     if (t > 1e8f) return false;
-    vec3 e = hero.p + d * (t + .03f);
+    vec3 e = gSeat->hero.p + d * (t + .03f);
     if (car >= 0)
-      top = carsGround(e, hero.p.y + hi + .05f, nullptr);
+      top = carsGround(e, gSeat->hero.p.y + hi + .05f, nullptr);
     else {
       const Solid &s = W.sol[sol];
       float u, v;
       s.local(e.x, e.z, u, v, .1f);
       top = s.top(clampf(u, -s.hx, s.hx));
     }
-    o.h = top - hero.p.y;
+    o.h = top - gSeat->hero.p.y;
     if (o.h < .42f || o.h > (fence(sol) ? hf : hi) + .05f) return false;
     o.car = car;
     o.edge = {e.x, top, e.z};
@@ -73,7 +73,8 @@
     vec3 rt{-d.z, 0, d.x};
     float y = std::min(o.h - .06f, 1.f);
     int s0, c0;
-    float a = cast(hero.p + vec3{0, y, 0} + rt * .12f, d, reach + .6f, &s0, &c0), b = cast(hero.p + vec3{0, y, 0} - rt * .12f, d, reach + .6f, &s0, &c0);
+    float a = cast(gSeat->hero.p + vec3{0, y, 0} + rt * .12f, d, reach + .6f, &s0, &c0), b = cast(gSeat->hero.p + vec3{0, y, 0} - rt * .12f, d, reach + .6f,
+        &s0, &c0);
     if (fabsf(a - b) < .24f) o.n = norm(-d * 1.f - rt * ((a - b) / .24f) * -1.f);  // square on to the wall
     vec3 q = o.edge - o.n * .18f, z;
     q.y = top;
@@ -93,7 +94,7 @@
     if (o.over) {
       o.land = o.edge - o.n * (thick + .40f);
       gy = floorAt(o.land, top + .1f);
-      if (gy < hero.p.y - 5 && waterY(o.land.x, o.land.z) < gy) return false;
+      if (gy < gSeat->hero.p.y - 5 && waterY(o.land.x, o.land.z) < gy) return false;
       o.land.y = gy;
       if (!roomAt({o.land.x, std::max(gy, top - .9f), o.land.z}) || (car >= 0 && !roomAt(o.land))) {
         if (thick < .5f) return false;
@@ -119,15 +120,15 @@
   }
   void startClimb(const Ledge &l) {
     lg = l;
-    climb0 = hero.p;
-    hero.yaw = atan2f(-l.n.z, -l.n.x);
+    climb0 = gSeat->hero.p;
+    gSeat->hero.yaw = atan2f(-l.n.z, -l.n.x);
     if (l.car >= 0) {
       const Vehicle &c = cars.v[l.car];
       lg.edge = c.local(l.edge);
       lg.land = c.local(l.land);
       climb0 = c.local(climb0);
     }
-    float v = len(flat(hero.v));
+    float v = len(flat(gSeat->hero.v));
     vy = 0;
     ground = false;
     plat = -1;
@@ -137,7 +138,7 @@
       go(A_FENCE, .75f + .28f * l.h + (l.h > TALL ? .35f : 0), .12f);
     else
       go(A_CLIMB, .46f + .29f * l.h + (l.h > TALL ? .3f : 0), .12f);
-    hv = yawDir(hero.yaw) * std::max(2.2f, std::min(v, 5.f));
+    hv = yawDir(gSeat->hero.yaw) * std::max(2.2f, std::min(v, 5.f));
     snd.play(SX_CURB, .3f);
   }
   void climbing(float dt) {
@@ -180,17 +181,17 @@
         p.y = lerp(lerp(h.y, top - .72f, smooth(.18f, .56f, u)), std::max(l.y, top - 1.05f), smooth(.72f, 1, u));
       }
     }
-    hero.v = (p - hero.p) / dt;
-    hero.p = p;
+    gSeat->hero.v = (p - gSeat->hero.p) / dt;
+    gSeat->hero.p = p;
     actT += dt;
     if (u >= 1) {
       Act was = act;
       ground = false;
       vy = 0;
-      airTop = hero.p.y;
-      float g = floorAt(hero.p, hero.p.y + .3f);
-      if (g > hero.p.y - .12f) {
-        hero.p.y = g;
+      airTop = gSeat->hero.p.y;
+      float g = floorAt(gSeat->hero.p, gSeat->hero.p.y + .3f);
+      if (g > gSeat->hero.p.y - .12f) {
+        gSeat->hero.p.y = g;
         ground = true;
         go(A_MOVE, 0, .14f);
         if (was != A_VAULT) hv *= .3f;

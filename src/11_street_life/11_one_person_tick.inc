@@ -50,7 +50,7 @@
       if (r.chance(.5f)) speak(n, l ? *l : L_FLEE);
       if (r.chance(.3f)) shout(n, .35f);
     }
-    if (slot_ && (tick + i) % 12 == 0 && d < 14 && hero.aim > .3f && up(n) && !upset(n) && hero.weapon >= WP_PISTOL && !hero.dead &&
+    if (slot_ && (tick + i) % 12 == 0 && d < 14 && gSeat->hero.aim > .3f && up(n) && !upset(n) && gSeat->hero.weapon >= WP_PISTOL && !gSeat->hero.dead &&
         W.clear(n.p + vec3{0, 1.5f, 0}, me + vec3{0, 1.3f, 0})) {
       if (aimedAt(n) && n.guts > .24f && d < 11) {
         if (n.mode == M_SIT) unseat(n);
@@ -170,7 +170,7 @@
         }
         turnTo = speed < .3f;
         arm = 1;
-        if (n.fan && d < 26 && hero.veh < 0 && (spd > 1 || d < 7)) face = toYaw(-to);
+        if (n.fan && d < 26 && gSeat->hero.veh < 0 && (spd > 1 || d < 7)) face = toYaw(-to);
         if (excited) {
           face = toYaw(-to);
           arm = 0;
@@ -210,7 +210,7 @@
             break;
           case AC_VEND:
             n.hold = HD_TONGS;
-            if (d < 3 && hero.veh < 0) look(n, me, .3f);
+            if (d < 3 && gSeat->hero.veh < 0) look(n, me, .3f);
             break;
           case AC_NOD:
             n.hold = HD_NOD;
@@ -230,7 +230,7 @@
             talk = 1;
             break;
           case AC_WATCH:
-            if (n.fan || hero.mode == PM_BOARD) {
+            if (n.fan || gSeat->hero.mode == PM_BOARD) {
               n.hold = n.guts > .5f ? HD_FOLD : HD_NONE;
               if (d < 30) look(n, me + vec3{0, 1, 0}, .3f);
             }
@@ -303,7 +303,7 @@
         turnTo = true;
         face = toYaw(-to);
         look(n, me + vec3{0, 1.4f, 0}, .3f);
-        bool still = aimedAt(n) && !hero.dead;
+        bool still = aimedAt(n) && !gSeat->hero.dead;
         if (still) n.fuss = std::max(n.fuss, n.t + .7f);
         if (n.t > n.fuss) flee(i, me, 10);
         break;
@@ -350,7 +350,7 @@
         break;
       case M_CHASE: {
         const Vehicle &c = cars.v[std::max(0, n.car)];
-        bool mine = c.on && hero.veh == n.car;
+        bool mine = c.on && gSeat->hero.veh == n.car;
         vec3 g = c.p - c.right() * (c.s().half.z + .45f) * sgn(-dot(n.p - c.p, c.right()));
         n.goal = g;
         float D = len(flat(g - n.p));
@@ -360,7 +360,7 @@
           speak(n, robbed(n.car));
           shout(n, .35f);
         }
-        if (mine && D < .75f && len(c.v) < 2.2f && hero.mode == PM_CAR && n.t > .6f) {
+        if (mine && D < .75f && len(c.v) < 2.2f && gSeat->hero.mode == PM_CAR && n.t > .6f) {
           gEvents.push(EV_JACK, n.p, 0, n.car, DR_CIVIL);
           speak(n, L_YANK, true);
           shout(n, .5f);
@@ -389,7 +389,7 @@
       }
       case M_FIGHT: {  // his turn: circle in, and swing when there is somebody to hit
         static const float LEN[] = {.42f, .5f, .6f, .7f}, AT[] = {.10f, .15f, .21f, .24f};
-        bool on = hero.mode == PM_FOOT || hero.mode == PM_BOARD;
+        bool on = gSeat->hero.mode == PM_FOOT || gSeat->hero.mode == PM_BOARD;
         n.goal = me;
         look(n, me + vec3{0, 1.5f, 0}, .3f);
         int k = (int)n.b;
@@ -400,7 +400,7 @@
           n.a += dt;
           if (a0 < AT[k] && n.a >= AT[k] && on && d < 1.25f && fabsf(dy) < 1) {
             float f = k == 3 ? 4.2f : k == 2 ? 3 : 1.4f;
-            gEvents.push(EV_PUNCH, me + vec3{0, 1.35f, 0} + norm(to) * .15f, f, PED_HERO, DR_CIVIL);
+            gEvents.push(EV_PUNCH, me + vec3{0, 1.35f, 0} + norm(to) * .15f, f, gSeat->ped(), DR_CIVIL);
             noiseAt(SX_PUNCH, me, .6f, r.r(.9f, 1.1f));
           }
           if (n.a > LEN[k] + .1f) {
@@ -413,7 +413,7 @@
           n.a = 0;
           n.b = (float)(r.chance(.12f) ? 3 : r.i(3));
         }
-        if (n.t > n.fuss || d > 24 || hero.dead || (hero.veh >= 0 && d > 3)) {
+        if (n.t > n.fuss || d > 24 || gSeat->hero.dead || (gSeat->hero.veh >= 0 && d > 3)) {
           speak(n, L_ANGRY);
           resume(n);
         }
@@ -425,8 +425,10 @@
 
     // ---- the player close by: a near miss gets a sidestep, contact a stumble
     const vec3 sd = spd > .1f ? flat(mv) / spd : vec3{1, 0, 0};
-    const bool level = fabsf(dy) < 1.35f && hero.veh < 0 && hero.mode != PM_RAGDOLL && !hero.dead, fast = hero.mode == PM_BOARD || spd > 4;
-    if (n.mode == M_SIT && hero.mode == PM_BOARD && spd > 2.4f && d < 13 && n.site >= 0 && (sites[n.site].kind == ST_LEDGE || sites[n.site].kind == ST_SEAT)) {
+    const bool level = fabsf(dy) < 1.35f && gSeat->hero.veh < 0 && gSeat->hero.mode != PM_RAGDOLL &&
+        !gSeat->hero.dead, fast = gSeat->hero.mode == PM_BOARD || spd > 4;
+    if (n.mode == M_SIT && gSeat->hero.mode == PM_BOARD && spd > 2.4f && d < 13 && n.site >= 0 &&
+        (sites[n.site].kind == ST_LEDGE || sites[n.site].kind == ST_SEAT)) {
       float ah = dot(to, sd);
       if (ah > 0 && ah < spd * 1.25f + 1 && len(to - sd * ah) < 1.1f) {
         n.slide = yawDir(n.yaw) * 3.6f;
@@ -463,8 +465,8 @@
         }
       }
     }
-    if (!bailed && level && n.stun <= 0 && d < .47f && spd > (hero.mode == PM_BOARD ? 1.1f : 3.4f) && n.mode != M_FIGHT && dy > -1.2f &&
-        (n.mode != M_SIT || hero.mode == PM_BOARD)) {
+    if (!bailed && level && n.stun <= 0 && d < .47f && spd > (gSeat->hero.mode == PM_BOARD ? 1.1f : 3.4f) && n.mode != M_FIGHT && dy > -1.2f &&
+        (n.mode != M_SIT || gSeat->hero.mode == PM_BOARD)) {
       hit_ = true;
       n.stun = 1.4f;
       n.cool = 2.2f;
@@ -550,7 +552,7 @@
     float gz = 0;
     vec3 look_ = n.eye;
     bool eye = n.eyeT > 0;
-    if (!eye && d < (n.fan ? 26.f : 7.f) && fabsf(dy) < 6 && ((hero.mode == PM_BOARD && spd > 2) || n.fan || bailed || n.cool > 0)) {
+    if (!eye && d < (n.fan ? 26.f : 7.f) && fabsf(dy) < 6 && ((gSeat->hero.mode == PM_BOARD && spd > 2) || n.fan || bailed || n.cool > 0)) {
       eye = true;
       look_ = me;
     }

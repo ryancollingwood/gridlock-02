@@ -134,7 +134,7 @@
     for (int k = 0; k < NPC_N && np < 12; k++)
       if (k != i && npc[k].on && k != n.mate && fabsf(npc[k].p.x - n.p.x) < 3.6f && fabsf(npc[k].p.z - n.p.z) < 3.6f && fabsf(npc[k].p.y - y) < 1.4f)
         per[np++] = &npc[k];
-    me_ = len(me - n.p) < 4 && spd < 3 && hero.veh < 0;
+    me_ = len(me - n.p) < 4 && spd < 3 && gSeat->hero.veh < 0;
     const auto *l = n.link >= 0 && keep ? &at(n.link) : nullptr;
     const bool edge = !l || l->kind == WalkNet::PLAZA || l->kind == WalkNet::PIER || l->kind == WalkNet::DECK || l->kind == WalkNet::PATH;
     float bc = 1e9f, bf = 0;

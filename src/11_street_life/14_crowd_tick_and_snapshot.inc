@@ -1,5 +1,12 @@
-  // One tick of everybody. Returns the slot of someone the player ran into, or -1.
-  int step(float dt, vec3 sp, vec3 sv, bool bailed) {
+  // One tick of everybody.
+  void step(float dt) {
+    for (int &i : ranInto) i = -1;
+    if (gTaken > 1) {
+      stepAll(dt);
+      return;
+    }
+    const vec3 sp = gSeat->hero.p, sv = gSeat->hero.v;
+    const bool bailed = fell[0];
     tick++;
     float jump = len(sp - me);
     me = sp;
@@ -18,12 +25,10 @@
     hushT -= dt;
     fightT -= dt;
     chatter();
-    int hit = -1;
     for (int i = 0; i < NPC_N; i++)
-      if (npc[i].on && person(i, dt, bailed)) hit = i;
+      if (npc[i].on && person(i, dt, bailed)) ranInto[0] = i;
     apart(dt);
     flock(dt);
-    return hit;
   }
   void write(Snap &s) const {
     for (int i = 0; i < NPC_N; i++) {

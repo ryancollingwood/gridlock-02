@@ -127,26 +127,26 @@ void Missions::taxi(float dt) {
   }
   num[7] = 0;
   nurse(.6f);
-  if (gKeys.act && t > .5f) {
-    gKeys.act = false;
+  if (gSeat->keys.act && t > .5f) {
+    gSeat->keys.act = false;
     quit("END OF SHIFT");
     return;
   }
-  gDash.countName = "FARES";
-  gDash.count = streak;
-  gDash.countMax = 0;
+  gSeat->dash.countName = "FARES";
+  gSeat->dash.count = streak;
+  gSeat->dash.countMax = 0;
   CastMember &a = act[0];
   c->lights = st == 0 ? c->lights | VL_TAXI : c->lights & ~VL_TAXI;
   if (st == 0) {  // of eight people at the kerb the one he gets to with the shortest drive: streets are one way
-    if (total < dt * 1.5f) gDash.say("ON DUTY", "Nobody in this town ever tickets a cab", 0xffc020, 3);
+    if (total < dt * 1.5f) gSeat->dash.say("ON DUTY", "Nobody in this town ever tickets a cab", 0xffc020, 3);
     if (fresh || (!a.on && fmodf(t, 1) < dt)) {
       vec3 p{0, -1e6f, 0};
       float way = 1e9f;
       for (int k = 0; k < 8; k++) {
-        const vec3 q = kerb(hero.p, 45, 125);
+        const vec3 q = kerb(gSeat->hero.p, 45, 125);
         if (q.y < -1e5f) continue;
         float l = 0;
-        const auto w = gMap.route(hero.p, q, c->fwd());
+        const auto w = gMap.route(gSeat->hero.p, q, c->fwd());
         for (size_t i = 1; i < w.size(); i++) l += len(w[i] - w[i - 1]);
         if (l < way) {
           way = l;
@@ -155,20 +155,20 @@ void Missions::taxi(float dt) {
       }
       if (p.y > -1e5f) {
         a.put(C_FARE, p, 0, r.next());
-        a.face = atan2f(hero.p.z - p.z, hero.p.x - p.x);
+        a.face = atan2f(gSeat->hero.p.z - p.z, gSeat->hero.p.x - p.x);
       }
     }
     if (!a.on) {
       noGoal("Looking for a fare... keep driving");
       return;
     }
-    float d = len(flat(a.p - hero.p));
+    float d = len(flat(a.p - gSeat->hero.p));
     if (d > 260) {
       a.on = false;
       return;
     }
     goal(a.home, "Pick up the fare. E: end the shift", 2);
-    if (d < 9 && len(hero.v) < 1.2f) {
+    if (d < 9 && len(gSeat->hero.v) < 1.2f) {
       a.walk(c->at({-.4f, 0, c->local(a.p).z > 0 ? 1.5f : -1.5f}), 2.4f);
       if (d < 2.6f) {
         a.on = false;
@@ -182,8 +182,8 @@ void Missions::taxi(float dt) {
       for (int k = 0; k < 200; k++) {
         const Lane &q = gMap.lane[r.i((int)gMap.lane.size())];
         vec3 p = q.p[q.p.size() / 2];
-        float d = len(flat(p - hero.p));
-        bool nj = p.x < -900, here = hero.p.x < -900;
+        float d = len(flat(p - gSeat->hero.p));
+        bool nj = p.x < -900, here = gSeat->hero.p.x < -900;
         if (q.link || q.len < 40 || d < 260 || d > 800 || nj != here || (p.x > -900 && p.x < -450 && !melbourne())) continue;
         l = &q;
         mark[0] = p;
@@ -192,38 +192,38 @@ void Missions::taxi(float dt) {
       if (!l) mark[0] = gMap.node[r.i((int)gMap.node.size())].p;
       mark[0].y += .5f;
       where = std::string(gMap.nameAt(mark[0])) + ", " + districtName(districtAt(mark[0]));
-      const float d = len(flat(mark[0] - hero.p));
+      const float d = len(flat(mark[0] - gSeat->hero.p));
       float way = 0;
-      const auto w = gMap.route(hero.p, mark[0], c->fwd());
+      const auto w = gMap.route(gSeat->hero.p, mark[0], c->fwd());
       for (size_t i = 1; i < w.size(); i++) way += len(w[i] - w[i - 1]);
       num[0] = std::max(d * 1.25f, way) / 7 + 40;
       num[1] = 8 + d * .045f;
       num[2] = c->health;
-      gDash.talk("FARE", where + ". " + chat[r.i(12)]);
+      gSeat->dash.talk("FARE", where + ". " + chat[r.i(12)]);
     }
     num[0] -= dt;
-    gDash.timer = std::max(0.f, num[0]);
+    gSeat->dash.timer = std::max(0.f, num[0]);
     goal(mark[0], "Drive to " + where, 3);
     if (num[2] - c->health > .06f) {
       num[2] = c->health;
       num[1] *= .85f;
       static const char *ow[] = {"HEY! My spine!", "That was a mailbox! With MAIL in it!", "I'm deducting that!"};
-      gDash.talk("FARE", ow[r.i(3)]);
+      gSeat->dash.talk("FARE", ow[r.i(3)]);
     }
     if (num[0] <= 0) {
-      gDash.talk("FARE", "I could have WALKED. I'm getting out. Here's nothing.");
-      a.put(C_FARE, hero.p + c->right() * 2 + vec3{0, .4f, 0}, c->yaw(), 1);
+      gSeat->dash.talk("FARE", "I could have WALKED. I'm getting out. Here's nothing.");
+      a.put(C_FARE, gSeat->hero.p + c->right() * 2 + vec3{0, .4f, 0}, c->yaw(), 1);
       a.walk(a.p + c->right() * 14, 1.6f, true);
       streak = 0;
       next(2);
       return;
     }
-    if (st == 1 && at(mark[0], 7) && len(hero.v) < 1.2f) {
+    if (st == 1 && at(mark[0], 7) && len(gSeat->hero.v) < 1.2f) {
       streak++;
       long d = (long)(num[1] * (1 + .15f * std::min(streak, 10)) + num[0] * .6f);
       shift += d;
       places.pay(d, streak > 1 ? fmt("%d fares in a row", streak).c_str() : "Keep the change");
-      a.put(C_FARE, hero.p + c->right() * 2.1f + vec3{0, .4f, 0}, c->yaw(), r.next());
+      a.put(C_FARE, gSeat->hero.p + c->right() * 2.1f + vec3{0, .4f, 0}, c->yaw(), r.next());
       a.walk(a.p + c->right() * 16, 1.6f, true);
       snd.play(SX_DOOR);
       next(2);
@@ -254,8 +254,8 @@ void Missions::vigil(float dt) {
     return;
   }
   num[7] = 0;
-  if (gKeys.act && t > .5f) {
-    gKeys.act = false;
+  if (gSeat->keys.act && t > .5f) {
+    gSeat->keys.act = false;
     quit("BADGE RETURNED");
     return;
   }
@@ -266,12 +266,12 @@ void Missions::vigil(float dt) {
     }
     if (fmodf(t, .5f) < dt) {
       static std::vector<int> ln;
-      gMap.around(hero.p, 170, ln);
+      gMap.around(gSeat->hero.p, 170, ln);
       for (int k = 0; k < 30 && !ln.empty(); k++) {
         int l = ln[r.i((int)ln.size())];
         if (gMap.lane[l].link || gMap.lane[l].len < 30) continue;
         vec3 d, p = gMap.at(l, gMap.lane[l].len * .5f, &d);
-        float D = len(p - hero.p);
+        float D = len(p - gSeat->hero.p);
         if (D < 60 || D > 135 || cars.nearest(p, 6) >= 0) continue;
         static const int kd[] = {VK_SEDAN, VK_COMPACT, VK_MUSCLE, VK_VAN, VK_SUV, VK_SPORT};
         if (Vehicle *q = need(0, kd[r.i(6)], p + vec3{0, .5f, 0}, atan2f(d.z, d.x))) {
@@ -280,7 +280,7 @@ void Missions::vigil(float dt) {
           q->engine = true;
           num[0] = 100;
           drv[0] = Driver();
-          gDash.talk("DISPATCH", std::string(who[r.i(8)]) + ", " + gMap.nameAt(p) + ". Stop the car.");
+          gSeat->dash.talk("DISPATCH", std::string(who[r.i(8)]) + ", " + gMap.nameAt(p) + ". Stop the car.");
           next();
           break;
         }
@@ -290,10 +290,10 @@ void Missions::vigil(float dt) {
   } else if (st == 1) {
     Vehicle *q = veh(0);
     num[0] -= dt;
-    gDash.timer = std::max(0.f, num[0]);
-    gDash.countName = "ARRESTS";
-    gDash.count = streak;
-    gDash.countMax = 0;
+    gSeat->dash.timer = std::max(0.f, num[0]);
+    gSeat->dash.countName = "ARRESTS";
+    gSeat->dash.count = streak;
+    gSeat->dash.countMax = 0;
     if (!q) {
       next(0);
       return;
@@ -314,7 +314,7 @@ void Missions::vigil(float dt) {
       next(2);
       return;
     }
-    vec3 fw = flat(q->p - hero.p);
+    vec3 fw = flat(q->p - gSeat->hero.p);
     if (fmodf(t, 5) < dt || near2(mark[0], q->p, 30)) {
       float bs = -1e9f;
       for (auto &n : gMap.node) {
@@ -329,10 +329,10 @@ void Missions::vigil(float dt) {
     }
     drv[0].drive(*q, mark[0], {0, 0, 0}, (14.f + std::min(level, 8) * .8f) * (len(fw) > 110 ? .55f : 1.f), true, dt);
     goal(q->p, "Ram the suspect's car, or box it in. E: hand in the badge", 1.5f);
-    gDash.meter = sat((q->health - .5f) * 2);
-    gDash.meterName = "SUSPECT";
+    gSeat->dash.meter = sat((q->health - .5f) * 2);
+    gSeat->dash.meterName = "SUSPECT";
     if (num[0] <= 0) {
-      gDash.talk("DISPATCH", "Lost him. He just called in to say thanks.");
+      gSeat->dash.talk("DISPATCH", "Lost him. He just called in to say thanks.");
       streak = 0;
       level = 0;
       q->mission = false;
@@ -361,9 +361,9 @@ void Missions::street(float dt) {
         c->p = p;
         c->q = qaxis({0, 1, 0}, -d.yaw);
         c->v = c->w = {0, 0, 0};
-        gViewer.turn(d.yaw);
+        gSeat->viewer.turn(d.yaw);
       }
-      traffic.last.x += 1e6f;
+      traffic.restart();
       raceStart(d.gate, d.laps, 12);
       for (int i = 1; i < 4; i++) raceFoe(i, d.top + i * .5f);
       next();
@@ -386,7 +386,7 @@ void Missions::street(float dt) {
       raced |= 1u << cnt;
       long p = first ? d.purse : d.purse / 3;
       places.pay(p);
-      gDash.say("FIRST PLACE", std::string(d.name) + "  $" + commas(p) + fmt("  in %d:%02d", (int)race.t / 60, (int)race.t % 60), 0xffc020, 4);
+      gSeat->dash.say("FIRST PLACE", std::string(d.name) + "  $" + commas(p) + fmt("  in %d:%02d", (int)race.t / 60, (int)race.t % 60), 0xffc020, 4);
       snd.play(SX_CHEER, .8f);
       quit("");
     } else
@@ -413,10 +413,10 @@ void Missions::cross(float dt) {
   }
   num[0] = 0;
   int e = raceStep(dt, "One lap of the pit. Follow the gates");
-  gDash.timer = race.t;
-  gDash.countName = "GATE";
-  gDash.count = race.at - 1;
-  gDash.countMax = race.last();
+  gSeat->dash.timer = race.t;
+  gSeat->dash.countName = "GATE";
+  gSeat->dash.count = race.at - 1;
+  gSeat->dash.countMax = race.last();
   if (e) {
     bool rec = best == 0 || race.t < best;
     const char *m = race.t < 62 ? "GOLD" : race.t < 75 ? "SILVER" : race.t < 95 ? "BRONZE" : "FINISHED";
@@ -424,7 +424,7 @@ void Missions::cross(float dt) {
     if (!rec) p /= 4;
     if (rec) best = race.t;
     places.pay(p);
-    gDash.say(fmt("%s  %.2f", m, race.t), rec ? "Best lap so far. $" + commas(p) : fmt("Your best is %.2f", best), 0xffc020, 4.5f);
+    gSeat->dash.say(fmt("%s  %.2f", m, race.t), rec ? "Best lap so far. $" + commas(p) : fmt("Your best is %.2f", best), 0xffc020, 4.5f);
     snd.play(SX_CHEER, .7f);
     quit("");
   }
@@ -434,17 +434,17 @@ void Missions::tricks(float dt) {
   const TrickDef &d = SPOTS[cnt];
   if (fresh) {
     num[0] = d.time;
-    num[1] = (float)sk8.score;
-    gDash.say(d.name, fmt("%s points in %.0f seconds", commas(d.score).c_str(), d.time), 0xff8ad0, 2.5f);
-    sk8.recent.clear();
+    num[1] = (float)gSeat->sk8->score;
+    gSeat->dash.say(d.name, fmt("%s points in %.0f seconds", commas(d.score).c_str(), d.time), 0xff8ad0, 2.5f);
+    gSeat->sk8->recent.clear();
   }
   num[0] -= dt;
-  long got = sk8.score - (long)num[1];
-  bool open_ = sk8.cb.on;
-  gDash.timer = std::max(0.f, num[0]);
-  gDash.countName = "POINTS";
-  gDash.count = (int)got;
-  gDash.countMax = (int)d.score;
+  long got = gSeat->sk8->score - (long)num[1];
+  bool open_ = gSeat->sk8->cb.on;
+  gSeat->dash.timer = std::max(0.f, num[0]);
+  gSeat->dash.countName = "POINTS";
+  gSeat->dash.count = (int)got;
+  gSeat->dash.countMax = (int)d.score;
   noGoal("Skate or ride: bank the points before the time is up");
   beacons.add(onLand(d.p), .6f, 0xff8ad0, false);
   if (got >= d.score) {
@@ -452,11 +452,11 @@ void Missions::tricks(float dt) {
     beaten |= 1u << cnt;
     long p = first ? d.pay : d.pay / 4;
     places.pay(p);
-    gDash.say("SPOT CLEARED", fmt("%s  %d/%d  $%s", d.name, __builtin_popcount(beaten), SPOTS.n(), commas(p).c_str()), 0xff8ad0, 4);
+    gSeat->dash.say("SPOT CLEARED", fmt("%s  %d/%d  $%s", d.name, __builtin_popcount(beaten), SPOTS.n(), commas(p).c_str()), 0xff8ad0, 4);
     if (first && __builtin_popcount(beaten) == SPOTS.n()) places.pay(5000, melbourne() ? "Every spot in town" : "Every spot in two states");
     snd.play(SX_CHEER, .8f);
     quit("");
-  } else if (len(flat(hero.p - d.p)) > d.r)
+  } else if (len(flat(gSeat->hero.p - d.p)) > d.r)
     fail("You rolled off the spot.");
   else if (num[0] <= 0 && !open_)
     fail(fmt("%s points short. The pigeons gave you a four.", commas(d.score - got).c_str()));
@@ -466,35 +466,35 @@ void Missions::tricks(float dt) {
 
 // Lorraine takes any car that is on her list, whenever it rolls into the yellow bay.
 void Missions::yard() {
-  if (melbourne() || len2(flat(hero.p - NJ_YARD)) > 100 * 100) return;
+  if (melbourne() || len2(flat(gSeat->hero.p - NJ_YARD)) > 100 * 100) return;
   if (!(done >> 2 & 1)) return;
   if (wanted.empty())
     for (int i = 0; i < LIST_N; i++) wanted.push_back(LIST[i].kind);
   std::string l;
   for (auto &q : LIST)
     if (std::find(wanted.begin(), wanted.end(), q.kind) != wanted.end()) l += (l.empty() ? "" : ", ") + std::string(q.what);
-  if (hero.veh < 0 && near2(onLand(WANTED.p), hero.p, 3)) gDash.hint("Still wanted: " + l, .3f);
+  if (gSeat->hero.veh < 0 && near2(onLand(WANTED.p), gSeat->hero.p, 3)) gSeat->dash.hint("Still wanted: " + l, .3f);
   Vehicle *c = mine();
   if (!c) return;
   auto it = std::find(wanted.begin(), wanted.end(), c->kind);
   if (it == wanted.end()) return;
   beacons.add(onLand(NJ_YARD), 3, 0x4aa8ff);
-  gDash.hint("Lorraine wants this one. Park it in the yellow bay", .3f);
+  gSeat->dash.hint("Lorraine wants this one. Park it in the yellow bay", .3f);
   if (!at(NJ_YARD, 4.5f) || len(c->v) > 1) return;
-  if (hero.heat > 0) {
-    gDash.hint("\"Not with THEM behind you, hon!\"", .3f);
+  if (gSeat->hero.heat > 0) {
+    gSeat->dash.hint("\"Not with THEM behind you, hon!\"", .3f);
     return;
   }
   long p = (long)(c->s().value * .045f * (.4f + .6f * c->health));
   int left = (int)wanted.size() - 1;
   wanted.erase(it);
   int i = c->id;
-  player.exit();
+  gSeat->player->exit();
   places.dip([i] {
-    if (hero.veh != i) cars.remove(i);
+    if (gSeat->hero.veh != i) cars.remove(i);
   });
   places.pay(p);
-  gDash.say("ADOPTED", fmt("$%s. %d left on the list", commas(p).c_str(), left), 0x4aa8ff, 4);
+  gSeat->dash.say("ADOPTED", fmt("$%s. %d left on the list", commas(p).c_str(), left), 0x4aa8ff, 4);
   static const char *w[] = {"He'll go to a good home, hon. A dentist.", "Look at those headlights. Like a puppy.",
                             "Did it cry when you started it? They do that.", "I'll tell it you said goodbye."};
   say(C_LORRAINE, w[r.i(4)]);

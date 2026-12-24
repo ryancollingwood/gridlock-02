@@ -8,10 +8,11 @@
 //     Vehicles  VK_... kinds, VP_... parts, VL_... lights; VehS DebS LawS;
 //               gDents: the bent shapes that VehS::dent and DebS::dent number
 //     Snap      all that moves, at one tick; mixSnap: a moment between two
-//     Player    hero: read it freely, change it through its functions only
-//     Messages  gDash: say talk hint blip, the job and its timer
+//     Player    gSeat: the player whose turn it is; gSeat->hero: read it freely,
+//               change it through its functions only
+//     Messages  gSeat->dash: say talk hint blip, the job and its timer
 //     Past      gPast: the last tick and the tick counter;
-//               gViewer: from where the player is seen, and wishes to the camera
+//               gSeat->viewer: from where he is seen, and wishes to the camera
 //     Replay    recd: push(snap) each tick; sample(t, snap): any moment since
 //               oldest()
 //
@@ -30,3 +31,4 @@
 #include "snapshot/05_player_messages.inc"  // Dash: radar blips, objectives and messages to the player
 #include "snapshot/06_past_and_viewer.inc"  // Past: the last tick and the tick counter; Viewer: from where he is seen
 #include "snapshot/07_recorder.inc"  // struct Recorder: the tape of snapshots
+#include "snapshot/08_seat.inc"  // Seat: all that belongs to one player; gSeat: the one whose turn it is

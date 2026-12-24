@@ -10,8 +10,8 @@ void FlatTyres::puncture(int car, int w, Rng &r) {
   vec3 p = c.at(wheelHub(c.kind, w, .4f, nullptr));
   noiseAt(SX_BLOWOUT, p, .8f, r.r(.92f, 1.08f));
   fx.burst(p, {0, 1, 0}, 8, 2, {.3f, .3f, .3f}, .5f, .09f, Fx::VAPOUR, .2f, .7f);
-  if (car == hero.veh) {
-    player.shake = std::max(player.shake, .2f);
-    gDash.hint("You have a flat tire");
+  if (car == gSeat->hero.veh) {
+    gSeat->player->shake = std::max(gSeat->player->shake, .2f);
+    gSeat->dash.hint("You have a flat tire");
   }
 }

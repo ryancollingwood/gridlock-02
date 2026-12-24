@@ -223,8 +223,8 @@
   // Somebody saw it, and somebody has a telephone.
   void report(vec3 at, float R, float share) {
     if (calling > 0) return;
-    for (int k = 0, i0 = r.i(NPC_N); k < NPC_N; k++) {
-      int i = (i0 + k) % NPC_N;
+    for (int k = 0, i0 = r.i(personSlots()); k < personSlots(); k++) {
+      int i = (i0 + k) % personSlots();
       Npc &n = npc[i];
       if (!up(n) || n.puppet || n.vendor || n.mode == M_COWER || n.mode == M_FIGHT || n.mode == M_SIT || n.look.hold || n.kit) continue;
       float d = len(n.p - at);
@@ -248,11 +248,14 @@
   void hear(float dt, bool bailed) {
     if (bailed && !wasBailed) gasp(me, L_GASP);
     wasBailed = bailed;
+    news(dt);
+  }
+  void news(float dt) {  // the same for everybody
     calling -= dt;
     for (const Event &e : gEvents.last) switch (e.type) {
         case EV_SHOT:
           alarm(e.p, 44, L_GUN, 11);
-          if (e.by == 0) report(e.p, 60, .3f);
+          if (isPlayer(e.by)) report(e.p, 60, .3f);
           break;
         case EV_EXPLODE:
           for (int i = 0; i < NPC_N; i++)
@@ -276,7 +279,7 @@
           }
           break;
         case EV_JACK:
-          if (e.by == 0) {
+          if (isPlayer(e.by)) {
             for (auto &n : folk())
               if (up(n) && len(n.p - e.p) < 16) startle(n, e.p, .5f);
             report(e.p, 45, .5f);
@@ -298,7 +301,7 @@
             if (e.mag > 8 && gawkT <= 0) {
               gawkT = 5;
               gather(e.p, 26, .4f, L_LOOK);
-              if (e.by == 0) report(e.p, 40, .25f);
+              if (isPlayer(e.by)) report(e.p, 40, .25f);
             }
           }
           break;
@@ -318,10 +321,10 @@
           applaud(e.p, sat(e.mag / 4000.f + .35f), 30, L_STUNT);
           break;
         case EV_AIR:
-          if (e.by == 0 && e.mag > .8f) applaud(e.p, sat(e.mag * .45f), 34, L_STUNT);
+          if (isPlayer(e.by) && e.mag > .8f) applaud(e.p, sat(e.mag * .45f), 34, L_STUNT);
           break;
         case EV_BAIL:
-          if (e.by == 0) gasp(e.p, L_GASP);
+          if (isPlayer(e.by)) gasp(e.p, L_GASP);
           break;
         case EV_SPLASH:
           gasp(e.p, L_SPLASH);
@@ -362,7 +365,7 @@
   // A vehicle ran into somebody.
   void struck(const Event &e) {
     if (e.who < 0 || e.who >= NPC_N) {
-      if (e.by != 0) gather(e.p, 22, .4f, L_LOOK);
+      if (!isPlayer(e.by)) gather(e.p, 22, .4f, L_LOOK);
       return;
     }
     Npc &n = npc[e.who];
@@ -396,11 +399,11 @@
     }
     float v = std::min(len(cv), 24.f);
     hit(e.who, n.p + vec3{0, .7f + r.r(-.2f, .2f), 0}, cv * .85f + out * (1 + v * .10f) + vec3{0, 1.2f + v * .13f, 0}, sat((v - 4) / 13) * r.r(.8f, 1.2f));
-    n.by = c->driver == DR_PLAYER ? 0 : c->driver;
+    n.by = c->driver;
     for (auto &m : folk())
       if (up(m) && !upset(m) && len(m.p - n.p) < 20) startle(m, n.p, .8f);
     noiseAt(SX_OOH, n.p, .3f, r.r(.9f, 1.05f));
     gather(n.p, 26, .5f, L_LOOK);
-    if (c->driver == DR_PLAYER) report(n.p, 60, .7f);
+    if (isPlayer(c->driver)) report(n.p, 60, .7f);
   }
 

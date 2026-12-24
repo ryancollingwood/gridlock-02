@@ -39,8 +39,11 @@ enum VehPart {
   VP_N
 };                                            // *_FL: front, left (-z)
 enum VehLight { VL_HEAD = 1, VL_BRAKE = 2, VL_LEFT = 4, VL_RIGHT = 8, VL_REVERSE = 16, VL_SIREN = 32, VL_HORN = 64, VL_FIRE = 128, VL_TAXI = 256 };
-enum DriverKind { DR_NONE = -1, DR_PLAYER = 0, DR_CIVIL = 1, DR_COP = 2, DR_RACER = 3, DR_GANG = 4 };
-static const int VEH_MAX = 72, PED_HERO = 1000;  // PED_HERO: `who` of an EV_PED_HIT that struck the player; anyone else is an index into Snap::npc
+// Who drives a vehicle, or did something. Everything from DR_PLAYER on is a player: DR_PLAYER + 2 is the one in seat 2. Never compare with a bare number.
+enum DriverKind { DR_NONE = -1, DR_CIVIL = 1, DR_COP = 2, DR_RACER = 3, DR_GANG = 4, DR_PLAYER = 16 };
+static bool isPlayer(int driver) { return driver >= DR_PLAYER; }
+static bool isOther(int driver) { return driver > DR_NONE && driver < DR_PLAYER; }  // somebody, but not a player
+static const int VEH_MAX = 156, PED_HERO = 1000;  // PED_HERO + n: `who` of an EV_PED_HIT that struck the player in seat n; anyone else is an index into Snap::npc
 
 // ---- the soft body: LX x LY x LZ nodes spread over the body box; d is how far each has moved, in the body frame ----
 struct Dent {

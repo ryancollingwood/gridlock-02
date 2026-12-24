@@ -115,10 +115,21 @@
     for (Bird &b : bird) b.st = -1;
   }
   bool seen(vec3 p) const {
+    if (gTaken == 1) return seenFrom(me, gSeat->hero.look, p);
+    for (const Seat &s : seats())
+      if (seenFrom(s.hero.p, s.hero.look, p)) return true;
+    return false;
+  }
+  bool others_see(vec3 p) const {  // anybody but him whose circle this is
+    for (const Seat &s : seats())
+      if (s.no() != whose && seenFrom(s.hero.p, s.hero.look, p)) return true;
+    return false;
+  }
+  static bool seenFrom(vec3 me, vec3 look, vec3 p) {
     vec3 d = p - me;
     float L = len(d);
     if (L > 130) return false;
-    if (L > 13 && dot(flat(d) / L, norm(flat(hero.look))) < .05f) return false;
+    if (L > 13 && dot(flat(d) / L, norm(flat(look))) < .05f) return false;
     return W.clear(me + vec3{0, 2.2f, 0}, p + vec3{0, 1.3f, 0});
   }
   bool crowded(vec3 p, float rad, int skip = -1) const {
@@ -127,7 +138,7 @@
     return false;
   }
   int slot() const {
-    for (int i = NPC_N; i-- > 0;)
+    for (int i = personSlots(); i-- > 0;)
       if (!npc[i].on) return i;
     return -1;
   }
@@ -173,9 +184,9 @@
     for (rIn = 74; rIn > 34 && mass(rIn) > 58; rIn -= 4) {
     }
     wantIn = std::min(60.f, mass(rIn));
-    for (rOut = 150; rOut > 90 && mass(rOut) - wantIn > FAR_N - 14; rOut -= 6) {
+    for (rOut = 150; rOut > 90 && mass(rOut) - wantIn > 320 - 14; rOut -= 6) {
     }
-    wantFar = std::min(FAR_N - 14.f, mass(rOut) - wantIn);
+    wantFar = std::min(320 - 14.f, mass(rOut) - wantIn);
     pool.clear();
     float sum = 0;
     for (auto &u : v)
@@ -203,7 +214,7 @@
     float s, lat;
     vec3 p;
     int id = somewhere(now ? 3.5f : 16, rIn, s, lat, p);
-    if (id < 0 || crowded(p, .9f) || (!now && seen(p)) || !stand(p) || carAt(p, .5f) >= 0) return -1;
+    if (id < 0 || crowded(p, .9f) || (now ? others_see(p) : seen(p)) || !stand(p) || carAt(p, .5f) >= 0) return -1;
     const auto &l = at(id);
     Npc &n = npc[i];
     n = Npc();

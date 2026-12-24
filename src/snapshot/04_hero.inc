@@ -57,4 +57,3 @@ struct Hero {
     }
   }  // fit and well, with what he owned when the game was saved
 };
-static Hero hero;

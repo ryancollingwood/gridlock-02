@@ -2,37 +2,69 @@
 void Police::step(float dt) {
   streets.init();
   tick++;
-  shooters = melee = 0;
   hear();
-  watch(dt);
-  dispatch(dt);
+  for (Seat &s : seats()) {
+    const Turn turn(s);
+    his().shooters = his().melee = 0;
+    watch(dt);
+    dispatch(dt);
+  }
   for (int i = 0; i < UNITS; i++)
-    if (u[i].on) drive(i, dt);
+    if (u[i].on) {
+      Squad &m = u[i];
+      if ((i + tick) % 30 == 0)
+        if (const int k = pick(cars.v[m.car].p, m.prey, m.law || m.task == Squad::CROOK); k != m.prey) {
+          m.prey = k;
+          m.pilot.reset();
+        }
+      const Turn turn(gSeats[m.prey]);
+      drive(i, dt);
+    }
   for (int k = 0; k < LAW_N; k++)
-    if (a[k].on) act(k, dt);
+    if (a[k].on) {
+      Actor &n = a[k];
+      if (n.unit >= 0 && u[n.unit].on)
+        n.prey = u[n.unit].prey;
+      else if ((k + tick) % 22 == 0)
+        n.prey = pick(n.p, n.prey, n.role != AR_THUG);
+      const Turn turn(gSeats[n.prey]);
+      act(k, dt);
+    }
   spikes(dt);
   flats.step(dt);  // between the officers and the helicopter: the order decides which noises and sparks come first
-  if (heli.on) fly(dt);
-  heroV = hero.v;
+  if (heli.on) {
+    const Turn turn(gSeats[heli.prey]);
+    fly(dt);
+  }
   for (auto &m : u)
     if (m.on) m.was = cars.v[m.car].v;
-  if (hero.hp < hp0 - 1e-4f) hurtT = 0;
-  hurtT += dt;
-  hp0 = hero.hp;
-  if (hurtT > 9 && hero.hp > 0 && hero.hp < .5f && !hero.dead) {
-    hero.catchBreath(dt);
-    hp0 = hero.hp;
+  for (Seat &s : seats()) {
+    const Turn turn(s);
+    recover(dt);
+    blips();
   }
+}
+void Police::recover(float dt) {  // left in peace he gets his breath back
+  his().heroV = gSeat->hero.v;
+  if (gSeat->hero.hp < his().hp0 - 1e-4f) his().hurtT = 0;
+  his().hurtT += dt;
+  his().hp0 = gSeat->hero.hp;
+  if (his().hurtT > 9 && gSeat->hero.hp > 0 && gSeat->hero.hp < .5f && !gSeat->hero.dead) {
+    gSeat->hero.catchBreath(dt);
+    his().hp0 = gSeat->hero.hp;
+  }
+}
+void Police::blips() {
   const bool red = fmodf(gTime, .7f) < .35f;
-  if (hero.heat > 0) {
+  if (gSeat->hero.heat > 0) {
     for (auto &m : u)
-      if (m.on && m.law && (m.crew > 0 || m.task == Squad::BLOCK) && m.task != Squad::PATROL && len(cars.v[m.car].p - hero.p) < 340)
-        gDash.blip(cars.v[m.car].p, red ? 0xff4038 : 0x4a8cff, BI_COP);
-    if (heli.on) gDash.blip(heli.p, red ? 0xffffff : 0x4a8cff, BI_COP);
+      if (m.on && m.law && (m.crew > 0 || m.task == Squad::BLOCK) && m.task != Squad::PATROL && len(cars.v[m.car].p - gSeat->hero.p) < 340)
+        gSeat->dash.blip(cars.v[m.car].p, red ? 0xff4038 : 0x4a8cff, BI_COP);
+    if (heli.on) gSeat->dash.blip(heli.p, red ? 0xffffff : 0x4a8cff, BI_COP);
   }
   for (auto &n : a)
-    if (n.on && !n.out && (n.role == AR_THUG ? n.hostile : hero.heat > 0 && n.job != Actor::BOARD) && len(n.p - hero.p) < 160)
-      gDash.blip(n.p, n.role == AR_THUG ? 0xe03028 : 0x4a8cff, n.role == AR_THUG ? BI_ENEMY : BI_DOT);
+    if (n.on && !n.out && (n.role == AR_THUG ? n.hostile : gSeat->hero.heat > 0 && n.job != Actor::BOARD) && len(n.p - gSeat->hero.p) < 160)
+      gSeat->dash.blip(n.p, n.role == AR_THUG ? 0xe03028 : 0x4a8cff, n.role == AR_THUG ? BI_ENEMY : BI_DOT);
 }
 
 // ---- pictures ----
@@ -48,7 +80,8 @@ void Police::write(Snap &s) const {
       o.speed = n.sp;
       o.react = n.react;
       o.gaze = 0;
-      const bool drawn = n.role == AR_THUG ? n.hostile || !n.gun() : n.aim > .05f || (n.role == AR_SWAT) || (hero.stars() >= 3 && n.job != Actor::BEAT);
+      const bool drawn = n.role == AR_THUG ? n.hostile || !n.gun()
+                                           : n.aim > .05f || (n.role == AR_SWAT) || (gSeats[n.prey].hero.stars() >= 3 && n.job != Actor::BEAT);
       o.item = drawn || n.swing >= 0 ? (int16_t)((n.swing >= 0 && n.blow == 4 ? WP_BAT : n.weapon) | (n.flash > 0 ? 16 : 0)) : (int16_t)0;
       if (n.rag >= 0) {
         o.pose = PK_RAGDOLL;

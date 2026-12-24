@@ -10,5 +10,5 @@
 #include "08_audio/10_radio_queue.inc"  // RADIO THREAD fills the queue (pump), AUDIO CALLBACK empties it (read)
 #include "08_audio/11_mixer.inc"  // AUDIO CALLBACK: Scene hand-over; inside struct Mixer: voices, render, reverb
 #include "08_audio/12_live_world_sounds.inc"  // AUDIO CALLBACK: inside struct Mixer: board, city, traffic, radio, one-shots
-#include "08_audio/13_sound_diary_and_output.inc"  // MAIN THREAD: play/at, start-up workers, Core Audio; cb is the callback
+#include "08_audio/13_sound_diary_and_output.inc"  // MAIN THREAD: play/at, start-up workers; start() connects the Speaker
 #include "08_audio/14_ears.inc"  // MAIN THREAD: works out from the Snap what the camera hears

@@ -46,12 +46,12 @@ Two things to know when adding more functions like these:
 Simulation files no longer use `recd`, `replay`, `cam` or `mcam`, and `tests/ownership.py` fails if one does. Two values in `snapshot/06_past_and_viewer.inc` take their place, and the game loop fills them in:
 
 - **`gPast`**: the world at the end of the last tick, the tick counter, and the oldest tick that can still be replayed.
-- **`gViewer`**: where the player is seen from, and whether a replay is on. Code that wants the camera turned calls `gViewer.turn` or `gViewer.turnAll`.
+- **`gSeat->viewer`**: where the player is seen from, and whether a replay is on. Code that wants the camera turned calls `gSeat->viewer.turn` or `gSeat->viewer.turnAll`.
 
 Things to know:
 
 - **Camera wishes are carried out at the end of the tick**, and before the mouse is read for wishes from outside a tick.
-- **Jobs and pickups still fill in `sk8.last`**, the record of the last trick. It belongs to gameplay; the replay only reads it.
+- **Jobs and pickups still fill in `gSeat->sk8->last`**, the record of the last trick. It belongs to gameplay; the replay only reads it.
 - **There is still one viewer.** Two players would need one each.
 
 ## 5. Separate simulation from drawing: done
@@ -103,7 +103,7 @@ Things to know:
 
 ## Keeping the long-term goals possible
 
-New levels, multiplayer and other operating systems are goals, **not current work**. While doing the tasks above, avoid making them harder.
+Multiplayer has begun, and so has a map of Melbourne. Other operating systems follow as part of the multiplayer plan. Avoid making any of them harder.
 
 ### New or different levels
 
@@ -118,12 +118,12 @@ City-specific facts are spread over:
 
 ### Other operating systems
 
-Direct use of macOS is limited to `03_text.inc` (lettering and drawing), `08_audio/11_mixer.inc` and `08_audio/13_sound_diary_and_output.inc` (sound output), `22_saves.inc` (home folder), `24_game.inc` (window, keys, clock), `19_ink.inc`, and a few drawing calls in `04a_vehicle_printing.inc` and five painting parts of `05_world/`.
+Window, keys, mouse, clock and sound output are behind `src/platform.h`, with one version for Cocoa and one for SDL 3. Outside it, direct use of macOS is limited to `03_text.inc` (lettering and drawing), `19_ink.inc` (type for the screen), the icon in `24_game.inc`, `22_saves.inc` (home folder), `net/03_sockets.inc` (sockets), `arc4random` in `22a_session/` and `23_front.inc`, and a few drawing calls in `04a_vehicle_printing.inc` and five painting parts of `05_world/`.
 
 **For now:** do not add macOS calls anywhere else. Draw through `Paint`. `Mixer::render` already takes plain buffers; keep it that way.
 
 ### Multiplayer
 
-It needs one state object instead of globals, no single `hero`, and tasks 3 to 5 finished.
+Under way since 2026-12-23, on the branch `multiplayer`: see [`MULTIPLAYER.md`](MULTIPLAYER.md).
 
-**For now:** pass the player or vehicle into new functions instead of reading `hero` inside them, when that is just as easy. Do not assume two computers will calculate the same result; that has only been shown for one machine.
+**In all other work:** in code about the player use `gSeat->hero`; in code about the city, do not add new places that assume there is one player. Do not assume two computers will calculate the same result; that has only been shown for one machine.

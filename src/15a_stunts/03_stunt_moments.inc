@@ -28,7 +28,7 @@ struct Moments {
     long t = 0;
     float rel = 0;
     bool on = false, face = false;
-  } pass[VEH_MAX];
+  } passBy[VEH_MAX];
   struct Drop {
     bool on = false;
     long t0 = 0;
@@ -101,14 +101,14 @@ struct Moments {
     return nullptr;
   }
   static void pay(long cash, const std::string &a, const std::string &b, unsigned col = 0xffc020) {
-    hero.earn(cash);
-    gDash.say(a, b + (cash ? "  +" + money(cash) : ""), col, 3.2f);
+    gSeat->hero.earn(cash);
+    gSeat->dash.say(a, b + (cash ? "  +" + money(cash) : ""), col, 3.2f);
     if (cash) snd.play(SX_CASH, .6f);
   }
   static void style(const std::string &name, float pts) {
     stuntTick();
-    sk8.trick(name, pts);
-    sk8.cb.timer = 3.2f;
+    gSeat->sk8->trick(name, pts);
+    gSeat->sk8->cb.timer = 3.2f;
   }
 
   // How far apart two vehicles stand on the road, by their boxes; negative when they overlap.
@@ -128,11 +128,11 @@ struct Moments {
   void news(float dt) {
     const long t = gPast.count - 1;
     hitT += dt;
-    const int me = hero.riding() ? hero.veh : -1;
+    const int me = gSeat->hero.riding() ? gSeat->hero.veh : -1;
     for (auto &e : gEvents.last) {
       if (e.type == EV_CRASH && e.who >= 0 && e.mag > 7) {
         Vehicle &c = cars.v[e.who];
-        bool mine = e.who == me, cop = !mine && c.kind == VK_POLICE && c.driver == DR_COP && (e.by == DR_PLAYER || c.blame == DR_PLAYER);
+        bool mine = e.who == me, cop = !mine && c.kind == VK_POLICE && c.driver == DR_COP && (e.by == gSeat->driver() || c.blame == gSeat->driver());
         if (!mine && !cop) continue;
         if (mine && hitT > 1.2f) nhit = 0, roll = 0;
         int with = -1;
@@ -149,10 +149,10 @@ struct Moments {
         if (mine) {
           hitT = 0;
           air.hurt = true;
-          if (e.mag > 9 && sk8.cb.on && hero.mode == PM_CAR) {
-            if (sk8.cb.base >= 100) sk8.popup("COMBO LOST", {1, .35f, .25f, 1}, 24);
-            sk8.cb = Combo();
-            sk8.rec.valid = false;
+          if (e.mag > 9 && gSeat->sk8->cb.on && gSeat->hero.mode == PM_CAR) {
+            if (gSeat->sk8->cb.base >= 100) gSeat->sk8->popup("COMBO LOST", {1, .35f, .25f, 1}, 24);
+            gSeat->sk8->cb = Combo();
+            gSeat->sk8->rec.valid = false;
           }
         }
         if (with >= 0) {
@@ -195,41 +195,41 @@ struct Moments {
         }
         if (e.mag < 9) continue;
         beat({BT_HIT, t, t, t + 150, e.mag, e.p, mine ? -1 : e.who, with}, w, n, "", mine);
-      } else if (e.type == EV_EXPLODE && (e.by == DR_PLAYER || len(e.p - hero.p) < 45))
-        beat({BT_BOOM, t, t, t + 170, 30, e.p, e.who, -1}, .85f + (e.by == DR_PLAYER ? .15f : 0),
+      } else if (e.type == EV_EXPLODE && (e.by == gSeat->driver() || len(e.p - gSeat->hero.p) < 45))
+        beat({BT_BOOM, t, t, t + 170, 30, e.p, e.who, -1}, .85f + (e.by == gSeat->driver() ? .15f : 0),
              e.who == me                                     ? "BLOWN UP"
              : e.who >= 0 && cars.v[e.who].kind == VK_POLICE ? "TAKEDOWN"
                                                              : "KABOOM");
-      else if (e.type == EV_WRECKED && e.who >= 0 && e.by == DR_PLAYER && cars.v[e.who].kind == VK_POLICE && !lastOf(BT_BOOM, t - 5))
+      else if (e.type == EV_WRECKED && e.who >= 0 && e.by == gSeat->driver() && cars.v[e.who].kind == VK_POLICE && !lastOf(BT_BOOM, t - 5))
         beat({BT_HIT, t, t, t + 150, 20, e.p, e.who, -1}, .8f, "TAKEDOWN");
-      else if (e.type == EV_BAIL && e.by == DR_PLAYER)
+      else if (e.type == EV_BAIL && e.by == gSeat->driver())
         beat({BT_THROWN, t, t, t + 200, 12 + e.mag, e.p, -1, e.who}, .62f + .3f * sat(e.mag / 22), "THROWN OFF", "SLAM", true);
-      else if (e.type == EV_SPLASH && e.who >= 0 && (e.who == me || (hitT < 4 && e.by == DR_PLAYER)) && e.mag > 4 && !lastOf(BT_SPLASH, t - 240)) {
+      else if (e.type == EV_SPLASH && e.who >= 0 && (e.who == me || (hitT < 4 && e.by == gSeat->driver())) && e.mag > 4 && !lastOf(BT_SPLASH, t - 240)) {
         if (air.on && air.land < 0 && air.veh == e.who && t - air.t0 > 80)
           beat({BT_LEAP, air.t0, std::max(air.t0 + 36, std::min(air.topT, t - 40)), t, 18, air.p0, -1, -1}, .6f,
                fmt("%.0f m JUMP", len(flat(e.p - air.p0))));  // off a pier: the flight belongs to it
-        beat({BT_SPLASH, t, t, t + 200, 10 + e.mag, e.p, len(e.p - hero.p) < 7 ? -1 : e.who, -1}, .7f, "INTO THE WATER", "", true);
-      } else if (e.type == EV_PED_HIT && (e.who == PED_HERO || e.who == -2) && e.mag > 4 && !lastOf(BT_THROWN, t - 120)) {
+        beat({BT_SPLASH, t, t, t + 200, 10 + e.mag, e.p, len(e.p - gSeat->hero.p) < 7 ? -1 : e.who, -1}, .7f, "INTO THE WATER", "", true);
+      } else if (e.type == EV_PED_HIT && e.who == gSeat->ped() && e.mag > 4 && !lastOf(BT_THROWN, t - 120)) {
         int w = cars.nearest(e.p, 3);
         beat({BT_THROWN, t, t, t + 200, 10 + e.mag, e.p, -1, w}, .6f + .3f * sat(e.mag / 20), w >= 0 ? "HIT BY " + a_(cars.v[w].kind) : "RUN OVER", "SLAM",
              true);
       }
     }
-    if (mode == PM_CAR && hero.mode == PM_RAGDOLL && !lastOf(BT_BOOM, t - 5)) {
+    if (mode == PM_CAR && gSeat->hero.mode == PM_RAGDOLL && !lastOf(BT_BOOM, t - 5)) {
       const char *n = "THROUGH THE WINDSHIELD";
       for (auto *l : {&gEvents.last, &gEvents.now})
         for (auto &e : *l)
-          if (e.type == EV_EXIT && e.by == DR_PLAYER)
+          if (e.type == EV_EXIT && e.by == gSeat->driver())
             n = "JUMPED OUT";
-          else if (e.type == EV_JACK && e.by > 0)
+          else if (e.type == EV_JACK && isOther(e.by))
             n = "DRAGGED OUT";
-      beat({BT_THROWN, t, t, t + 200, 28, hero.p, -1, -1}, n[0] == 'T' ? .95f : .7f, n, "SLAM", true);
+      beat({BT_THROWN, t, t, t + 200, 28, gSeat->hero.p, -1, -1}, n[0] == 'T' ? .95f : .7f, n, "SLAM", true);
     }
   }
   // Jumps, spins and rolls of a car, and long flights on a motorcycle. A car that lies on its roof or side has landed too.
   void flight(float dt) {
     const long t = gPast.count - 1;
-    const int id = hero.riding() ? hero.veh : -1;
+    const int id = gSeat->hero.riding() ? gSeat->hero.veh : -1;
     if (id < 0 || cars.v[id].s().cls == VC_BICYCLE) {
       air = Air();
       return;
@@ -244,7 +244,7 @@ struct Moments {
       vec3 g = c.cg(), h = c.s().half;
       down = g.y - W.ground(g.x, g.z, g.y).y < fabsf(c.up().y) * h.y + fabsf(c.right().y) * h.z + fabsf(c.fwd().y) * h.x + .15f;
     }
-    const bool off = car ? wheels == 0 && !down : !(gPast.now.flags & SNF_GROUND) && c.contact[0] + c.contact[2] == 0;
+    const bool off = car ? wheels == 0 && !down : !((gSeat->front() ? gPast.now.flags : bikeFlags(c)) & SNF_GROUND) && c.contact[0] + c.contact[2] == 0;
     if (!air.on) {
       if (off) {
         if (air.off == 0) {
@@ -282,7 +282,7 @@ struct Moments {
       air.down += dt;
       if (air.down < .05f) return;
       air.land = t;
-      air.landP = gPast.now.pos;
+      air.landP = gSeat->front() ? gPast.now.pos : gSeat->hero.p;
       air.down = 0;
       air.hurt = hitT < .1f;
       return;
@@ -297,7 +297,7 @@ struct Moments {
     const float T = (air.land - air.t0) / 120.f, dist = len(flat(air.landP - air.p0)), high = air.top - air.p0.y,
                 drop = air.p0.y - air.landP.y;
     const int rolls = (int)((fabsf(air.roll) + 1.2f) / TAU), flips = (int)((fabsf(air.flip) + 1.2f) / TAU), turns = (int)(fabsf(air.turn) / PI + .15f);
-    const bool good = c.up().y > .6f && !air.hurt && hitT > .5f && !c.wrecked && !hero.dead;
+    const bool good = c.up().y > .6f && !air.hurt && hitT > .5f && !c.wrecked && !gSeat->hero.dead;
     const float up = c.up().y;
     const long t0 = air.t0, topT = air.topT, land = air.land;
     const vec3 p0 = air.p0;
@@ -321,7 +321,7 @@ struct Moments {
       if (good && car) {
         pay(cash, n, d);
         style(name, S * 5);
-        gEvents.push(EV_AIR, c.p, T, id, 0);
+        gEvents.push(EV_AIR, c.p, T, id, gSeat->driver());
       }
       beat({BT_LEAP, t0,
             (T > .5f ? clampf((float)topT, t0 + T * 30, t0 + T * 84) : (t0 + land) / 2) > 0 ? (long)clampf((float)topT, t0 + T * 30, t0 + T * 84) : t0, land,
@@ -333,8 +333,8 @@ struct Moments {
     const long t = gPast.count - 1;
     bool on = false;
     float ang = 0, sp = 0;
-    if (hero.mode == PM_CAR) {
-      const Vehicle &c = cars.v[hero.veh];
+    if (gSeat->hero.mode == PM_CAR) {
+      const Vehicle &c = cars.v[gSeat->hero.veh];
       vec3 v = flat(c.v);
       sp = len(v);
       ang = sp > 7 ? fabsf(wrapPi(atan2f(v.z, v.x) - c.yaw())) : 0;
@@ -357,17 +357,17 @@ struct Moments {
     std::string n = spins ? fmt("%d SPIN", spins * 360) : fmt("%.0f FT DRIFT", q.dist * 3.28f);
     style(n, q.dist * 5 * (.7f + q.ang) + spins * 250);
     long b = t - 48, mid = std::max(q.t0 + 30, std::min(q.best, b - 30)), a = std::max(q.t0, mid - 190);
-    beat({BT_SLIDE, a, mid, std::min(b, mid + 190), 6 + q.dist * .1f, hero.p, -1, -1}, .30f + .35f * sat(q.dist / 90) + .15f * spins, n);
+    beat({BT_SLIDE, a, mid, std::min(b, mid + 190), 6 + q.dist * .1f, gSeat->hero.p, -1, -1}, .30f + .35f * sat(q.dist / 90) + .15f * spins, n);
   }
   void near(float dt) {
     const long t = gPast.count - 1;
     missT += dt;
     if (missT > 4) misses = 0;
-    if (!hero.riding()) return;
-    const Vehicle &c = cars.v[hero.veh];
+    if (!gSeat->hero.riding()) return;
+    const Vehicle &c = cars.v[gSeat->hero.veh];
     const float sp = len(c.v);
     for (Vehicle &o : cars.v) {
-      Pass &q = pass[o.id];
+      Pass &q = passBy[o.id];
       if (!o.on || o.id == c.id || o.gen != q.gen) {
         q = Pass();
         q.gen = o.gen;
@@ -392,7 +392,7 @@ struct Moments {
       missT = 0;
       const char *n = q.face ? "HEAD-ON MISS" : q.gap < .3f ? "PAINT SCRAPER" : "NEAR MISS";
       style(n, (q.gap < .3f ? 120.f : 70.f) * (q.face ? 2 : 1));
-      gEvents.push(EV_NEARMISS, hero.p, q.gap, o.id, 0);
+      gEvents.push(EV_NEARMISS, gSeat->hero.p, q.gap, o.id, gSeat->driver());
       float w = .22f + .10f * std::min(4, misses) + (q.face ? .16f : 0) + (q.gap < .3f ? .06f : 0);
       beat({BT_MISS, q.t, q.t, q.t + 60, 5 + q.rel * .2f, o.p, -1, o.id}, w, misses > 2 ? fmt("%d NEAR MISSES", misses) : n);
     }
@@ -400,11 +400,11 @@ struct Moments {
   // Falls on his own two feet, or without them.
   void drop() {
     const long t = gPast.count - 1;
-    if (hero.mode != PM_FOOT && hero.mode != PM_RAGDOLL && hero.mode != PM_SWIM) {
+    if (gSeat->hero.mode != PM_FOOT && gSeat->hero.mode != PM_RAGDOLL && gSeat->hero.mode != PM_SWIM) {
       fall.on = false;
       return;
     }
-    const float y = hero.p.y, vy = (y - fall.y) * 120;
+    const float y = gSeat->hero.p.y, vy = (y - fall.y) * 120;
     fall.y = y;
     if (fabsf(vy) > 90 && !(fall.on && vy > 0)) {
       fall.on = false;
@@ -414,23 +414,24 @@ struct Moments {
       if (vy < -2.5f) fall.on = true, fall.t0 = t - 26, fall.top = y;
       return;
     }
-    if (vy < -2.5f && hero.mode != PM_SWIM) return;
+    if (vy < -2.5f && gSeat->hero.mode != PM_SWIM) return;
     fall.on = false;
     float h = fall.top - y;
     if (h < 4.5f || t - fall.t0 < 50) return;
-    bool wet = hero.mode == PM_SWIM;
+    bool wet = gSeat->hero.mode == PM_SWIM;
     std::string n = wet ? fmt("%.0f FT HIGH DIVE", h * 3.28f) : fmt("%.0f FT FALL", h * 3.28f);
     long cash = wet && h > 6 ? (long)h * 5 : 0;
     if (cash) pay(cash, "HIGH DIVE", fmt("%.0f ft", h * 3.28f));
     if (wet || !lastOf(BT_THROWN, t - 40))
-      beat({BT_FALL, fall.t0, t - 1, t, 8 + h, hero.p, -1, -1}, .45f + .4f * sat(h / 25), n, cash ? "+" + money(cash) : "", !wet && hero.mode == PM_RAGDOLL);
+      beat({BT_FALL, fall.t0, t - 1, t, 8 + h, gSeat->hero.p, -1, -1}, .45f + .4f * sat(h / 25), n, cash ? "+" + money(cash) : "", !wet &&
+          gSeat->hero.mode == PM_RAGDOLL);
   }
   void tricks() {  // lines on the board and on bikes are scored elsewhere
-    const TrickRec &r = sk8.last;
+    const TrickRec &r = gSeat->sk8->last;
     if (!r.valid || (r.t1 == seenRec.t1 && r.t0 == seenRec.t0 && r.pts == seenRec.pts)) return;
     bool same = r.t0 == seenRec.t0 && !kept.empty() && kept.back().trick;
     seenRec = r;
-    if (r.bail && hero.mode != PM_BOARD) return;
+    if (r.bail && gSeat->hero.mode != PM_BOARD) return;
     Moment m;
     m.trick = true;
     m.rec = r;
@@ -455,13 +456,13 @@ struct Moments {
     near(dt);
     drop();
     tricks();
-    mode = hero.mode;
+    mode = gSeat->hero.mode;
     const long t = gPast.count - 1;
     if (!open)
       for (int i = 0; i < VEH_MAX; i++) health[i] = cars.v[i].on ? cars.v[i].health : 0;
     if (open && now.beat.size()) {
       Beat &q = now.beat.back();
-      int id = q.veh >= 0 ? q.veh : hero.riding() ? hero.veh : -1;
+      int id = q.veh >= 0 ? q.veh : gSeat->hero.riding() ? gSeat->hero.veh : -1;
       if (q.kind == BT_HIT && id >= 0 && cars.v[id].on) {
         const Vehicle &c = cars.v[id];
         if ((c.up().y < .5f || len(c.w) > 2.2f) && len(c.v) > 1 && t - q.t < 380) {
@@ -477,14 +478,14 @@ struct Moments {
     if (open && lastOf(BT_HIT, 0) && (now.tag.empty() || now.tag[0] == '$')) {
       float cost = 0;
       for (auto &c : cars.v)
-        if (c.on && health[c.id] > c.health && (c.id == hero.veh || c.driver == DR_PLAYER || c.blame == DR_PLAYER || c.hitT < 6))
+        if (c.on && health[c.id] > c.health && (c.id == gSeat->hero.veh || c.driver == gSeat->driver() || c.blame == gSeat->driver() || c.hitT < 6))
           cost += c.s().value * (health[c.id] - c.health) * .8f;
       if (cost > 100) now.tag = money((long)(cost / 50) * 50) + " DAMAGE";
     }
     const Moment *m = best();
     cueT += dt;
     if (m && !m->trick && m->id != seen && m->worth > .42f && t - m->t1 > -60 && t - m->t1 < 400) {
-      if (gDash.tipT <= 0 || gDash.tip.empty()) gDash.hint("Z: Replay: " + m->title, 4);
+      if (!gOnline && (gSeat->dash.tipT <= 0 || gSeat->dash.tip.empty())) gSeat->dash.hint("Z: Replay: " + m->title, 4);
       seen = m->id;
       cueT = 0;
     }
@@ -504,5 +505,5 @@ struct Moments {
     return b;
   }
 };
-static Moments moments;
-static void stuntWatch(float dt) { moments.step(dt); }
+static Seated<Moments> gMoments(&Seat::moments);
+static void stuntWatch(float dt) { gSeat->moments->step(dt); }

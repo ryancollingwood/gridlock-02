@@ -26,6 +26,7 @@ struct Wardrobe {
   static const int N = 4096;
   std::vector<Look> l = std::vector<Look>(N);
   std::vector<float> worn = std::vector<float>(N, -100.f);
+  std::vector<uint32_t> ver = std::vector<uint32_t>(N);
   int at = 0;
   int put(const Look &k) {
     for (int i = 0; i < N; i++) {
@@ -33,11 +34,12 @@ struct Wardrobe {
       if (gTime - worn[at] > 30 || gTime < worn[at]) break;
     }
     l[at] = k;
+    ver[at]++;
     worn[at] = gTime;
     return at;
   }
   const Look &operator[](int i) const { return l[i & (N - 1)]; }
-};  // worn: when somebody last had it on, so that a replay finds it
+};  // worn: when somebody last had it on, so that a replay finds it; ver: goes up with every change of clothes
 static Wardrobe gWardrobe;
 
 static float petSize(int id) {

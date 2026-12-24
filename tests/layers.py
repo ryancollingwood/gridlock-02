@@ -21,27 +21,32 @@ LAYERS = [
     ("core", "core/"),
     ("city", "city/"),
     ("snapshot", "snapshot/"),
+    ("net", "net/"),
+    ("platform", "platform/"),
     # what people, cars and bikes look like; the rest of 06, 07 and 07b is what the rules know about them
     ("present", "06_people/02_ 06_people/03_ 06_people/04_ 06_people/05_"),
     ("present", " ".join(f"07_vehicles/{n:02}_" for n in range(4, 15))),
     ("present", "07b_bikes/02_ 07b_bikes/03_ 07b_bikes/04_"),
     ("sim", "06_people/ 07_vehicles/ 07a_ 07b_bikes/ 07c_ 07d_ 07e_ 09_ 10_ 11_ 11a_ 11b_ 12_ 13_ 14_ 14a_ 14b_ 14c_ 14d_ 14e_ 15a_ 16_ 17_ 18_"),
     ("present", "02_ 03_ 04a_ 05_ 08_ 15_ 18a_ 19_ 20_ 21_"),
-    ("app", "22_ 23_ 24_"),
+    ("app", "22_ 22a_ 23_ 24_"),
 ]
 MAY = {
     "core": "core",
     "city": "core city",
     "snapshot": "core snapshot",
+    "net": "core snapshot net",
+    "platform": "platform",
     "sim": "core city snapshot sim",
-    "present": "core city snapshot sim present",
-    "app": "core city snapshot sim present app",
+    "present": "core city snapshot platform sim present",
+    "app": "core city snapshot net platform sim present app",
 }
 ALLOWED = [  # who, what, why
     ("sim", r"SX_\w+|Sfx", "the list of sounds"),
     ("sim", r"snd(\.(play|at|step))?", "the outbox for sounds: the rules only put something in"),
+    ("snapshot", r"Player|Skater|Moments", "named, never looked into: what a seat points to"),
     ("city", r"TileArt", "named, never looked into: how a tile looks"),
-    ("city", r"World::(init|stream|prepare|commit|drop|relist|addTile|listTiles)|Tile::~?Tile", "tiles are built where their geometry is"),
+    ("city", r"World::(init|stream|prepare|upload|commit|drop|relist|addTile|listTiles)|Tile::~?Tile", "tiles are built where their geometry is"),
     ("city", r"CityPlan::dealShop", "picks from the painted shop signs"),
 ]
 

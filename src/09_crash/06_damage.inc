@@ -74,7 +74,7 @@ static void aftermath(Vehicle &c) {
   float in = 0;
   for (int q = 0; q < LZ; q++) in = std::max(in, -c.d[((LX - 1) * LY + 1) * LZ + q].x);
   if (in > .22f && c.boil == 0 && c.kind != VK_BUS && c.kind != VK_SPORT) c.boil = r.r(16, 30), noiseAt(SX_SPRAY, at, .5f, .7f);
-  if (in > .28f && bang > 11 && c.stuck == 0 && r.chance(c.driver == DR_PLAYER ? .22f : .4f)) c.stuck = r.r(4, 12);
+  if (in > .28f && bang > 11 && c.stuck == 0 && r.chance(isPlayer(c.driver) ? .22f : .4f)) c.stuck = r.r(4, 12);
 }
 // After the contacts of a tick: health, parts, sound, sparks and the news.
 static void suffer(Shell &s, int by) {
@@ -152,7 +152,7 @@ static void upkeep(Vehicle &c, float dt) {
     c.lights = (c.lights & ~VL_HORN) | (c.stuck > 0 ? VL_HORN : 0);
   }
   if (c.health > .4f && !c.wrecked && c.fireT <= 0 && c.boil <= 0) return;
-  bool nearby = len(c.p - hero.p) < 170;
+  bool nearby = len(c.p - gSeat->hero.p) < 170;
   const VehSpec &s = c.s();
   bool rear = c.kind == VK_BUS;
   vec3 e = {s.half.x * (rear ? -.85f : .68f), s.cy + s.half.y * (rear ? .2f : s.cls == VC_CAR ? .2f : 0), 0};

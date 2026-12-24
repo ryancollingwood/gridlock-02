@@ -44,7 +44,7 @@
     if (!n.on) return;
     hitT[i] = gTime;
     n.hp -= dmg;
-    n.by = 0;
+    n.by = gSeat->driver();
     float k = len(dv);
     vec3 from = n.p - norm(flat(dv)) * 1.2f;
     if (n.rag >= 0) {
@@ -92,8 +92,8 @@
   void provoke(int i, vec3 from) {
     Npc &n = npc[i];
     if (n.puppet) return;
-    bool armed = hero.weapon >= WP_PISTOL;
-    if (n.guts > (armed ? .97f : .62f) && !(n.kit & (KT_PRAM | KT_DOG)) && hero.veh < 0) {
+    bool armed = gSeat->hero.weapon >= WP_PISTOL;
+    if (n.guts > (armed ? .97f : .62f) && !(n.kit & (KT_PRAM | KT_DOG)) && gSeat->hero.veh < 0) {
       part(i);
       if (!n.vendor) leave(n);
       n.mode = M_FIGHT;
@@ -193,7 +193,7 @@
       n.from = me;
       n.fuss = r.r(7, 12);
       n.lines = &L_FLEE;
-    } else if (n.guts > .72f && hero.veh < 0 && hero.weapon < WP_PISTOL) {
+    } else if (n.guts > .72f && gSeat->hero.veh < 0 && gSeat->hero.weapon < WP_PISTOL) {
       n.mode = M_FIGHT;
       n.a = 9;
       n.fuss = r.r(8, 15);

@@ -54,19 +54,25 @@ struct Dash {
   std::deque<Big> big;
   std::deque<Line> line;
   float bigT = 0, lineT = 0;
+  long said = 0, talked = 0;  // so many have ever been put in
   std::string tip;
   float tipT = 0;             // queues: the HUD shows the front one and pops it
   std::string station, song;  // what is on the radio, shown when it changes
   void say(const std::string &a, const std::string &b = "", unsigned col = 0xffc020, float dur = 4) {
-    if (big.size() < 6) big.push_back({a, b, col, dur});
+    if (big.size() < 6) big.push_back({a, b, col, dur}), said++;
   }  // MISSION PASSED / $500
   void talk(const std::string &who, const std::string &text, float dur = 0) {
-    if (line.size() < 24) line.push_back({who, text, dur > 0 ? dur : 1.6f + text.size() * .055f});
+    if (line.size() < 24) line.push_back({who, text, dur > 0 ? dur : 1.6f + text.size() * .055f}), talked++;
   }  // subtitles, phone and pager
   void hint(const std::string &t, float dur = 5) {
     tip = t;
     tipT = dur;
   }  // "Press F to get in"
+  void age(float dt) {  // for a player at another screen: what he has had time to read goes. Here the HUD does that
+    if (!line.empty() && (lineT += dt) > line.front().dur) line.pop_front(), lineT = 0;
+    if (!big.empty() && (bigT += dt) > big.front().dur) big.pop_front(), bigT = 0;
+    tipT = std::max(0.f, tipT - dt);
+  }
   void clearJob() {
     goalOn = false;
     task.clear();
@@ -76,4 +82,3 @@ struct Dash {
     meter = -1;
   }
 };
-static Dash gDash;

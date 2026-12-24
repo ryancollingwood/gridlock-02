@@ -49,21 +49,27 @@ inline int Traffic::kindFor(int id) {
   if (ds == DS_GARMENT && work) w[VK_VAN] *= 2, w[VK_TRUCK] *= 2;
   if (fast || q.kind == RK_BRIDGE) w[VK_BMX] = 0, w[VK_SCOOTER] = 0, w[VK_CAB] *= .7f, w[VK_SEDAN] *= 1.5f;
   if (std::string(q.name) == "EAST RIVER DR") w[VK_TRUCK] = w[VK_BUS] = 0;
-  if (hero.heat > 0) w[VK_POLICE] = 0;
+  for (const Seat &s : seats())
+    if (s.hero.heat > 0) w[VK_POLICE] = 0;
   for (float x : w) sum += x;
   float f = r.f() * sum;
   for (int k = 0; k < VK_N; k++)
     if ((f -= w[k]) < 0) return k;
   return VK_CAB;
 }
-// Could the player notice something appearing at p? Behind him, round a corner or beyond reach he could not.
+// Could a player notice something appearing at p? Behind him, round a corner or beyond reach he could not.
 inline bool Traffic::seen(vec3 p, float reach) {
-  const vec3 eye = gViewer.eye(), q = p + vec3{0, 1.2f, 0}, d = q - eye;
+  for (const Seat &s : seats())
+    if (seenBy(s, p, reach)) return true;
+  return false;
+}
+inline bool Traffic::seenBy(const Seat &s, vec3 p, float reach) {
+  const vec3 eye = s.eye(), q = p + vec3{0, 1.2f, 0}, d = q - eye;
   const float L = len(d);
   if (L > reach) return false;
   if (L < 16) return true;
-  float c = dot(d, flat(hero.look)) / (L * std::max(.05f, len(flat(hero.look))));
-  if (player.lookBack) c = -c;
+  float c = dot(d, flat(s.hero.look)) / (L * std::max(.05f, len(flat(s.hero.look))));
+  if (s.player->lookBack) c = -c;
   if (c < .52f) return false;
   return W.clear(eye, q);
 }
@@ -77,14 +83,14 @@ inline bool Traffic::put(int id, float s, bool open) {
   vec3 p, d;
   eval(id, s - sp.axF, p, d);
   const vec3 rt{-d.z, 0, d.x};
-  const float D = len(flat(p - hero.p));
+  const float D = fromSeats(p);
   if (D < (open ? 13.f : 30.f)) return false;
   auto hits = [&](vec3 q, float hx, float hz) {
     vec3 e = q - p;
     return fabsf(e.y) < 4 && fabsf(dot(e, d)) < sp.half.x + hx + 2.2f && fabsf(dot(e, rt)) < sp.half.z + hz + .35f;
   };
   int slot_ = -1;
-  for (int i = 0; i < AG; i++) {
+  for (int i = 0; i < agents(); i++) {
     const Agent &o = ag[i];
     if (!o.on) {
       if (slot_ < 0) slot_ = i;
@@ -171,11 +177,29 @@ inline void Traffic::sweep(vec3 p, float R) {
     if (a.on && len(a.p - p) < R) drop(a);
 }
 
+// One of several players has been moved. The others keep their traffic; here it is thickened at once, without queues at the lights.
+inline void Traffic::settle(const Seat &s) {
+  coverage(true);
+  sort();
+  for (auto &q : act) {
+    const Lane &l = gMap.lane[q.lane];
+    if (len(flat(l.p[l.p.size() / 2] - s.hero.p)) > SIGHT) continue;
+    const float n = q.want * ease * l.len - (hi[q.lane] - lo[q.lane]);
+    int k = (int)n + (r.f() < n - (int)n);
+    while (k-- > 0) {
+      const float at = r.r(4, l.len - 4);
+      const vec3 p = gMap.at(q.lane, at);
+      bool room = true;  // whatever a job or a player has just put there is not in the lists yet
+      for (const Vehicle &c : cars.v) room &= !c.on || !(c.mission || isPlayer(c.driver)) || len(c.p - p) > 12;
+      if (room) put(q.lane, at, true);
+    }
+  }
+}
 // The player has been moved: start again around the new place, with queues at the lights as if it had always been there.
-inline void Traffic::reset(vec3 c) {
+inline void Traffic::reset() {
   for (auto &a : ag)
     if (a.on) {
-      if (a.car >= 0 && a.car == hero.veh)
+      if (a.car >= 0 && a.car == gSeat->hero.veh)
         slot[a.car] = 0, a.on = false;
       else
         drop(a);
@@ -183,14 +207,14 @@ inline void Traffic::reset(vec3 c) {
   for (auto &o : spot)
     if (o.car >= 0) {
       Vehicle &v = cars.v[o.car];
-      if (v.on && slot[o.car] && o.car != hero.veh) cars.remove(o.car);
+      if (v.on && slot[o.car] && o.car != gSeat->hero.veh) cars.remove(o.car);
       slot[o.car] = 0;
       o.car = -1;
     }
-  mid = spotMid = {1e6f, 0, 0};
+  for (Round &q : round) q.mid = q.spotMid = {1e6f, 0, 0};
   act.clear();
   jam = 0;
-  coverage(c);
+  coverage();
   for (int pass = 0; pass < 3; pass++)
     for (auto &q : act) {
       const float L = gMap.lane[q.lane].len, n = q.want * ease * L / 3;
@@ -215,41 +239,57 @@ inline void Traffic::reset(vec3 c) {
     a.wait = std::min(a.wait, 3.f);
   }
 }
-// The lanes in reach and how many cars each should carry. The road the player is on, and what he can look along, gets its full share.
-inline void Traffic::coverage(vec3 c) {
-  if (len(flat(c - mid)) < 18 && actT > 0) return;
-  mid = c;
+// The lanes in reach and how many cars each should carry. The road a player is on, and what he can look along, gets its full share.
+inline void Traffic::coverage(bool now) {
+  now |= actT <= 0;
+  for (const Seat &s : seats()) now |= !(len(flat(s.hero.p - round[s.no()].mid)) < 18);
+  if (!now) return;
   actT = 6;
-  std::vector<int> ln;
-  gMap.around(c, SIGHT + 20, ln);
   act.clear();
   float sum = 0;
-  for (int id : ln) {
-    const Lane &l = gMap.lane[id];
-    vec3 a = l.p[0], b = l.p.back();
-    float d = INF;
-    for (auto &q : l.p) d = std::min(d, len(flat(q - c)));
-    if (d > SIGHT + 20 || l.len < 16) continue;
-    const bool sight = fabsf(cross(norm(flat(b - a)), flat(c - a)).y) < 24 || d < 100;
-    float w = density(id) * (sight ? 1.f : .5f);
-    act.push_back({id, w});
-    sum += w * l.len;
+  static std::vector<int> at;  // where in act a lane is, if it is there
+  at.assign(gMap.lane.size(), -1);
+  for (const Seat &s : seats()) {
+    const vec3 c = round[s.no()].mid = s.hero.p;
+    std::vector<int> ln;
+    gMap.around(c, SIGHT + 20, ln);
+    for (int id : ln) {
+      const Lane &l = gMap.lane[id];
+      vec3 a = l.p[0], b = l.p.back();
+      float d = INF;
+      for (auto &q : l.p) d = std::min(d, len(flat(q - c)));
+      if (d > SIGHT + 20 || l.len < 16) continue;
+      const bool sight = fabsf(cross(norm(flat(b - a)), flat(c - a)).y) < 24 || d < 100;
+      float w = density(id) * (sight ? 1.f : .5f);
+      if (thin >> s.no() & 1) w *= .2f;
+      if (int &k = at[id]; k < 0) {
+        k = (int)act.size();
+        act.push_back({id, w});
+        sum += w * l.len;
+      } else if (w > act[k].want) {
+        sum += (w - act[k].want) * l.len;
+        act[k].want = w;
+      }
+    }
   }
-  const float most = AG * .9f;
+  const float most = agents() * .9f;
   if (sum > most)
     for (auto &q : act) q.want *= most / sum;
 }
-inline void Traffic::refill(vec3 c) {
+inline void Traffic::refill() {
   // jam: share of drivers who have been standing for long without a red light. The more it is, the fewer come and the sooner those out of sight leave, so that
   // a full junction clears again. Every lane has its own share, but lanes that a green light has just emptied would draw in more and more cars, so there is a
   // limit for all of them together too. A chase empties the streets: people hear it coming
-  coverage(c);
+  coverage();
   if (act.empty()) return;
-  const float few = ease * (1 - .6f * sat(jam * 8 - .1f)) * (hero.heat > 2 ? .38f : hero.heat > 1 ? .55f : 1.f), soon = 1 + 2.5f * sat(jam * 8 - .1f);
+  float hunt = 9;  // stars of whoever has the fewest: a chase empties the streets only when everybody is in it
+  for (const Seat &s : seats()) hunt = std::min(hunt, s.hero.heat);
+  const float few = ease * (1 - .6f * sat(jam * 8 - .1f)) * (hunt > 2 ? .38f : hunt > 1 ? .55f : 1.f),
+      soon = 1 + 2.5f * sat(jam * 8 - .1f);
   float all = 0;
   for (auto &q : act) all += q.want * gMap.lane[q.lane].len;
   all = (all * 1.2f + 60) * few;
-  for (int k = 0; k < 4 && ord.size() < all; k++) {
+  for (int k = 0; k < 4 * gTaken && ord.size() < all; k++) {
     const Act &q = act[r.i((int)act.size())];
     const float L = gMap.lane[q.lane].len, n = (float)(hi[q.lane] - lo[q.lane]);
     if (n + r.f() > q.want * L * few) continue;
@@ -261,14 +301,14 @@ inline void Traffic::refill(vec3 c) {
       break;
     }
   }
-  Agent &a = ag[tick % AG];
+  Agent &a = ag[tick % agents()];
   if (!a.on || a.st != T_DRIVE) return;
-  const float d = len(flat(a.p - c));
+  const float d = fromSeats(a.p);
   const bool clean = a.car < 0 || (!cars.v[a.car].mission && !cars.v[a.car].stolen);
   if (!clean) return;
   const float w = a.wait * soon;
   jam += ((a.wait > 12) - jam) * .0015f;
-  if (d > GONE || (d > (hero.heat > 1 ? 60 : 110) && ord.size() > all * 1.06f && !seen(a.p)) || (d > 120 && w > 10 && !seen(a.p)) ||
+  if (d > GONE || (d > (hunt > 1 ? 60 : 110) && ord.size() > all * 1.06f && !seen(a.p)) || (d > 120 && w > 10 && !seen(a.p)) ||
       (d > 60 && a.slow > 48 && !seen(a.p)) || (d > 90 && w > 22 && !seen(a.p)) || (d > 45 && w > 45 && !seen(a.p)) ||
       (d > 170 && gMap.lane[a.plan[0]].link == false && hi[a.plan[0]] - lo[a.plan[0]] > 3 + 26 * gMap.lane[a.plan[0]].len * .01f && !seen(a.p)))
     drop(a);

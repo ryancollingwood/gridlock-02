@@ -1,10 +1,11 @@
 // ---- police and gangsters: how they act (what they are is in 12_police.inc) ----
 static float pilotRisk(int slot, vec3 &p, vec3 &v) {
-  if (slot > NPC_ALL) return -1;
-  if (slot == NPC_ALL) {
-    if (hero.mode != PM_FOOT && hero.mode != PM_BOARD && hero.mode != PM_RAGDOLL) return 0;
-    p = hero.p;
-    v = hero.v;
+  if (slot >= NPC_ALL + gTaken) return -1;
+  if (slot >= NPC_ALL) {
+    const Seat &s = gSeats[slot - NPC_ALL];
+    if (s.hero.mode != PM_FOOT && s.hero.mode != PM_BOARD && s.hero.mode != PM_RAGDOLL) return 0;
+    p = s.hero.p;
+    v = s.hero.v;
     return .45f;
   }
   const auto &n = life.npc[slot];
@@ -22,12 +23,31 @@ static vec3 turned(vec3 d, float a) {
   return {d.x * c - d.z * s, d.y, d.x * s + d.z * c};
 }  // about the vertical, positive to the right
 
+// ---- whom they are after ----
+// Officers: the nearest player who is wanted, if there is one within reach, and whoever they are after already unless another is much closer. Gangsters: the
+// nearest of those whom they were set on. Everybody else, and officers with nothing to do: the nearest player.
+int Police::pick(vec3 p, int now, bool law) const {
+  if (gTaken == 1) return 0;
+  int b = -1;
+  float bd = law ? 220.f : 1e9f;
+  for (const Seat &s : seats()) {
+    if (law ? s.hero.heat <= 0 || s.hero.dead || s.hero.busted : !(marked >> s.no() & 1)) continue;
+    const float d = len(s.hero.p - p) * (s.no() == now ? .6f : 1.f);
+    if (d < bd) {
+      bd = d;
+      b = s.no();
+    }
+  }
+  return b >= 0 ? b : nearestSeat(p).no();
+}
+
 // ---- people ----
 int Police::person(int role, vec3 p, float yaw, int weapon, int un) {
-  for (int k = 0; k < LAW_N; k++)
+  for (int k = 0; k < officers(); k++)
     if (!a[k].on) {
       Actor n;
       n.on = true;
+      n.prey = gSeat->no();
       n.role = role;
       n.id = 20000 + (++ids % 9000);
       n.p = p;
@@ -89,7 +109,7 @@ void Police::say(Actor &n, const char *s, float t) {
   if (n.sayT > 0) return;
   n.say = s;
   n.sayT = t;
-  if (len(n.p - hero.p) < 30) noiseAt(SX_SHOUT, n.p + vec3{0, 1.6f, 0}, .5f, n.look.fem ? 1.5f : r.r(.86f, 1.05f));
+  if (len(n.p - gSeat->hero.p) < 30) noiseAt(SX_SHOUT, n.p + vec3{0, 1.6f, 0}, .5f, n.look.fem ? 1.5f : r.r(.86f, 1.05f));
 }
 
 // Somebody strikes or shoots one of them. dmg 0..1 of an ordinary man's health.

@@ -4,7 +4,7 @@ void Police::fly(float dt) {
   Chopper &c = heli;
   c.t += dt;
   c.rotor = fmodf(c.rotor + dt * 31, TAU);
-  const float D = len(c.p - hero.p);
+  const float D = len(c.p - gSeat->hero.p);
   if (c.down) {
     c.v.y -= 7 * dt;
     c.v = damp(c.v, vec3{0, c.v.y, 0}, .5f, dt);
@@ -15,9 +15,9 @@ void Police::fly(float dt) {
     if (c.p.y < W.ground(c.p.x, c.p.z, c.p.y + 1).y + .8f || W.ray(c.p + vec3{0, 1, 0}, norm(c.v), 2.5f) < 2.5f) {
       fx.explode(c.p, 1.7f);
       noiseAt(SX_BOOM, c.p, 1.1f);
-      gEvents.push(EV_EXPLODE, c.p, 1, -1, 0);
+      gEvents.push(EV_EXPLODE, c.p, 1, -1, gSeat->driver());
       c.on = false;
-      heliT = 70;
+      his().heliT = 70;
     }
     return;
   }
@@ -25,18 +25,18 @@ void Police::fly(float dt) {
     c.down = true;
     c.t = 0;
     fx.explode(c.p + vec3{0, 1.5f, 0}, .6f);
-    gDash.talk("AIR 4", "We're hit! Going down, going down!");
-    gDash.say("HELICOPTER DOWN", "The city would like a word about the bill.", 0xffb52e, 3);
+    gSeat->dash.talk("AIR 4", "We're hit! Going down, going down!");
+    gSeat->dash.say("HELICOPTER DOWN", "The city would like a word about the bill.", 0xffb52e, 3);
     return;
   }
-  const bool dry = hero.stars() == 4 && c.t > 40, away = hero.stars() < 4 || hero.dead || hero.busted || dry;
-  if (dry && c.t - dt <= 40) gDash.talk("AIR 4", "Air Four, low on fuel. Heading back to the pad.");
-  if (away && c.t > 3 && (c.p.y > hero.p.y + 150 || (D > 160 && !W.clear(hero.p + vec3{0, 2, 0}, c.p)))) {
+  const bool dry = gSeat->hero.stars() == 4 && c.t > 40, away = gSeat->hero.stars() < 4 || gSeat->hero.dead || gSeat->hero.busted || dry;
+  if (dry && c.t - dt <= 40) gSeat->dash.talk("AIR 4", "Air Four, low on fuel. Heading back to the pad.");
+  if (away && c.t > 3 && (c.p.y > gSeat->hero.p.y + 150 || (D > 160 && !W.clear(gSeat->hero.p + vec3{0, 2, 0}, c.p)))) {
     c.on = false;
-    heliT = dry ? 70 : 8;
+    his().heliT = dry ? 70 : 8;
     return;
   }
-  const vec3 who = unseen < 1.2f ? hero.p : last;
+  const vec3 who = his().unseen < 1.2f ? gSeat->hero.p : his().last;
   if ((c.think -= dt) <= 0) {
     c.think = .4f;
     float s = 0;
@@ -67,7 +67,7 @@ void Police::fly(float dt) {
         }
       }
     }
-    if (!away && D < 130 && len(c.beam - hero.p) < 11 && W.clear(c.p, hero.p + vec3{0, 1.3f, 0})) spotted();
+    if (!away && D < 130 && len(c.beam - gSeat->hero.p) < 11 && W.clear(c.p, gSeat->hero.p + vec3{0, 1.3f, 0})) spotted();
   }
   vec3 to = c.via;
   to.y = away ? c.p.y + 30 : std::max(who.y, to.y) + 27 + 2 * sinf(c.t * .5f);
@@ -82,18 +82,20 @@ void Police::fly(float dt) {
   pt = damp(pt, clampf(dot(c.v, f) * .008f + dot(ac, f) * .025f, -.35f, .4f), 4, dt);
   rl = damp(rl, clampf(dot(c.v, rt) * .010f + dot(ac, rt) * .03f, -.35f, .35f), 4, dt);
   c.q = qmul(qaxis({0, 1, 0}, -c.yaw), qmul(qaxis({0, 0, 1}, -pt), qaxis({1, 0, 0}, rl)));
-  vec3 aim = unseen < 1.2f ? hero.p + hero.v * .25f : last + vec3{cosf(c.t * .9f), 0, sinf(c.t * 1.3f)} * std::min(30.f, gDash.searchR * .4f);
-  aim.y = hero.p.y;
+  vec3 aim = his().unseen < 1.2f ? gSeat->hero.p + gSeat->hero.v * .25f : his().last + vec3{cosf(c.t * .9f), 0, sinf(c.t * 1.3f)} * std::min(30.f,
+      gSeat->dash.searchR * .4f);
+  aim.y = gSeat->hero.p.y;
   vec3 m = aim - c.beam;
-  c.beam += slower(m * (3.5f * dt), (hero.stars() > 4 ? 26 : 21) * dt);
-  if (hero.stars() >= 5 && D < 75 && unseen < 1 && !hero.dead && !hero.busted && hero.mode != PM_RAGDOLL && (c.fire -= dt) <= 0) {
+  c.beam += slower(m * (3.5f * dt), (gSeat->hero.stars() > 4 ? 26 : 21) * dt);
+  if (gSeat->hero.stars() >= 5 && D < 75 && his().unseen < 1 && !gSeat->hero.dead && !gSeat->hero.busted
+      && gSeat->hero.mode != PM_RAGDOLL && (c.fire -= dt) <= 0) {
     c.fire = fmodf(c.t, 6) < 1.6f ? .16f : 1.1f;
     vec3 o = c.p + rt * (dot(e, rt) > 0 ? 1.3f : -1.3f) + vec3{0, 1, 0}, to2 = mark(r.chance(.3f)) + r.dir() * r.r(.3f, 1.9f);
     if (W.clear(o, to2)) {
       vec3 k = norm(to2 - o);
       fx.flash(o + k * .4f, k);
       noiseAt(SX_SHOT, c.p, 1, .8f);
-      player.bullet(o, k, 100, .2f, DR_COP, -1);
+      gSeat->player->bullet(o, k, 100, .2f, DR_COP, -1);
     }
   }
 }

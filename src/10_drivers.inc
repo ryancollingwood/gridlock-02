@@ -10,13 +10,18 @@ static bool tileReady(vec3 p) {
     if (t->kind != TK_WATER && t->state != Tile::LIVE && p.x >= t->x0 && p.x <= t->x1 && p.z >= t->z0 && p.z <= t->z1) return false;
   return true;
 }
-// Can things appear or vanish at p without the player noticing? near: never closer than this.
-static bool unseen(vec3 p, float near = 45) {
-  vec3 e = hero.p + vec3{0, 2.2f, 0} - norm(flat(hero.look)) * 5.f, d = p + vec3{0, 1, 0} - e;
+static bool unseenBy(const Hero &h, vec3 p, float near) {
+  vec3 e = h.p + vec3{0, 2.2f, 0} - norm(flat(h.look)) * 5.f, d = p + vec3{0, 1, 0} - e;
   float l = len(d);
   if (l < near) return false;
-  if (l > 260 || dot(flat(d) / l, norm(flat(hero.look))) < .35f) return true;
+  if (l > 260 || dot(flat(d) / l, norm(flat(h.look))) < .35f) return true;
   return !W.clear(e, p + vec3{0, 1.2f, 0}) && !W.clear(e, p + vec3{0, 3, 0});
+}
+// Can things appear or vanish at p without any player noticing? near: never closer to one than this.
+static bool unseen(vec3 p, float near = 45) {
+  for (const Seat &s : seats())
+    if (!unseenBy(s.hero, p, near)) return false;
+  return true;
 }
 
 // The road network for people who ignore one-way signs: every stretch can be driven both ways. A leg is 2 * road + direction, 0 along the points of the road

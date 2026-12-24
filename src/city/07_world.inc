@@ -12,7 +12,8 @@ struct Tile {
   int sol0 = 0, nsol = 0, rail0 = 0, nrail = 0, prop0 = 0, nprop = 0;
   std::vector<Emitter> emit;
   vec4 fountain{0, 0, 0, 0};
-  float d = 0, swap = -9;
+  float d = 0, show = 0, swap = -9;
+  bool bare = false;  // d: metres to the nearest player, show: to the one at this screen; bare: solid, but its picture is not on the graphics chip
   bool going = false;  // swap: when its near and far looks last changed places; going: on the way back to the far one
   Tile();
   ~Tile();
@@ -241,12 +242,18 @@ struct World {
   }
 
   // ---- props ----
+  struct Gone {
+    vec3 p;
+    float t;
+  };
+  std::vector<Gone> gone;  // everything that has been knocked over, for guests
   // Takes a broken prop out of the world; whoever knocked it down spawns the flying piece.
   void breakProp(int i) {
     Prop &q = props[i];
     if (q.broken) return;
     q.broken = true;
     q.brokenAt = gTime;
+    if (gone.size() < 100000) gone.push_back({q.p, gTime});
     for (int k = 0; k < q.nsol; k++) {
       Solid &s = sol[q.sol0 + k];
       s.y0 = 1e6f;
@@ -254,6 +261,11 @@ struct World {
     }
     for (int k = 0; k < q.nrail; k++)
       for (auto &p : rails[q.rail0 + k].p) p.y = -1e6f;
+  }
+  // The same for whatever stands at p, for guests, who know it by its place.
+  void breakAt(vec3 p) {
+    for (int i = 0; i < (int)props.size(); i++)
+      if (!props[i].broken && len(props[i].p - p) < .02f) return breakProp(i);
   }
   // Puts a solid of its own into the world, for good: it belongs to no tile. Returns its index.
   int add(const Solid &s) {
@@ -307,6 +319,12 @@ struct World {
   void init(const std::function<void(float)> &show);
   // Keeps the right tiles loaded around p; v lets it look ahead. Call once per frame. With block set it finishes everything in range before returning.
   void stream(vec3 p, vec3 v, bool block = false);
+  struct Place {
+    vec3 p, v;
+  };
+  // Where the players are and soon will be, the one at this screen first; empty while he is alone.
+  std::vector<Place> all;  // stream() keeps the tiles around all of them
+  void upload(Tile &t);
   void prepare(Tile &t) const;  // everything a worker can do for a tile without touching the World
   void commit(Tile &t);
   void drop(Tile &t);

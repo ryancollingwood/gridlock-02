@@ -41,27 +41,43 @@
 #endif
 
 #define GL_SILENCE_DEPRECATION
-#include <AudioToolbox/AudioToolbox.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreGraphics/CoreGraphics.h>
 #include <CoreText/CoreText.h>
 #include <OpenGL/OpenGL.h>
 #include <OpenGL/gl3.h>
 #include <OpenGL/gl3ext.h>
-#include <dlfcn.h>
 #include <fcntl.h>
-#include <mach-o/dyld.h>
-#include <mach/mach_time.h>
-#include <objc/message.h>
-#include <objc/runtime.h>
 #include <pwd.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <mach-o/dyld.h>
+#ifdef GRIDLOCK_SDL
+#define SDL_MAIN_HANDLED
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+#else
+#include <AudioToolbox/AudioToolbox.h>
+#include <dlfcn.h>
+#include <mach/mach_time.h>
+#include <objc/message.h>
+#include <objc/runtime.h>
+#endif
 
 #include "src/core.h"
 #include "src/city.h"
 #include "src/snapshot.h"
+#include "src/net.h"
+#include "src/platform.h"
+
+#ifdef GRIDLOCK_SDL
+#include "src/platform/sdl.inc"  // window and sound through SDL 3
+#else
+#include "src/platform/mac.inc"  // window and sound through Cocoa and Core Audio
+#endif
+#include "src/platform/apple_info.inc"  // name for the menu bar and the Dock
+#include "src/platform/restart.inc"  // Desk::again
 
 #include "src/02_render.inc"
 #include "src/03_text.inc"
@@ -98,5 +114,6 @@
 #include "src/20_hud.inc"
 #include "src/21_chart.inc"
 #include "src/22_saves.inc"
+#include "src/22a_session.inc"
 #include "src/23_front.inc"
 #include "src/24_game.inc"

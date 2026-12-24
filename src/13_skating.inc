@@ -74,7 +74,15 @@ struct TrickRec {
 };  // ev: 0 pop 1 flip 2 grind 3 land 4 bail 5 grind end
 
 enum SkState { SK_GROUND, SK_AIR, SK_GRIND, SK_BAIL };
+struct Rig {
+  float vel[P_N] = {};
+  vec3 plant, bodyV;
+  bool down = false, cycled = false;
+  float lastPush = -1, indy = 0, method = 0, twirl = 0;
+};  // extra state that only the picture depends on; the physics never reads it
 struct Skater {
+  Rig rig;
+  bool onBike = false;  // a trick on a bike has kept the combo going up to now
   vec3 pos{-33, 0, -1}, vel, up{0, 1, 0}, n{0, 1, 0};
   float yaw = 0;
   int stance = 1;
@@ -971,7 +979,7 @@ struct Skater {
     int b = -1;
     float bd = 9;
     for (auto &c : cars.v) {
-      if (!c.on || c.wrecked || c.driver == DR_NONE || c.driver == DR_PLAYER || c.s().cls != VC_CAR || fabsf(c.p.x - pos.x) > 9 || fabsf(c.p.z - pos.z) > 9 ||
+      if (!c.on || c.wrecked || c.driver == DR_NONE || isPlayer(c.driver) || c.s().cls != VC_CAR || fabsf(c.p.x - pos.x) > 9 || fabsf(c.p.z - pos.z) > 9 ||
           c.up().y < .85f || c.speed() < -.5f)
         continue;
       vec3 l = c.local(pos), h = c.s().half;
@@ -1030,7 +1038,7 @@ struct Skater {
     event(0);
     snd.play(SX_CLANK, .5f, 0, .55f);
     shake = std::max(shake, .12f);
-    if (hops == 1) cars.hurt(c.id, pos, {0, -1, 0}, .02f, DR_PLAYER);
+    if (hops == 1) cars.hurt(c.id, pos, {0, -1, 0}, .02f, gSeat->driver());
   }
   void letGo(const char *why = nullptr) {
     if (tow < 0) return;
@@ -1098,7 +1106,7 @@ struct Skater {
     }
     if (towT >= 3 && towT - DT < 3 && (c.driver == DR_COP || c.kind == VK_POLICE)) {
       police.crime(1, 1, pos, true);
-      gDash.talk("RADIO", "Unit nine, you have a skateboarder. No, ON you.");
+      gSeat->dash.talk("RADIO", "Unit nine, you have a skateboarder. No, ON you.");
     }
     if (const float nag = 9 + (towGen % 5); towT >= nag && towT - DT < nag && c.driver == DR_CIVIL && c.kind != VK_POLICE) {
       static const char *say[] = {"Hey! HEY! This look like a ski lift to you?!",
@@ -1107,7 +1115,7 @@ struct Skater {
                                   "Get off! That's a lease!",
                                   "What am I, a tow truck?!",
                                   "My insurance does not cover you!"};
-      gDash.talk(c.kind == VK_CAB ? "CABBIE" : c.kind == VK_BUS ? "BUS DRIVER" : "DRIVER", say[towGen % 6]);
+      gSeat->dash.talk(c.kind == VK_CAB ? "CABBIE" : c.kind == VK_BUS ? "BUS DRIVER" : "DRIVER", say[towGen % 6]);
       noiseAt(SX_HORN, c.p + vec3{0, 1, 0}, .6f, 1);
     }
     static const struct {
@@ -1545,7 +1553,7 @@ struct Skater {
       bail("Went for a swim!");
       return;
     }
-    kickCones(pos, vel, DR_PLAYER);
+    kickCones(pos, vel, gSeat->driver());
     animate();
     look = norm(damp(look, norm(flat(vel) + yawDir(yaw) * .5f) + vec3{0, st == SK_AIR ? -.35f : -.10f, 0}, 9, DT));
   }
@@ -1573,5 +1581,5 @@ struct Skater {
     s.flags = f;
   }
 };
-static Skater sk8;
+static Seated<Skater> gSkaters(&Seat::sk8);
 

@@ -6,7 +6,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 ## The short version
 
 - One C++17 program compiled as a single unit, macOS only, no assets and no third-party libraries. Everything is generated at startup.
-- It renders with OpenGL 4.1 core, plays sound through Core Audio, and draws text with Core Text and Core Graphics. Cocoa is called through the Objective-C runtime, so there is no Objective-C source.
+- It renders with OpenGL 4.1 core, plays sound through Core Audio, and draws text with Core Text and Core Graphics. Window and sound sit behind `src/platform.h`. Cocoa is called through the Objective-C runtime, so there is no Objective-C source.
 - The world advances in fixed 1/120 s ticks. Drawing blends the last two ticks.
 - Subsystems are global singletons that refer to each other directly.
 - It was published as one file and split here without changing the code. `tools/join.py` puts it back together.
@@ -17,7 +17,8 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | --- | --- | --- | --- | --- |
 | | **Core** | [`core.h`](../src/core.h) | 4 | `vec3`, `quat`, `mat4`, `Rng`, `Input`, `gTime`, `Env gEnv`, `EventBus gEvents` |
 | | **City** | [`city.h`](../src/city.h) | 7 | `RoadMap gMap`, terrain, `Solid`, `Prop`, `CityPlan`, `ParkPlan`, `Tile`, `World W` |
-| | **Snapshot** | [`snapshot.h`](../src/snapshot.h) | 7 | `Skel`, `VehS`, `Snap`, `Hero hero`, `Dash gDash`, `Past gPast`, `Viewer gViewer`, `Recorder recd` |
+| | **Snapshot** | [`snapshot.h`](../src/snapshot.h) | 8 | `Skel`, `VehS`, `Snap`, `Hero`, `Dash`, `Viewer`, `Seat *gSeat`, `Past gPast`, `Recorder recd` |
+| | **Net** | [`net.h`](../src/net.h) | 4 | `Writer`, `Reader`, `Udp`, `Tcp`, `Teller`, `Listener` |
 | 2 | Renderer | [`02_render.inc`](../src/02_render.inc) | 14 | `Mesh`, `MB` (mesh builder), GLSL sources, `Renderer R` |
 | 3 | Signage and text | [`03_text.inc`](../src/03_text.inc) |  | `Paint`, `Atlas gAtlas`, `UI ui` |
 | 4a | Printing for vehicles | [`04a_vehicle_printing.inc`](../src/04a_vehicle_printing.inc) |  | `CarSigns`, `LawSigns`: plates, liveries, badges, dials |
@@ -36,8 +37,8 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 11a | Traffic, declared | [`11a_traffic_state.inc`](../src/11a_traffic_state.inc) |  | `Traffic traffic`; its functions are in 16 |
 | 11b | Flat tyres | [`11b_flat_tyres.inc`](../src/11b_flat_tyres.inc) |  | `FlatTyres flats`, for every vehicle |
 | 12 | Police and armed people | [`12_police.inc`](../src/12_police.inc) |  | `Actor`, `Squad`, `Police police`; its functions are in 14a |
-| 13 | Skating | [`13_skating.inc`](../src/13_skating.inc) |  | `Skater sk8`, `DT` |
-| 14 | The player | [`14_player.inc`](../src/14_player.inc) | 9 | `Player player` |
+| 13 | Skating | [`13_skating.inc`](../src/13_skating.inc) |  | `Skater`, one for each seat, `DT` |
+| 14 | The player | [`14_player.inc`](../src/14_player.inc) | 9 | `Player`, one for each seat |
 | 14a | What the police do | [`14a_police_actions.inc`](../src/14a_police_actions.inc) | 8 | `Police` functions |
 | 14b | Skater pose | [`14b_skater_pose.inc`](../src/14b_skater_pose.inc) |  | `Skater::animate` |
 | 14c | Parked lots | [`14c_parked_lots.inc`](../src/14c_parked_lots.inc) |  | `Lots` |
@@ -47,12 +48,13 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 15a | Stunts | [`15a_stunts.inc`](../src/15a_stunts.inc) | 3 | `Garage::people`, bike tricks, `Moments` |
 | 16 | Traffic | [`16_traffic.inc`](../src/16_traffic.inc) | 9 | `Traffic` and `Trams` functions |
 | 17 | Things to find | [`17_places.inc`](../src/17_places.inc) |  | `Places places`, pickups, stunt jumps |
-| 18 | Missions | [`18_missions.inc`](../src/18_missions.inc) | 9 | `DEF` (the job table), `Missions missions` |
+| 18 | Missions | [`18_missions.inc`](../src/18_missions.inc) | 13 | `DEF` (the job table), `Missions missions` |
 | 18a | Drawing | [`18a_drawing.inc`](../src/18a_drawing.inc) | 12 | `drawPlayer`, `drawCrowd` and so on, `EffectsArt fxArt`, `GunArt`, `PlacesArt`, `Harbor` |
 | 19 | Ink | [`19_ink.inc`](../src/19_ink.inc) |  | `Ink ink`, flat drawing for the HUD and menus |
 | 20 | HUD | [`20_hud.inc`](../src/20_hud.inc) |  | `Hud hud` |
 | 21 | City plan | [`21_chart.inc`](../src/21_chart.inc) |  | `Chart chart`, radar and full map |
 | 22 | Saved progress | [`22_saves.inc`](../src/22_saves.inc) |  | `SaveData`, `Saves saves` |
+| 22a | Playing with others | [`22a_session.inc`](../src/22a_session.inc) | 4 | `Host host`, `Guest guest`, `Finder finder`, `sitDown`: see [MULTIPLAYER.md](MULTIPLAYER.md) |
 | 23 | Front end | [`23_front.inc`](../src/23_front.inc) |  | `Tally`, `Front front` |
 | 24 | Game loop and window | [`24_game.inc`](../src/24_game.inc) |  | `Game game`, `Pacer`, `Window window`, `main` |
 
@@ -69,6 +71,7 @@ Read these first: the comment at the top of each lists what the layer offers.
 | `core.h` | The C++ library | What is a vector, what time is it, what just happened? |
 | `city.h` | `core.h` | Where is the road, what stands here, can I see that far, is this tile loaded? |
 | `snapshot.h` | `core.h` | Where is everybody now, and where were they up to 30 seconds ago? |
+| `net.h` | `core.h`, `snapshot.h` | How does another computer hear of it? |
 
 Each compiles alone, without the renderer, OpenGL or any other Apple library. `tests/headers.sh` checks that.
 
@@ -78,13 +81,13 @@ Each compiles alone, without the renderer, OpenGL or any other Apple library. `t
 
 ## Startup
 
-All in `24_game.inc`. `main` → `Window::run`:
+In `24_game.inc`; `Desk` and `Speaker` are in `src/platform/`, once for Cocoa and once for SDL 3. `main` → `Window::run`:
 
-1. `Window::open` creates the window and GL context.
+1. `Desk::open` creates the window and GL context.
 2. `Saves::open` reads the save file and applies the options.
 3. `Game::init` compiles shaders, paints the atlas, builds distant geometry for all 539 tiles, loads the tiles around home, and starts the sound-synthesis threads.
 4. `Game::warm` draws one of everything so the driver finishes its shaders behind the loading screen.
-5. `Audio::start` opens the output device and starts the radio thread.
+5. `Audio::start` starts the radio thread and opens the output device through `Speaker`.
 
 ## One frame
 
@@ -98,14 +101,15 @@ All in `24_game.inc`. `main` → `Window::run`:
 ### Rules to keep when changing things
 
 - **`Snap` (`snapshot/03_world_snapshot.inc`) is the boundary between simulation and drawing.** Live view and replay both draw from it. Anything that moves and must appear in replays belongs there. `Recorder` static-asserts the order of its arrays.
-- **`hero` is read by everybody and changed only by its owners.** Money, health and weapons change through functions of `Hero`, the wanted level through `Police`, place and direction through `Player`. `tests/ownership.py` checks this.
+- **`gSeat->hero` is read by everybody and changed only by its owners.** Money, health and weapons change through functions of `Hero`, the wanted level through `Police`, place and direction through `Player`. `tests/ownership.py` checks this.
 - **Events last one tick.** Push with `gEvents.push`; read `gEvents.last`, never `now`. The queue drops events past 256 per tick.
 - **Vehicle slots are reused.** Keep the index together with `gen` and check both. `VEH_MAX` is 72 and `Garage::spawn` returns -1 when full.
 - **Indices into `W.sol`, `W.rails` and `W.props` are valid only while their tile is loaded.**
 - **`Input::hit` is true for one tick**, and is cleared inside the tick loop.
+- **`Desk` reports, `Window` decides.** `src/platform/` turns what the system says into a `DeskEvent` or a call of `DeskOwner`; what it means for the game is in `24_game.inc`, once for all systems.
 - **A file uses only its own layer and those below it:** `core`, `city` and `snapshot`, then the rules, then everything seen and heard, then menus and the game loop. `tests/layers.py` checks this; `tests/layers.py --list` shows the layer of every file.
 - **Gameplay does not draw.** Everything that moves is drawn in `18a_drawing/`, from the `Snap` and from what the simulation holds. Drawing may read the simulation but must not change it. Only the files that model cars and bikes, in `07_vehicles/` and `07b_bikes/`, may build meshes before that. `tests/ownership.py` checks this from the gameplay side.
-- **Gameplay does not touch the recorder, the replay or the cameras.** It reads the last tick from `gPast`, and reads the viewpoint and asks for camera turns through `gViewer`. `tests/ownership.py` checks this too.
+- **Gameplay does not touch the recorder, the replay or the cameras.** It reads the last tick from `gPast`, and reads the viewpoint and asks for camera turns through `gSeat->viewer`. `tests/ownership.py` checks this too.
 - **`gTime` rewinds during replay** and is restored by `endReplay`.
 - **`Game::sane` hides NaNs** by removing the affected car or person, or by moving the player back. When debugging physics, put a breakpoint there.
 
