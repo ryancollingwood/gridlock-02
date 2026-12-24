@@ -101,8 +101,8 @@ wave 3                   C7, then G
 
 **Steps:**
 
-1. **C1. Dips for each player.** `Places::dip` has a single `dipT`, and a second request is silently dropped while one is running. With several jobs that can skip a step of a script. Move it into `Visitor`. Small.
-2. **C2. Take `Missions` apart, without any change in behaviour.** What belongs to one job goes into a `struct Job`, with the scripts as its members, since they use these fields everywhere and capture `this`. What belongs to the city stays: story progress, belongings, the people who offer jobs (`host`), the invitation. There is still exactly one `Job`. `compare.sh` must report `same`. This is the largest step; do it in several commits.
+1. **C1. Dips for each player. Done.** `Places::dip` has a single `dipT`, and a second request is silently dropped while one is running. With several jobs that can skip a step of a script. Move it into `Visitor`. Small.
+2. **C2. Take `Missions` apart, without any change in behaviour. Done:** `missions.job` is the one `Job`. What belongs to one job goes into a `struct Job`, with the scripts as its members, since they use these fields everywhere and capture `this`. What belongs to the city stays: story progress, belongings, the people who offer jobs (`host`), the invitation. There is still exactly one `Job`. `compare.sh` must report `same`. This is the largest step; do it in several commits.
 3. **C3. Several jobs.** A list of them, each run in its own crew's turn, and rules 1 to 6. Things that jobs share today and that need an answer for several:
 
    | What | Now | With several jobs |
@@ -115,9 +115,9 @@ wave 3                   C7, then G
    | The talking scene and its camera | The first player's | Only with a single player in the city, as today |
    | `T` for "try again" | One failed job | One for each player |
 
-4. **C4. Skate spots** (`Missions::tricks`). The simplest: no cars and no people.
-5. **C5. Taxi** (`Missions::taxi`). Passengers for several drivers at once.
-6. **C6. Police shifts** (`Missions::vigil`). A suspect's car for each officer. Suspects must not count as the wanted player of `Police::hunt`. Watch `vehicleSlots()`.
+4. **C4. Skate spots** (`Job::tricks`). The simplest: no cars and no people.
+5. **C5. Taxi** (`Job::taxi`). Passengers for several drivers at once.
+6. **C6. Police shifts** (`Job::vigil`). A suspect's car for each officer. Suspects must not count as the wanted player of `Police::hunt`. Watch `vehicleSlots()`.
 7. **C7. What a guest takes home.** Beaten skate spots belong to each player: send `beaten` along in `HelloS` and back in `SelfS`, as with tapes, and never take away what a guest already had. Cars are not part of this.
 
 Street races and The Pit are offered to everybody already. Rules 1 and 2 are all that changes for them.
