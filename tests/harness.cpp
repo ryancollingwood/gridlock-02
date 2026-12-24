@@ -26,6 +26,7 @@
 // With TRACE=file in the environment, a fingerprint of the world, the sound and the picture is written twice a second. The same program with the same seed
 // always writes the same file, so two versions of the game can be compared exactly: see tests/compare.sh. Not for `audio`, whose threads keep no order.
 #define GAME_TEST
+#include <set>
 #include "../gridlock.cpp"
 
 #ifdef GRIDLOCK_CITIES
@@ -713,14 +714,15 @@ struct CrewTest {
 struct RaceTest {
   enum { FULL, TWO, ALONE, KEPT, WAYS };  // all places taken; two and the clock runs out; nobody else; the one who asked is wanted when the others come
   int n = 0, stage = 0, by = 0, m = 0, turns = 0, wins = 0;
-  float t = 0, still[SEATS] = {}, raced = 0, best[SEATS] = {}, idle[SEATS] = {};  // best: how near he has come to his next gate, idle: seconds since he last came nearer
-  int gate[SEATS] = {}, failed[SEATS] = {}, carried = 0;  // failed: the gate he had to be fetched back from, carried: how often one was set down behind a jam
+  float t = 0, still[SEATS] = {}, raced = 0, idle[SEATS] = {};  // idle: seconds since he last got away from where he was
+  int gate[SEATS] = {}, failed[SEATS] = {}, passed[SEATS] = {};  // failed: the gate he had to be fetched back from, passed: the one he makes for
+  std::set<std::pair<int, int>> carried, reached;  // race and gate: where somebody was set down behind a jam, and where somebody drove, a player or the computer
   uint32_t ran = 0;
   long cash[SEATS] = {};
   uint32_t fell = 0;  // killed or arrested since they were asked
   int again = 0, place[SEATS] = {}, lifts = 0, idler = -1, walker = -1, victim = -1;
   bool died = false, walked = false, back = false;
-  vec3 from[SEATS];
+  vec3 from[SEATS], was[SEATS];
   Pilot ai[SEATS];
   Race::Foe rider[SEATS];
   static int count() { return melbourne() ? 5 : 10; }  // these take longer
@@ -759,9 +761,8 @@ struct RaceTest {
     bool *d = s.in.down;
     d[K_UP] = w.thr > .1f, d[K_DOWN] = w.brk > .15f || w.thr < -.1f, d[K_LEFT] = w.steer < -.12f, d[K_RIGHT] = w.steer > .12f;
     still[k] = len(c->v) < 1 ? still[k] + dt : 0;
-    const float D = len(flat(s.dash.goal - c->p));
     idle[k] += dt;
-    if (gate[k] != q->at || D < best[k] - 5) gate[k] = q->at, best[k] = D, idle[k] = 0;
+    if (gate[k] != q->at || len(flat(c->p - was[k])) > 40) gate[k] = q->at, was[k] = c->p, idle[k] = 0;  // not how near the gate is: the road may lead away from it first
     // wedged, or going to and fro in a jam: a person would find a way out
     if (still[k] > 6 || idle[k] > 30) {
       still[k] = idle[k] = 0;
@@ -769,7 +770,7 @@ struct RaceTest {
       lifts++;
       Race::Racer &me = *missions.racer();
       if (failed[k] == me.at && me.at < missions.race.last())  // the jam is still there: he goes round it, and starts again from the gate behind it
-        me.at++, carried++;
+        carried.insert({m, me.at}), passed[k] = ++me.at;
       else
         failed[k] = me.at;
       missions.raceAgain(me);
@@ -868,6 +869,7 @@ struct RaceTest {
             ai[k].reset();
             still[k] = idle[k] = 0;
             gate[k] = failed[k] = -1;
+            passed[k] = 1;
           } else if (len(from[k] - missions.raceAt(m)) > 30)
             check(len(from[k] - s.hero.p) < 3, "whoever does not race stays where he is");
           from[k] = s.hero.p;
@@ -887,6 +889,9 @@ struct RaceTest {
             for (const auto &a : q.racer)
               if (const float D = len(flat(gSeats[a.seat].hero.p - from[a.seat])); D >= 1)
                 check(false, fmt("race %d, way %d: player %d moves %.1f m before GO, %.2f s left, mode %d", m, way, a.seat, D, q.count, gSeats[a.seat].hero.mode));
+          for (const auto &a : q.racer)
+            if (a.at > passed[a.seat]) reached.insert({m, passed[a.seat]}), passed[a.seat] = a.at;
+          for (const auto &o : q.foe) reached.insert({m, o.at - 1});
           for (Seat &s : seats()) drive(s, dt);
           for (const auto &a : q.racer) {
             if (a.seat == walker && walked && gSeats[walker].hero.riding()) back = true;
@@ -1310,8 +1315,8 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
     if (racing) {
       if (seconds > 1000) check(rally.over(), fmt("all races were run, not only %d", rally.n));
       if (seconds > 1000) check(rally.wins > 0 && rally.turns > 3, "players come in, and win");
-      check(rally.carried <= 4, "the gates can be reached");  // now and then the traffic jams; a gate that nobody can get to would show here
-      printf("%d times a player came in, %d of them first; %d wedged, %d carried past a jam\n", rally.turns, rally.wins, rally.lifts, rally.carried);
+      for (auto &q : rally.carried) check(rally.reached.count(q), fmt("race %d: somebody can drive to gate %d", q.first, q.second));
+      printf("%d times a player came in, %d of them first; %d wedged, %d gates behind a jam\n", rally.turns, rally.wins, rally.lifts, (int)rally.carried.size());
     }
     guests.report();
     std::sort(took.begin(), took.end());
