@@ -173,11 +173,7 @@ In this order, stopping as soon as it feels right:
 ## G. Loose ends of shared jobs
 
 1. **Done.** With several players nearly all jobs are open in a new game. What is done before its turn pays a quarter and does not count in the story. People and cars of a job no longer vanish or glide in view.
-2. Go through the scripts: what can the others do while the boss does the work? The scripts have been read; the user has not decided on these four changes yet:
-   - Block Party and Council Approved: the tricks of everybody count.
-   - Zoom Zoom and Flat White, Run: the next stop is shown as well.
-   - Lost Property: anyone in the job can find a tourist.
-   - The Bickie Bandit: boxing in counts for everybody.
+2. **Done.** The scripts have been read, and the others have more to do in five jobs: see "What the others do" in MULTIPLAYER.md.
 
 ## H. Housekeeping
 
