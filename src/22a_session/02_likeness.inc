@@ -32,13 +32,13 @@ static void standUp(Seat &s) {
   const uint32_t bit = 1u << s.no();
   {
     const Turn turn(s);
+    places.dipLeft(missions.job.cur >= 0 && missions.job.in(s) ? missions.job.crew : 0);  // first: it may put him into another car
     if (s.hero.mode == PM_ENTER) s.player->stopEnter();
     if (s.hero.veh >= 0) {
       Vehicle &c = cars.v[s.hero.veh];
       if (c.driver == s.driver()) c.driver = DR_NONE, c.in = VehCtl();
     }
     police.clear();
-    places.dipLeft(missions.job.cur >= 0 && missions.job.in(s) ? missions.job.crew : 0);
     *s.player = Player();
     *s.sk8 = Skater();
     *s.moments = Moments();

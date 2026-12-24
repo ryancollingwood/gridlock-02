@@ -422,7 +422,7 @@ struct Places {
     snd.play(SX_CASH, .6f);
     return true;
   }
-  // For the player whose turn it is, unless it is dark around him already: ask busy() first.
+  // For the player whose turn it is. While one of his own is still running, until there is light again, another one is not accepted.
   void dip(std::function<void()> f) {
     Visitor &m = my();
     if (m.dipT < 0) {

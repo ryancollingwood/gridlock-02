@@ -1325,7 +1325,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
   if (party) {
     if (together) check(crew.stage == 12, fmt("all steps of the shared job were played, not only %d", crew.stage));
     if (shopping) check(shops.stage == 9, fmt("all steps in the shops were played, not only %d", shops.stage));
-    if (dipping) check(dips.stage == 6, fmt("all steps in the dark were played, not only %d", dips.stage));
+    if (dipping) check(dips.stage == 7, fmt("all steps in the dark were played, not only %d", dips.stage));
     if (racing) {
       if (seconds > 1000) check(rally.over(), fmt("all races were run, not only %d", rally.n));
       if (seconds > 1000) check(rally.wins > 0 && rally.turns > 3, "players come in, and win");

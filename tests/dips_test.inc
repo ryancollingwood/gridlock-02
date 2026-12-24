@@ -74,10 +74,25 @@ struct DipTest {
         next();
         break;
       case 5:
-        if (t < 1) break;
+        if (t < 1.5f) break;
         check(done[3] == 1, "somebody else in the job takes over what was to be done in the dark");
         next();
         break;
+      case 6: {  // the last one in it leaves, and what was to be done puts him into another car
+        const Turn turn(gSeats[4]);
+        places.dip([this] {
+          done[5]++;
+          if (Vehicle *c = JobTools::mine()) c->driver = DR_NONE;
+          const int i = cars.spawn(VK_SEDAN, gSeat->hero.p + vec3{0, 40, 0}, 0);
+          check(i >= 0, "there is a car for him");
+          if (i >= 0) gSeat->player->enter(i);
+        });
+        standUp(gSeats[4]);
+        check(done[5] == 1, "without anybody else it is done at once");
+        for (const Vehicle &c : cars.v) check(!c.on || c.driver != DR_PLAYER + 4, "nobody who has left sits in a car");
+        next();
+        break;
+      }
       default: break;
     }
   }
