@@ -438,7 +438,7 @@ struct Host {
       p.line.say(MSG_LABEL, packed(l));
     }
     auto b = packed(q);
-    if (b == p.dash) return;
+    if (b == p.dash && d.tipT <= 0) return;  // a tip that is given again and again looks the same each time, but at his screen it runs out
     p.line.say(MSG_DASH, b);
     p.dash.swap(b);
     p.dashT = now;

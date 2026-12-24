@@ -20,6 +20,7 @@
 //   harness chat [port]                        the line that players write to each other with, and its limits
 //   harness rubbish [seed] [seconds]           damaged messages are given to host and guest
 //   harness guest [number] [port] [seconds]    joins it and presses random keys
+//   harness together 0|1|2 [port] [seconds]    a host and two guests: one has his car painted, then all do a job and run a race
 //
 // A last argument `melbourne` plays there instead of in New York; `jobs` are then the eight quests, twice each.
 //
@@ -30,6 +31,9 @@
 #include <map>
 #define GAME_TEST
 #include "../gridlock.cpp"
+
+#include <map>
+#include <set>
 
 #ifdef GRIDLOCK_CITIES
 #define CITY_TWO melbourne()
@@ -1361,6 +1365,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 }
 
 #include "net_test.inc"
+#include "together_test.inc"
 int main(int c, char **v) {
 #ifdef _WIN32
   setvbuf(stdout, nullptr, _IONBF, 0);  // it cannot wait for the end of a line only
@@ -1377,6 +1382,10 @@ int main(int c, char **v) {
     testGame(mode, c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : mode == "jobs" ? 90 : 60, c > 4 && atoi(v[4]) ? std::min(SEATS, atoi(v[4])) : mode == "jobs" ? 1 : SEATS);
   else if (mode == "host")
     testHost(c > 2 ? atoi(v[2]) : NET_PORT, c > 3 ? atof(v[3]) : 60, c > 4 ? atoi(v[4]) : 1);
+  else if (mode == "together" && c > 3 && atoi(v[2]) == 0)
+    testTogetherHost(atoi(v[3]), c > 4 ? atof(v[4]) : 90);
+  else if (mode == "together" && c > 3)
+    testTogetherGuest(atoi(v[2]), atoi(v[3]), c > 4 ? atof(v[4]) : 90);
   else if (mode == "menu")
     testMenu(c > 2 ? atoi(v[2]) : 27700);
   else if (mode == "chat")
