@@ -163,8 +163,20 @@
     for (int i = 0; i < k; i++) m.box({lerp(x0, x1, (i + .5f) / k), y - .012f, d * .5f}, {.55f, .012f, .07f}, 0);
     hold(m, {x0, y, 0}, {x1, y + .3f, d}, SF_METAL);
   }
+  // All of them, in the order of MEL_HOUSE, with their shops: neighbours must know of each other.
+  static const std::vector<Lot> &melLots() {
+    static const std::vector<Lot> all = [] {
+      std::vector<Lot> o;
+      for (const MelHouse &h : MEL_HOUSE) o.push_back(melLot(h));
+      std::vector<std::pair<Lot *, int>> q;
+      for (size_t i = 0; i < o.size(); i++) q.push_back({&o[i], MEL_HOUSE[i].b});
+      deal(q);
+      return o;
+    }();
+    return all;
+  }
   void melHouse(const MelHouse &h) {
-    const Lot l = melLot(h);
+    const Lot &l = melLots()[&h - MEL_HOUSE];
     const size_t v0 = mesh.v.size(), g0 = glass.v.size(), s0 = sol.size(), r0 = rails.size(), e0 = emit.size(), l0 = lights.size(), p0 = props.size();
     raise(l, h.b);
     for (size_t i = 0; i < l.p.size(); i++) {
