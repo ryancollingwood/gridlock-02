@@ -415,7 +415,7 @@ static vec3 terrainN(float x, float z) {
 // The land or, in Melbourne, the bridge deck: whichever something at height y rests on.
 static inline float floorY(float x, float z, float y) { return melbourne() ? melLand().floor(x, z, y + 1) : terrainY(x, z); }
 // Where a new game begins.
-static inline vec3 homePoint() { return melbourne() ? vec3{21.5f, 9.3f, 316} : vec3{-33, 0, -1}; }
+static inline vec3 homePoint() { return melbourne() ? vec3{21.5f, 9.4f, 316} : vec3{-33, 0, -1}; }
 static inline float waterY(float x, float z) {
   if (melbourne()) return melLand().water(x, z);
   return inRiver(x) ? WATER_Y : len(vec2{x, z} - POND) < POND_R + 6 && inPark(x, z) ? POND_Y : -1e9f;
