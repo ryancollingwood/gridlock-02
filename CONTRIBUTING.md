@@ -20,6 +20,16 @@ clang++ -std=c++17 -O2 gridlock.cpp -o gridlock \
 
 A full build takes about 8 seconds, so there is no build system.
 
+### With SDL 3 instead of Cocoa
+
+Window, keys, mouse and sound can also go through [SDL 3](https://libsdl.org), as a first step towards other systems. It still needs a Mac, because lettering does. With SDL installed (`brew install sdl3 pkgconf`):
+
+```sh
+clang++ -std=c++17 -O2 -DGRIDLOCK_SDL gridlock.cpp -o gridlock-sdl \
+  $(pkg-config --cflags --libs sdl3) -framework OpenGL \
+  -framework CoreText -framework CoreGraphics -framework CoreFoundation
+```
+
 ## How the source is laid out
 
 `gridlock.cpp` includes three layer headers and then the sections in `src/`, in order. A letter, as in `14a_police_actions`, marks a section taken out of the numbered one before it; the numbers match the headings in the code. A large section is a list of includes for the parts in its folder, each with a remark saying what is in it. To find something, read those lists or search `src/`.
@@ -30,6 +40,7 @@ A full build takes about 8 seconds, so there is no build system.
 - To add a part, create the file and add its include line where it belongs. `tools/join.py` joins everything into one file and stops with an error if an included part is missing.
 
 - **`core.h`, `city.h` and `snapshot.h` come first** and stand on their own. The comment at the top of each lists what it offers. A new part there may use only what the header includes; `tests/headers.sh` checks it.
+- **`platform.h` is what the game asks of the system** for window, keys, mouse and sound. `src/platform/mac.inc` and `src/platform/sdl.inc` each do all of it; a change to `src/platform/interface.inc` needs both, so build both. `src/platform/apple_info.inc` holds the name macOS shows for either. Put no game rules there.
 - **There are two cities.** `gCity` says which one is loaded and `melbourne()` tests for it. It is set before `game.init()` and never changes while the game runs; flying to the other city starts the program again. Changes for Melbourne must leave New York as it was: `tests/compare.sh` plays New York only and must say `same`.
 
 ## Which check to run
@@ -59,7 +70,7 @@ Every `tests/run.sh` begins with three quick checks. `tests/headers.sh` fails if
 
 - They run about 87% of the lines, but do not judge whether the game looks right or is fun.
 - The job bot takes shortcuts: it appears at its destination and skips stages that need skill. "Finished" means the job can run to its end, not that a player can complete it.
-- Menus are barely covered (about 20%), and the real window, keyboard and sound device are not covered at all. Play the game after changing those.
+- Menus are barely covered (about 20%), and the real window, keyboard and sound device are not covered at all. Play the game after changing those, in both builds if you changed `src/platform/`.
 - `Game::sane` repairs impossible positions before the tests can see them.
 
 ## Commits

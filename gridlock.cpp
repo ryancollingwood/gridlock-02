@@ -53,11 +53,17 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <mach-o/dyld.h>
+#ifdef GRIDLOCK_SDL
+#define SDL_MAIN_HANDLED
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+#else
 #include <AudioToolbox/AudioToolbox.h>
 #include <dlfcn.h>
 #include <mach/mach_time.h>
 #include <objc/message.h>
 #include <objc/runtime.h>
+#endif
 
 #include "src/core.h"
 #include "src/city.h"
@@ -65,7 +71,11 @@
 #include "src/net.h"
 #include "src/platform.h"
 
+#ifdef GRIDLOCK_SDL
+#include "src/platform/sdl.inc"  // window and sound through SDL 3
+#else
 #include "src/platform/mac.inc"  // window and sound through Cocoa and Core Audio
+#endif
 #include "src/platform/apple_info.inc"  // name for the menu bar and the Dock
 #include "src/platform/restart.inc"  // Desk::again
 

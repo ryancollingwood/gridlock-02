@@ -43,14 +43,17 @@ The order that wastes least work would be other systems, then levels, then multi
 
 **Recommendation: stay with C++ for the port.** The language is not what ties the game to macOS.
 
-| Apple-specific code | Approximate lines | Likely replacement |
+| Apple-specific code | Approximate lines | Replacement |
 | --- | --- | --- |
-| Drawing signs and lettering (Core Graphics, Core Text) | 200 | A small 2D drawing and font library, behind `Paint` |
-| Window, menus and input (Cocoa) | 90 | SDL |
-| Sound output (Core Audio) | 17 | SDL |
-| Clock, files and home folder | 14 | Standard C++ or SDL |
+| Drawing signs and lettering (Core Graphics, Core Text) | 200 | PlutoVG looks suitable, behind `Paint`; not tried yet |
+| Window, menus and input (Cocoa) | 500 | SDL 3: **done**, `src/platform/sdl.inc` |
+| Sound output (Core Audio) | 40 | SDL 3: **done**, `src/platform/sdl.inc` |
+| Sockets | 240, mostly the same on Linux | Small changes for Linux, Winsock for Windows |
+| Files, home folder and random numbers | 14 | Standard C++ or SDL |
 
-That is about 320 of 74,537 lines, or 0.4%. A Rust version would need the same replacements **and** a rewrite of the other 99.6%.
+These figures were corrected on 2026-12-24; the first estimate was about 320 lines in all. The Cocoa version stays the default, because it needs nothing installed. A Rust version would need the same replacements **and** a rewrite of the other 99%.
+
+On a Mac the SDL version does not wait for the screen's beat: SDL 3.4.18 waits forever while the screen sleeps or is locked, which would stop a shared city. `Pacer` keeps time instead. The owner played both versions one after the other on 2026-12-24 and they felt the same.
 
 The hardest item is lettering, in either language. About 430 calls draw text with ten macOS fonts such as Helvetica Neue and Marker Felt. They would need freely licensed substitutes, and signs would need checking by eye.
 

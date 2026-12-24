@@ -5,6 +5,7 @@
 //     what is offered and names no system. How it is done is in one of
 //
 //     platform/mac.inc      Cocoa and Core Audio; the usual choice
+//     platform/sdl.inc      SDL 3, with -DGRIDLOCK_SDL
 //     platform/restart.inc  starting the program again; for both
 //
 //     Lettering, saves, sockets and random numbers still speak to the system

@@ -6,7 +6,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 ## The short version
 
 - One C++17 program compiled as a single unit, macOS only, no assets and no third-party libraries. Everything is generated at startup.
-- It renders with OpenGL 4.1 core, plays sound through Core Audio, and draws text with Core Text and Core Graphics. Cocoa is called through the Objective-C runtime, so there is no Objective-C source.
+- It renders with OpenGL 4.1 core, plays sound through Core Audio, and draws text with Core Text and Core Graphics. Window and sound sit behind `src/platform.h`. Cocoa is called through the Objective-C runtime, so there is no Objective-C source.
 - The world advances in fixed 1/120 s ticks. Drawing blends the last two ticks.
 - Subsystems are global singletons that refer to each other directly.
 - It was published as one file and split here without changing the code. `tools/join.py` puts it back together.
@@ -81,13 +81,13 @@ Each compiles alone, without the renderer, OpenGL or any other Apple library. `t
 
 ## Startup
 
-All in `24_game.inc`. `main` → `Window::run`:
+In `24_game.inc`; `Desk` and `Speaker` are in `src/platform/`, once for Cocoa and once for SDL 3. `main` → `Window::run`:
 
-1. `Window::open` creates the window and GL context.
+1. `Desk::open` creates the window and GL context.
 2. `Saves::open` reads the save file and applies the options.
 3. `Game::init` compiles shaders, paints the atlas, builds distant geometry for all 539 tiles, loads the tiles around home, and starts the sound-synthesis threads.
 4. `Game::warm` draws one of everything so the driver finishes its shaders behind the loading screen.
-5. `Audio::start` opens the output device and starts the radio thread.
+5. `Audio::start` starts the radio thread and opens the output device through `Speaker`.
 
 ## One frame
 
@@ -106,6 +106,7 @@ All in `24_game.inc`. `main` → `Window::run`:
 - **Vehicle slots are reused.** Keep the index together with `gen` and check both. `VEH_MAX` is 72 and `Garage::spawn` returns -1 when full.
 - **Indices into `W.sol`, `W.rails` and `W.props` are valid only while their tile is loaded.**
 - **`Input::hit` is true for one tick**, and is cleared inside the tick loop.
+- **`Desk` reports, `Window` decides.** `src/platform/` turns what the system says into a `DeskEvent` or a call of `DeskOwner`; what it means for the game is in `24_game.inc`, once for all systems.
 - **A file uses only its own layer and those below it:** `core`, `city` and `snapshot`, then the rules, then everything seen and heard, then menus and the game loop. `tests/layers.py` checks this; `tests/layers.py --list` shows the layer of every file.
 - **Gameplay does not draw.** Everything that moves is drawn in `18a_drawing/`, from the `Snap` and from what the simulation holds. Drawing may read the simulation but must not change it. Only the files that model cars and bikes, in `07_vehicles/` and `07b_bikes/`, may build meshes before that. `tests/ownership.py` checks this from the gameplay side.
 - **Gameplay does not touch the recorder, the replay or the cameras.** It reads the last tick from `gPast`, and reads the viewpoint and asks for camera turns through `gSeat->viewer`. `tests/ownership.py` checks this too.
