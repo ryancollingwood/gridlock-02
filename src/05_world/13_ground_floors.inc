@@ -41,7 +41,7 @@
               r.r(2.7f, 12);  // the same trade comes in four kinds: a bar has bottles, a restaurant tables or a kitchen
     if (farView) {
       m.st = S(0xffffff, M_SHOPWIN, .1f);
-      m.quadUV({x0 + .3f, 0, -.04f}, {x0 + w - .3f, 0, -.04f}, {x0 + w - .3f, sg, -.04f}, {x0 + .3f, sg, -.04f}, {u, 0, u + w - .6f, sg});
+      m.quadUV({x0 + .3f, 0, .02f}, {x0 + w - .3f, 0, .02f}, {x0 + w - .3f, sg, .02f}, {x0 + .3f, sg, .02f}, {u, 0, u + w - .6f, sg});
       m.st = S({.8f, .8f, .8f}, M_SIGN, .5f, .05f, 1);
       m.quadUV({x0 + .1f, sg, .1f}, {x0 + w - .1f, sg, .1f}, {x0 + w - .1f, st, .1f}, {x0 + .1f, st, .1f}, tFascia[k]);
       return;
@@ -628,7 +628,7 @@
         if (farView) {
           m.st = S(0xffffff, M_SHOPWIN, .1f);
           float u = q.art * 25.2f + 2.7f;
-          m.quadUV({q.x + .3f, 0, -.04f}, {q.x + q.w - .3f, 0, -.04f}, {q.x + q.w - .3f, 3.05f, -.04f}, {q.x + .3f, 3.05f, -.04f}, {u, 0, u + q.w, 3});
+          m.quadUV({q.x + .3f, 0, .02f}, {q.x + q.w - .3f, 0, .02f}, {q.x + q.w - .3f, 3.05f, .02f}, {q.x + .3f, 3.05f, .02f}, {u, 0, u + q.w, 3});
           m.st = S({.8f, .8f, .8f}, M_SIGN, .5f, .05f, 1);
           m.quadUV({q.x + .1f, 3.05f, .1f}, {q.x + q.w - .1f, 3.05f, .1f}, {q.x + q.w - .1f, 3.95f, .1f}, {q.x + .1f, 3.95f, .1f}, tShop[q.art]);
         } else {
