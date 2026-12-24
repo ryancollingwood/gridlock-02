@@ -28,7 +28,7 @@ struct Moments {
     long t = 0;
     float rel = 0;
     bool on = false, face = false;
-  } pass[VEH_MAX];
+  } passBy[VEH_MAX];
   struct Drop {
     bool on = false;
     long t0 = 0;
@@ -367,7 +367,7 @@ struct Moments {
     const Vehicle &c = cars.v[gSeat->hero.veh];
     const float sp = len(c.v);
     for (Vehicle &o : cars.v) {
-      Pass &q = pass[o.id];
+      Pass &q = passBy[o.id];
       if (!o.on || o.id == c.id || o.gen != q.gen) {
         q = Pass();
         q.gen = o.gen;
@@ -485,7 +485,7 @@ struct Moments {
     const Moment *m = best();
     cueT += dt;
     if (m && !m->trick && m->id != seen && m->worth > .42f && t - m->t1 > -60 && t - m->t1 < 400) {
-      if (gSeat->dash.tipT <= 0 || gSeat->dash.tip.empty()) gSeat->dash.hint("Z: Replay: " + m->title, 4);
+      if (!gOnline && (gSeat->dash.tipT <= 0 || gSeat->dash.tip.empty())) gSeat->dash.hint("Z: Replay: " + m->title, 4);
       seen = m->id;
       cueT = 0;
     }

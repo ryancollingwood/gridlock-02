@@ -8,7 +8,7 @@ struct Audio : Mixer {
     vec3 p;
     float vol = 0, pan = 0, pitch = 1;
     int16_t sfx = 0;
-    int8_t where = 0;
+    int8_t where = 0, who = 0;
   };
   enum { NOTES = 2048 };  // AT_SCREEN: menus and money, no place in the world and not part of a replay
   std::vector<Note> note = std::vector<Note>(NOTES);
@@ -22,19 +22,20 @@ struct Audio : Mixer {
   // Sounds the player makes himself, or that belong to the screen. Volume 1 is loud.
   void play(int sfx, float vol = 1, float pan = 0, float pitch = 1) {
     bool ui = sfx == SX_BANK || sfx == SX_CASH || sfx == SX_STAR || sfx == SX_TAPE || (sfx >= SX_PAGER && sfx <= SX_CHECKPOINT);
-    jot({gTime, gSeat->hero.p, vol, pan, pitch, (int16_t)sfx, (int8_t)(ui ? AT_SCREEN : AT_HERO)});
+    jot({gTime, gSeat->hero.p, vol, pan, pitch, (int16_t)sfx, (int8_t)(ui ? AT_SCREEN : AT_HERO), (int8_t)gSeat->no()});
   }
   // Sounds that happen somewhere. vol is how loud it is from a few steps away; distance, direction, walls and the time sound takes to arrive are worked out
   // here.
   void at(int sfx, vec3 p, float vol = 1, float pitch = 1) {
-    if (vol > .01f && dot(p - gSeat->hero.p, p - gSeat->hero.p) < 700 * 700) jot({gTime, p, vol, 0, pitch, (int16_t)sfx, AT_PLACE});
+    if (vol > .01f && (dot(p - gSeat->hero.p, p - gSeat->hero.p) < 700 * 700 || (gTaken > 1 && fromSeats(p) < 700)))
+      jot({gTime, p, vol, 0, pitch, (int16_t)sfx, AT_PLACE});
   }
   // A footfall at speed v on a kind of ground.
   void step(int surf, bool wet, float v) { play(stepSfx(surf, wet), .21f + .045f * v, 0, .94f + .012f * v); }
   static int stepSfx(int surf, bool wet) {
     return wet ? SX_STEP_WET : surf == SF_METAL ? SX_STEP_METAL : surf == SF_WOOD ? SX_STEP_WOOD : surf == SF_GRASS || surf == SF_DIRT ? SX_STEP_SOFT : SX_STEP;
   }
-  void jot(const Note &q) { note[notes++ % NOTES] = q; }
+  void jot(const Note &q) { note[notes++ % NOTES] = q; }  // who: the seat of the player it belongs to
   void push(const Ev &e) {
     uint32_t h = head.load(std::memory_order_relaxed);
     if (h - tail.load(std::memory_order_acquire) >= QN) return;

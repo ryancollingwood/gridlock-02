@@ -433,7 +433,10 @@ void Missions::raceOver() {
   for (int n = 1; n <= q.home; n++) {
     std::string who = "a professional";
     for (auto &a : q.racer)
-      if (a.in && a.place == n) who = fmt("player %d ($%s)", a.seat + 1, commas(prize[a.seat]).c_str());
+      if (a.in && a.place == n) {
+        const std::string &name = gSeats[a.seat].name;
+        who = (name.empty() ? fmt("player %d", a.seat + 1) : name) + " ($" + commas(prize[a.seat]) + ")";
+      }
     all += fmt("%s%d. ", n > 1 ? ",  " : "", n) + who;
   }
   for (auto &a : q.racer) {

@@ -86,6 +86,24 @@ static void drawPlayer(MB &b, const Snap &s, const View &v) {
   gunArt.hold(s.sk, s.item, s.aim);
   if (s.mode != PM_CAR && s.mode != PM_BIKE && s.mode != PM_SWIM) fxArt.feet(s.sk, len(s.pos - v.eye));
 }
+// The others who play. At the wheel and on a bike they are drawn with it.
+static void drawMen(MB &b, const View &v) {
+  for (int i = 0; i < SEATS; i++) {
+    const ManS &m = gMen.shown[i];
+    if (!m.on || i == gMen.me || m.flags & SNF_HIDE || m.mode == PM_CAR || m.mode == PM_BIKE) continue;
+    const float d = len(m.pos - v.eye);
+    if (d > 260) continue;
+    static Look look[SEATS];
+    static bool dressed = false;
+    if (!dressed)
+      for (int k = 0; k < SEATS; k++) look[k] = playerLook(k);
+    dressed = true;
+    drawPerson(b, m.sk, look[i], lodFor(d));
+    gunArt.hold(m.sk, m.item, m.aim);
+    if (m.flags & SNF_BOARD) R.inst(&gBoardMesh, mTrans(m.boardP) * mQuat(m.boardQ));
+    if (m.mode != PM_SWIM) fxArt.feet(m.sk, d);
+  }
+}
 // Cross hairs, or brackets round whoever is locked on. Drawn over the finished picture.
 static void drawSight(const View &v, float a = 1) {
   if (gSeat->player->aimW < .3f || gSeat->hero.mode != PM_FOOT) return;

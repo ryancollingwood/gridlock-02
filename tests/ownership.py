@@ -41,7 +41,7 @@ def main():
         text = NOISE.sub(lambda m: '""' if m[0][0] == '"' else "", f.read_text(encoding="utf-8"))
         for m in CHANGE.finditer(text):
             field = next((g for g in m.groups() if g), "")
-            if not field and name.startswith("src/06_people/"):
+            if not field and name.startswith(("src/06_people/", "src/22a_session/01_")):
                 continue  # Look::hero: whether an outfit is that of the player
             if not name.startswith(OWNERS.get(field, PLAYER)):
                 line = text.count("\n", 0, m.start()) + 1

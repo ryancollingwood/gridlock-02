@@ -66,7 +66,7 @@ inline void Traffic::promote() {
   }
 }
 // The kerb. A space keeps its car; when somebody drives it away the space stays empty for a while.
-inline void Traffic::parked() {
+inline void Traffic::nearby() {
   bool gone = false;
   for (const Seat &s : seats()) gone |= len(flat(s.hero.p - round[s.no()].spotMid)) > 9;
   if (gone) {
@@ -85,6 +85,9 @@ inline void Traffic::parked() {
       near_.erase(std::unique(near_.begin(), near_.end()), near_.end());
     }
   }
+}
+inline void Traffic::parked() {
+  nearby();
   int other = 0, moving = 0;
   for (auto &v : cars.v)
     if (v.on) {

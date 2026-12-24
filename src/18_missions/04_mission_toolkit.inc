@@ -55,7 +55,7 @@ struct Missions {
   } invitation;
   static constexpr int RACE_M = 100, GRID = 4;  // so many can start in a race
   static bool isRace(int m) { return m >= RACE_M || (melbourne() ? m == Q_RACE : m == 4 || m == 9); }
-  static int placesIn(int m) { return std::min(gTaken, isRace(m) ? (int)GRID : SEATS); }  // how many can join
+  static int placesIn(int m) { return std::min(playing(), isRace(m) ? (int)GRID : SEATS); }  // how many can join
   static constexpr float NOTICE = 30;  // seconds to make up one's mind
   bool in(const Seat &s) const { return crew >> s.no() & 1; }
   void pay(long d, const char *why = nullptr) {  // the same for everybody in the job
@@ -257,7 +257,8 @@ struct Missions {
     if (in.hit[K_ACT]) gSeat->keys.act = true;
     if (in.hit[K_T]) gSeat->keys.retry = true;
     if (in.hit[K_OK] || in.hit[K_OLLIE] || in.hit[K_ENTER]) gSeat->keys.ok = true;
-    if (talking() || (places.busy() && gSeat->front()) || (own && boss == gSeat->no()) || (race.count > 0 && racer())) return true;
+    if (talking() && (gTaken == 1 || this->in(*gSeat))) return true;
+    if ((places.busy() && gSeat->front()) || (own && boss == gSeat->no()) || (race.count > 0 && racer())) return true;
     // F takes the car the job needs, also when something else is parked closer
     if (in.hit[K_ENTER] && gSeat->player->sinceMode > .2f && reach(wantedCar())) {
       gSeat->player->beginEnter(wantedCar());

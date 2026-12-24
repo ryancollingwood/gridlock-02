@@ -627,8 +627,8 @@ struct Places {
         if (gSeat->hero.heat > 0)
           gSeat->dash.hint("Not with the police behind you. Your landlady has rules.", .2f);
         else {
-          gSeat->dash.hint("E: go upstairs, sleep six hours", .2f);
-          if (gSeat->keys.act) {
+          if (!gOnline) gSeat->dash.hint("E: go upstairs, sleep six hours", .2f);  // the clock is everybody's
+          if (gSeat->keys.act && !gOnline) {
             gSeat->keys.act = false;
             dip([] {
               gEnv.hour = fmodf(gEnv.hour + 6, 24.f);

@@ -13,6 +13,8 @@ struct Player;
 struct Skater;
 struct Moments;
 struct Seat {
+  bool here = false;  // somebody sits in it
+  std::string name;
   Hero hero;
   Dash dash;
   Viewer viewer;
@@ -30,7 +32,10 @@ struct Seat {
 };
 static const int SEATS = 8;
 static Seat gSeats[SEATS], *gSeat = gSeats;
-static int gTaken = 1;  // so many seats have somebody in them, from the first on: see Game::join
+// The seats in use are among the first gTaken. It never shrinks: once others have been here the rules for several stay. See sitDown() and standUp().
+static int gTaken = 1;
+static bool gOnline = false;        // others play from other computers: the city does not wait while this player is in a menu
+static bool gGuest = false;         // the rules run on another computer, and this one shows what it is told: see 22a_session
 // The more people play, the fuller the city may be: they are in different places, and each wants streets around him. So many slots of the lists are in use, from
 // the first on; the constants are how long the lists are.
 static int slotsFor(int one, int more, int most) { return std::min(most, one + more * (gTaken - 1)); }
@@ -38,10 +43,35 @@ static int vehicleSlots() { return slotsFor(72, 12, VEH_MAX); }  // of `cars`
 static int personSlots() { return slotsFor(72, 12, NPC_N); }     // passers-by in Life::npc
 static int figureSlots() { return slotsFor(320, 40, FAR_N); }    // people far away, Life::fig
 struct Party {
-  Seat *begin() const { return gSeats; }
-  Seat *end() const { return gSeats + gTaken; }
+  struct At {
+    Seat *s;
+    Seat &operator*() const { return *s; }
+    bool operator!=(const At &o) const { return s != o.s; }
+    At &operator++() {
+      do s++;
+      while (s < gSeats + gTaken && !s->here);  // whoever sat there has left
+      return *this;
+    }
+  };
+  At begin() const { return {gSeats}; }  // the first seat is always taken
+  At end() const { return {gSeats + gTaken}; }
 };
+static int playing() {
+  int n = 1;
+  for (int i = 1; i < gTaken; i++) n += gSeats[i].here;
+  return n;
+}
+static uint32_t everybody() {  // a bit for each seat in use
+  uint32_t k = 1;
+  for (int i = 1; i < gTaken; i++) k |= (uint32_t)gSeats[i].here << i;
+  return k;
+}
 static Party seats() { return {}; }  // for (Seat &s : seats()) ..
+static Seat &anyone(int n) {  // the n-th of those who play
+  for (Seat &s : seats())
+    if (n-- <= 0) return s;
+  return *gSeats;
+}
 // Metres along the ground from p to the nearest player, and who that is.
 static Seat &nearestSeat(vec3 p) {
   Seat *b = gSeats;
@@ -67,3 +97,10 @@ struct Seated {
     for (int i = 0; i < SEATS; i++) gSeats[i].*mine = &all[i];
   }
 };
+// The players as they are drawn on each other's screens, by seat. me: the one this screen belongs to, who is drawn from the Snap.
+struct Men {
+  ManS was[SEATS], now[SEATS], shown[SEATS];  // at the last two ticks, and in this picture
+  std::string name[SEATS];
+  int me = 0;
+};
+static Men gMen;

@@ -120,6 +120,8 @@ struct Player {
     return false;
   }
   void pretendAt(vec3 p) { gSeat->hero.p = p; }  // for everything that keeps to his surroundings; nothing else about him changes
+  // On a guest's computer: everything as the host has it.
+  void mirror(const Hero &h) { gSeat->hero = h; }
   void toFoot(vec3 p, float yaw) {
     mode(PM_FOOT);
     slide = {0, 0, 0};

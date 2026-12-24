@@ -96,6 +96,12 @@ struct Ears {
     }
   }
 
+  // What another player does is heard from where he is, and what only his screen says not at all.
+  void mine(Audio::Note q, const Snap &s, float slow) {
+    if (q.who && q.where == Audio::AT_SCREEN) return;
+    if (q.who) q.where = Audio::AT_PLACE;
+    tell(q, s, slow, false);
+  }
   // Turns one entry of the diary into something to play.
   void tell(const Audio::Note &q, const Snap &s, float slow, bool rp) {
     if (q.sfx != SX_SHOT && q.sfx != SX_SMG && q.where != Audio::AT_SCREEN) {
@@ -242,6 +248,7 @@ struct Ears {
     t.load = damp(t.load, sat(want), 5, dt);
     static const float G[6] = {.15f, .28f, .44f, .63f, .82f, 1.05f};
     auto at = [&](int g) { return m.red * t.sp / (q.vmax * G[g]); };
+    t.gear = std::min(t.gear, 5);  // some bikes have six
     if (t.gear < 5 && at(t.gear) > m.red * lerp(.44f, .74f, t.load))
       t.gear++;
     else if (t.gear > 0 && at(t.gear - 1) < m.red * lerp(.34f, .52f, t.load))
@@ -283,7 +290,7 @@ struct Ears {
       snd.told = rp ? snd.told : snd.notes;
     }
     if (!rp) {
-      for (long i = std::max(snd.told, snd.notes - Audio::NOTES); i < snd.notes; i++) tell(snd.note[i % Audio::NOTES], s, slow, false);
+      for (long i = std::max(snd.told, snd.notes - Audio::NOTES); i < snd.notes; i++) mine(snd.note[i % Audio::NOTES], s, slow);
       snd.told = snd.notes;
     } else {
       for (long i = std::max(snd.told, snd.notes - Audio::NOTES); i < snd.notes; i++)

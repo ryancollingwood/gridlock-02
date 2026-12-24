@@ -390,9 +390,11 @@ void Missions::script(float dt) {
           say(C_VIC, "CUT! PRINT IT! Did we get it? DID WE GET IT? Dex, roll the tape!");
           num[4] = (float)gSeat->viewer.replays;
         }
-        noGoal("Press Z: watch the dailies");
-        gSeat->dash.hint("Z: play back the stunt", .2f);
-        if ((float)gSeat->viewer.replays != num[4] && !gSeat->viewer.replaying)
+        if (!gOnline) {
+          noGoal("Press Z: watch the dailies");
+          gSeat->dash.hint("Z: play back the stunt", .2f);
+        }
+        if (gOnline || ((float)gSeat->viewer.replays != num[4] && !gSeat->viewer.replaying))  // no replays while others play
           next(5);
         else if (t > 25)
           next(5);

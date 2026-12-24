@@ -2,7 +2,7 @@
 
 The plan for 8 or more people in one shared city: free roam first, then races and contests, fighting, and jobs together. Decided with the repository owner on 2026-12-23.
 
-**Where it stands:** milestone 1 is done: everything that belongs to a player is in a `Seat`. Alone, the game plays as before. Melbourne is merged. Up to eight players share one city inside one program, each with traffic, people and police of their own, and can do jobs together. Of milestone 2, only the places (pickups, paint shops) are open.
+**Where it stands:** milestone 1 is done: everything that belongs to a player is in a `Seat`. Alone, the game plays as before. Melbourne is merged. Up to eight players share one city over the home network, each with traffic, people and police of their own, and can race and do jobs together. Of milestone 2, the places (pickups, paint shops) are open; of milestone 3, playing on two real Macs.
 
 ## Decisions
 
@@ -55,7 +55,7 @@ What a seat holds:
 
 Rules for new code:
 
-- **There are 8 seats, and `gTaken` of them are in use:** 1, until `Game::join(p)` lets somebody in. Never loop over `gSeats` itself.
+- **There are 8 seats, and `gTaken` of them are in use:** 1, until `sitDown(p)` lets somebody in. It does not shrink when somebody leaves; `seats()` skips empty ones, and `playing()` counts. Never loop over `gSeats` itself.
 - **Outside a tick `gSeat` is the player in front of this screen.** Camera, HUD and menus rely on it.
 - **`Turn` hands the turn over for a block:** `{ const Turn turn(seatOf(c.driver)); ... }`. `bikeStep` uses it, so that tricks count for the rider.
 - **Never compare a driver with a bare number.** Players are `DR_PLAYER + seat`. Ask `isPlayer(x)`, `isOther(x)` (somebody, but not a player) or `x == gSeat->driver()`. `>= 0` and `< 0` still ask whether there is anybody. `tests/ownership.py` checks this.
@@ -106,18 +106,46 @@ Before the limits were raised, a driver in New York had 21 to 25 cars and 6 to 1
 
 ### 3. Free roam between Macs (large)
 
-1. **Complete the snapshot** with what drawing reads live: all players, pickups, parked and distant cars, clothes. Each guest also gets a private part: HUD, camera values, hints. Sounds and effects travel as messages.
-2. **Test it without a network:** draw one picture from the live game and one from only the packed data, and compare.
-3. **`src/net/`, a new layer** that uses only `core` and `snapshot`:
-   - Snapshots by UDP, as differences from the last one confirmed, only for what is near, 30 to 60 times a second. A lost one is not repeated.
-   - Joining, chat and one-time events by TCP.
-   - Fixed sizes and byte order. The greeting holds the version and the city, so games that do not match refuse each other.
-   - Every received value is checked before use.
-4. **Menu:** host, join (games found on the network, or a typed address), player name, names above heads, players on radar and map.
-5. **Shared clock:** pausing only opens the menu; replays and sleeping are off at first. Weather and time come from the host.
-6. **Leaving:** the car stays, the player disappears, and earnings are saved on their own computer every few seconds.
+It works between programs on one Mac. **Open: playing on two real Macs.** Races and shared jobs go over the network too.
 
-**Done when** two Macs play for 30 minutes, and guests survive 5% lost packets and 100 ms delay in the test. **Then stop and play**, before the port and the other modes.
+**To play:** MULTIPLAYER on the title or in the pause menu. One player opens a city; the others see it in the list, or type the address that the host's page shows. Everybody needs the same version. A guest whose game shows the other city is sent there first.
+
+**How it works** ([`net.h`](../src/net.h) and [`22a_session.inc`](../src/22a_session.inc)):
+
+| File | What |
+| --- | --- |
+| `net/01_bytes.inc`, `02_packing.inc` | `Writer` and `Reader`. One function `pass(io, x)` for each type does both, and checks every value while reading |
+| `net/03_sockets.inc` | `Udp`, `Tcp`, `Door`. None of them ever waits. `gWeather` loses and delays packets for tests |
+| `net/04_stream.inc` | Every thing in the city has a numbered slot. `Teller` sends a slot when it has changed, near things more often, and again when its packet was not confirmed. `Listener` takes packets apart |
+| `22a_session/02_likeness.inc` | `sitDown`, `standUp`, and `SelfS`: what one player's own screen needs |
+| `22a_session/03_host.inc` | `Host`: lets guests in, takes their keys, tells them the city |
+| `22a_session/04_guest.inc` | `Finder` looks for open cities. `Guest` keeps what it hears and shows it a moment later, smoothly between two reports |
+
+- **Order in a picture.** Host: `host.hear`, ticks, `host.tell`. Guest: `Game::lookOn` instead of ticks.
+- **What must arrive** goes by TCP: joining, messages on the screen, sounds, effects, clothes, dents, things knocked over.
+- **To send something new,** add it to a struct that has a `pass`, with its limits, and raise `NET_VERSION`.
+- **Leaving.** The city of a guest's own computer is gone while he visits, so his program starts again afterwards, with `--note` to say why. `--join <address>` joins at once.
+- **Pausing** only opens the menu. Replays and sleeping are off. Time and weather are the host's.
+- **Saving.** Guests keep money, weapons, armour and trick scores, saved every five seconds or so on their own Mac. Jobs done count for the host.
+- **In the background** host and guest go on without drawing.
+
+**Safety.** Only addresses of a home network are let in or called. There is no password: anybody in the same network can join an open city. Nothing is encrypted. Every value is checked, and `harness rubbish` feeds damaged messages to both sides under the memory checker.
+
+**Measured on 2026-12-24,** one host and seven guests on one Mac, 5% of the packets lost, 50 ms each way:
+
+| What | Result |
+| --- | --- |
+| Rules and sending, per picture of the host | 1.4 ms in the middle, 3.5 ms for one in a hundred |
+| Sent to each guest | about 490 KB/s, so 3.4 MB/s for seven |
+| How far a guest's picture is behind the newest report | 63 to 78 ms. The delay of the network comes on top |
+
+Open:
+
+- [ ] Two real Macs over Wi-Fi for 30 minutes. Does driving feel right? If not, first show less late (`Clock`), then predict walking and skating on the guest.
+- [ ] Guests cannot pick things up or use paint shops, and do not see them: see milestone 2.
+- [ ] Chat.
+
+**Then stop and play**, before the port and the other modes.
 
 ### 4. Windows and Linux (large)
 
@@ -139,7 +167,6 @@ The rules of races work inside one program, brought forward on 2026-12-24 (`18_m
 `harness race` runs them all. Open:
 
 - [ ] Contests for tricks and stunts, with the scores that exist.
-- [ ] Names in the results instead of numbers, once players have names (milestone 3).
 
 ### 6. Against each other (medium)
 
@@ -174,7 +201,7 @@ Open:
 | --- | --- |
 | Every commit | `tests/run.sh`, and `tests/compare.sh` identical for one player |
 | Milestones 1 and 2 | Also `asan` and `tsan`, and `party` with a time limit |
-| Milestone 3 | A new `tests/net.sh`: one host and several guests on one Mac, with delay and loss. Guests must see the host's positions, money and wanted levels. Random packets are fed to both |
+| Anything about the network | `tests/net.sh`, after `tests/run.sh`: hosts and guests on one Mac, with and without delay and loss. `net_compare.py` checks that guests see the host's positions, money and wanted levels. Also the menu page, and damaged messages. It takes one minute |
 | By hand | One player after each milestone; two Macs after milestone 3; all three systems after milestone 4 |
 
 ## Risks

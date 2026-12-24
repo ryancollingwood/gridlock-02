@@ -365,7 +365,7 @@ static void drawVehicles(const Snap &s, const View &vw) {
     if (o.driver >= 0) {
       bool me = isPlayer(o.driver);
       vec3 hd = o.p + qrot(o.q, sp.seat + vec3{0, .7f, 0});
-      if (me && !(s.flags & SNF_HIDE)) {
+      if (at == s.veh && me && !(s.flags & SNF_HIDE)) {  // drawPlayer does it
       } else if (len(hd - vw.eye) < .5f) {
       } else if (me || (Z < 13 && crews < 3)) {
         crews++;

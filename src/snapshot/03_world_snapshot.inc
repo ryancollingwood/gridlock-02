@@ -83,6 +83,14 @@ enum PoseKind {
   PK_FALLEN,
   PK_ENTER
 };  // NpcS::pose. RAGDOLL: a = index into Snap::rag
+// A player as the others see him. Only filled while there are several: see gMen in 08_seat.inc.
+struct ManS {
+  Skel sk;
+  vec3 pos, boardP, aim;
+  quat boardQ;
+  int flags = 0, mode = PM_BOARD, veh = -1, item = 0;  // as in Snap
+  bool on = false;
+};
 struct Snap {
   float t = 0, hour = 17;
   Skel sk;
@@ -102,7 +110,90 @@ struct Snap {
   TramS tram[TRAM_N];
 };
 static float lerpAng(float a, float b, float t) { return a + wrapPi(b - a) * t; }
-static void mixSnap(Snap &o, const Snap &a, const Snap &b, float t) {
+// One thing between two moments. mixSnap uses these, and so does a guest, who hears of each thing at its own times.
+static void mixIn(NpcS &z, const NpcS &x, const NpcS &y, float t) {
+  float k = x.id != y.id || len(x.p - y.p) > 2 ? 1 : t;
+  z = y;
+  if (k < 1) {
+    z.p = lerp(x.p, y.p, k);
+    z.yaw = lerpAng(x.yaw, y.yaw, k);
+    z.phase = lerp(x.phase, y.phase, k);
+    z.speed = lerp(x.speed, y.speed, k);
+    z.react = lerp(x.react, y.react, k);
+    z.cheer = lerp(x.cheer, y.cheer, k);
+    z.phone = lerp(x.phone, y.phone, k);
+    z.talk = lerp(x.talk, y.talk, k);
+    z.clap = lerp(x.clap, y.clap, k);
+    z.gaze = lerp(x.gaze, y.gaze, k);
+    z.a = lerp(x.a, y.a, k);
+    z.b = lerp(x.b, y.b, k);
+    z.pet = lerp(x.pet, y.pet, k);
+    z.petYaw = lerpAng(x.petYaw, y.petYaw, k);
+    z.petPh = lerp(x.petPh, y.petPh, k);
+  }
+}
+static void mixIn(FarS &z, const FarS &x, const FarS &y, float t) {
+  z = y;
+  if (x.link == y.link && x.id == y.id && fabsf(x.s - y.s) < 2) z.s = lerp(x.s, y.s, t);
+}
+static void mixIn(BirdS &z, const BirdS &x, const BirdS &y, float t) {
+  float k = len(x.p - y.p) > 3 ? 1 : t;
+  z = {lerp(x.p, y.p, k), lerpAng(x.yaw, y.yaw, k), lerp(x.flap, y.flap, k), lerp(x.fly, y.fly, k), lerp(x.peck, y.peck, k)};
+}
+static void mixIn(VehS &z, const VehS &x, const VehS &y, float t) {
+  z = t < .5f && x.kind >= 0 ? x : y;
+  if (x.kind < 0 || y.kind < 0 || x.gen != y.gen || len(x.p - y.p) > 4) return;
+  z.p = lerp(x.p, y.p, t);
+  z.q = qlerp(x.q, y.q, t);
+  z.steer = lerp(x.steer, y.steer, t);
+  z.spinF = lerp(x.spinF, y.spinF, t);
+  z.spinR = lerp(x.spinR, y.spinR, t);
+  for (int k = 0; k < 4; k++) z.susp[k] = lerp(x.susp[k], y.susp[k], t);
+  z.lean = lerp(x.lean, y.lean, t);
+  for (int k = 0; k < 10; k++) z.ex[k] = lerp(x.ex[k], y.ex[k], t);
+  z.rpm = lerp(x.rpm, y.rpm, t);
+  z.burn = lerp(x.burn, y.burn, t);
+}
+static void mixIn(DebS &z, const DebS &x, const DebS &y, float t) {
+  z = y;
+  if (x.mesh == y.mesh && len(x.p - y.p) < 3) {
+    z.p = lerp(x.p, y.p, t);
+    z.q = qlerp(x.q, y.q, t);
+  }
+}
+static void mixIn(LawS &z, const LawS &x, const LawS &y, float t) {
+  z = y;
+  if (x.heli && y.heli && len(x.p - y.p) < 4) {
+    z.p = lerp(x.p, y.p, t);
+    z.beam = lerp(x.beam, y.beam, t);
+    z.q = qlerp(x.q, y.q, t);
+    z.rotor = lerp(x.rotor, y.rotor, t);
+  }
+}
+static void mixIn(TramS &z, const TramS &x, const TramS &y, float t) {
+  z = y;
+  if (!x.on || !y.on || len(x.p - y.p) > 3) return;
+  z.p = lerp(x.p, y.p, t);
+  z.yaw = lerpAng(x.yaw, y.yaw, t);
+  z.pitch = lerp(x.pitch, y.pitch, t);
+  z.v = lerp(x.v, y.v, t);
+  z.door = lerp(x.door, y.door, t);
+}
+static void mixIn(RagS &z, const RagS &x, const RagS &y, float t) {
+  z = y;
+  if (x.npc == y.npc && y.npc >= 0 && len(x.k.j[0] - y.k.j[0]) < 3)
+    for (int j = 0; j < J_N; j++) z.k.j[j] = lerp(x.k.j[j], y.k.j[j], t);
+}
+static void mixIn(ManS &z, const ManS &x, const ManS &y, float t) {
+  z = t < .5f ? x : y;
+  const float k = len(x.pos - y.pos) > 6 ? 1.f : t;
+  for (int i = 0; i < J_N; i++) z.sk.j[i] = lerp(x.sk.j[i], y.sk.j[i], k);
+  z.boardP = lerp(x.boardP, y.boardP, k);
+  z.boardQ = qlerp(x.boardQ, y.boardQ, k);
+  z.pos = lerp(x.pos, y.pos, k);
+  z.aim = lerp(x.aim, y.aim, k);
+}
+static void mixHead(Snap &o, const Snap &a, const Snap &b, float t) {
   const Snap &n = t < .5f ? a : b;
   float jump = len(a.pos - b.pos) > 6 ? 1.f : t;
   o.t = lerp(a.t, b.t, t);
@@ -120,89 +211,43 @@ static void mixSnap(Snap &o, const Snap &a, const Snap &b, float t) {
   o.veh = n.veh;
   o.item = n.item;
   o.aim = lerp(a.aim, b.aim, t);
+}
+static void mixSnap(Snap &o, const Snap &a, const Snap &b, float t) {
+  mixHead(o, a, b, t);
   for (int i = 0; i < NPC_ALL; i++) {
     const NpcS &x = a.npc[i], &y = b.npc[i];
     NpcS &z = o.npc[i];
-    float k = x.id != y.id || len(x.p - y.p) > 2 ? 1 : t;
-    z = y;
-    if (k < 1) {
-      z.p = lerp(x.p, y.p, k);
-      z.yaw = lerpAng(x.yaw, y.yaw, k);
-      z.phase = lerp(x.phase, y.phase, k);
-      z.speed = lerp(x.speed, y.speed, k);
-      z.react = lerp(x.react, y.react, k);
-      z.cheer = lerp(x.cheer, y.cheer, k);
-      z.phone = lerp(x.phone, y.phone, k);
-      z.talk = lerp(x.talk, y.talk, k);
-      z.clap = lerp(x.clap, y.clap, k);
-      z.gaze = lerp(x.gaze, y.gaze, k);
-      z.a = lerp(x.a, y.a, k);
-      z.b = lerp(x.b, y.b, k);
-      z.pet = lerp(x.pet, y.pet, k);
-      z.petYaw = lerpAng(x.petYaw, y.petYaw, k);
-      z.petPh = lerp(x.petPh, y.petPh, k);
-    }
+    mixIn(z, x, y, t);
   }
   for (int i = 0; i < FAR_N; i++) {
     const FarS &x = a.far[i], &y = b.far[i];
-    o.far[i] = y;
-    if (x.link == y.link && x.id == y.id && fabsf(x.s - y.s) < 2) o.far[i].s = lerp(x.s, y.s, t);
+    mixIn(o.far[i], x, y, t);
   }
   for (int i = 0; i < BIRD_N; i++) {
     const BirdS &x = a.bird[i], &y = b.bird[i];
-    float k = len(x.p - y.p) > 3 ? 1 : t;
-    o.bird[i] = {lerp(x.p, y.p, k), lerpAng(x.yaw, y.yaw, k), lerp(x.flap, y.flap, k), lerp(x.fly, y.fly, k), lerp(x.peck, y.peck, k)};
+    mixIn(o.bird[i], x, y, t);
   }
   for (int i = 0; i < VEH_MAX; i++) {
     const VehS &x = a.veh_[i], &y = b.veh_[i];
     VehS &z = o.veh_[i];
-    z = t < .5f && x.kind >= 0 ? x : y;
-    if (x.kind < 0 || y.kind < 0 || x.gen != y.gen || len(x.p - y.p) > 4) continue;
-    z.p = lerp(x.p, y.p, t);
-    z.q = qlerp(x.q, y.q, t);
-    z.steer = lerp(x.steer, y.steer, t);
-    z.spinF = lerp(x.spinF, y.spinF, t);
-    z.spinR = lerp(x.spinR, y.spinR, t);
-    for (int k = 0; k < 4; k++) z.susp[k] = lerp(x.susp[k], y.susp[k], t);
-    z.lean = lerp(x.lean, y.lean, t);
-    for (int k = 0; k < 10; k++) z.ex[k] = lerp(x.ex[k], y.ex[k], t);
-    z.rpm = lerp(x.rpm, y.rpm, t);
-    z.burn = lerp(x.burn, y.burn, t);
+    mixIn(z, x, y, t);
   }
   for (int i = 0; i < DEB_N; i++) {
     const DebS &x = a.deb[i], &y = b.deb[i];
-    o.deb[i] = y;
-    if (x.mesh == y.mesh && len(x.p - y.p) < 3) {
-      o.deb[i].p = lerp(x.p, y.p, t);
-      o.deb[i].q = qlerp(x.q, y.q, t);
-    }
+    mixIn(o.deb[i], x, y, t);
   }
   {
     const LawS &x = a.law, &y = b.law;
-    o.law = y;
-    if (x.heli && y.heli && len(x.p - y.p) < 4) {
-      o.law.p = lerp(x.p, y.p, t);
-      o.law.beam = lerp(x.beam, y.beam, t);
-      o.law.q = qlerp(x.q, y.q, t);
-      o.law.rotor = lerp(x.rotor, y.rotor, t);
-    }
+    mixIn(o.law, x, y, t);
   }
   for (int i = 0; i < TRAM_N; i++) {
     const TramS &x = a.tram[i], &y = b.tram[i];
     TramS &z = o.tram[i];
-    z = y;
-    if (!x.on || !y.on || len(x.p - y.p) > 3) continue;
-    z.p = lerp(x.p, y.p, t);
-    z.yaw = lerpAng(x.yaw, y.yaw, t);
-    z.pitch = lerp(x.pitch, y.pitch, t);
-    z.v = lerp(x.v, y.v, t);
-    z.door = lerp(x.door, y.door, t);
+    mixIn(z, x, y, t);
   }
   for (int i = 0; i < RAG_ALL; i++) {
     const RagS &x = a.rag[i], &y = b.rag[i];
-    o.rag[i] = y;
-    if (x.npc == y.npc && y.npc >= 0 && len(x.k.j[0] - y.k.j[0]) < 3)
-      for (int j = 0; j < J_N; j++) o.rag[i].k.j[j] = lerp(x.k.j[j], y.k.j[j], t);
+    mixIn(o.rag[i], x, y, t);
   }
 }
 

@@ -165,7 +165,7 @@ void Police::answer(vec3 p) {
 void Police::elsewhere(float dt) {
   if ((crookT -= dt) <= 0) {
     crookT = r.r(260, 480);
-    const Turn turn(gTaken > 1 ? gSeats[r.i(gTaken)] : *gSeat);
+    const Turn turn(gTaken > 1 ? anyone(r.i(playing())) : *gSeat);
     if (gSeat->hero.stars() == 0 && !gSeat->hero.busted) {
       crooks();
       bool ok = false;

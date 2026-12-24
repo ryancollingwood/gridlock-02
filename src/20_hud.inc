@@ -1223,6 +1223,20 @@ struct Hud {
     return q.s;
   }
 
+  // ---- the others who play: their names above their heads ----
+  void names(const View &v) {
+    for (int i = 0; i < SEATS; i++) {
+      const ManS &m = gMen.shown[i];
+      if (!m.on || i == gMen.me || gMen.name[i].empty()) continue;
+      const float d = len(m.pos - v.eye);
+      const vec3 top = m.mode == PM_CAR ? m.pos + vec3{0, 1.5f, 0} : m.sk.j[J_HEAD] + vec3{0, .36f, 0};
+      float x, y;
+      if (d > 300 || !project(top + vec3{0, d * .012f, 0}, x, y) || x < 0 || x > ink.W || y < 0) continue;
+      Ink::Fx f = ol(2);
+      f.track = .04f;
+      ink.text(FN_CAPS, clampf(170 / std::max(d, 1.f), 11.5f, 17), x, y, C(MAN_COL[i], sat((300 - d) / 60)), gMen.name[i], 0, f);
+    }
+  }
   // ---- people talking ----
   void bubbles(const Snap &s, const View &v) {
     struct B {
@@ -1309,6 +1323,7 @@ struct Hud {
         return;
       }
     }
+    names(v);
     bubbles(s, v);
     bool over = gSeat->hero.dead || gSeat->hero.busted;
     Ink::Dim all(ink, over ? sat(1 - gSeat->hero.deadT * 2.5f) : 1);
@@ -1345,7 +1360,7 @@ struct Hud {
         promptOf = k.last.t1;
         prompts++;
       }
-      if (gSeat->dash.tipT > 0 && !gSeat->dash.tip.compare(0, 3, "Z: ")) hushed = k.last.t1;
+      if (gOnline || (gSeat->dash.tipT > 0 && !gSeat->dash.tip.compare(0, 3, "Z: "))) hushed = k.last.t1;  // no replays while others play
       bool show = k.last.valid && hushed != k.last.t1 && age > .15f && age < (prompts > 6 && k.last.pts < 500 ? 0.f : 9.f) &&
                   (k.st == SK_GROUND || k.st == SK_BAIL) && !over && !wait;
       promptT = damp(promptT, show ? 1.f : 0.f, 10, dt);

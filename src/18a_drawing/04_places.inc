@@ -369,6 +369,7 @@ struct PlacesArt {
         fx.ps.push_back(g);
       }
     };
+    if (gGuest) return;  // for now only the host can pick things up
     for (int i = 0; i < PICK_N; i++)
       if (places.back[i] <= 0 && near_(PICKS[i].p, 110) && (PICKS[i].kind != PU_BRIBE || gSeat->hero.heat > 0 || near_(PICKS[i].p, 40)))
         item(PICKS[i].kind, onLand(PICKS[i].p), s.t + i, PICKS[i].price > 0);

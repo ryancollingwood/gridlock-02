@@ -57,10 +57,22 @@ struct Tally {  // since the game was started
 };
 
 struct Front {
-  enum Page { HOME, KEYS, OPTIONS, STATS, CHART } page = HOME;
+  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, NET } page = HOME;
   int sel = 0, opt = 0, tab = GU_FOOT;
   float t = 0, pageT = 0;
   bool travel = false;  // to the other city: the program starts again there
+  // ---- playing with others ----
+  std::string name = "PLAYER", address, notice;  // who he is, whom he called last, and what the title has to tell him
+  Addr dest;                                     // whom to call when steer() says JOIN
+  int toCity = -1;                               // where to start again: -1 for the other city, which is then remembered
+  std::string toHost, toNote;                    // and there: call this address, say this
+  bool sent = false, netRead = false;            // sent: this program was started to join somebody, and is not sent on once more
+  void again(int city, const std::string &host_, const std::string &say) {
+    toCity = city;
+    toHost = host_;
+    toNote = say;
+    quit = travel = true;
+  }
   bool quit = false, title = true, direct = false, asked = false;
   Tally tally;  // asked: QUIT in the middle of a game wants a second press. direct: the map was opened from the game and closes back into it
   bool shake = true, invert = false;
@@ -141,7 +153,7 @@ struct Front {
   // ---- what the options do ----
   void apply(float dt) {
     t += dt;
-    if (!sky) return;
+    if (!sky || gGuest) return;  // the sky over a guest is the host's
     auto to = [&](float &v, float w, float k) { v = v < w ? std::min(w, v + k * dt) : std::max(w, v - k * dt); };
     to(gEnv.rain, sky == 2 ? .85f : 0, .25f);
     to(gEnv.wet, sky == 2 ? 1.f : 0, sky == 2 ? .10f : .03f);
@@ -153,6 +165,7 @@ struct Front {
   }
   void option(int i, int d) {
     static const float H[] = {6.2f, 9, 12.5f, 16, 18.4f, 21.3f, .5f};
+    if (gGuest && i > 3) return;
     if (!d) d = 1;
     tick_(d > 0 ? 1.8f : 1.5f);
     switch (i) {
@@ -181,6 +194,7 @@ struct Front {
   std::string optValue(int i) const {
     static const char *D[] = {"DAWN", "MORNING", "NOON", "AFTERNOON", "GOLDEN HOUR", "NIGHT", "MIDNIGHT"}, *S[] = {"AS IT COMES", "CLEAR", "RAIN", "FOG"},
                       *G[] = {"SLOW", "EASY", "NORMAL", "QUICK", "FAST"};
+    if (gGuest && i > 3) return "UP TO THE HOST";
     return i == 0   ? snd.music ? "ON" : "OFF"
            : i == 1 ? shake ? "ON" : "OFF"
            : i == 2 ? invert ? "ON" : "OFF"
@@ -190,7 +204,7 @@ struct Front {
   }
 
   // ---- handling. Returns what the game should do ----
-  enum Act { NOTHING, RESUME };
+  enum Act { NOTHING, RESUME, JOIN };
   struct Spot {
     float x, y, w, h;
     int id;
@@ -199,10 +213,16 @@ struct Front {
   std::vector<std::pair<const char *, int>> items() const {
     const char *const TO = melbourne() ? "FLY TO NEW YORK" : "FLY TO MELBOURNE";
     if (!title)
-      return {{"RESUME", 0}, {"MAP", 1},     {"CONTROLS", 2},
-              {"STATS", 3},  {"OPTIONS", 4}, {!asked ? "QUIT" : saves.lost ? "QUIT AND LOSE IT?" : "SAVE AND QUIT?", 5}};
-    if (saves.held.begun()) return {{"CONTINUE", 6}, {asked ? "START OVER?" : "NEW GAME", 7}, {"CONTROLS", 2}, {"OPTIONS", 4}, {TO, 8}, {"QUIT", 5}};
-    return {{"PLAY", 0}, {"CONTROLS", 2}, {"OPTIONS", 4}, {TO, 8}, {"QUIT", 5}};
+      return {{"RESUME", 0},   {"MAP", 1},   {"MULTIPLAYER", 9},
+              {"CONTROLS", 2}, {"STATS", 3}, {"OPTIONS", 4},
+              {gGuest       ? asked ? "SAVE AND LEAVE?" : "LEAVE"
+               : !asked     ? "QUIT"
+               : saves.lost ? "QUIT AND LOSE IT?"
+                            : "SAVE AND QUIT?",
+               gGuest ? 10 : 5}};
+    if (saves.held.begun())
+      return {{"CONTINUE", 6}, {asked ? "START OVER?" : "NEW GAME", 7}, {"MULTIPLAYER", 9}, {"CONTROLS", 2}, {"OPTIONS", 4}, {TO, 8}, {"QUIT", 5}};
+    return {{"PLAY", 0}, {"MULTIPLAYER", 9}, {"CONTROLS", 2}, {"OPTIONS", 4}, {TO, 8}, {"QUIT", 5}};
   }
   // The small print under an entry of the column.
   std::string note(int id) const {
@@ -210,13 +230,192 @@ struct Front {
     if (id == 6) return Saves::line(saves.held);
     if (!asked) return "";
     if (id == 7) return "The new game takes the place of the saved one.";
+    if (id == 10) return "What you have earned here is yours to keep.";
     if (id == 5 && !title)
-      return saves.lost          ? "The save file cannot be written on this Mac."
+      return host.on && playing() > 1 ? "The others have to go home when you quit."
+             : saves.lost          ? "The save file cannot be written on this Mac."
              : missions.cur >= 0 ? "The job you are on starts over next time."
                                  : "Next time you start at home, with all you have.";
     return "";
   }
+  // ---- the page for playing with others ----
+  enum { R_NAME, R_OPEN, R_SHUT, R_GAME, R_ADDR };
+  struct Row_ {
+    int kind, i;
+    std::string label, value;
+  };
+  std::vector<Row_> rows() const {
+    if (gGuest) return {};
+    if (host.on) return {{R_SHUT, 0, "Close this city to others", "CLOSE"}};
+    std::vector<Row_> r = {{R_NAME, 0, "Your name", name}, {R_OPEN, 0, melbourne() ? "Open your Melbourne to others" : "Open your New York to others", "HOST"}};
+    if (!title) return r;
+    for (int i = 0; i < (int)finder.found.size(); i++) {
+      const FoundS &f = finder.found[(size_t)i].f;
+      const bool full = f.players >= f.most, old = f.version != NET_VERSION;
+      const char *const city = f.city == (int)MELBOURNE ? "Melbourne" : "New York";
+      r.push_back({R_GAME, i, f.name + fmt("'s %s,  %d of %d players", city, f.players, f.most), old ? "OTHER VERSION" : full ? "FULL" : "JOIN"});
+    }
+    r.push_back({R_ADDR, 0, "Or join by address", address});
+    return r;
+  }
+  bool typing() const {  // letters are letters now, and steer nothing
+    if (page != NET || gOnline || guest.state == Guest::CALLING) return false;
+    const auto r = rows();
+    return opt < (int)r.size() && (r[(size_t)opt].kind == R_NAME || r[(size_t)opt].kind == R_ADDR);
+  }
+  void type(const std::string &s, bool erase) {
+    if (!typing()) return;
+    const bool who = rows()[(size_t)opt].kind == R_NAME;
+    std::string &to = who ? name : address;
+    if (erase && !to.empty()) to.pop_back();
+    for (char c : s)
+      if (who ? c >= 32 && c < 127 && to.size() < 14 : ((c >= '0' && c <= '9') || c == '.' || c == ':') && to.size() < 21) to += c;
+  }
+  void netFile(bool write) {
+    if (saves.dir.empty()) return;
+    if (write) {
+      Saves::write(saves.dir, "multiplayer.txt", name + "\n" + address + "\n");
+      return;
+    }
+    if (netRead) return;
+    netRead = true;
+    if (FILE *f = fopen((saves.dir + "/multiplayer.txt").c_str(), "rb")) {
+      char b[128] = {};
+      const std::string s(b, fread(b, 1, sizeof b - 1, f));
+      fclose(f);
+      const size_t e = s.find('\n');
+      name = plainName(s.substr(0, e));
+      if (e != std::string::npos)
+        for (char c : s.substr(e + 1, 21))
+          if ((c >= '0' && c <= '9') || c == '.' || c == ':') address += c;
+    }
+  }
+  Act join(const Addr &a) {
+    dest = a;
+    notice.clear();
+    name = plainName(name);
+    netFile(true);
+    return JOIN;
+  }
+  Act netSteer(int dy, bool ok, bool esc, bool mv, bool ck, int at) {
+    if (title && !gOnline) finder.step();
+    const auto r = rows();
+    const int n = (int)r.size();
+    if (esc || (ck && at == 99)) {
+      if (guest.state == Guest::CALLING) {
+        guest.end("");
+        return NOTHING;
+      }
+      name = plainName(name);
+      netFile(true);
+      finder.shut();
+      go(HOME);
+      tick_(1.3f);
+      return NOTHING;
+    }
+    if (!n || guest.state == Guest::CALLING) return NOTHING;
+    opt = std::min(opt, n - 1);
+    if (dy) {
+      opt = (opt + dy + n) % n;
+      tick_();
+    }
+    if (mv && at >= 300 && at < 300 + n) opt = at - 300;
+    if (ck && at >= 300 && at < 300 + n) {
+      opt = at - 300;
+      ok = r[(size_t)opt].kind != R_NAME && r[(size_t)opt].kind != R_ADDR;  // a click into a field is for typing
+    }
+    if (!ok) return NOTHING;
+    snd.play(SX_TAPE, .35f, 0, 1.5f);
+    switch (r[(size_t)opt].kind) {
+      case R_NAME:
+        name = plainName(name);
+        netFile(true);
+        opt++;
+        break;
+      case R_OPEN:
+        name = plainName(name);
+        netFile(true);
+        if (!host.open(name)) {
+          notice = "The network cannot be used. Is another GRIDLOCK '02 open on this Mac?";
+          break;
+        }
+        notice.clear();
+        finder.shut();
+        if (title && saves.held.begun()) saves.resume();
+        gSeat->dash.say("OPEN TO OTHERS", "Join at " + where(), 0x7dff9a, 6);
+        return RESUME;
+      case R_SHUT:
+        host.shut();
+        break;
+      case R_GAME: {
+        const Finder::Game_ g = finder.found[(size_t)r[(size_t)opt].i];
+        if (g.f.version != NET_VERSION) {
+          notice = "Both Macs need the same version of the game.";
+          break;
+        }
+        if (g.f.city != (int)gCity) {
+          name = plainName(name);
+          netFile(true);
+          again(g.f.city, g.at.text() + fmt(":%d", g.at.port()), "");
+          break;
+        }
+        return join(g.at);
+      }
+      case R_ADDR: {
+        Addr a;
+        if (Addr::parse(address, NET_PORT, a)) return join(a);
+        notice = "An address looks like 192.168.1.20. The host finds theirs on this page.";
+      }
+    }
+    return NOTHING;
+  }
+  static std::string where() {
+    const auto l = myAddrs();
+    std::string s;
+    for (size_t i = 0; i < l.size() && i < 3; i++) s += (i ? "  or  " : "") + l[i].text();
+    return s.empty() ? "no address: this Mac is not in a network" : s;
+  }
+  void net(float x, float y, float w) {
+    const auto r = rows();
+    ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), gGuest ? "IN SOMEBODY ELSE'S CITY" : host.on ? "YOUR CITY IS OPEN" : "ONE CITY FOR ALL OF YOU");
+    ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
+    const float vw = 236, vx = x + w - vw - 30;
+    float yy = y + 98;
+    for (int i = 0; i < (int)r.size(); i++, yy += 48) {
+      const bool on = i == opt, field = r[(size_t)i].kind == R_NAME || r[(size_t)i].kind == R_ADDR;
+      if (on) ink.box(x + 18, yy - 21, w - 36, 42, 8, C(0x34313b));
+      ink.fit(FN_BODY, 21, x + 30, yy, C(Ink::PAPER), r[(size_t)i].label, vx - x - 44);
+      ink.box(vx, yy - 15, vw, 30, 6, C(on && !field ? Ink::CAB : field ? 0xf4efe2 : 0x24222a));
+      const std::string v = r[(size_t)i].value + (on && field && fmodf(t, 1) < .55f ? "|" : "");
+      ink.fit(FN_CAPS, 17, vx + vw * .5f, yy + .5f, C((on || field) ? Ink::NIGHT : Ink::PAPER), v, vw - 16, 0);
+      spots.push_back({x + 18, yy - 23, w - 36, 46, 300 + i});
+    }
+    std::string say = guest.state == Guest::CALLING ? "Calling " + guest.addr.text() + " ..." : !notice.empty() ? notice : "";
+    if (say.empty())
+      say = gGuest     ? "The host decides about time and weather. What you earn is saved on this Mac."
+            : host.on  ? "Others join at  " + where()
+            : !title   ? "Up to eight can play, all in the same home network."
+            : r.size() == 3 ? "Looking for open cities in your home network ..."
+                       : "Anybody in your home network can join an open city.";
+    ink.fit(FN_BODY, 17, x + 30, yy + 2, C(notice.empty() || guest.state == Guest::CALLING ? Ink::PAPER : Ink::CAB), say, w - 60);
+    yy += 40;
+    if (!gOnline) return;
+    int k = 0;
+    for (int i = 0; i < SEATS; i++) {
+      const bool here = gGuest ? !gMen.name[i].empty() : !i || gSeats[i].here;
+      if (!here) continue;
+      const float px = x + 30 + (k % 2) * (w - 60) * .5f, py = yy + (k / 2) * 34;
+      ink.box(px, py - 9, 18, 18, 9, C(MAN_COL[i]));
+      const std::string who = (gGuest ? gMen.name[i] : gSeats[i].name) + (i == gMen.me ? "  (you)" : i == 0 ? "  (host)" : "");
+      ink.fit(FN_CAPS, 18, px + 30, py, C(Ink::PAPER), who, (w - 60) * .5f - 40);
+      k++;
+    }
+  }
   void go(Page p) {
+    if (p == NET) {
+      netFile(false);
+      notice.clear();
+    }
     page = p;
     pageT = 0;
     opt = 0;
@@ -253,8 +452,12 @@ struct Front {
          esc = in.hit[K_PAUSE] || (page != HOME && page != CHART && in.hit[K_HELP]);
     int dy = in.hit[K_DOWN] - in.hit[K_UP], dx = in.hit[K_RIGHT] - in.hit[K_LEFT];
     Act act = NOTHING;
-    if (in.hit[K_MUSIC]) option(0, 1);
     int at = over();
+    if (page == NET) {
+      if (in.hit[K_OK] || !typing()) return netSteer(dy, ok, in.hit[K_PAUSE], mv, ck, at);
+      return netSteer(dy, false, in.hit[K_PAUSE], mv, ck, at);
+    }
+    if (in.hit[K_MUSIC]) option(0, 1);
     if (page == CHART) {
       if (esc || in.hit[K_METHOD] || in.hit[K_HELP]) {
         tick_(1.3f);
@@ -320,6 +523,14 @@ struct Front {
               saves.anew();
               act = RESUME;
             }
+            asked = true;
+            break;
+          case 9:
+            go(NET);
+            if (!gOnline) opt = 1;
+            break;
+          case 10:
+            if (asked) again((int)gCity, "", "");
             asked = true;
             break;
           case 8:
@@ -419,7 +630,7 @@ struct Front {
         ink.fit(FN_BODY, 17, xx, yy + 38, C(Ink::PAPER, .92f), small, ink.W - x - 20, -1, Hud::ol(2));
         yy += 26;
       }
-      yy += 50;
+      yy += title ? 46 : 50;
     }
   }
   void header(const char *s, float x, float y) {
@@ -446,6 +657,7 @@ struct Front {
     const float bx = 392, bw = std::min(W_ - bx - 44, 900.f), by = title ? 262 : 160,
                 bh = std::min(H - by - 74, page == OPTIONS ? 98 + OPT_N * 48 - 14.f
                                            : page == STATS ? 404.f
+                                           : page == NET ? 98 + rows().size() * 48 + 40 + (gOnline ? (playing() + 1) / 2 * 34 + (gGuest ? 34 : 0) : 0) + 4.f
                                                            : 999.f);
     if (title) {
       float z = std::min(142.f, W_ * .105f);
@@ -453,12 +665,16 @@ struct Front {
         logo(66, 152, z, t * .8f);
         Hud::Fx f = Hud::ol(2);
         f.track = .06f;
-        ink.text(FN_CAPS, 19, 70, 152 + z * .60f + 42, C(Ink::PAPER, smooth(.9f, 1.3f, t)), melbourne() ? "MARVELLOUS MELBOURNE.  KEEP LEFT, MATE." : "MIDTOWN MANHATTAN.  ANY SET OF WHEELS.", -1, f);
+        if (!notice.empty())
+          ink.text(FN_BODY, 21, 70, 152 + z * .60f + 42, C(Ink::CAB), notice, -1, Hud::ol(2));
+        else
+          ink.text(FN_CAPS, 19, 70, 152 + z * .60f + 42, C(Ink::PAPER, smooth(.9f, 1.3f, t)),
+                   melbourne() ? "MARVELLOUS MELBOURNE.  KEEP LEFT, MATE." : "MIDTOWN MANHATTAN.  ANY SET OF WHEELS.", -1, f);
       } else
         logo(66, 104, z * .72f, 9);
-      column(74, page == HOME ? 356 : 300, 1);
+      column(74, page == HOME ? 336 : 300, 1);
     } else {
-      header(page == HOME ? "PAUSED" : page == KEYS ? "CONTROLS" : page == STATS ? "STATS" : "OPTIONS", 66, 88);
+      header(page == HOME ? "PAUSED" : page == KEYS ? "CONTROLS" : page == STATS ? "STATS" : page == NET ? "MULTIPLAYER" : "OPTIONS", 66, 88);
       column(74, 200, 1);
     }
     if (page == HOME) {
@@ -477,12 +693,15 @@ struct Front {
     if (page == KEYS) keys(bx, by, bw, bh);
     if (page == OPTIONS) options(bx, by, bw);
     if (page == STATS) stats(bx, by, bw);
+    if (page == NET) net(bx, by, bw);
     const float ex = bx + bw - 96;
     ink.text(FN_BODY, 15, ex + 40, by + 24, C(Ink::PAPER, .8f), "Back");
     ink.key(ex, by + 24, "ESC", 11.5f);
     spots.push_back({ex - 8, by + 6, 84, 36, 99});
     if (page == KEYS)
       foot({{"A D", "Other vehicles"}, {"ESC", "Back"}});
+    else if (page == NET)
+      foot({{"^ v", "Choose"}, {"ENTER", "Select"}, {"ESC", "Back"}});
     else if (page == OPTIONS)
       foot({{"W S", "Choose"}, {"A D", "Change"}, {"ESC", "Back"}});
     else
@@ -788,7 +1007,7 @@ SaveData Saves::take() const {
   d.score = gSeat->sk8->score;
   d.combo = gSeat->sk8->best;
   d.skated = gSeat->sk8->spots;
-  d.hour = replay.on && hour >= 0 ? hour : gEnv.hour;
+  d.hour = gGuest ? held.hour : replay.on && hour >= 0 ? hour : gEnv.hour;  // a guest keeps the time of his own city
   d.secs = q.secs;
   std::copy(q.way, q.way + 4, d.way);
   d.earned = q.earned;

@@ -11,6 +11,10 @@
 //   harness race [seed] [seconds]              six players and every race: joining, driving, prizes
 //   harness crew [seed] [seconds]              six players are asked to join one job
 //   harness hunted [seed] [seconds] [players]  the same, and all but one are wanted by the police
+//   harness host [port] [seconds] [guests]     runs a city for others, in real time: see tests/net.sh
+//   harness menu [port]                        every way through the page for playing with others
+//   harness rubbish [seed] [seconds]           damaged messages are given to host and guest
+//   harness guest [number] [port] [seconds]    joins it and presses random keys
 //
 // A last argument `melbourne` plays there instead of in New York; `jobs` are then the eight quests, twice each.
 //
@@ -465,7 +469,7 @@ struct Guests {
   static bool drives(const Seat &s) { return s.no() % 2 == 0; }
   void arrive(int players) {
     for (int i = 0; i < SEATS; i++) chauffeur[i].kind = i * 2;  // so that some of them soon ride a motorbike
-    while (gTaken < players) check(Game::join(gSeat->hero.p + turned({1, 0, 0}, (float)gTaken) * 6.f), "there is a seat for everybody");
+    while (gTaken < players) check(sitDown(gSeat->hero.p + turned({1, 0, 0}, (float)gTaken) * 6.f), "there is a seat for everybody");
   }
   void step(int f, Rng &r, float dt) {
     for (Seat &s : seats()) {
@@ -1133,6 +1137,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
   W.shut();
 }
 
+#include "net_test.inc"
 int main(int c, char **v) {
   setvbuf(stdout, nullptr, _IOLBF, 0);
   const std::string mode = c > 1 ? v[1] : "";
@@ -1143,6 +1148,14 @@ int main(int c, char **v) {
     testSaves();
   else if (mode == "crew" || mode == "race" || mode == "hunted" || mode == "play" || mode == "drive" || mode == "chase" || mode == "jobs" || mode == "audio" || mode == "party")
     testGame(mode, c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : mode == "jobs" ? 90 : 60, c > 4 && atoi(v[4]) ? std::min(SEATS, atoi(v[4])) : mode == "jobs" ? 1 : SEATS);
+  else if (mode == "host")
+    testHost(c > 2 ? atoi(v[2]) : NET_PORT, c > 3 ? atof(v[3]) : 60, c > 4 ? atoi(v[4]) : 1);
+  else if (mode == "menu")
+    testMenu(c > 2 ? atoi(v[2]) : 27700);
+  else if (mode == "rubbish")
+    testRubbish(c > 2 ? atoi(v[2]) : 1, c > 3 ? atof(v[3]) : 20);
+  else if (mode == "guest")
+    testGuest(c > 2 ? atoi(v[2]) : 1, c > 3 ? atoi(v[3]) : NET_PORT, c > 4 ? atof(v[4]) : 40);
   else {
     fprintf(stderr, "usage: harness saves | play|drive|chase|jobs|audio|party|hunted|crew|race [seed] [seconds] [players] [melbourne]\n");
     return 2;

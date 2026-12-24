@@ -1,0 +1,54 @@
+#!/bin/bash
+# Several players over a network, all on this computer. Needs the harness that tests/run.sh has built.
+#   tests/net.sh [release|asan|tsan]
+# In New York the connection is good; in Melbourne five packets in a hundred get lost, all take 0.1 s each way, and the host leaves first.
+# Afterwards net_compare.py looks whether the guests saw what the host had. Under a sanitizer the clock runs too unevenly for that.
+cd "$(dirname "$0")" || exit 1
+kind=${1:-release}
+bin=build/harness-$kind
+[ -x "$bin" ] || { echo "no $bin: run tests/run.sh $kind first" >&2; exit 2; }
+out=build/net-$kind
+mkdir -p "$out"
+rm -f "$out"/*.txt "$out"/*.log
+port=$((28000 + RANDOM % 2000))
+failed=0
+names=()
+pids=()
+go() {  # <name> <arguments of the harness>
+  local name=$1
+  shift
+  NET_LOG=$out/$name.log "./$bin" "$@" >"$out/$name.txt" 2>&1 &
+  names+=("$name")
+  pids+=($!)
+}
+go ny-host host $port 50 2
+go ny-1 guest 1 $port 25
+go ny-2 guest 2 $port 25
+export NET_LOSS=.05 NET_DELAY=.1
+go mel-host host $((port + 1)) 45 2 melbourne
+export NET_GONE=1
+go mel-1 guest 1 $((port + 1)) 25 melbourne
+go mel-2 guest 2 $((port + 1)) 25 melbourne
+unset NET_LOSS NET_DELAY NET_GONE
+[ "$kind" = tsan ] || { go menu menu $((port + 3)); go rubbish-1 rubbish 1 15; go rubbish-2 rubbish 2 15 melbourne; }
+for i in "${!pids[@]}"; do
+  if wait "${pids[$i]}"; then
+    echo "ok    net ${names[$i]}"
+  else
+    failed=1
+    echo "FAIL  net ${names[$i]}  (tests/$out/${names[$i]}.txt)"
+    tail -n 30 "$out/${names[$i]}.txt"
+  fi
+done
+if [ "$kind" = release ]; then
+  for c in ny mel; do
+    if ./net_compare.py "$out/$c-host.log" "$out/$c-1.log" "$out/$c-2.log" >"$out/$c-compare.txt"; then
+      echo "ok    net $c: the guests see what the host has"
+    else
+      failed=1
+      echo "FAIL  net $c: the guests see something else"
+      cat "$out/$c-compare.txt"
+    fi
+  done
+fi
+exit $failed

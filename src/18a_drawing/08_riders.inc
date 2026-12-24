@@ -46,9 +46,9 @@ static void drawRiders(MB &b, const Snap &s, const View &v) {
     vec3 d = o.p - v.eye;
     float L = len(d);
     if (L > 110 * std::min(2.f, 1.05f / v.fov) || (L > 5 && dot(d, f) < -2)) continue;
-    bool lid = o.kind != VK_BMX;
-    Look l = driverLook(o);
-    Skel k = riderSkel(o, l, lid ? 0 : .5f);
+    const bool man = isPlayer(o.driver), lid = o.kind != VK_BMX && !man;
+    Look l = man ? playerLook(o.driver - DR_PLAYER) : driverLook(o);
+    Skel k = riderSkel(o, l, lid || man ? 0 : .5f);
     if (lid) {
       l.hatT = 0;
       l.hairT = 3;

@@ -13,7 +13,12 @@ struct Viewer {
   vec3 onBoard, offBoard;
   vec3 look{1, 0, 0};
   float yaw = 0, wantOn = 0, wantOff = 0;
-  bool turnOn = false, turnOff = false, replaying = false;
+  bool turnOn = false, turnOff = false, replaying = false, away = false;  // away: he looks from another computer, which says where from
+  struct Wish {
+    bool on, off;
+    float yawOn, yawOff;
+  };
+  std::vector<Wish> wishes;  // for the camera on that computer
   long replays = -1;
   void turn(float to) {
     wantOff = to;

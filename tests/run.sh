@@ -43,4 +43,5 @@ for i in "${!runs[@]}"; do
     tail -n 30 "build/$kind-$i.log"
   fi
 done
+./net.sh "$kind" || failed=1  # in real time, so not beside the others
 exit $failed

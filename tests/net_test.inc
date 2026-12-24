@@ -1,0 +1,423 @@
+// ---- playing over a network, all on this computer ----
+// One process is the host and others are guests; they run in real time and write down what they know, and tests/net_compare.py looks whether that is the same.
+//   NET_LOSS   share of the packets that get lost, 0.05 for five in a hundred
+//   NET_DELAY  seconds that everything takes, each way
+//   NET_LOG    file to write to
+//   NET_GONE   1 for a guest whose host leaves first: he must be told, and sent back to his own city
+//   NET_SHOT   a guest writes a picture there every ten seconds, as NET_SHOT-10.bmp; the host one of each guest
+struct NetRun {
+  GLuint fb = 0;
+  FILE *log = nullptr;
+  bool begin() {
+    if (!openGL(fb)) {
+      check(false, "OpenGL 4.1 is available");
+      return false;
+    }
+    if (const char *s = getenv("NET_LOSS")) gWeather.loss = (float)atof(s);
+    if (const char *s = getenv("NET_DELAY")) gWeather.delay = (float)atof(s);
+    if (const char *s = getenv("NET_LOG")) check(log = fopen(s, "w"), "the log can be written");
+    game.init();
+    game.warm(fb, PW, PH, 1);
+    return true;
+  }
+  // Sixty times a second by the clock, as in a window.
+  template <class F>
+  void run(double seconds, F &&picture) {
+    double last = netNow(), end = last + seconds;
+    for (int f = 0; last < end; f++) {
+      const double now = netNow();
+      if (now - last < 1 / 60.) std::this_thread::sleep_for(std::chrono::duration<double>(1 / 60. - (now - last)));
+      const double t = netNow();
+      const float dt = (float)std::min(.05, t - last);
+      last = t;
+      if (!picture(f, dt)) break;
+    }
+  }
+  double drawn = netNow();
+  void draw(const View &v, float dt, const std::string &to = "") {  // not every picture is drawn, but what is written on the screen lasts as long as ever
+    dt = std::max(dt, (float)std::min(1., netNow() - drawn));
+    drawn = netNow();
+    game.draw(v, dt, fb, PW, PH, 1);
+    if (to.empty()) return;
+    std::vector<uint8_t> px(PW * PH * 4);
+    glBindFramebuffer(GL_FRAMEBUFFER, fb);
+    glReadPixels(0, 0, PW, PH, GL_BGRA, GL_UNSIGNED_BYTE, px.data());
+    Writer w;
+    w.b = {'B', 'M'};
+    for (uint32_t q : {(uint32_t)(54 + px.size()), 0u, 54u, 40u, (uint32_t)PW, (uint32_t)PH, 1u | 32u << 16, 0u, (uint32_t)px.size(), 2835u, 2835u, 0u, 0u}) w.put(q, 4);
+    w.b.insert(w.b.end(), px.begin(), px.end());
+    if (FILE *f = fopen(to.c_str(), "wb")) {
+      fwrite(w.b.data(), 1, w.b.size(), f);
+      fclose(f);
+    }
+  }
+  void end() {
+    if (log) fclose(log);
+    snd.stop();
+    W.shut();
+  }
+  void one(char what, int seat, float t, const Hero &h) const {
+    fprintf(log, "%c %.4f %d %.3f %.3f %.3f %ld %.2f %.2f %d\n", what, t, seat, h.p.x, h.p.y, h.p.z, h.cash, h.heat, h.hp, (int)h.mode);
+  }
+  void things(const Snap &s, vec3 at, float R) const {
+    for (int i = 0; i < VEH_MAX; i++)
+      if (const VehS &o = s.veh_[i]; o.kind >= 0 && len(flat(o.p - at)) < R) fprintf(log, "V %.4f %d %u %.3f %.3f %.3f\n", s.t, i, o.gen, o.p.x, o.p.y, o.p.z);
+    for (int i = 0; i < NPC_ALL; i++)
+      if (const NpcS &o = s.npc[i]; o.id >= 0 && len(flat(o.p - at)) < R) fprintf(log, "N %.4f %d %d %.3f %.3f %.3f\n", s.t, i, (int)o.id, o.p.x, o.p.y, o.p.z);
+  }
+};
+static void testHost(int port, double seconds, int want) {
+  NetRun q;
+  if (!q.begin()) return;
+  front.leave();
+  game.mode = Game::PLAY;
+  check(host.open("HOST", port), "the port is free");
+  Chauffeur chauffeur;
+  Rng r(77);
+  int most = 0;
+  std::vector<float> took;
+  q.run(seconds, [&](int f, float dt) {
+    if (!gSeat->hero.dead && !gSeat->hero.busted && gSeat->hero.mode != PM_ENTER) chauffeur.step(r, dt);
+    if (f % 600 == 599)
+      for (Seat &s : seats())
+        if (!s.front()) {  // the guests press random keys and would never see much
+          const Turn turn(s);
+          if (s.hero.mode == PM_ENTER || s.hero.dead || s.hero.busted) continue;
+          const vec3 p = gSeats[0].hero.p + turned({1, 0, 0}, r.r(0, TAU)) * r.r(8, 30);
+          jumpTo(p, p.y + 2);
+          s.hero.cash += 100 + s.no();
+          if (f % 1200 == 599) police.wantAtLeast(1.f + s.no() % 5);
+          else police.clear();
+        }
+    const auto t0 = std::chrono::steady_clock::now();
+    const View v = game.advance(dt);
+    took.push_back(std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count());
+    game.mix();
+    most = std::max(most, playing());
+    if (q.log && gTaken > 1) {
+      static bool near[VEH_MAX + NPC_ALL];
+      std::fill(std::begin(near), std::end(near), false);
+      for (Seat &s : seats()) {
+        q.one('S', s.no(), game.cur.t, s.hero);
+        if (s.front()) continue;
+        for (int i = 0; i < VEH_MAX; i++) near[i] |= game.cur.veh_[i].kind >= 0 && len(flat(game.cur.veh_[i].p - s.hero.p)) < 90;
+        for (int i = 0; i < NPC_ALL; i++) near[VEH_MAX + i] |= game.cur.npc[i].id >= 0 && len(flat(game.cur.npc[i].p - s.hero.p)) < 90;
+      }
+      for (int i = 0; i < VEH_MAX; i++)
+        if (const VehS &o = game.cur.veh_[i]; near[i]) fprintf(q.log, "V %.4f %d %u %.3f %.3f %.3f\n", game.cur.t, i, o.gen, o.p.x, o.p.y, o.p.z);
+      for (int i = 0; i < NPC_ALL; i++)
+        if (const NpcS &o = game.cur.npc[i]; near[VEH_MAX + i]) fprintf(q.log, "N %.4f %d %d %.3f %.3f %.3f\n", game.cur.t, i, (int)o.id, o.p.x, o.p.y, o.p.z);
+    }
+    if (f % 60 == 0) q.draw(v, dt);
+    if (const char *shot = getenv("NET_SHOT"); shot && f % 600 == 60)
+      for (Seat &s : seats())
+        if (!s.front()) {
+          View w = v;
+          w.at = s.hero.p + vec3{0, 1.1f, 0};
+          w.eye = w.at + yawDir(s.hero.yaw + .5f) * 4.5f + vec3{0, .7f, 0};
+          w.fov = .9f;
+          q.draw(w, dt, fmt("%s-%d-%d.bmp", shot, f / 60, s.no()));
+        }
+    if (f % 300 == 299)
+      for (auto &p : host.peers)
+        if (p->seat)
+          printf("%4.0f s  %s: %.0f KB/s, %.0f packets/s, %ld lost\n", f / 60., gSeats[p->seat].name.c_str(), p->teller.bytes / 1024. / (netNow() - p->since),
+                 p->teller.packets / (netNow() - p->since), p->teller.drops);
+    return true;
+  });
+  std::sort(took.begin(), took.end());
+  printf("one picture of the host: %.2f ms in the middle, %.1f ms for one in a hundred\n", took[took.size() / 2], took[took.size() * 99 / 100]);
+  check(most == want + 1, fmt("%d players were there at once, not %d", most, want + 1));
+  host.shut();
+  q.end();
+}
+static void testGuest(int n, int port, double seconds) {
+  NetRun q;
+  if (!q.begin()) return;
+  const char *shot = getenv("NET_SHOT");
+  const bool left = getenv("NET_GONE");
+  Rng r(100 + (uint32_t)n);
+  double in = 0;
+  int pictures = 0;
+  q.run(seconds + 90, [&](int f, float dt) {
+    if (!gGuest) {
+      if (in > 0) return false;
+      finder.step(port);
+      for (auto &g : finder.found)
+        if (guest.state != Guest::CALLING && f % 60 == 0 && g.f.name == "HOST") game.join(g.at, n > 2 ? "GUEST" : fmt("GUEST %d", n));
+      game.advance(dt);
+      if (gGuest) in = netNow();
+      return true;
+    }
+    if (guest.state != Guest::IN || (!left && netNow() - in > seconds)) return false;
+    if (f % 12 == 0) press(r);
+    if (game.mode != Game::PLAY) game.mode = Game::PLAY;
+    const View v = game.advance(dt);
+    game.mix();
+    pictures++;
+    check(Game::fine(gSeat->hero.p) && Game::fine(v.eye) && Game::fine(v.at), fmt("picture %d: player and camera are somewhere", f));
+    if (q.log && netNow() - in > 4 && f % 6 == 0) {
+      q.one('S', guest.seat, game.shown.t, gSeat->hero);
+      if (gMen.shown[0].on) fprintf(q.log, "M %.4f 0 %.3f %.3f %.3f\n", game.shown.t, gMen.shown[0].pos.x, gMen.shown[0].pos.y, gMen.shown[0].pos.z);
+      q.things(game.shown, gSeat->hero.p, 80);
+    }
+    const int s = (int)(netNow() - in);
+    static int last = 0;
+    const bool take = shot && s != last && s % 10 == 0;
+    last = s;
+    if (f % 30 == 0 || take) q.draw(v, dt, take ? fmt("%s-%d.bmp", shot, s) : "");
+    if (f % 60 == 0) check(glGetError() == GL_NO_ERROR, fmt("picture %d: no OpenGL error", f));
+    return true;
+  });
+  check(in > 0, "the host lets him in" + (guest.why.empty() ? "" : ": " + guest.why));
+  if (in > 0 && !left) check(guest.state == Guest::IN, "he stays until the end: " + guest.why);
+  if (in > 0 && left) check(guest.state == Guest::OVER && front.travel && front.toCity == (int)gCity && front.toNote == guest.why, "he is told that the host has gone: " + guest.why);
+  if (in > 0) {
+    const SaveData d = saves.take();
+    check(d.cash == gSeat->hero.cash, "what he has would be saved");
+  }
+  check(!guest.nonsense, fmt("%ld times something made no sense", guest.nonsense));
+  printf("guest %d: %d pictures, %ld packets, the clock is %.0f ms behind the newest, %zu things still to be taken away\n", n, pictures, guest.packets, guest.clock.back * 1000, guest.gone.size());
+  guest.end("");
+  q.end();
+}
+// What if somebody sends rubbish? Real messages are damaged in every way and given to both sides. To be run with the address sanitizer.
+static void testRubbish(int seed, double seconds) {
+  NetRun q;
+  if (!q.begin()) return;
+  Rng r((uint32_t)seed);
+  auto harm = [&](std::vector<uint8_t> b) {
+    for (int k = r.i(5); k > 0 && !b.empty(); k--) {
+      const size_t p = r.next() % b.size();
+      switch (r.i(5)) {
+        case 0: b[p] = (uint8_t)r.i(256); break;
+        case 1: b[p] ^= (uint8_t)(1 << r.i(8)); break;
+        case 2: b[p] = r.chance(.5f) ? 255 : 127; break;
+        case 3: b.resize(p); break;
+        default: b.insert(b.begin() + (long)p, (uint8_t)r.i(256));
+      }
+    }
+    return b;
+  };
+  // the host's side
+  front.leave();
+  game.mode = Game::PLAY;
+  check(host.open("HOST", 27500 + seed), "the port is free");
+  for (int i = 0; i < 240; i++) game.tick(false);
+  long hellos = 0, in = 0;
+  for (int n = 0; n < 3000; n++) {
+    Host::Peer p;
+    HelloS h;
+    h.city = (int)gCity, h.world = worldSum(), h.name = "SOMEBODY";
+    host.hello(p, harm(packed(h)), true);
+    hellos++;
+    if (!p.seat) continue;
+    in++;
+    for (int k = 0; k < 40; k++) {
+      Writer w;
+      w.put(p.key, 8), w.put((uint32_t)k + 1, 4), w.put((uint32_t)r.i(3), 4);
+      for (int i = 0; i < 32; i++) w.put((uint64_t)r.i(256), 1);
+      KeysS keys;
+      for (auto &x : keys.hits) x = (uint8_t)r.i(256);
+      pass(w, keys);
+      host.peers.emplace_back(new Host::Peer);
+      host.peers.back()->seat = p.seat, host.peers.back()->key = p.key;
+      host.packet(Addr(0, 0), harm(w.b), netNow(), true);
+      host.peers.pop_back();
+    }
+    const Hero &q_ = gSeats[p.seat].hero;
+    check(q_.cash >= 0 && q_.weapon >= 0 && q_.weapon < WP_N && Game::fine(q_.p), "whoever comes in is in one piece");
+    if (n % 40 == 0) game.tick(true);
+    standUp(gSeats[p.seat]);
+  }
+  printf("%ld greetings, %ld let in\n", hellos, in);
+  // the guest's side: first what a real city looks like in bytes
+  sitDown(gSeats[0].hero.p);
+  for (int i = 0; i < 600; i++) {
+    if (i % 12 == 0) press(r);
+    game.tick(true);
+  }
+  host.paint(game.cur);
+  std::vector<std::vector<uint8_t>> slot;
+  for (auto &s : host.world.s) slot.push_back(s.b);
+  {
+    SelfS me;
+    me.take(host.scratch);
+    slot[0] = packed(me);
+  }
+  std::vector<std::pair<int, std::vector<uint8_t>>> said;
+  NamesS names;
+  names.name[1] = "SOMEBODY";
+  said.push_back({MSG_NAMES, packed(names)});
+  for (int i : {0, 900, 4100, 4165}) {
+    LookS l{i, playerLook(3)};
+    said.push_back({MSG_LOOK, packed(l)});
+  }
+  for (int i : {0, 60, VEH_MAX + 3}) {
+    DentMsg d{i, i < VEH_MAX ? game.cur.veh_[i].gen : 0, {}};
+    said.push_back({MSG_DENT, packed(d)});
+  }
+  auto many = [&](int type, auto v) {
+    Writer w;
+    list(w, v, 65535, 0);
+    said.push_back({type, w.b});
+  };
+  many(MSG_SOUNDS, std::vector<Audio::Note>(snd.note.begin(), snd.note.begin() + 40));
+  if (!fx.log.empty()) many(MSG_EFFECTS, std::vector<Fx::Call>(fx.log.begin(), fx.log.begin() + 40));
+  if (!fx.marks.empty()) many(MSG_MARKS, std::vector<Fx::Mark>(fx.marks.begin(), fx.marks.begin() + 20));
+  many(MSG_GONE, std::vector<GoneS>(9, {gSeat->hero.p, gTime}));
+  many(MSG_SPOUT, std::vector<GoneS>(3, {gSeat->hero.p, gTime}));
+  many(MSG_SPOTS, std::vector<SpotS>(9, {5, gTime}));
+  DashS dash;
+  dash.task = "Do something", dash.blips.resize(5), dash.lights.resize(2);
+  for (auto &b : dash.blips) b.p = gSeat->hero.p, b.name = 1;
+  for (auto &b : dash.lights) b.p = gSeat->hero.p, b.r = 1;
+  said.push_back({MSG_DASH, packed(dash)});
+  LabelS label{1, "A place"};
+  said.push_back({MSG_LABEL, packed(label)});
+  TricksS tricks;
+  tricks.pops.resize(2), tricks.names = {"KICKFLIP", "OLLIE"}, tricks.banner = "BIG";
+  said.push_back({MSG_TRICKS, packed(tricks)});
+  BubbleS bubble{3, 2, "Hey!"};
+  said.push_back({MSG_BUBBLE, packed(bubble)});
+  Dash::Big big{"BIG", "small", 0xffffff, 3};
+  said.push_back({MSG_BIG, packed(big)});
+  Dash::Line line{"Dex", "Hello.", 2};
+  said.push_back({MSG_LINE, packed(line)});
+  Viewer::Wish wish{true, true, 1, 2};
+  said.push_back({MSG_WISH, packed(wish)});
+  host.shut();
+  const Hero safe = gSeat->hero;
+  guest.welcome.key = 77, guest.welcome.seat = 1, guest.welcome.t = gTime, guest.welcome.p = safe.p;
+  guest.enter();
+  Door door;  // a line to nobody, so that he does not take himself for alone
+  check(door.open(27600 + seed) && guest.line.call(Addr(INADDR_LOOPBACK, 27600 + seed)), "a line can be laid");
+  uint32_t n = 0;
+  const double end = netNow() + seconds;
+  int pictures = 0;
+  while (netNow() < end) {
+    guest.heard = netNow();
+    const float t = gTime + 1 / 60.f;
+    for (int k = 0; k < 40; k++) {  // packets with a true key: whoever has that can say anything
+      Writer w;
+      w.put(77, 8), w.put(++n, 4), w.real(const_cast<float &>(t));
+      for (int i = 0; i < 6; i++) {
+        const int id = r.chance(.1f) ? 0 : r.i(SLOTS);
+        const std::vector<uint8_t> b = r.chance(.3f) ? slot[(size_t)id] : harm(slot[(size_t)id]);
+        w.put((uint64_t)id, 2), w.put(b.size(), 2);
+        w.b.insert(w.b.end(), b.begin(), b.end());
+      }
+      float at;
+      if (r.chance(.2f)) {  // not its number: after one from far ahead all others would be too late
+        std::vector<uint8_t> tail = harm({w.b.begin() + 12, w.b.end()});
+        w.b.resize(12);
+        w.b.insert(w.b.end(), tail.begin(), tail.end());
+      }
+      guest.ear.hear(w.b, 77, at, [&](int id, float a, const uint8_t *p, size_t size) { guest.slot(id, r.chance(.02f) ? r.r(-100, 1e6f) : a, p, size); });
+    }
+    for (int k = 0; k < 4; k++) {
+      const auto &m = said[(size_t)r.i((int)said.size())];
+      const std::vector<uint8_t> b = harm(m.second);
+      Reader rd(b.data(), b.size());
+      guest.message(r.chance(.05f) ? r.i(256) : m.first, rd);
+    }
+    guest.clock.heard(t, netNow());
+    if (game.mode != Game::PLAY) game.mode = Game::PLAY;
+    const View v = game.advance(1 / 60.f);
+    game.mix();
+    check(Game::fine(v.eye) && Game::fine(v.at), "the camera is somewhere");
+    if (pictures++ % 5 == 0) q.draw(v, 1 / 60.f);
+  }
+  printf("%d pictures, %ld times something made no sense\n", pictures, guest.nonsense);
+  check(guest.nonsense > 100, "damage is noticed");
+  check(guest.state == Guest::IN, "he is still there");
+  // and pieces of a stream that is no stream
+  for (int k = 0; k < 3000; k++) {
+    Tcp a;
+    a.lost = false;
+    a.most = 2048;
+    for (int i = r.i(300); i > 0; i--) a.in.push_back((uint8_t)(r.chance(.5f) ? 0 : r.i(256)));
+    int type;
+    std::vector<uint8_t> b;
+    for (int i = 0; i < 400 && a.hear(type, b); i++) check(b.size() <= 2048, "no message is longer than allowed");
+  }
+  q.end();
+}
+// The page for playing with others: every way through it, with pictures as NET_SHOT-name.bmp. Nothing of the player's own files is read or written.
+static void testMenu(int port) {
+  NetRun q;
+  if (!q.begin()) return;
+  const char *shot = getenv("NET_SHOT");
+  auto show = [&](const char *what) {
+    View v;
+    for (int i = 0; i < 90; i++) v = game.advance(1 / 60.f);
+    q.draw(v, 1 / 60.f, shot ? fmt("%s-%s.bmp", shot, what) : "");
+  };
+  auto hit = [&](int k) {
+    gSeat->in = Input();
+    gSeat->in.hit[k] = true;
+    game.advance(1 / 60.f);
+  };
+  auto choose = [&](int id) {
+    const auto it = front.items();
+    front.sel = 0;
+    while (front.sel < (int)it.size() && it[(size_t)front.sel].second != id) front.sel++;
+    check(front.sel < (int)it.size(), fmt("entry %d is there", id));
+    hit(K_OK);
+  };
+  show("title");
+  choose(9);
+  check(front.page == Front::NET, "the page opens");
+  front.opt = 0;
+  check(front.typing(), "the name can be typed");
+  front.type("", true), front.type("", true), front.type("", true);
+  front.type(" \x01\xc3\xa9W and a name that is much too long", false);
+  check(front.name == "PLA W and a na", "the name is short and plain: " + front.name);
+  hit(K_OK);
+  check(front.opt == 1 && !front.typing(), "ENTER goes on to the next line");
+  hit(K_UP), hit(K_UP);
+  check(front.typing() && front.opt == 2, "up from the first line is the address");
+  front.type("not an address 8.8.8.8", false);
+  check(front.address == "8.8.8.8", "only numbers are taken: " + front.address);
+  hit(K_OK);
+  check(front.notice.find("home network") != std::string::npos, "nobody outside is called: " + front.notice);
+  show("lobby");
+  for (int i = 0; i < 9; i++) front.type("", true);
+  front.type(fmt("127.0.0.1:%d", port), false);
+  hit(K_OK);
+  for (int i = 0; i < 600 && guest.state == Guest::CALLING; i++) game.advance(1 / 60.f), std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  check(guest.state == Guest::OVER && !front.notice.empty() && !gOnline, "nobody is there, and he is told: " + front.notice);
+  show("nobody");
+  hit(K_PAUSE);
+  check(front.page == Front::HOME, "ESC leads back");
+  choose(9);
+  front.opt = 1;
+  hit(K_OK);  // the usual port may be taken by a game that is really being played
+  if (!host.on) {
+    printf("the usual port is taken; opening another\n");
+    check(host.open(front.name, port), "the city can be opened");
+    front.leave();
+    game.mode = Game::PLAY;
+  }
+  check(gOnline && game.mode == Game::PLAY, "the city is open, and he is in it");
+  const float t = gTime;
+  hit(K_PAUSE);
+  check(game.mode == Game::PAUSE, "the menu opens");
+  const vec3 p = gSeat->hero.p;
+  gSeat->in.down[K_UP] = true;
+  for (int i = 0; i < 60; i++) game.advance(1 / 60.f);
+  gSeat->in = Input();
+  check(gTime > t + .9f, "and the city does not stop");
+  check(len(gSeat->hero.p - p) < 1, "but he does");
+  Seat *s = sitDown(gSeat->hero.p);
+  check(s, "somebody comes");
+  if (s) s->name = "FRIEND";
+  show("paused");
+  choose(9);
+  show("hosting");
+  front.opt = 0;
+  hit(K_OK);
+  check(!gOnline && !host.on, "the city can be closed");
+  show("closed");
+  q.end();
+}

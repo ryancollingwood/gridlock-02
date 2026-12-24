@@ -242,12 +242,18 @@ struct World {
   }
 
   // ---- props ----
+  struct Gone {
+    vec3 p;
+    float t;
+  };
+  std::vector<Gone> gone;  // everything that has been knocked over, for guests
   // Takes a broken prop out of the world; whoever knocked it down spawns the flying piece.
   void breakProp(int i) {
     Prop &q = props[i];
     if (q.broken) return;
     q.broken = true;
     q.brokenAt = gTime;
+    if (gone.size() < 100000) gone.push_back({q.p, gTime});
     for (int k = 0; k < q.nsol; k++) {
       Solid &s = sol[q.sol0 + k];
       s.y0 = 1e6f;
@@ -255,6 +261,11 @@ struct World {
     }
     for (int k = 0; k < q.nrail; k++)
       for (auto &p : rails[q.rail0 + k].p) p.y = -1e6f;
+  }
+  // The same for whatever stands at p, for guests, who know it by its place.
+  void breakAt(vec3 p) {
+    for (int i = 0; i < (int)props.size(); i++)
+      if (!props[i].broken && len(props[i].p - p) < .02f) return breakProp(i);
   }
   // Puts a solid of its own into the world, for good: it belongs to no tile. Returns its index.
   int add(const Solid &s) {

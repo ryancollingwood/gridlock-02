@@ -62,6 +62,7 @@
 #include "src/core.h"
 #include "src/city.h"
 #include "src/snapshot.h"
+#include "src/net.h"
 
 #include "src/02_render.inc"
 #include "src/03_text.inc"
@@ -98,5 +99,6 @@
 #include "src/20_hud.inc"
 #include "src/21_chart.inc"
 #include "src/22_saves.inc"
+#include "src/22a_session.inc"
 #include "src/23_front.inc"
 #include "src/24_game.inc"

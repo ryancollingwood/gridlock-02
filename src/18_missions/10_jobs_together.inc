@@ -140,7 +140,7 @@ void Missions::tellAll(uint32_t whom, F &&f) {
   }
 }
 void Missions::together(float dt) {
-  const uint32_t everybody = (1u << gTaken) - 1;
+  const uint32_t everybody = ::everybody();
   before(dt);
   home(dt);
   for (const Seat &s : seats()) {

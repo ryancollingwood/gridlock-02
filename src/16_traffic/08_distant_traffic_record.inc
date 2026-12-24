@@ -6,9 +6,10 @@ inline void Traffic::record() {
   auto &o = rec[k];
   o.clear();
   for (auto &a : ag)
-    if (a.on && a.car < 0) {
-      const float late = (tick - a.at) * DT;
-      o.push_back({a.p + a.dir * (a.v * late), a.v, atan2f(a.dir.z, a.dir.x), asinf(clampf(a.dir.y, -1, 1)), fmodf(a.odo, 500.f), a.gen, a.lights, a.kind,
-                   b8(a.col.x), b8(a.col.y), b8(a.col.z)});
-    }
+    if (a.on && a.car < 0) o.push_back(farOff(a));
+}
+inline Traffic::FarS Traffic::farOff(const Agent &a) const {
+  const float late = (tick - a.at) * DT;
+  return {a.p + a.dir * (a.v * late), a.v, atan2f(a.dir.z, a.dir.x), asinf(clampf(a.dir.y, -1, 1)), fmodf(a.odo, 500.f), a.gen, a.lights, a.kind,
+          b8(a.col.x), b8(a.col.y), b8(a.col.z)};
 }

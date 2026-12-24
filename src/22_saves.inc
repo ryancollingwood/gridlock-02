@@ -345,7 +345,7 @@ struct Saves {
     }
     if (due > 0) {
       if ((due -= dt) <= 0) due = put(true) ? -1 : .05f;
-    } else if ((t += dt) > 60)
+    } else if ((t += gGuest ? dt * 11 : dt) > 60)
       t = put(false) ? 0 : 59;
   }
   // The last word, on every way out. A new game that has hardly begun leaves the old one alone.

@@ -40,6 +40,7 @@ A full build takes about 8 seconds, so there is no build system.
 | Structure, but not behaviour | `tests/compare.sh`, then `tests/run.sh asan` | World, sound and picture `same` in every scene |
 | Behaviour, on purpose | `tests/run.sh` and `tests/run.sh asan`, then play the part you changed | All `ok` |
 | Threads, tile loading or audio hand-over | `tests/run.sh tsan` as well | All `ok` |
+| Anything that other players see, or the network | `tests/run.sh asan`, which ends with `tests/net.sh asan`; then `tests/net.sh release` | All `ok` |
 
 Every `tests/run.sh` begins with three quick checks. `tests/headers.sh` fails if a layer header no longer compiles alone. `tests/layers.py` fails if a file uses something from a layer above its own; a new section needs an entry at the top of that script. `tests/ownership.py` fails if code outside `Hero`, `Police` and `Player` changes the player's state directly, or if gameplay draws or uses the recorder, the replay or a camera. The top of that file says what to use instead.
 

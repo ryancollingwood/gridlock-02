@@ -44,6 +44,12 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 
 Progress is saved in `~/Library/Application Support/GRIDLOCK 02/save.txt`.
 
+## With others
+
+Up to eight Macs in the same home network can share one city. One player chooses **Multiplayer** on the title page, or in the pause menu, and opens the city. The others find it on the same page, or type the address shown there. All need the same version of the game.
+
+Everybody brings and keeps their own money and weapons. Races and jobs ask all players: press **T** to join. The city closes when the player who opened it quits. Anybody in your network can join an open city, and macOS may ask whether the game may use the network.
+
 ## Melbourne
 
 **Fly to Melbourne** on the title page swaps New York for the middle of Melbourne: Swanston Street, Flinders Street Station, Federation Square, Princes Bridge and Southbank. Traffic keeps left, and trams run on four lines. `./gridlock --city melbourne` goes there directly, and `--city newyork` comes back; the game remembers the last city.

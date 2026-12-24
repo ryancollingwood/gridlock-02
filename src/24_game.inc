@@ -173,34 +173,30 @@ struct Game {
     if (gSeat->viewer.turnOff) mcam.yaw = gSeat->viewer.wantOff;
     gSeat->viewer.turnOn = gSeat->viewer.turnOff = false;
   }
-  static void whereabouts() {  // tells the city whom to load for
-    W.all.clear();
-    if (gTaken == 1) return;
-    for (Seat &s : seats()) W.all.push_back({s.hero.p, s.hero.v});
-    for (Seat &s : seats())  // where he will wake up: loaded while he lies there, or everybody would have to wait for it
-      if (s.hero.dead || s.hero.busted) W.all.push_back({Player::refuge(s.hero.p, s.hero.busted).p, {0, 0, 0}});
-    if (missions.invitation.m >= 0) W.all.push_back({missions.invitation.at, {0, 0, 0}});  // where the next job starts
-  }
-  // Lets one more person in, on foot near p. Returns the seat, or nullptr when all are taken.
-  static Seat *join(vec3 p) {
-    if (gTaken == SEATS) return nullptr;
-    Seat &s = gSeats[gTaken];
-    const Turn turn(s);
-    s.player->pretendAt(p);
-    gTaken++;
-    whereabouts();
-    W.stream(p, {0, 0, 0}, true);
-    s.player->well = p;
-    s.player->toFoot(Player::freeNear(p, p.y + 1), 0);
-    s.player->board = true;
-    return &s;
-  }
   // The others have no camera here: their own computer says where they look, and they are taken to see from behind their shoulders.
   static void tellOther() {
     const vec3 f = flat(gSeat->viewer.look);
-    gSeat->viewer.onBoard = gSeat->viewer.offBoard = gSeat->hero.p + vec3{0, 2.2f, 0} - norm(f) * 4.f;
+    if (!gSeat->viewer.away) gSeat->viewer.onBoard = gSeat->viewer.offBoard = gSeat->hero.p + vec3{0, 2.2f, 0} - norm(f) * 4.f;
     gSeat->viewer.yaw = atan2f(f.z, f.x);
+    if (gSeat->viewer.away && (gSeat->viewer.turnOn || gSeat->viewer.turnOff) && gSeat->viewer.wishes.size() < 100)
+      gSeat->viewer.wishes.push_back({gSeat->viewer.turnOn, gSeat->viewer.turnOff, gSeat->viewer.wantOn, gSeat->viewer.wantOff});
     gSeat->viewer.turnOn = gSeat->viewer.turnOff = false;
+  }
+  // Everybody finds the others on his radar, and sees them.
+  static void company() {
+    if (gTaken == 1) return;
+    std::copy(gMen.now, gMen.now + SEATS, gMen.was);
+    for (ManS &m : gMen.now) m.on = false;
+    static Snap s;
+    for (Seat &a : seats()) {
+      const Turn turn(a);
+      portrait(s);
+      gMen.now[a.no()] = {s.sk, s.pos, s.boardP, s.aim, s.boardQ, s.flags, s.mode, s.veh, s.item, true};
+      if (a.name.empty()) a.name = fmt("PLAYER %d", a.no() + 1);
+      gMen.name[a.no()] = a.name;
+      for (const Seat &b : seats())
+        if (&a != &b) a.dash.blip(b.hero.p, MAN_COL[b.no()], BI_FRIEND, true, b.name.c_str());
+    }
   }
   void tellViewer() {
     gSeat->viewer.onBoard = cam.eye;
@@ -277,6 +273,7 @@ struct Game {
     police.write(cur);
     trams.write(cur);
     flats.write(cur);
+    company();
     gPast.keep(cur);
     recd.push(cur);
     gPast.oldest = recd.oldest();
@@ -296,6 +293,7 @@ struct Game {
   }
   float wantRep = 0;
   void startReplay() {
+    if (gOnline) return;  // the others do not stop
     if (mode != REPLAY && gSeat->hero.mode == PM_BOARD && gSeat->sk8->st != SK_GROUND && gSeat->sk8->st != SK_BAIL) return;
     if (mode != REPLAY) {
       const Moment *b = gSeat->moments->best();
@@ -346,7 +344,9 @@ struct Game {
     };  // consumed here, so a frame without a sim tick cannot toggle twice
     front.apply(dt);
     if (mode == TITLE || mode == PAUSE) {
-      if (front.steer(gSeat->in, dt) == Front::RESUME) {
+      const Front::Act a = front.steer(gSeat->in, dt);
+      if (a == Front::JOIN && !join(front.dest, front.name)) front.notice = guest.why;
+      if (a == Front::RESUME) {
         if (mode == TITLE) {
           front.leave();
           acc = DT;
@@ -399,6 +399,9 @@ struct Game {
     View v;
     bool was = mode == REPLAY;
     menu(dt);
+    if (mode == TITLE) knock();
+    if (gGuest) return lookOn(dt);
+    host.hear(mode == PLAY || mode == PAUSE);
     if (mode == REPLAY) {
       float sdt = 0;
       if (!replay.step(dt, sdt))
@@ -422,7 +425,7 @@ struct Game {
         float g = Front::gainOf(front.gain);
         mcam.look(gSeat->in.mx * g, gSeat->in.my * (front.invert ? -g : g));
       }
-      if (mode != PAUSE && !was) acc += dt;
+      if ((mode != PAUSE || gOnline) && !was) acc += dt;
       int n = 0;
       while (acc >= DT * .999 && n < 8) {
         tick(mode == PLAY);
@@ -431,9 +434,15 @@ struct Game {
         memset(gSeat->in.hit, 0, sizeof gSeat->in.hit);
       }
       if (n == 8 || fixed) acc = 0;
+      host.tell(cur);
       mixSnap(shown, prev, cur, fixed ? 1.f : (float)(acc / DT));
+      if (gTaken > 1)
+        for (int i = 0; i < SEATS; i++) {
+          gMen.shown[i] = gMen.now[i];
+          if (gMen.was[i].on && gMen.now[i].on) mixIn(gMen.shown[i], gMen.was[i], gMen.now[i], fixed ? 1.f : (float)(acc / DT));
+        }
       if (!front.shake) shown.shake = gSeat->sk8->shake = 0;
-      float cd = mode == PAUSE ? 0 : dt;
+      float cd = mode == PAUSE && !gOnline ? 0 : dt;
       if (shown.mode == PM_BOARD) {
         v = cam.update(shown, *gSeat->sk8, cd, mode == TITLE);
         mcam.yaw = cam.yaw;
@@ -463,6 +472,83 @@ struct Game {
     if (mode != REPLAY) W.stream(mode == TITLE ? front.focus : gSeat->hero.p, gSeat->hero.v);
     return v;
   }
+  // ---- going to somebody else's city, from the title ----
+  bool join(const Addr &a, const std::string &name) {
+    if (gOnline || mode != TITLE || !guest.call(a)) return false;
+    guest.introduce(name, saves.held);
+    return true;
+  }
+  void knock() {
+    if (guest.state != Guest::CALLING) return;
+    guest.hear([] {
+      if (saves.held.begun())
+        saves.resume();
+      else
+        saves.anew();
+    });
+    if (!gGuest) {
+      if (guest.state != Guest::OVER) return;
+      front.notice = guest.why;
+      if (guest.wrongCity >= 0 && guest.wrongCity != (int)gCity && guest.wrongCity <= (int)MELBOURNE && !front.sent)
+        front.again(guest.wrongCity, guest.addr.text() + fmt(":%d", guest.addr.port()), "");
+      return;
+    }
+    finder.shut();
+    front.leave();
+    W.stream(gSeat->hero.p, {0, 0, 0}, true);
+    shown = Snap();
+    shown.pos = gSeat->hero.p;
+    shown.mode = PM_FOOT;
+    shown.t = gTime;
+    mode = PLAY;
+  }
+  // A picture for somebody whose city is on another computer: no rules, only what he is told.
+  View lookOn(float dt) {
+    turnCameras();
+    const bool play = mode == PLAY;
+    if (play) {
+      const float g = Front::gainOf(front.gain);
+      mcam.look(gSeat->in.mx * g, gSeat->in.my * (front.invert ? -g : g));
+    }
+    const vec3 along = norm(gSeat->hero.mode == PM_BOARD ? yawDir(cam.yaw) : yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0});
+    guest.press(gSeat->in, play, gSeat->hero.mode == PM_BOARD ? cam.eye : mcam.eye, along);
+    guest.send(netNow());
+    memset(gSeat->in.hit, 0, sizeof gSeat->in.hit);
+    gSeat->in.any = false;
+    gSeat->in.mx = gSeat->in.my = 0;
+    guest.hear([] {});
+    if (guest.state == Guest::OVER && !front.quit) front.again((int)gCity, "", guest.why);  // his own city is gone: the program starts afresh
+    guest.show(shown, dt);
+    if (!front.shake) shown.shake = gSeat->sk8->shake = 0;
+    Hero me = gSeat->hero;
+    me.look = along;
+    gSeat->player->mirror(me);
+    View v;
+    if (shown.mode == PM_BOARD) {
+      v = cam.update(shown, *gSeat->sk8, dt, false);
+      mcam.yaw = cam.yaw;
+      mcam.init = true;
+    } else {
+      v = mcam.update(shown, dt);
+      cam.yaw = mcam.yaw;
+    }
+    film(v);
+    front.tally.step(dt);
+    saves.step(dt);
+    if (!(fine(v.eye) && fine(v.at) && fabsf(v.fov) < 4)) {
+      cam = ChaseCam();
+      mcam = ModeCam();
+      cam.snapTo(shown);
+      mcam.yaw = cam.yaw;
+      v = View();
+      v.at = gSeat->hero.p + vec3{0, 1.2f, 0};
+      v.eye = v.at + vec3{-3, 1, 0};
+    }
+    W.stream(gSeat->hero.p, gSeat->hero.v);
+    fx.live = std::min(fx.live, shown.t);
+    fx.step(shown, dt);
+    return v;
+  }
   void frame(float dt, GLuint fb, int pw, int ph, float scale) {
     dt = std::min(dt, .05f);
     View v = advance(dt);
@@ -482,6 +568,7 @@ struct Game {
     const Snap &s = shown;
     Kit::westLive(b, v.eye);
     drawPlayer(b, s, v);
+    if (!gSeat->viewer.replaying) drawMen(b, v);
     if ((s.flags & SNF_BOARD) && (s.mode == PM_BOARD || (len(s.boardP - v.eye) > .62f && len(v.eye - s.sk.j[J_HEAD]) > .42f)))
       R.inst(&gBoardMesh, mTrans(s.boardP) * mQuat(s.boardQ));
     drawCrowd(b, s, v);
@@ -875,6 +962,15 @@ struct Window {
     touched = now();
     if (!ready) return ty == 10 && !cmd;
     Input &in = gSeat->in;
+    if (ty == 10 && !cmd && (game.mode == Game::TITLE || game.mode == Game::PAUSE) && front.typing()) {
+      const int c = msg<unsigned short>(ev, "keyCode");
+      if (c == 51 || c == 117) return front.type("", true), true;
+      if (c != 36 && c != 76 && c != 53 && c != 125 && c != 126) {
+        const id s = msg<id>(ev, "characters");
+        const char *u = s ? msg<const char *>(s, "UTF8String") : nullptr;
+        return front.type(u ? u : "", false), true;
+      }
+    }
     if (ty == 10) {
       const int c = msg<unsigned short>(ev, "keyCode");
       const bool again = msg<signed char>(ev, "isARepeat") || (c < SRC_SHIFT && held.on[c]);
@@ -969,6 +1065,25 @@ struct Window {
     msg<void>(fp, "drain");
     busy = false;
   }
+  // Nobody can see the window, but others are in this city, or he is in theirs: everything goes on, only no picture is made.
+  void unseen() {
+    const double t = now();
+    game.advance((float)std::min(.05, std::max(0., t - pace.last)));
+    pace.last = t;
+    if (const double left = 1 / 70. - (now() - t); left > 0) usleep((useconds_t)(left * 1e6));
+  }
+  // The system slows programs down that nobody looks at. Not while others depend on this one.
+  void nap(bool may) {
+    static id busy_ = nullptr;
+    if (may == !busy_) return;
+    const id info = msg<id>(cls("NSProcessInfo"), "processInfo");
+    if (may) {
+      msg<void>(info, "endActivity:", busy_);
+      msg<void>(busy_, "release");
+      busy_ = nullptr;
+    } else
+      busy_ = msg<id>(msg<id>(info, "beginActivityWithOptions:reason:", (uint64_t)0xff00ffffffULL, nsstr("Others are playing in this city")), "retain");
+  }
   void loading(float k) {
     id fp = msg<id>(cls("NSAutoreleasePool"), "new");
     pump();
@@ -992,6 +1107,13 @@ struct Window {
     gSeat->in = Input();
     held.none(gSeat->in);
     ready = true;
+    if (!front.toHost.empty()) {  // started again to get here
+      Addr a;
+      front.sent = true;
+      front.go(Front::NET);
+      if (Addr::parse(front.toHost, NET_PORT, a) && !game.join(a, front.name)) front.notice = guest.why;
+      front.toHost.clear();
+    }
     picture();
     snd.start();
     CFRunLoopTimerRef tick = CFRunLoopTimerCreate(nullptr, 0, 1 / 60., 0, 0, [](CFRunLoopTimerRef, void *w) { ((Window *)w)->picture(); }, &timer);
@@ -1013,8 +1135,9 @@ struct Window {
       const bool here = active(), see = seen();
       ears.away = !here || (hidden > 0 && now() - hidden > 1);
       if (!here) away();
-      R.dozing = !see || !here ||
-                 (game.mode == Game::PAUSE &&
+      nap(!gOnline);
+      R.dozing = !see || (!here && !gOnline) ||
+                 (!gOnline && game.mode == Game::PAUSE &&
                   now() - touched >
                       15);  // in the background and behind a locked screen there is no sound, and a menu that nobody touches needs no sixty pictures a second
       if (see) {
@@ -1025,9 +1148,13 @@ struct Window {
         const double t = now();
         if (hidden == 0) hidden = t;
         if (t - hidden > 1) away();
-        usleep(50000);
         static int n = 0;
-        if (++n % 10 == 0) picture();
+        if (gOnline)
+          unseen();
+        else {
+          usleep(50000);
+          if (++n % 10 == 0) picture();
+        }
       }  // nobody can see the window: two pictures a second keep the title in step
       msg<void>(fp, "drain");
     }
@@ -1065,14 +1192,22 @@ unsigned long Window::onTerminate(id, SEL, id) {
 
 int main(int n, char **arg) {
   Saves::city(n, arg);
+  for (int i = 1; i + 1 < n; i++) {
+    if (!strcmp(arg[i], "--join")) front.toHost = arg[i + 1];
+    if (!strcmp(arg[i], "--note")) front.notice = std::string(arg[i + 1]).substr(0, 100);
+  }
   id pool = msg<id>(cls("NSAutoreleasePool"), "new");
   window.run();
   if (front.travel) {
-    const std::string to = melbourne() ? "newyork" : "melbourne";
-    Saves::write(Saves::folder(), "city.txt", to + "\n");
+    const std::string to = (front.toCity < 0 ? !melbourne() : front.toCity == (int)MELBOURNE) ? "melbourne" : "newyork";
+    if (front.toCity < 0) Saves::write(Saves::folder(), "city.txt", to + "\n");
     char path[4096];
     uint32_t size = sizeof path;
-    if (!_NSGetExecutablePath(path, &size)) execl(path, path, "--city", to.c_str(), (char *)nullptr);
+    if (!_NSGetExecutablePath(path, &size)) {
+      const std::string &h = front.toHost, &say = front.toNote;
+      const char *const what = !h.empty() ? "--join" : !say.empty() ? "--note" : nullptr;
+      execl(path, path, "--city", to.c_str(), what, h.empty() ? say.c_str() : h.c_str(), (char *)nullptr);
+    }
   }
   msg<void>(pool, "drain");
   return 0;
