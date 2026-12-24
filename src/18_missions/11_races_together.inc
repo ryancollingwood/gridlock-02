@@ -87,7 +87,7 @@ void Missions::raceOffers() {
   }
 }
 // Nobody else on the grid: neither the traffic nor a patrol car that was just passing.
-void Missions::gridClear(const vec3 *p) {
+void JobTools::gridClear(const vec3 *p) {
   auto patrol = [](const Vehicle &c) {  // the police mark their cars as taken, as jobs do
     for (auto &u : police.u)
       if (u.on && u.car == c.id && u.gen == c.gen) return true;
@@ -169,19 +169,19 @@ long Missions::racePrize(int n) const {
   if (again && !(crew & (crew - 1)) && race.racer.size() < 2) p /= m >= RACE_M ? 3 : melbourne() ? 2 : 4;
   return (long)((float)p * SHARE[n - 1]);
 }
-Race::Racer *Missions::racer() {
+Race::Racer *Job::racer() {
   for (auto &q : race.racer)
     if (q.seat == gSeat->no() && !q.in && !q.out) return &q;
   return nullptr;
 }
 // The car the job needs, for F: in a race everybody has his own.
-int Missions::wantedCar() {
+int Job::wantedCar() {
   if (race.racer.empty()) return pull;
   const Race::Racer *q = racer();
   return q && veh(q->slot) ? car[q->slot].i : -1;
 }
 // Too long without wheels: back to his last gate with another set of the same.
-void Missions::raceAgain(Race::Racer &me) {
+void Job::raceAgain(Race::Racer &me) {
   me.off = 0;
   me.trail.clear();
   const vec3 a = race.g(me.at - 1), d = norm(flat(race.g(me.at) - a)), side{-d.z, 0, d.x};
@@ -206,7 +206,7 @@ void Missions::raceAgain(Race::Racer &me) {
   gSeat->dash.say("LAST GATE", "Somebody fished it out", 0xffc020, 1.6f);
 }
 // A computer driver on the dirt: along the middle of the course, slower where it bends. There are no streets that a Driver could find his way by.
-void Missions::dirt(Vehicle &c, Race::Foe &o, float top, float dt) {
+void Job::dirt(Vehicle &c, Race::Foe &o, float top, float dt) {
   const auto &way = njCourse().p;
   const int n = (int)way.size();
   int k = 0;

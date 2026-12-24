@@ -88,7 +88,7 @@ void Missions::start(int m, uint32_t who) {
 }
 // Whom the scripts mean by "the player": whoever sits in the car that the job is about, or else whoever is clearly nearest to where it goes on. What counts
 // for one person only (a race, points for tricks) stays with him.
-void Missions::chooseBoss() {
+void Job::chooseBoss() {
   if (!(crew >> boss & 1)) boss = __builtin_ctz(crew);
   const bool his = own || places.visitor[boss].dipT >= 0 || (race.gate.size() && !race.over) || (cur == 0) || (cur == QUEST && quest == Q_SKATE && st > 1);
   if (his) return;

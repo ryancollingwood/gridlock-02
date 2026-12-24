@@ -65,6 +65,7 @@ struct JobTools {
            : gSeat->hero.mode == PM_BOARD              ? gSeat->sk8->sk.j[J_HEAD]
                                                 : gSeat->player->sk.j[J_HEAD];
   }
+  static void gridClear(const vec3 *p);
   static vec3 kerb(vec3 c, float r0, float r1);
   static vec3 kerbSide(vec3 p, float *yaw = nullptr);
   // Runs f in the turn of the player in seat `from`, and tells the others in `whom` what it told him.
