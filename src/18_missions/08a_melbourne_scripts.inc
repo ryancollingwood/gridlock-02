@@ -348,8 +348,12 @@ void Job::questStep(float dt) {
         float bd = 1e9f;
         for (int i = 0; i < n; i++) {
           if (found >> i & 1) continue;
-          CastMember &a = waits(1 + i, C_FARE, P.at[i]);
-          if (a.on && at(a.p, 2.8f) && (gSeat->hero.mode == PM_FOOT || gSeat->hero.mode == PM_BOARD || len(gSeat->hero.v) < 2)) {
+          CastMember &a = [&]() -> CastMember & {
+            const Turn turn(nearestIn(P.at[i]));  // they look for them in different places
+            return waits(1 + i, C_FARE, P.at[i]);
+          }();
+          auto finds = [&] { return at(a.p, 2.8f) && (gSeat->hero.mode == PM_FOOT || gSeat->hero.mode == PM_BOARD || len(gSeat->hero.v) < 2); };
+          if (a.on && anyone(finds)) {
             static const char *lost[] = {"Is this Sydney?", "We were told there would be a penguin.", "I have photographed the same tram nine times.",
                                          "Four seasons in one day! I only packed for two.", "Excuse me, which way is the beach? Any beach.",
                                          "I found a laneway. Then it found another laneway."};
