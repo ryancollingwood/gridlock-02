@@ -13,6 +13,7 @@
 //   harness shops [seed] [seconds]               six players use pickups, tapes, the stall and the paint shops
 //   harness dips [seed] [seconds]                six players, and the screen goes dark for several of them at once
 //   harness solo [seed] [seconds]                six players and several jobs at once
+//   harness early [seed] [seconds]               six players in a new game: jobs before their turn, repeats, and what the story counts
 //   harness shifts [seed] [seconds]              the same, and what each does by himself: skate spots, a cab, police work
 //   harness around [seed] [seconds] [players]  wreckage and pigeons around players who are far apart, and together
 //   harness hunted [seed] [seconds] [players]  the same, and all but one are wanted by the police
@@ -1134,6 +1135,7 @@ struct ShopTest {
 };
 #include "dips_test.inc"
 #include "solo_test.inc"
+#include "early_test.inc"
 #include "shifts_test.inc"
 #include "around_test.inc"
 static void testGame(const std::string &mode, int seed, float seconds, int players = 1) {
@@ -1212,16 +1214,18 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
   DipTest dips;
   const bool alone = mode == "solo";
   SoloTest solo;
+  const bool fresh = mode == "early";
+  EarlyTest early;
   const bool working = mode == "shifts";
   ShiftTest shift;
   const bool around = mode == "around";
   AroundTest near_(seed);
   if (racing) missions.seed = 3000 + seed;  // other routes in Melbourne
-  const bool party = mode == "party" || mode == "hunted" || together || racing || shopping || dipping || alone || working || around;
+  const bool party = mode == "party" || mode == "hunted" || together || racing || shopping || dipping || alone || fresh || working || around;
   Guests guests;
   const bool hunted = mode == "hunted";
   guests.hunted = hunted;
-  if (party || ((jobs || quests) && players > 1)) guests.arrive(together || racing || shopping || dipping || alone || working ? 6 : players);
+  if (party || ((jobs || quests) && players > 1)) guests.arrive(together || racing || shopping || dipping || alone || fresh || working ? 6 : players);
   double worst = 0, sum = 0;
   std::vector<float> took;  // one for each picture: some scenes end before their time is up
   for (int f = 0; f < frames; f++) {
@@ -1241,6 +1245,9 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
     } else if (alone) {
       gSeat->in = Input();
       solo.step(F);
+    } else if (fresh) {
+      gSeat->in = Input();
+      early.step(F);
     } else if (working) {
       gSeat->in = Input();
       if (shift.over()) break;
@@ -1368,6 +1375,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
     if (shopping) check(shops.stage == 9, fmt("all steps in the shops were played, not only %d", shops.stage));
     if (dipping) check(dips.stage == 12, fmt("all steps in the dark were played, not only %d", dips.stage));
     if (alone) check(solo.stage > SoloTest::STAGES, fmt("all of it was played, not only %d steps", solo.stage));
+    if (fresh) check(early.stage == EarlyTest::STAGES, fmt("all of the new game was played, not only %d steps", early.stage));
     if (working) check(shift.over(), fmt("all of the evening was played, not only %d steps", shift.story.at));
     if (around) check(near_.over(), fmt("all steps with players far apart were played, not only %d", near_.stage));
     if (racing) {
@@ -1398,7 +1406,7 @@ int main(int c, char **v) {
 #endif
   if (mode == "saves")
     testSaves();
-  else if (mode == "crew" || mode == "race" || mode == "shops" || mode == "dips" || mode == "solo" || mode == "shifts" || mode == "around" || mode == "hunted" || mode == "play" || mode == "drive" || mode == "chase" || mode == "jobs" || mode == "audio" || mode == "party")
+  else if (mode == "crew" || mode == "race" || mode == "shops" || mode == "dips" || mode == "solo" || mode == "early" || mode == "shifts" || mode == "around" || mode == "hunted" || mode == "play" || mode == "drive" || mode == "chase" || mode == "jobs" || mode == "audio" || mode == "party")
     testGame(mode, c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : mode == "jobs" ? 90 : 60, c > 4 && atoi(v[4]) ? std::min(SEATS, atoi(v[4])) : mode == "jobs" ? 1 : SEATS);
   else if (mode == "host")
     testHost(c > 2 ? atoi(v[2]) : NET_PORT, c > 3 ? atof(v[3]) : 60, c > 4 ? atoi(v[4]) : 1);
