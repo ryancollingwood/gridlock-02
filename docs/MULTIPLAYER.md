@@ -126,7 +126,8 @@ It works between two real Macs. **Open: playing for longer, and judging how driv
 | `22a_session/04_guest.inc` | `Finder` looks for open cities. `Guest` keeps what it hears and shows it a moment later, smoothly between two reports |
 
 - **Order in a picture.** Host: `host.hear`, ticks, `host.tell`. Guest: `Game::lookOn` instead of ticks.
-- **What must arrive** goes by TCP: joining, messages on the screen, sounds, effects, clothes, dents, things knocked over.
+- **What must arrive** goes by TCP: joining, chat, messages on the screen, sounds, effects, clothes, dents, things knocked over.
+- **Chat** ([`20a_chat.inc`](../src/20a_chat.inc)). Y opens a line, ENTER sends it, ESC closes it. While it is open, `talk` in `24_game.inc` takes the keys before the game sees them, and whatever was held down is let go. The mouse still works. A guest sends `MSG_SAY`, which holds only the text. The host adds seat and name and tells everybody, the sender too, with `MSG_CHAT`. A message has up to 100 plain letters. A player's own game lets him send four in ten seconds, and the host takes no more than eight from each guest. Besides `MSG_HELLO`, this is all that a guest can say by TCP.
 - **To send something new,** add it to a struct that has a `pass`, with its limits, and raise `NET_VERSION`.
 - **People of the story** have `CAST_N` = 76 slots: eight for each of eight jobs, and twelve who offer work. An empty slot sends nothing. Somebody who walks within 160 m costs about 0.35 KB/s for each guest. The 52 slots that came with several jobs cost the host about 0.3 µs for each guest and tick while they are empty.
 - **Leaving.** The city of a guest's own computer is gone while he visits, so his program starts again afterwards, with `--note` to say why. `--join <address>` joins at once.
@@ -147,7 +148,7 @@ It works between two real Macs. **Open: playing for longer, and judging how driv
 Open:
 
 - [ ] Two real Macs over Wi-Fi for 30 minutes. Does driving feel right? If not, first show less late (`Clock`), then predict walking and skating on the guest.
-- [ ] Chat.
+- [x] Chat. Nobody has tried it in a real window yet.
 
 **Then stop and play**, before the port and the other modes.
 
@@ -207,7 +208,7 @@ Open:
 | --- | --- |
 | Every commit | `tests/run.sh`, and `tests/compare.sh` identical for one player |
 | Milestones 1 and 2 | Also `asan` and `tsan`, and `party` with a time limit |
-| Anything about the network | `tests/net.sh`, after `tests/run.sh`: hosts and guests on one Mac, with and without delay and loss. `net_compare.py` checks that guests see the host's positions, money and wanted levels. The test moves players about, and the host is silent while it loads the new place: for a moment after that, guests may be late by as long as the silence, but never show a place where nobody was. Also the menu page, and damaged messages. It takes one minute |
+| Anything about the network | `tests/net.sh`, after `tests/run.sh`: hosts and guests on one Mac, with and without delay and loss. `net_compare.py` checks that guests see the host's positions, money and wanted levels. The test moves players about, and the host is silent while it loads the new place: for a moment after that, guests may be late by as long as the silence, but never show a place where nobody was. Host and guests also write to each other, and `harness chat` tries the keys and limits of that. Also the menu page, and damaged messages. It takes one minute |
 | By hand | One player after each milestone; two Macs after milestone 3; all three systems after milestone 4 |
 
 ## Risks

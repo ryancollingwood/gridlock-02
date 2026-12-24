@@ -32,7 +32,7 @@ export NET_GONE=1
 go mel-1 guest 1 $((port + 1)) 25 melbourne
 go mel-2 guest 2 $((port + 1)) 25 melbourne
 unset NET_LOSS NET_DELAY NET_GONE
-[ "$kind" = tsan ] || { go menu menu $((port + 3)); go rubbish-1 rubbish 1 15; go rubbish-2 rubbish 2 15 melbourne; }
+[ "$kind" = tsan ] || { go menu menu $((port + 3)); go chat chat $((port + 4)); go rubbish-1 rubbish 1 15; go rubbish-2 rubbish 2 15 melbourne; }
 for i in "${!pids[@]}"; do
   if wait "${pids[$i]}"; then
     echo "ok    net ${names[$i]}"
