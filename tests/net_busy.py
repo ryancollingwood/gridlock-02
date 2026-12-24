@@ -11,7 +11,8 @@ import os
 import sys
 import time
 
-# Measured with 14 cores: 0.15 to 0.18 when quiet and with 3 to 5 other programs that never rest, 0.97 to 1 with 7 and more. There the comparison begins to fail.
+# Measured with 14 cores: 0.05 to 0.18 when quiet and with 3 to 5 other programs that never rest. With 7 and more it was 0.97 to 1 while others tested too, and
+# the comparison began to fail; with 8 on an otherwise quiet computer it was 0.40.
 TOO_MUCH = 0.3
 
 
