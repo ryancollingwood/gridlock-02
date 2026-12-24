@@ -18,8 +18,9 @@ check core "core" || failed=1
 check city "core|city" || failed=1
 check snapshot "core|snapshot" || failed=1
 check net "core|snapshot|net" || failed=1
+check platform "platform" || failed=1
 for h in src/*.h; do
-  case $h in src/core.h | src/city.h | src/snapshot.h | src/net.h) ;; *) echo "$h: say in tests/headers.sh what it may include"; failed=1 ;; esac
+  case $h in src/core.h | src/city.h | src/snapshot.h | src/net.h | src/platform.h) ;; *) echo "$h: say in tests/headers.sh what it may include"; failed=1 ;; esac
 done
 [ $failed = 0 ] && echo "headers: ok"
 exit $failed

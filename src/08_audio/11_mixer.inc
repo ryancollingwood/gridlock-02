@@ -57,7 +57,7 @@ struct Mixer {
   Radio radio;
   std::atomic<bool> music{true};
   std::atomic<int> station{0};
-  AudioUnit unit = nullptr;
+  Speaker out;
   std::vector<Wave> bank[SX_N];
   std::atomic<bool> up[SX_N] = {}, songUp{false}, talkUp{false};
   Wave song, babble[4];

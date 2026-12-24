@@ -41,28 +41,33 @@
 #endif
 
 #define GL_SILENCE_DEPRECATION
-#include <AudioToolbox/AudioToolbox.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreGraphics/CoreGraphics.h>
 #include <CoreText/CoreText.h>
 #include <OpenGL/OpenGL.h>
 #include <OpenGL/gl3.h>
 #include <OpenGL/gl3ext.h>
-#include <dlfcn.h>
 #include <fcntl.h>
-#include <mach-o/dyld.h>
-#include <mach/mach_time.h>
-#include <objc/message.h>
-#include <objc/runtime.h>
 #include <pwd.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <mach-o/dyld.h>
+#include <AudioToolbox/AudioToolbox.h>
+#include <dlfcn.h>
+#include <mach/mach_time.h>
+#include <objc/message.h>
+#include <objc/runtime.h>
 
 #include "src/core.h"
 #include "src/city.h"
 #include "src/snapshot.h"
 #include "src/net.h"
+#include "src/platform.h"
+
+#include "src/platform/mac.inc"  // window and sound through Cocoa and Core Audio
+#include "src/platform/apple_info.inc"  // name for the menu bar and the Dock
+#include "src/platform/restart.inc"  // Desk::again
 
 #include "src/02_render.inc"
 #include "src/03_text.inc"

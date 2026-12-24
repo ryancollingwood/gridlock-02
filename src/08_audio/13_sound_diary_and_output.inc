@@ -147,47 +147,16 @@ struct Audio : Mixer {
     crew.clear();
   }
   void render(float *L, float *Rr, int n) {
-    while (!unit && !settled()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    while (!out.on() && !settled()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
     Mixer::render(L, Rr, n);
   }  // offline: waits for the sounds to be made
-  static OSStatus cb(void *self, AudioUnitRenderActionFlags *, const AudioTimeStamp *, UInt32, UInt32 n, AudioBufferList *io) {
-    if (io->mNumberBuffers < 2) {
-      for (UInt32 i = 0; i < io->mNumberBuffers; i++) memset(io->mBuffers[i].mData, 0, io->mBuffers[i].mDataByteSize);
-      return noErr;
-    }
-    ((Audio *)self)->Mixer::render((float *)io->mBuffers[0].mData, (float *)io->mBuffers[1].mData, (int)n);
-    return noErr;
-  }
-  // Tells an output unit where the samples come from and what they look like. The unit converts them to whatever the device runs at, also when the player plugs
-  // in something else.
-  bool wire(AudioUnit u) {
-    AURenderCallbackStruct rc = {cb, this};
-    AudioStreamBasicDescription f = {
-        SR, kAudioFormatLinearPCM, (UInt32)kAudioFormatFlagsNativeFloatPacked | (UInt32)kAudioFormatFlagIsNonInterleaved, 4, 1, 4, 2, 32, 0};
-    return !AudioUnitSetProperty(u, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0, &rc, sizeof rc) &&
-           !AudioUnitSetProperty(u, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &f, sizeof f);
-  }
   void start() {
     prepare();
     radio.start((double)(time(nullptr) % 90000));
-    AudioComponentDescription d = {kAudioUnitType_Output, kAudioUnitSubType_DefaultOutput, kAudioUnitManufacturer_Apple, 0, 0};
-    AudioComponent c = AudioComponentFindNext(nullptr, &d);
-    if (!c || AudioComponentInstanceNew(c, &unit)) {
-      unit = nullptr;
-      return;
-    }
-    if (!wire(unit) || AudioUnitInitialize(unit) || AudioOutputUnitStart(unit)) {
-      AudioComponentInstanceDispose(unit);
-      unit = nullptr;
-    }
+    out.start(SR, [](void *self, float *L, float *Rr, int n) { ((Audio *)self)->Mixer::render(L, Rr, n); }, this);
   }
   void stop() {
-    if (unit) {
-      AudioOutputUnitStop(unit);
-      AudioUnitUninitialize(unit);
-      AudioComponentInstanceDispose(unit);
-      unit = nullptr;
-    }
+    out.stop();
     job = SX_N + 3;
     join();
     radio.stop();

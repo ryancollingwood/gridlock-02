@@ -22,6 +22,7 @@ LAYERS = [
     ("city", "city/"),
     ("snapshot", "snapshot/"),
     ("net", "net/"),
+    ("platform", "platform/"),
     # what people, cars and bikes look like; the rest of 06, 07 and 07b is what the rules know about them
     ("present", "06_people/02_ 06_people/03_ 06_people/04_ 06_people/05_"),
     ("present", " ".join(f"07_vehicles/{n:02}_" for n in range(4, 15))),
@@ -35,9 +36,10 @@ MAY = {
     "city": "core city",
     "snapshot": "core snapshot",
     "net": "core snapshot net",
+    "platform": "platform",
     "sim": "core city snapshot sim",
-    "present": "core city snapshot sim present",
-    "app": "core city snapshot net sim present app",
+    "present": "core city snapshot platform sim present",
+    "app": "core city snapshot net platform sim present app",
 }
 ALLOWED = [  # who, what, why
     ("sim", r"SX_\w+|Sfx", "the list of sounds"),
