@@ -7,7 +7,7 @@ You need a Mac with Apple's Command Line Tools (`xcode-select --install`), and P
 | [AGENTS.md](AGENTS.md) | The essentials on one page |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the game works, where things are, and rules that are easy to break |
 | [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md) | Tasks ready to pick up, with a definition of done for each |
-| [docs/LEVEL_EDITOR_PLAN.md](docs/LEVEL_EDITOR_PLAN.md) | The plan for editing levels inside the game |
+| [docs/LEVEL_EDITOR_PLAN.md](docs/LEVEL_EDITOR_PLAN.md) | The plan for making levels and maps inside the game |
 | [docs/REARCHITECTURE.md](docs/REARCHITECTURE.md) | Why the code is being restructured, and how far that should go |
 | [docs/FINDINGS.md](docs/FINDINGS.md) | Known problems, and what has and has not been checked |
 

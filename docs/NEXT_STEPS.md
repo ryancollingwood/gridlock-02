@@ -107,7 +107,7 @@ Multiplayer has begun, and so has a map of Melbourne. Other operating systems fo
 
 ### New or different levels
 
-The plan for an editor inside the game is in [LEVEL_EDITOR_PLAN.md](LEVEL_EDITOR_PLAN.md).
+The plan for making levels and maps inside the game is in [LEVEL_EDITOR_PLAN.md](LEVEL_EDITOR_PLAN.md).
 
 City-specific facts are spread over:
 

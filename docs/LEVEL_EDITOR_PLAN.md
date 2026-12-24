@@ -1,10 +1,12 @@
-# Level editor: the plan
+# Level and map editor: the plan
 
-Written on 2026-12-24 against `main` at `b57b721`, extended on 2026-12-25 with jobs and a saved game for each level. **Nothing of this has been built.** Read [ARCHITECTURE.md](ARCHITECTURE.md) first, and [MULTIPLAYER.md](MULTIPLAYER.md) before step 8.
+Written on 2026-12-24 against `main` at `b57b721`, extended on 2026-12-25 with jobs, a saved game for each level, and new maps. **Nothing of this has been built.** Read [ARCHITECTURE.md](ARCHITECTURE.md) first, and [MULTIPLAYER.md](MULTIPLAYER.md) before step 8.
 
 **The goal:** create and change levels inside the game, together with other players at the same time. Pickups, collectables and jobs can be placed and changed, not only scenery.
 
 **The idea:** a level is a list of edits on top of a city that the game already builds. The list is saved in a file and sent to other players. The city itself is never saved or sent.
+
+**A new map** is a city that did not exist before: land, roads and buildings from a file instead of from the program. Pickups, jobs and everything else come from a level on top of it, as in the other cities. So there are two parts: levels (steps 1 to 10) and [new maps](#new-maps) (steps 11 to 16).
 
 ## Decided, and suggested
 
@@ -15,10 +17,12 @@ Decided by the owner:
 - **Tapes placed in the editor are counted separately for each level,** never towards the 60 of the city.
 - **Money and weapons found in a level do not count in the normal saved game.**
 - **Jobs are offered in edited levels, and the editor can edit jobs.**
+- **New maps can be made too.**
 
 Suggested here. Build these unless the owner objects:
 
-- Edits on top of the existing cities come first. New cities come later, by way of Minecraft: see [Later](#later).
+- Levels on top of the existing cities come first: new maps need the same editor. Step 11 needs none of it and can begin at any time.
+- New maps are made in the game, from an empty one, from a copy of Melbourne, or from a Minecraft world. New York cannot be copied: it is laid out by rules in the code, not by data.
 - Custom stunt jumps are counted for each level too, like tapes.
 - The host decides who may edit. A guest may not until the host allows it.
 - A level is chosen on the title page, and the game starts again to load it, as it does for the other city.
@@ -31,8 +35,8 @@ Suggested here. Build these unless the owner objects:
 | --- | --- | --- | --- | --- |
 | **Edits on top of a city** | Yes | Yes | Medium | Chosen. Uses the tiles, collision and network that exist |
 | Changing the plan of the city: outline, height and use of buildings | Yes | Yes | Medium | Step 10. The same list of edits, with another kind of edit |
-| Minecraft and `tools/minecraft/` | No | Yes, in Minecraft | Medium to large | Good for whole cities. Roads are traced by hand, and the game reads the data of Melbourne only |
-| A new level from an empty map | Yes | Yes | Very large | `melbourne()` decides things in dozens of files, and jobs, shops and routes have fixed places |
+| A new map, made in the game | Yes | Yes | Very large | The second part of this plan. Melbourne's form of data can hold any map |
+| Minecraft and `tools/minecraft/` | No | Yes, in Minecraft | Medium, once maps are files | One of the ways to begin a map: step 12 |
 | Blender or another editor | No | No | Medium | Neither in the game nor together |
 
 ## What was measured
@@ -48,9 +52,9 @@ On an M3 Max, `-O2`, every third tile of each city, on 2026-12-24. Two runs agre
 
 - **Every tile that was built twice came out the same** (58 tiles compared by collision, number of props and shape). So only the edits have to be saved and sent.
 - Adding or moving one solid with `World::add` and `World::shift` takes a few microseconds at most, and the ground there is right at once.
-- The road map and the paths for walkers together take under 7 ms to build. Speed is not what keeps roads from being edited: see [Later](#later).
+- **All streets can be laid out anew in a moment:** `RoadMap::build`, `WalkNet`, `Traffic::init` and `Streets::init` together take about 15 ms in Melbourne and 45 ms in New York.
 
-Not measured: an editor over the network, and a tile with hundreds of added objects.
+Not measured: an editor over the network, a tile with hundreds of added objects, the picture of the city plan (`Chart`) after a change, and maps larger than Melbourne.
 
 ## How it will work
 
@@ -228,6 +232,74 @@ The host runs all rules, so it also keeps the level. A guest asks; the host deci
 
 A shared document without a host, where changes merge by themselves, is not needed: there is always a host.
 
+## New maps
+
+### What there is to build on
+
+Melbourne is not laid out by code. It is data, and most of what turns this data into a city would do the same for any other:
+
+| Part | Made from | Works for another map |
+| --- | --- | --- |
+| Ground, water, collision (`MelLand`, `World::groundMel`) | A grid of 1 m cells: height, and what covers it | Yes |
+| Lanes, junctions, signals (`RoadMap::buildMelbourne`) | A list of nodes and roads | Yes, but for one rule that counts nodes (`i < 21`) |
+| Footways and crossings (`WalkNet::buildMelbourne`) | The roads | Yes. Its paths through gardens and lanes are a table of places |
+| Ordinary buildings (`melHouse`) | An outline, a height, colours | Yes |
+| Radar and city plan (`Chart::buildMelbourne`) | Cells, houses, roads | Yes |
+| Parking spaces, traffic, crowd | Roads and footways | Yes |
+| Landmarks (`melWalls`) | Columns of blocks from Minecraft | Yes, but nobody wants to build them cell by cell |
+| Trams (`tramLines`) | Names of streets, in the code | No: needs a list of lines |
+| Districts, home, hospitals, police stations, paint shops, quests | Tables in the code | No: they have to come from the map or the level |
+
+What stands in the way is that the game asks "is this Melbourne?" in 39 files. That one question means at least four things: which side they drive on, whether the land is a grid of cells, which tables of places count, and how things look and are called.
+
+### A map file
+
+`maps/<id>.map` in the folder of the saved games. The start is text: name, side of the road, where home is, roads, houses, districts, tram lines. Then follow the cells, packed as in `00_melbourne_data.inc`.
+
+- `id` works like that of a level. A level names its map by it: `city newyork`, `city melbourne` or `city 6f1c...`.
+- `Inflate` can unpack. **Something that packs is missing;** a simple one in the same format is enough. Melbourne's 8 MB of cells take 443 KB, so sending a map to a guest is no problem.
+- **Size:** 512 x 512 m to begin with, and up to that of Melbourne, 1088 x 1626 m. The collision grid of `World` ends at about 4096 x 2720 m.
+- Maps come from others, like levels: check sizes before memory is taken, every number, every index from a road to a node, and what `Inflate` returns.
+
+### Land
+
+Tools with a round brush: raise, lower, flatten, smooth, ramp between two points, and paint what covers the ground (`MelCover`: road, footway, plaza, grass, earth, water and so on). Painting water lowers the ground to its bed.
+
+- A change of cells rebuilds their tiles, and the neighbour's when it reaches the edge. The tiles of Melbourne take 28 ms on average, on a worker thread. While the button is held only a simple grid under the brush is drawn.
+- **The workers read the cells while they build.** Today `MelLand` is constant, so nothing protects it. Each worker needs a copy of the cells of its tile with a border, made on the main thread before it starts. `tests/run.sh tsan` has to cover this.
+- Everything that stands on the ground (trees, houses, roads, objects of the level) moves up or down with it, as part of the same edit.
+- There is one ground and one deck above it, and all decks together lie in one rectangle. So bridges come after ordinary roads. Tunnels and caves are left out.
+
+### Roads
+
+Click points to draw a road. It snaps to junctions and to other roads, which are then split. The choice is one of a few kinds: lane, street, wide street, avenue with trams, one way or both.
+
+- **The road shapes the land:** the ground under it is levelled across, with footways and kerbs, and slopes at the sides.
+- **Changing roads empties the streets.** Cars, parking spaces, walkers and messages know lanes and links by number. So the traffic is removed, everything is laid out anew, and traffic comes back. As measured, that is short enough to do after every road. Jobs that are running end first.
+- With several players the host says when it happens, and everybody lays out the same map. `worldSum` then compares the results. If they differ, the guest is told and leaves.
+- Warnings: too steep, too tight a bend, junctions too close, a dead end, a part of the network that cannot be reached.
+- Footpaths are drawn the same way, without cars. They replace the table in `WalkNet::buildMelbourne`.
+
+### Buildings
+
+- **Fill a block.** The areas between the roads are found, divided into lots and built up: choose a character (old town, offices, suburb, docks) and a seed. Without this a map of any size is too much work. `CityPlan` does it for New York's rectangular blocks; blocks of other shapes need a new way of dividing.
+- **Draw a single house:** outline, height, use, colours. This is step 10 on another map.
+- Landmarks come from Minecraft only. In the game something special can be made of the solids and ramps of a level.
+
+### What a map must have
+
+The game cannot run without some things. A new map therefore begins with a small crossroads on level grass, and these can be moved but not removed:
+
+- a home on dry land, and a loop of road that never ends;
+- one hospital and one police station, for whoever is killed or arrested;
+- one paint shop, because `nearSpray` and others expect at least one.
+
+**Jobs:** New York's jobs and Melbourne's quests need their own places, so they are not offered on a new map. What is offered there are the jobs made in the editor. The normal rule holds for the rest: police, traffic, pickups and shifts work everywhere. Taxi and police shifts choose their goals from the roads; check that on a small map.
+
+### From Minecraft
+
+`tools/minecraft/convert.py` writes C++ today. `pack.py` can write a map file instead, and the program need not be built again. Roads can then be drawn in the editor rather than traced in `city.toml`.
+
 ## Steps
 
 One small change per commit. Each step leaves a working game, and without a level nothing changes.
@@ -244,8 +316,17 @@ One small change per commit. Each step leaves a working game, and without a leve
 | **8** | Editing together | Large | 5 |
 | **9** | Closed lanes, stunt jumps | Medium | 3, 5 |
 | **10** | Buildings | Medium to large | 4 |
+| | **New maps** | | |
+| **11** | One description for each city, and land from a file | Large | |
+| **12** | An empty map, a copy of Melbourne, a map from Minecraft | Medium | 2, 11 |
+| **13** | Shaping land | Large | 4, 12 |
+| **14** | Drawing roads and footpaths | Large | 13 |
+| **15** | Filling blocks with buildings | Large | 10, 14 |
+| **16** | Making a map together | Medium | 8, 14 |
 
-Steps 1 and 2 can run side by side. So can 3 and 4, once 2 is done, and 8 beside 6 and 7: an edit to a job travels like any other.
+Steps 1 and 2 can run side by side. So can 3 and 4, once 2 is done, and 8 beside 6 and 7: an edit to a job travels like any other. Step 11 can begin at once, but touches many files: do it when few other branches are open.
+
+Steps 1 to 5 are the first thing worth playing with. Steps 11 to 14, with 4, are the least that makes a new map.
 
 ### 1. Permanent IDs
 
@@ -323,6 +404,42 @@ Edits to a `Lot` or `MelHouse`: outline, height, use, colour, or an empty lot. N
 
 **Done when** a house in each city can be raised, replaced and removed, looks right from near and far, and is solid where it is seen.
 
+### 11. One description for each city
+
+Without any change to be seen, in small commits:
+
+1. Replace `melbourne()` by questions that say what they mean: `keepLeft()`, `cellLand()`, and tables that belong to the city. In the end only the choice of the city itself asks for its name.
+2. Give the tables of places (home, hospitals, police, paint shops, districts, footpaths, tram lines) to a `struct CityDef`, one for each city.
+3. Let `MelLand`, its nodes, roads and houses be filled from a file as well as from the program, and rename them, for they are no longer Melbourne's alone.
+
+**Done when** `tests/compare.sh` says `same` in both cities; Melbourne written to a file and read again gives the same `worldSum` and the same comparison; and damaged files are refused under the memory checker.
+
+### 12. Beginning a map
+
+The page for choosing and creating maps, the packing, and `pack.py` writing map files.
+
+**Done when** `play`, `drive`, `chase` and `party` of the harness run on an empty map for a minute each, a copy of Melbourne plays like Melbourne, and Mini-Melbourne converted to a file does too.
+
+### 13. Shaping land
+
+**Done when** 1000 random strokes of the brush, while a player drives across them, leave no gap between tiles, nobody under the ground, and no complaint from `tsan`; and undo gives back the same cells.
+
+### 14. Drawing roads and footpaths
+
+Level roads first, then slopes, then bridges.
+
+**Done when** the harness draws 50 random networks of roads, traffic runs on each for a minute without cars that overlap or stand still for good, walkers cross at the crossings, and a road can be removed while somebody drives on it.
+
+### 15. Filling blocks
+
+**Done when** the blocks of 50 random networks are filled, with no house on a road or in another house, a door on a street for each, and the same result from the same seed.
+
+### 16. Making a map together
+
+The host's order holds, as in step 8. A stroke of the brush is sent as a stroke, not as cells. Roads and land are locked by area, not by object. Whoever joins gets the map, then the level.
+
+**Done when** a network test with three editors ends with the same cells, roads and `worldSum` for all, and two people have made a small map on two computers.
+
 ## Risks
 
 | Risk | Answer |
@@ -334,12 +451,15 @@ Edits to a `Lot` or `MelHouse`: outline, height, use, colour, or an empty lot. N
 | Damaged or hostile levels | The same limits for files and messages, tested with rubbish |
 | An edit makes a job impossible | The check and its warning, "Play from this stage", and switching the job off |
 | Kinds of stages grow into a language | New kinds only when a level needs one. No conditions |
+| New maps are a project of their own, larger than the levels | Decide again after step 5, and after step 12, which already makes Minecraft maps playable |
+| Traffic goes wrong on roads nobody has tried: sharp angles, short pieces, six roads at one junction | The editor allows only what step 14 has tested, and warns about the rest |
+| A map is dull or slow to make | Filling blocks, and beginning from a copy or from Minecraft |
+| Step 11 collides with everybody's work | Small commits, merged at once |
 | Somebody ruins a level | Permission from the host, undo, and a copy of the file when a session starts |
 
 ## Later
 
-- **Roads and tracks.** Cars, junctions, parking spaces and messages know lanes by number, so a change needs a new start of the city. It also needs an editor for the network of roads itself.
-- **New cities through Minecraft,** with this editor for the last touches. The game must first be able to read the data of any city: today only Melbourne's reading code exists. See [ARCHITECTURE.md](ARCHITECTURE.md#the-second-city).
-- **Paint shops and stalls** made in the editor.
+- **Changing the land and the roads of New York.** It has no cells, so this means converting it first. In Melbourne it works by way of a copy.
+- **Tunnels, more than one deck,** and landmarks made in the game.
 - **Rewriting the existing jobs as stages.** Only if it is ever worth it: they do things no list of stages can.
-- **Passing levels on** over the internet.
+- **Passing levels and maps on** over the internet.
