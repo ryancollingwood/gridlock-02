@@ -68,6 +68,18 @@ struct Job : JobTools {
   void pay(long d, const char *why = nullptr) {  // the same for everybody in the job
     each([&] { places.pay(d, gSeat->no() == boss ? why : nullptr); });
   }
+  // With several in the job: where it goes on after this stop, so that somebody can wait there.
+  void nextStop(vec3 p) {
+    if (!(crew & (crew - 1))) return;
+    gSeat->dash.blip(p, 0x7ad0ff, BI_DOT, true, "The stop after this one");
+    beacons.add(onLand(p), .8f, 0x7ad0ff, false);
+  }
+  Seat &nearestIn(vec3 p) {  // of those in the job
+    Seat *b = gSeat;
+    for (Seat &s : seats())
+      if (in(s) && len2(s.hero.p - p) < len2(b->hero.p - p)) b = &s;
+    return *b;
+  }
   void rest(float t);  // so long nobody in it is offered anything else
   void dip(std::function<void()> f) { places.dip(std::move(f), this); }  // its next step, done in the dark unless the job is over before
   // its beginning and its end: 06b_job_life.inc

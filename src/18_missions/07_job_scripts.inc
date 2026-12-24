@@ -252,12 +252,14 @@ void Job::script(float dt) {
                                     "To Madison Avenue: people who sell weather", "To Park Avenue: somebody's fourth divorce",
                                     "To 57th Street: this envelope is ticking. It is a watch. Probably"};
         goal(DROPS[cnt], who[cnt], 3);
+        if (cnt + 1 < N) nextStop(DROPS[cnt + 1]);
+        if (fresh && crew & (crew - 1)) hint_("The blue light is the stop after this one. Somebody can wait there", 7);
         if (num[0] <= 0) {
           fail("Late. The lawyers are billing you for the wait.");
           return;
         }
         if (num[0] < 10 && num[0] + dt >= 10) say(C_MO, "Ten seconds! Pedal like it's downhill!");
-        if (at(DROPS[cnt], 4.2f)) {
+        if (anyone([&] { return at(DROPS[cnt], 4.2f); })) {  // not only whoever has the BMX
           cnt++;
           snd.play(SX_TAPE, .8f, 0, 1.5f);
           if (cnt < N) {
@@ -266,7 +268,7 @@ void Job::script(float dt) {
           }
           if (cnt == N) {
             long tip = (long)num[0] * 10;
-            gSeat->hero.earn(tip);
+            each([&] { gSeat->hero.earn(tip); });
             phone(C_MO, "All five! With time left! I'm putting your picture on the wall. Do you have a picture?", 1.5f);
             pass();
           } else

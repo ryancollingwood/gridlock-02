@@ -307,18 +307,23 @@ void Job::questStep(float dt) {
         break;
       }
       if (fresh) num[0] = P.time[0];
+      if (fresh && crew & (crew - 1)) hint_("The blue light is the stop after this one. Somebody can wait there", 7);
       if (clock("That's not a flat white any more. That's soup.")) break;
       gSeat->dash.meter = sat(num[0] / P.time[cnt]);
       gSeat->dash.meterName = "HOT";
       count("CUPS", cnt, n);
-      CastMember &a = waits(1 + cnt, C_FARE, P.at[cnt]);
+      CastMember &a = [&]() -> CastMember & {
+        const Turn turn(nearestIn(P.at[cnt]));  // he may be there already
+        return waits(1 + cnt, C_FARE, P.at[cnt]);
+      }();
       goal(a.on ? a.p : P.at[cnt], fmt("Deliver coffee %d of %d while it is hot", cnt + 1, n), 1.6f);
-      if (a.on && at(a.p, 3.2f) && len(gSeat->hero.v) < 7.5f) {
+      if (cnt + 1 < n) nextStop(P.at[cnt + 1]);
+      if (a.on && anyone([&] { return at(a.p, 3.2f) && len(gSeat->hero.v) < 7.5f; })) {
         static const char *ta[] = {"You legend.", "Is that oat? I said oat. It's fine. Is it?", "Still steaming! Tell Gio I forgive him.",
                                    "I ordered this in the nineties.", "Finally. I had to speak to a colleague."};
         gSeat->dash.talk("CUSTOMER", ta[(cnt + missions.quests[quest]) % 5]);
         pay(10 + (long)(20 * gSeat->dash.meter), "Tip");
-        leaves(a, gSeat->hero.p);
+        leaves(a, nearestIn(a.p).hero.p);
         if (++cnt == n) {
           questPass();
           break;
