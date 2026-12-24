@@ -67,7 +67,7 @@ Rust would be worth another look for a **separate multiplayer server**, where it
 
 ## Decide first: who owns the source?
 
-The original comments show that upstream has this code in separate parts (`64_police.inc`, `73a_drivers.inc` and others). **Ask OminousIndustries about those parts before starting stage 2.** The licence is reported to be the Unlicense, which allows all of this; ask them to add the text to their repository so that it is on record (R2 in FINDINGS.md).
+The original comments show that upstream has this code in separate parts (`64_police.inc`, `73a_drivers.inc` and others). **Ask OminousIndustries about those parts before starting stage 2.** The licence is the Unlicense (`LICENSE`), which allows all of this.
 
 - **If they share them:** compare their layout with ours before going further.
 - **If not, or if upstream is finished:** treat this repository as the source and carry on.

@@ -4,6 +4,7 @@ You need a Mac with Apple's Command Line Tools (`xcode-select --install`), and P
 
 | Read | For |
 | --- | --- |
+| [AGENTS.md](AGENTS.md) | The essentials on one page |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the game works, where things are, and rules that are easy to break |
 | [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md) | Tasks ready to pick up, with a definition of done for each |
 | [docs/REARCHITECTURE.md](docs/REARCHITECTURE.md) | Why the code is being restructured, and how far that should go |
@@ -41,7 +42,7 @@ clang++ -std=c++17 -O2 -DGRIDLOCK_SDL gridlock.cpp -o gridlock-sdl \
 
 - **`core.h`, `city.h` and `snapshot.h` come first** and stand on their own. The comment at the top of each lists what it offers. A new part there may use only what the header includes; `tests/headers.sh` checks it.
 - **`platform.h` is what the game asks of the system** for window, keys, mouse and sound. `src/platform/mac.inc` and `src/platform/sdl.inc` each do all of it; a change to `src/platform/interface.inc` needs both, so build both. `src/platform/apple_info.inc` holds the name macOS shows for either. Put no game rules there.
-- **There are two cities.** `gCity` says which one is loaded and `melbourne()` tests for it. It is set before `game.init()` and never changes while the game runs; flying to the other city starts the program again. Changes for Melbourne must leave New York as it was: `tests/compare.sh` plays New York only and must say `same`.
+- **There are two cities.** `gCity` says which one is loaded and `melbourne()` tests for it. It is set before `game.init()` and never changes while the game runs; flying to the other city starts the program again. Changes for Melbourne must leave New York as it was: `tests/compare.sh` plays both, and must say `same` for the scenes in New York.
 
 ## Which check to run
 
@@ -59,7 +60,7 @@ Every `tests/run.sh` begins with three quick checks. `tests/headers.sh` fails if
 
 ### Comparing two versions
 
-`tests/compare.sh` compares your working copy with the last commit; `tests/compare.sh <commit>` compares it with any other. It builds both, plays the same four scenes in each (skating and walking, driving, police chases, all twelve jobs), and compares fingerprints twice a second.
+`tests/compare.sh` compares your working copy with the last commit; `tests/compare.sh <commit>` compares it with any other. It builds both, plays the same eight scenes in each (skating and walking, driving, police chases and all jobs, in both cities), and compares fingerprints twice a second.
 
 - Treat every difference as real, in the **world**, the **sound** or the **picture**. The time printed is where to start looking.
 - The scenes repeat exactly because the harness loads the city with a single thread while it records. With several threads, tiles join the world in the order they happen to finish, which slightly changes sounds and pictures. It also waits for the thread that works out the route line on the radar. If you add work on another thread that can be seen or heard, make the harness wait for it too. `harness race` always runs this way, so a race that fails can be repeated with the same seed and the same build (`release` and `asan` race differently); the other checks of `tests/run.sh` keep several threads and differ a little from run to run. Rarely, a single picture of the jobs scene still differs for an unknown reason: it has happened three times, in different versions, and could not be made to happen again in 8, 108 and 28 repeats. If a single picture differs while world and sound are the same, run the comparison again before looking for a fault.
@@ -73,6 +74,52 @@ Every `tests/run.sh` begins with three quick checks. `tests/headers.sh` fails if
 - Menus are barely covered (about 20%), and the real window, keyboard and sound device are not covered at all. Play the game after changing those, in both builds if you changed `src/platform/`.
 - `Game::sane` repairs impossible positions before the tests can see them.
 
+## Debugging
+
+**Your own saved game.** A build from here reads and writes the same save as the game you play. Before you start one, copy the folder:
+
+```sh
+cp -R ~/Library/"Application Support"/"GRIDLOCK 02" ~/Desktop/gridlock-save-backup
+```
+
+The harness never touches the save.
+
+**When a test fails**
+
+1. Read its log. `tests/run.sh` names it: `tests/build/<build>-<number>.log`, or `tests/build/net-<build>/` for the network tests.
+2. Run that scene alone, with the words from the failure line. The build must be the same:
+
+   ```sh
+   tests/build/harness-asan chase 4 90
+   ```
+
+3. If it does not fail again, add `TRACE=/tmp/trace.txt` in front. The city is then loaded by one thread, and every repeat with the same program and seed is the same. This does not work for `audio`. Races always run this way.
+4. Try a few other seeds, and the same scene in the version before your change. Bots sometimes get stuck by chance.
+5. If only network tests fail, look at what else the computer is doing (`uptime`), and repeat them alone: `tests/net.sh release`.
+
+**With a debugger.** Build the harness without optimisation. This takes about 20 seconds:
+
+```sh
+mkdir -p tests/build
+clang++ -std=c++17 -O0 -g tests/harness.cpp -o tests/build/harness-debug \
+  -framework Cocoa -framework OpenGL -framework CoreText \
+  -framework CoreGraphics -framework AudioToolbox
+lldb -- tests/build/harness-debug play 1 60
+```
+
+`Game::sane` runs in every tick and quietly removes cars and people with impossible positions, or puts the player back. When something vanishes or jumps, set a breakpoint on the lines there that do the repair, not on the function. A build without optimisation rounds differently, so it does not play exactly like the others.
+
+**Settings of the harness,** given as environment variables:
+
+| Name | Effect |
+| --- | --- |
+| `TRACE=file` | Writes a fingerprint of world, sound and picture twice a second |
+| `NET_LOG=file` | `host` and `guest` write down what they have or see, for `tests/net_compare.py` |
+| `NET_SHOT=start-of-name` | Pictures of what guests see, as `.bmp` files |
+| `NET_LOSS=.05`, `NET_DELAY=.1` | Loses that share of the packets, and delays all by so many seconds each way |
+
+The top of `tests/harness.cpp` lists all scenes.
+
 ## Commits
 
 1. **One kind of change per commit:** moving code, restructuring, or changing behaviour.
@@ -84,6 +131,8 @@ Every `tests/run.sh` begins with three quick checks. `tests/headers.sh` fails if
 This worked well for splitting the sections:
 
 - Give each worker **its own files**. Two workers never edit the same file.
+- Give each a git worktree of their own, from `main`.
+- **Only one full test run at a time on a computer.** The network tests run in real time and fail when others take the processor.
 - Give everyone the same exact check, and have them report its result.
 - Only one person commits, after running the check again on the combined result.
 

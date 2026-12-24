@@ -4,7 +4,7 @@ Reviewed 2026-12-23 at commit `145bb97`, on an Apple silicon Mac. See [ARCHITECT
 
 ## Verdict
 
-No reproducible gameplay, memory or threading bug was found. The main risks are about maintenance: upstream may still work from source parts that are not in this repository, and the licence is not recorded in it.
+No reproducible gameplay, memory or threading bug was found. The main risks are about maintenance: upstream may still work from source parts that are not in this repository.
 
 ## Open items
 
@@ -13,7 +13,7 @@ No reproducible gameplay, memory or threading bug was found. The main risks are 
 | ID | Priority | Finding | Suggested action |
 | --- | --- | --- | --- |
 | R1 | High | **Upstream's `gridlock.cpp` appears to be generated from parts that are not here.** Comments named `50c_hands.inc`, `50h_far.inc`, `53_police.inc`, `64_police.inc`, `73_traffic.inc`, `73a_drivers.inc`, `73b_trafficdraw.inc`, `83_progress.inc` and others. **Partly resolved:** the file is now split here, and the comments name the new files. Upstream may still have its own layout. | Ask upstream for the parts before starting stage 2 of the [plan](REARCHITECTURE.md). |
-| R2 | Medium | **The licence is not written down in the repository.** The repository owner says it is the Unlicense (2026-12-23). On that date neither this checkout nor `OminousIndustries/gridlock-02` on GitHub had a licence file. | Ask upstream to commit the Unlicense text, or keep a link to where they state it. |
+| R2 | Medium | **The licence is not written down in the repository.** The repository owner says it is the Unlicense (2026-12-23). On that date neither this checkout nor `OminousIndustries/gridlock-02` on GitHub had a licence file. | **Done:** upstream has added `LICENSE`, the Unlicense, and it is merged. It does not cover the Melbourne map, which comes from somebody else's Minecraft world. |
 | R3 | Low | **Tests run only by hand.** A headless harness was added in `tests/` after this review; upstream's own harness is not included, and there is no CI. | Run `tests/run.sh` before committing. CI would need a macOS runner with OpenGL 4.1. |
 | R4 | Low | **The built `gridlock` binary (6.7 MB) is untracked and there is no `.gitignore`**, so it was easy to commit by accident. | **Done:** `.gitignore` added. |
 
