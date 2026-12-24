@@ -35,6 +35,17 @@ struct SoloTest {
     return false;
   }
   static void alone(const Job *j, int k, const char *what) { check(j && j->cur >= 0 && !j->shared && j->crew == 1u << k, what); }
+  // A place is loaded for somebody who is about to be put there. Another one in the same frame must not take it away again.
+  static void twoPlaces() {
+    const vec3 here = gSeat->hero.p;
+    vec3 p = here;
+    for (auto &t : W.tile)  // somewhere that nobody is near
+      if (t->state == Tile::EMPTY && t->kind != TK_WATER) p = {(t->x0 + t->x1) / 2, 0, (t->z0 + t->z1) / 2};
+    check(!tileReady(p), "there is a place that is not loaded");
+    W.stream(p, {0, 0, 0}, true);
+    W.stream(here, {0, 0, 0}, true);
+    check(tileReady(p) && tileReady(here), "both places are loaded");
+  }
   void step(float dt) {
     if (game.mode != Game::PLAY) return;
     t += dt;
@@ -49,6 +60,7 @@ struct SoloTest {
           missions.quests[0] = 1;
         else
           missions.done = 0b111, missions.told = 0xfff, A = 1, B = 3, C = 2;
+        twoPlaces();
         for (auto &w : missions.worker) w.restT = 0;
         purses();
         propose(1, A);
