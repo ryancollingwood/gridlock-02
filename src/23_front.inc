@@ -1082,8 +1082,7 @@ void Saves::apply(const SaveData &d) {
   for (float &b : places.back) b = 0;
   places.coins.clear();
   for (float &q : places.shut) q = 0;
-  places.dipT = -1;
-  places.dipDo = nullptr;
+  for (Visitor &v : places.visitor) v.dipT = -1, v.dipDo = nullptr;
   places.freebie = 0;
   police.clear();
   gSeat->hero.restore(d.cash, d.armor, d.weapon, d.guns, d.ammo);

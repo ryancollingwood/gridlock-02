@@ -382,7 +382,7 @@ struct PlacesArt {
 static PlacesArt placesArt;
 // The television camera beside a unique jump.
 static void filmPlaces(View &v) {
-  if (places.dipT >= 0) v.fade *= 1 - places.dark();
+  if (places.my().dipT >= 0) v.fade *= 1 - places.dark();
   const Visitor &m = places.my();
   if (!m.camOn) return;
   vec3 at = gSeat->hero.p + vec3{0, .8f, 0};

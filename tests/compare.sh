@@ -13,7 +13,7 @@ out=$PWD/tests/build/compare
 rm -rf "$out"
 mkdir -p "$out/old/tests"
 git archive "$ref" | tar -x -C "$out/old" || exit 1
-cp tests/harness.cpp tests/net_test.inc "$out/old/tests/"
+cp tests/harness.cpp tests/*_test.inc "$out/old/tests/"
 build() {  # <folder with gridlock.cpp> <program>
   clang++ -std=c++17 -O2 "$1/tests/harness.cpp" -o "$2" \
     -framework Cocoa -framework OpenGL -framework CoreText \
@@ -23,8 +23,7 @@ echo "building $ref and the working copy"
 # A harness that uses names which the old version does not have yet cannot be built with it: then each version gets its own.
 { build "$out/old" "$out/a" 2>"$out/a.log" || {
   echo "the harness of the working copy does not fit $ref; using the one from there"
-  { git show "$ref:tests/net_test.inc" >"$out/old/tests/net_test.inc"; } 2>/dev/null
-  git show "$ref:tests/harness.cpp" >"$out/old/tests/harness.cpp" && build "$out/old" "$out/a"; }; } & a=$!
+  git archive "$ref" tests | tar -x -C "$out/old" && build "$out/old" "$out/a"; }; } & a=$!
 build . "$out/b" & b=$!
 wait $a && wait $b || exit 1
 

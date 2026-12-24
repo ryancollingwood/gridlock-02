@@ -38,6 +38,7 @@ static void standUp(Seat &s) {
       if (c.driver == s.driver()) c.driver = DR_NONE, c.in = VehCtl();
     }
     police.clear();
+    places.dipLeft(missions.cur >= 0 && missions.in(s) ? missions.crew : 0);
     *s.player = Player();
     *s.sk8 = Skater();
     *s.moments = Moments();
@@ -124,7 +125,7 @@ struct SelfS {
     for (int i = 0; i < PICK_N; i++) there |= (uint32_t)(places.back[i] <= 0) << i;
     tapes = m.tapeBits(), jumps = m.jumpBits();
     std::copy(places.shut, places.shut + SPRAY_N, shut);
-    dip = places.dipFor == gSeat->no() ? places.dipT : -1;
+    dip = m.dipT;
     filmed = m.camOn, film = m.camOn ? m.camAt : him.p;
   }
   void give() const {
@@ -144,7 +145,7 @@ struct SelfS {
     for (int i = 0; i < PICK_N; i++) places.back[i] = there >> i & 1 ? 0 : 1;
     if ((tapes & ~m.tapeBits()) || (jumps & ~m.jumpBits())) m.found(tapes | m.tapeBits(), jumps | m.jumpBits());  // what he has found nobody can take away
     std::copy(shut, shut + SPRAY_N, places.shut);
-    places.dipT = dip, places.dipFor = gSeat->no();
+    m.dipT = dip;
     m.camOn = filmed, m.camAt = film;
   }
 };

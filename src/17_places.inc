@@ -324,6 +324,9 @@ static_assert(JUMP_N >= (int)(sizeof JUMPS_MEL / sizeof *JUMPS_MEL), "a jump has
 
 // What the places know about one player. The tapes and jumps he has found are his own: he brings them along and takes them home.
 struct Visitor {
+  // the dip to black that hides what must not be seen. Only his own screen goes dark
+  float dipT = -1;
+  std::function<void()> dipDo;  // done in his turn when it is darkest
   bool tape[TAPE_N] = {};
   int tapes = 0;
   bool jump[JUMP_N] = {};
@@ -378,10 +381,6 @@ struct Places {
   float shut[SPRAY_N] = {};  // the shutter of each spray shop, 1: closed
   Rng r{1977};
   uint32_t freebie = 0;  // whose next paint is paid for, a bit for each seat
-  // the dip to black that hides what must not be seen
-  float dipT = -1;
-  std::function<void()> dipDo;
-  int dipFor = 0;  // seat number of whoever it is done to; only his screen goes dark
   Visitor visitor[SEATS];
   Visitor &my() { return visitor[gSeat->no()]; }  // of the player whose turn it is
   const Visitor &my() const { return visitor[gSeat->no()]; }
@@ -423,15 +422,45 @@ struct Places {
     snd.play(SX_CASH, .6f);
     return true;
   }
+  // For the player whose turn it is, unless it is dark around him already: ask busy() first.
   void dip(std::function<void()> f) {
-    if (dipT < 0) {
-      dipT = 0;
-      dipDo = std::move(f);
-      dipFor = gSeat->no();
+    Visitor &m = my();
+    if (m.dipT < 0) {
+      m.dipT = 0;
+      m.dipDo = std::move(f);
     }
   }
-  float dark() const { return dipT < 0 || dipFor != gSeat->no() ? 0 : dipT < .5f ? smooth(0, .4f, dipT) : 1 - smooth(.55f, 1.05f, dipT); }
-  bool busy() const { return my().spray >= 0 || (dipT >= 0 && dipT < .6f && dipFor == gSeat->no()); }  // he does not drive just now
+  void dipStep(float dt) {
+    Visitor &m = my();
+    if (m.dipT < 0) return;
+    float a = m.dipT;
+    m.dipT += dt;
+    if (a < .45f && m.dipT >= .45f && m.dipDo) {
+      auto f = std::move(m.dipDo);
+      m.dipDo = nullptr;
+      f();
+    }
+    if (m.dipT > 1.1f) m.dipT = -1;
+  }
+  // He leaves while it gets dark around him. What was to happen then is a step of the job he is in: one of `others` in that job takes it over, or it would
+  // never go on. Without any others it is done at once.
+  void dipLeft(uint32_t others) {
+    auto f = std::move(my().dipDo);
+    my().dipDo = nullptr;
+    if (!f) return;
+    for (Seat &s : seats()) {
+      if (&s == gSeat || !(others >> s.no() & 1) || visitor[s.no()].dipDo) continue;
+      visitor[s.no()].dipT = 0;
+      visitor[s.no()].dipDo = std::move(f);
+      return;
+    }
+    f();
+  }
+  float dark() const {
+    const float d = my().dipT;
+    return d < 0 ? 0 : d < .5f ? smooth(0, .4f, d) : 1 - smooth(.55f, 1.05f, d);
+  }
+  bool busy() const { return my().spray >= 0 || (my().dipT >= 0 && my().dipT < .6f); }  // he does not drive just now
 
   static void mend(Vehicle &c) {
     c.health = 1;
@@ -573,17 +602,7 @@ struct Places {
   bool full(int kind) const { return kind == PU_FOOD ? gSeat->hero.hp > .99f : kind == PU_ARMOR ? gSeat->hero.armor > .99f
       : kind == PU_BRIBE ? gSeat->hero.heat <= 0 : false; }
   void step(float dt) {
-    if (dipT >= 0) {
-      float a = dipT;
-      dipT += dt;
-      if (a < .45f && dipT >= .45f && dipDo) {
-        auto f = std::move(dipDo);
-        dipDo = nullptr;
-        const Turn turn(gSeats[dipFor]);
-        f();
-      }
-      if (dipT > 1.1f) dipT = -1;
-    }
+    each([&] { dipStep(dt); });
     each([&] { sprayStep(dt); });
     for (float &q : shut) q = 0;
     each([&] {

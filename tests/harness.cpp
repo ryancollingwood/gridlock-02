@@ -11,6 +11,7 @@
 //   harness race [seed] [seconds]              six players and every race: joining, driving, prizes
 //   harness crew [seed] [seconds]              six players are asked to join one job
 //   harness shops [seed] [seconds]               six players use pickups, tapes, the stall and the paint shops
+//   harness dips [seed] [seconds]                six players, and the screen goes dark for several of them at once
 //   harness hunted [seed] [seconds] [players]  the same, and all but one are wanted by the police
 //   harness host [port] [seconds] [guests]     runs a city for others, in real time: see tests/net.sh
 //   harness menu [port]                        every way through the page for playing with others
@@ -1109,6 +1110,7 @@ struct ShopTest {
     }
   }
 };
+#include "dips_test.inc"
 static void testGame(const std::string &mode, int seed, float seconds, int players = 1) {
   GLuint fb = 0;
   if (!openGL(fb)) {
@@ -1181,12 +1183,14 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
   RaceTest rally;
   const bool shopping = mode == "shops";
   ShopTest shops;
+  const bool dipping = mode == "dips";
+  DipTest dips;
   if (racing) missions.seed = 3000 + seed;  // other routes in Melbourne
-  const bool party = mode == "party" || mode == "hunted" || together || racing || shopping;
+  const bool party = mode == "party" || mode == "hunted" || together || racing || shopping || dipping;
   Guests guests;
   const bool hunted = mode == "hunted";
   guests.hunted = hunted;
-  if (party || ((jobs || quests) && players > 1)) guests.arrive(together || racing || shopping ? 6 : players);
+  if (party || ((jobs || quests) && players > 1)) guests.arrive(together || racing || shopping || dipping ? 6 : players);
   double worst = 0, sum = 0;
   std::vector<float> took;
   for (int f = 0; f < frames; f++) {
@@ -1200,6 +1204,9 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
     } else if (shopping) {
       gSeat->in = Input();
       shops.step(F);
+    } else if (dipping) {
+      gSeat->in = Input();
+      dips.step(F);
     } else if (racing) {
       gSeat->in = Input();
       if (rally.over()) break;
@@ -1316,6 +1323,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
   if (party) {
     if (together) check(crew.stage == 12, fmt("all steps of the shared job were played, not only %d", crew.stage));
     if (shopping) check(shops.stage == 9, fmt("all steps in the shops were played, not only %d", shops.stage));
+    if (dipping) check(dips.stage == 6, fmt("all steps in the dark were played, not only %d", dips.stage));
     if (racing) {
       if (seconds > 1000) check(rally.over(), fmt("all races were run, not only %d", rally.n));
       if (seconds > 1000) check(rally.wins > 0 && rally.turns > 3, "players come in, and win");
@@ -1343,7 +1351,7 @@ int main(int c, char **v) {
 #endif
   if (mode == "saves")
     testSaves();
-  else if (mode == "crew" || mode == "race" || mode == "shops" || mode == "hunted" || mode == "play" || mode == "drive" || mode == "chase" || mode == "jobs" || mode == "audio" || mode == "party")
+  else if (mode == "crew" || mode == "race" || mode == "shops" || mode == "dips" || mode == "hunted" || mode == "play" || mode == "drive" || mode == "chase" || mode == "jobs" || mode == "audio" || mode == "party")
     testGame(mode, c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : mode == "jobs" ? 90 : 60, c > 4 && atoi(v[4]) ? std::min(SEATS, atoi(v[4])) : mode == "jobs" ? 1 : SEATS);
   else if (mode == "host")
     testHost(c > 2 ? atoi(v[2]) : NET_PORT, c > 3 ? atof(v[3]) : 60, c > 4 ? atoi(v[4]) : 1);
@@ -1354,7 +1362,7 @@ int main(int c, char **v) {
   else if (mode == "guest")
     testGuest(c > 2 ? atoi(v[2]) : 1, c > 3 ? atoi(v[3]) : NET_PORT, c > 4 ? atof(v[4]) : 40);
   else {
-    fprintf(stderr, "usage: harness saves | play|drive|chase|jobs|audio|party|hunted|crew|race|shops [seed] [seconds] [players] [melbourne]\n");
+    fprintf(stderr, "usage: harness saves | play|drive|chase|jobs|audio|party|hunted|crew|race|shops|dips [seed] [seconds] [players] [melbourne]\n");
     return 2;
   }
   printf("%s: %s\n", mode.c_str(), failures ? fmt("%d checks FAILED", failures).c_str() : "ok");

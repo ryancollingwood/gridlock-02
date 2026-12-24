@@ -90,7 +90,7 @@ void Missions::start(int m, uint32_t who) {
 // for one person only (a race, points for tricks) stays with him.
 void Missions::chooseBoss() {
   if (!(crew >> boss & 1)) boss = __builtin_ctz(crew);
-  const bool his = own || places.dipT >= 0 || (race.gate.size() && !race.over) || (cur == 0) || (cur == QUEST && quest == Q_SKATE && st > 1);
+  const bool his = own || places.visitor[boss].dipT >= 0 || (race.gate.size() && !race.over) || (cur == 0) || (cur == QUEST && quest == Q_SKATE && st > 1);
   if (his) return;
   auto works = [&](const Seat &s) {
     if (!s.hero.riding() || s.hero.veh < 0) return false;
