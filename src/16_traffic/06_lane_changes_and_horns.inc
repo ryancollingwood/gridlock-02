@@ -22,6 +22,8 @@ inline bool Traffic::change(int i, int to, float gain) {
   }
   const float nose = noseOf(a), rear = rearOf(a);
   if (s < rear + 1 || s > l.len - 8) return false;
+  const float mine = narrowIn(a.plan[0], a.s), theirs = narrowIn(to, s - rear);  // a lane with something in it is left early, and nobody moves into it
+  if (theirs < 60 && theirs < mine + 20) return false;
   eval(to, s, p, d);
   const float side = dot(a.F - p, vec3{-d.z, 0, d.x});
   if (fabsf(side) > 5) return false;
@@ -29,6 +31,7 @@ inline bool Traffic::change(int i, int to, float gain) {
   for (int e = lo[to]; e < hi[to]; e++) {
     const Agent &o = ag[ord[e]];
     const float f = o.s - rearOf(o) - s - nose, b = s - rear - o.s - noseOf(o);
+    if (o.s <= s && b > .2f && mine < 20 && a.wait > 3 && o.wait > 3 && o.v < .1f) continue;  // he waits for this one to go, half in the lane already
     if (f < 1.2f && b < 1.2f) return false;
     if (o.s > s && f < ahead) ahead = f, va = o.v;
     if (o.s <= s && b < 2 + o.v * .5f + std::max(0.f, o.v - a.v) * (a.wait > 5 ? .8f : 1.7f)) return false;
@@ -44,7 +47,7 @@ inline bool Traffic::change(int i, int to, float gain) {
                   a.foe >= 0 ? std::min(follow(std::max(.1f, std::min(a.cd[0], a.cd[2])), a.foe < 1000 ? ag[a.foe].v : 0, a.v, a.A, a.head, a.s0), a.A) : a.A,
               then = ahead < INF ? std::min(a.A, follow(ahead, va, a.v, a.A, a.head, a.s0)) : a.A;
   const bool longer = a.v < 1 && ahead > a.cd[0] + 9;
-  if (then - now_ < gain && !longer) return false;
+  if (then - now_ < gain && !longer && mine > 70) return false;
   if (then < -1.5f) return false;
   const float st = 2.3f;
   pn = 0;
@@ -117,9 +120,13 @@ inline void Traffic::ponder(int i, float dt) {
       }
     }
   }
+  bool tight = false;  // something stands in the road here: nobody stops beside it, and who is behind it wants to be let out
+  if (!narrow.empty() && !l.link)
+    for (int k : {a.plan[0], l.left, l.right}) tight |= k >= 0 && narrowIn(k, a.s - 25) < 85;
+  if (tight && a.halt != H_NONE) a.halt = H_NONE, a.haltLane = -1, a.latT = 0;
   // lanes: past somebody slow, out of a stuck queue, or simply where there is more room
   if (!l.link && a.mindT <= 0 && a.halt == H_NONE && end > 15 && a.s > 6 && a.way <= 0 && (l.left >= 0 || l.right >= 0) && fabsf(a.lat - a.latT) < .5f) {
-    const bool stuck = a.foe >= 0 && (a.foe >= 1000 || ag[a.foe].halt != H_NONE);
+    const bool stuck = (a.foe >= 0 && (a.foe >= 1000 || ag[a.foe].halt != H_NONE)) || (tight && narrowIn(a.plan[0], a.s) < 70);
     float g = stuck || a.wait > 4 ? .12f : a.kind == VK_BUS ? 3.f : lerp(1.5f, .5f, a.rude);
     int x = r.chance(.5f) ? l.left : l.right, y = x == l.left ? l.right : l.left;
     if (a.kind == VK_BUS && !kerbLane(l)) x = melbourne() ? l.left : l.right, y = -1, g = -.6f;
@@ -134,8 +141,8 @@ inline void Traffic::ponder(int i, float dt) {
     }
   }
   if (!real) return;
-  const bool hot = a.foe >= 0 && !isWalker(a.foe) ? a.foe >= 1000 || ag[a.foe].halt != H_NONE : true,
-             him = his(a.foe);
+  const bool hot = a.foe >= 0 && !isWalker(a.foe) && !isFixed(a.foe) ? a.foe >= 1000 || ag[a.foe].halt != H_NONE : !isFixed(a.foe),
+             him = his(a.foe);  // hot: it does some good
   if (a.v < 1 && near < 130 && a.honk < -(him ? 1.6f : 11.f) * (1.5f - a.rude) && (him || gTime - hornAt > 1.2f || gTime < hornAt) &&
       ((a.wait > (him ? 1.f : 7.f - 3 * a.rude) && r.chance(him   ? .5f
                                                             : hot ? .10f
@@ -152,7 +159,8 @@ inline void Traffic::ponder(int i, float dt) {
   // no way round from here: back up a little, and so does the queue behind if it has to
   a.push -= dt;
   const bool front = a.push > 0, ring = a.wait > 5 && a.foe >= 0 && a.foe < 1000 && ag[a.foe].foe == i && a.gen > ag[a.foe].gen;
-  if (a.v < .05f && car && a.back_ <= 0 && (!l.link || fabsf(a.lat) < 2.5f) &&
+  const bool stands = isFixed(a.foe) || (front && !fixed.empty());  // it will never move by itself: bicycles make room too, and every bit counts
+  if (a.v < .05f && (car || stands) && a.back_ <= 0 && (!l.link || fabsf(a.lat) < 2.5f) &&
       ((a.wait > 3 && a.age - a.lastBack > 3 && std::min(a.cd[0], a.cd[2]) < swing(a) - 1 && a.foe >= 0 &&
         ((a.foe >= 1000 && !isTram(a.foe) && !(a.foe >= 2000 && a.foe - 2000 < NPC_ALL && life.npc[a.foe - 2000].sp > .3f)) || (a.foe < 1000 && ag[a.foe].halt == H_GOODS) ||
          ring)) ||
@@ -161,7 +169,7 @@ inline void Traffic::ponder(int i, float dt) {
     const float room = std::min(l.link || a.back[0] >= 0 ? 12 : a.s - 5, space(a, i, -1, &who)) - .6f,
                 need = front ? 3.f : swing(a) - std::min(a.cd[0], a.cd[2]);
     if (room < need && who >= 0 && who < 1000) ag[who].push = .8f;
-    if (room > std::min(need, 1.f)) a.back_ = std::min(need, room), a.lastBack = a.age, a.push = 0;
+    if (room > std::min(need, stands ? .3f : 1.f)) a.back_ = std::min(need, room), a.lastBack = a.age, a.push = 0;
   }
 }
 

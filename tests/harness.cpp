@@ -21,6 +21,7 @@
 //   harness hunted [seed] [seconds] [players]  the same, and all but one are wanted by the police
 //   harness levels [seed]                       level files: round trip, damaged ones, limits, undo
 //   harness build [seed]                        a level changes round a player, who rides on what is taken away
+//   harness placed [seed] [seconds] [empty]     cars and trams with a ramp and boxes in their way, or for comparison without
 //   harness host [port] [seconds] [guests]     runs a city for others, in real time: see tests/net.sh
 //   harness menu [port]                        every way through the page for playing with others
 //   harness chat [port]                        the line that players write to each other with, and its limits
@@ -1426,6 +1427,8 @@ int main(int c, char **v) {
     testLevels(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "build")
     testBuild(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "placed")
+    testPlaced(c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : 300, c > 4 && !strcmp(v[4], "empty"));
   else if (mode == "eyes")
     testEyes(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "share")

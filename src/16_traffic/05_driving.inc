@@ -83,7 +83,7 @@ inline Traffic::Hit Traffic::probe(const Agent &a, float lat, float margin) {
     const vec3 rt{-o.f.z, 0, o.f.x};
     for (int k = 0; k < n + (n > 1 ? 4 : 0); k++) {  // a box as a row of circles and its four corners
       const bool tip = k >= n;
-      const float r = tip ? .06f : o.hz, R = r + hw + (walks ? margin + .22f : margin);
+      const float r = tip ? .06f : o.hz, R = r + hw + (walks ? margin + .22f : isFixed(o.who) ? margin + .2f : margin);  // it does not give way at all
       vec3 c = walks    ? o.p + o.v * (k * .8f)
                : tip    ? o.p + o.f * ((k & 1 ? 1.f : -1.f) * (o.hx - r)) + rt * ((k - n < 2 ? 1.f : -1.f) * (o.hz - r))
                : n == 1 ? o.p
@@ -379,12 +379,14 @@ inline void Traffic::think(int i) {
                 right = left_ ? middle : kerb, left = left_ ? kerb : middle;
     float bestD = h.d + 5, bl = a.latT;
     const float wide = std::max(1.75f, sp.half.z + .9f);
-    for (float q : {.55f, -.55f, 1.05f, -1.05f, wide, -wide}) {
+    const bool stands = isFixed(h.who);  // for good: any way round it will do, and the other side of the road only if there is no second lane
+    for (float q : {.55f, -.55f, 1.05f, -1.05f, wide, -wide, 1.4f, -1.4f, 2.3f, -2.3f, 2.9f, -2.9f}) {
+      if (!stands && fabsf(q) != .55f && fabsf(q) != 1.05f && fabsf(q) != wide) continue;
       if (q > right || -q > left || (!two && a.wait < 1.2f && v > 1 && fabsf(q) > 1.3f)) continue;
       Hit e = probe(a, q, a.wait > 8 ? .08f : .16f);
       if (e.d > bestD + fabsf(q) * 2) bestD = e.d, bl = q, h = e;
     }
-    if (!rd.back.empty() && inner < 0 && a.wait > 6 && !l.link && end > 24 && l.phase >= 0) {
+    if (!rd.back.empty() && inner < 0 && !(stands && outer >= 0) && a.wait > 6 && !l.link && end > 24 && l.phase >= 0) {
       const float q = left_ ? 2 * mid_ : -2 * mid_;
       Hit e = probe(a, q, .2f);
       if (e.d > bestD + 14) bestD = e.d, bl = q, h = e;
@@ -397,7 +399,7 @@ inline void Traffic::think(int i) {
   // (in front of something that will not move, room enough to steer round it is kept)
   if (h.d < INF) {
     const bool person = isPerson(h.who);
-    const float s0 = h.who >= 1000 ? fabsf(h.v) < .3f && !two ? a.age - a.lastBack < 15 ? swing(a) : 5.2f : person ? 1.5f : 1.f : a.s0 * .6f;
+    const float s0 = h.who >= 1000 ? fabsf(h.v) < .3f && !two ? a.age - a.lastBack < 15 || isFixed(h.who) ? swing(a) : 5.2f : person ? 1.5f : 1.f : a.s0 * .6f;
     float f = follow(h.d, std::max(0.f, h.v), v, a.A, person ? .5f : head * .8f, s0);
     if (f < want) want = f;
     if (h.d < gap - .5f) {
@@ -456,6 +458,10 @@ inline void Traffic::move(int i, float dt) {
   a.slow = a.v < 1.5f ? a.slow + dt : std::max(0.f, a.slow - dt * (a.v > 5 ? 9 : 2));
   if (a.back_ > 0) {  // a few steps straight back, to get out from behind something
     const float go = std::min(a.back_, 1.3f * dt), k = a.s;
+    if (!fixed.empty() && blocked(a.p - a.dir * go, a.dir, sp.half.x, sp.half.z) && !blocked(a.p, a.dir, sp.half.x, sp.half.z)) {
+      a.back_ = a.v = a.acc = 0;
+      return;
+    }
     a.back_ -= go;
     a.v = a.acc = 0;
     a.F = a.F - a.dir * go;
@@ -479,6 +485,8 @@ inline void Traffic::move(int i, float dt) {
     a.lights = (a.lights & ~VL_BRAKE) | VL_REVERSE;
     return;
   }
+  static Agent old;
+  if (!fixed.empty()) old = a;
   const float d = a.want - a.acc;
   a.acc += clampf(d, -(a.want < -4 ? 90.f : 26.f) * dt, (a.v < .1f ? 9.f : 14.f) * dt);
   a.v = std::max(0.f, a.v + a.acc * dt);
@@ -539,9 +547,16 @@ inline void Traffic::move(int i, float dt) {
   const float h = std::max(.1f, len(flat(q))), r_ = wb / sqrtf(1 + (q.y / h) * (q.y / h));
   q = vec3{q.x / h * r_, q.y, q.z / h * r_};
   a.T = {a.F.x - q.x, a.T.y, a.F.z - q.z};
-  const vec3 was = a.dir;
+  const vec3 was = a.dir, from = a.p;
   a.dir = norm(q);
   a.p = a.T - a.dir * sp.axR;
+  if (!fixed.empty() && blocked(a.p, a.dir, sp.half.x, sp.half.z) && !blocked(from, was, sp.half.x, sp.half.z)) {
+    // a corner would touch: back a little instead
+    a = old;
+    a.v = a.acc = a.latV = 0;
+    if (a.age - a.lastBack > 3) a.back_ = 1.5f, a.lastBack = a.age;
+    return;
+  }
   const float turn = dt > 0 ? -cross(was, a.dir).y / dt : 0,
               aim = clampf(wrapPi(atan2f(t.z, t.x) + (a.v > .3f ? atan2f(a.latV, a.v) : 0) - atan2f(a.dir.z, a.dir.x)), -sp.steer, sp.steer);
   a.steer = damp(a.steer, a.v > .05f ? aim : a.steer, 14, dt);

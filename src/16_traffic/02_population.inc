@@ -101,6 +101,7 @@ inline bool Traffic::put(int id, float s, bool open) {
   if (slot_ < 0) return false;
   for (auto &c : cars.v)
     if (c.on && c.mode != VM_RAIL && hits(c.p, c.s().half.x, c.s().half.z)) return false;
+  if (blocked(p + d * 6.f, d, sp.half.x + 7, sp.half.z + .2f)) return false;  // with room to stop
   if (!open && D < SIGHT && seen(p, SIGHT)) return false;
   float go = l.spd * .75f;
   go = std::min(go, sqrtf(3.2f * std::max(0.f, l.len - s - 5)));
@@ -197,6 +198,7 @@ inline void Traffic::settle(const Seat &s) {
 }
 // The player has been moved: start again around the new place, with queues at the lights as if it had always been there.
 inline void Traffic::reset() {
+  if (gLevel.on) placed();
   for (auto &a : ag)
     if (a.on) {
       if (a.car >= 0 && a.car == gSeat->hero.veh)
@@ -308,6 +310,7 @@ inline void Traffic::refill() {
   if (!clean) return;
   const float w = a.wait * soon;
   jam += ((a.wait > 12) - jam) * .0015f;
+  if (!fixed.empty() && d > 25 && w > 20 && !seen(a.p)) return drop(a);  // things in the road make for tight corners that not everybody gets out of
   if (d > GONE || (d > (hunt > 1 ? 60 : 110) && ord.size() > all * 1.06f && !seen(a.p)) || (d > 120 && w > 10 && !seen(a.p)) ||
       (d > 60 && a.slow > 48 && !seen(a.p)) || (d > 90 && w > 22 && !seen(a.p)) || (d > 45 && w > 45 && !seen(a.p)) ||
       (d > 170 && gMap.lane[a.plan[0]].link == false && hi[a.plan[0]] - lo[a.plan[0]] > 3 + 26 * gMap.lane[a.plan[0]].len * .01f && !seen(a.p)))

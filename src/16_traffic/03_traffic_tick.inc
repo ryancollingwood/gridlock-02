@@ -70,6 +70,8 @@ inline void Traffic::obstacles() {
   }
   for (const Seat &s : seats())
     if (!s.hero.riding() && s.hero.mode != PM_SWIM) ob.push_back({s.hero.p, yawDir(s.hero.yaw), s.hero.v, .32f, .32f, WALKER + s.no(), -1});
+  for (const Thing &q : fixed)
+    if (!q.down) ob.push_back(q.o);
   std::fill(cell.begin(), cell.end(), -1);
   for (int i = 0; i < (int)ob.size(); i++) {
     int k = ((int)floorf(ob[i].p.x / 20) & 31) * 32 + ((int)floorf(ob[i].p.z / 20) & 31);
@@ -79,6 +81,7 @@ inline void Traffic::obstacles() {
 }
 inline void Traffic::step(float dt) {
   if (!ready) init();
+  if (gLevel.on || !fixed.empty()) placed();
   tick++;
   clock_ = gTime;
   actT -= dt;

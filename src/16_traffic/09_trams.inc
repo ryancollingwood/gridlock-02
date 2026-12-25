@@ -250,7 +250,7 @@ inline void Trams::step(float dt) {
       if (gap < 1.7f && q.v < .3f && vl < .3f) want = std::min(want, 0.f), q.v = 0;
     }
     if (q.v > top) want = std::min(want, -SLOW * .8f);
-    if (gap < 14 && (q.v > 1 || q.blocked > 2) && q.foe != -1 && !Traffic::isTram(q.foe) && q.bell < 0 && vl < 3) {
+    if (gap < 14 && (q.v > 1 || q.blocked > 2) && q.foe != -1 && !Traffic::isTram(q.foe) && !Traffic::isFixed(q.foe) && q.bell < 0 && vl < 3) {
       q.bell = q.blocked > 2 ? 5.f : 2.2f;
       noiseAt(SX_BELL, q.p + vec3{0, 2.5f, 0}, .75f, .52f);
       if (q.v > 2) gEvents.push(EV_HORN, q.p + q.f * (TRAM_L + 4), 1, -1, DR_CIVIL);

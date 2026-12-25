@@ -329,3 +329,131 @@ static void testBuild(int seed) {
   snd.stop();
   W.shut();
 }
+// ---- traffic round what a level has put on the road ----
+struct TrafficTest {  // a friend of Traffic
+  static const std::vector<Traffic::Thing> &things() { return traffic.fixed; }
+};
+static void testPlaced(int seed, float seconds, bool empty) {
+  if (!readyCity()) return;
+  Rng r(seed);
+  gLevel.on = true;
+  struct Spot {
+    const char *what;
+    Edit e;
+    vec3 at, along;
+    std::map<uint32_t, float> side;  // of the drivers near it: how far they still have to go
+    int passed = 0, late = 0;
+  };
+  std::vector<Spot> spots;
+  auto track = [&](vec3 p, float R) {
+    vec3 at;
+    for (auto &t : tramLines())
+      for (auto &q : t.run)
+        if (nearWay(q.p, p, R, at)) return true;
+    return false;
+  };
+  // A straight stretch with two lanes, taken by chance, and the nearest junction where no tram has to pass: one would wait there for good.
+  const vec3 home = gSeat->hero.p;
+  int lane = -1;
+  const Junction *j = nullptr;
+  for (int k = 0; k < 20000 && lane < 0; k++) {
+    const int i = r.i((int)gMap.lane.size());
+    const Lane &l = gMap.lane[i];
+    if (l.link || l.len < 70 || l.spd > 16 || (l.left < 0) == (l.right < 0) || len(flat(l.p[0] - home)) > 1200) continue;
+    if (len(l.p.back() - l.p[0]) < l.len - .5f || fabsf(l.p.back().y - l.p[0].y) > 4) continue;
+    if (track(gMap.at(i, l.len * .5f), 4)) continue;
+    j = nullptr;
+    for (const Junction &q : gMap.node)
+      if ((q.signal || melbourne()) && q.in.size() > 1 && !track(q.p, 4) && (!j || len(q.p - l.p.back()) < len(j->p - l.p.back()))) j = &q;
+    if (!j || len(j->p - l.p.back()) > 150) continue;
+    lane = i;
+  }
+  if (lane < 0) return check(false, "there is a street for it");
+  const Lane &l = gMap.lane[lane];
+  const vec3 d = norm(l.p.back() - l.p[0]), rt{-d.z, 0, d.x};
+  auto add = [&](const char *what, int piece, vec3 p, vec3 size) {
+    Edit e;
+    e.what = piece;
+    e.p = p;
+    e.yaw = atan2f(d.z, d.x);
+    e.size = size;
+    spots.push_back({what, e, p, d, {}, 0, 0});
+    if (empty) return;
+    const int id = workshop.set(e);
+    check(id, std::string(what) + " can be placed");
+  };
+  add("ramp in one lane", PC_KICKER, gMap.at(lane, l.len * .5f), {2.6f, 1, 1.8f});
+  add("box at the junction", PC_BLOCK, j->p, {1, 1, 1});
+  if (melbourne()) {
+    vec3 at;
+    float R = 2000;
+    const std::vector<vec3> *run = nullptr;
+    for (auto &t : tramLines())
+      for (auto &q : t.run)
+        if (nearWay(q.p, l.p[0], R, at)) R = len(flat(at - l.p[0])) + .01f, run = &q.p;
+    if (run && nearWay(*run, l.p[0], 2000, at)) {
+      size_t i = 30;  // not at a stop
+      for (size_t k = i; k + 30 < run->size(); k++)
+        if (len((*run)[k] - at) < len((*run)[i] - at)) i = k;
+      const vec3 f = norm(flat((*run)[i + 1] - (*run)[i]));
+      add("box beside the track", PC_BLOCK, (*run)[i] + vec3{f.z, 0, -f.x} * (TRAM_W + .8f), {1, 1, 1});
+    }
+    check(spots.size() == 3, "there is a track beside it");
+  }
+  const vec3 mid = gMap.at(lane, l.len * .7f);
+  vec3 stand = onLand(mid + rt * 12.f);
+  W.stream(stand, {0, 0, 0}, true);
+  stand = Player::freeNear(stand, stand.y + 2);
+  gSeat->player->toFoot(stand, 0);
+  int hits = 0, worst = 0;
+  std::map<int, float> way;
+  const int n = (int)(seconds * 60);
+  for (int f = 0; f < n; f++) {
+    if (len(gSeat->hero.p - stand) > 2) gSeat->player->toFoot(stand, 0);
+    gSeat->in = Input();
+    gSeat->in.mx = 2;  // he looks round, as people do
+    playOn(1);
+    if (f < 5) continue;
+    int now_ = 0;
+    auto touch = [&](const char *who, vec3 p, vec3 q, float hx, float hz) {
+      if (!empty)
+        for (const Edit &e : gLevel.list) {
+          const Edit::Box b = e.box();
+          if (fabsf(b.p.y - p.y) < 3 && boxesMeet(p, q, hx, hz, b.p, yawDir(e.yaw), b.hx, b.hz)) {
+            now_++;
+            const vec3 o = p - b.p, g = yawDir(e.yaw);
+            if (hits++ < 5) printf("%.1f s: %s in %s, %.2f %.2f\n", f / 60.f, who, PIECES[e.what].key, dot(o, g), cross(g, o).y);
+          }
+        }
+    };
+    for (const Traffic::Agent &a : traffic.ag) {
+      if (!a.on || a.st != Traffic::T_DRIVE) continue;
+      touch(VEH[a.kind].name, a.p, a.dir, VEH[a.kind].half.x - .05f, VEH[a.kind].half.z - .05f);
+      for (Spot &s : spots) {
+        const vec3 e = a.p - s.at;
+        const float x = dot(e, a.dir);
+        if (len(flat(e)) > 14 || fabsf(dot(e, vec3{-a.dir.z, 0, a.dir.x})) > 5 || fabsf(e.y) > 3) continue;
+        float &was = s.side.emplace(a.gen, x).first->second;
+        if (was < 0 && x >= 0) s.passed++, s.late += f > n / 2;
+        was = x;
+      }
+    }
+    for (size_t i = 0; i < trams.t.size(); i++) {
+      touch("a tram", trams.t[i].p, trams.t[i].f, TRAM_L - .05f, TRAM_W - .02f);
+      way[(int)i] += trams.t[i].v / 60;
+    }
+    worst = std::max(worst, now_);
+  }
+  for (Spot &s : spots) {
+    printf("%s: %d passed in %.0f s, %d of them in the second half\n", s.what, s.passed, seconds, s.late);
+    if (!empty && s.what[4] != 'b') check(s.passed > seconds / 40 && s.late > 0, fmt("cars get past the %s", s.what));
+  }
+  float least = 1e9f;
+  for (auto &w : way) least = std::min(least, w.second);
+  if (!way.empty()) printf("the tram that got least far: %.0f m\n", least);
+  if (!way.empty() && !empty) check(least > seconds, "no tram is held up by what stands beside the track");
+  check(empty || !TrafficTest::things().empty(), "drivers know of the things");
+  check(!hits, fmt("no car or tram drives into anything (%d ticks, %d at once)", hits, worst));
+  snd.stop();
+  W.shut();
+}

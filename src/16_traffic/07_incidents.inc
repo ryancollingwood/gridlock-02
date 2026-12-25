@@ -195,6 +195,7 @@ inline bool Traffic::rejoin(Agent &a) {
   eval(l, s, p, d);
   const float side = dot(F - p, vec3{-d.z, 0, d.x});
   if (dot(d, f) < .62f || fabsf(side) > 4.2f || fabsf(F.y - p.y) > .35f || s < .5f || s > gMap.lane[l].len - .5f) return false;
+  if (blocked(c.p, f, sp.half.x, sp.half.z)) return false;
   a.plan[0] = l;
   a.back[0] = a.back[1] = -1;
   a.s = s;

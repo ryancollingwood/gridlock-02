@@ -6,12 +6,13 @@
 struct Traffic {
   static const int AG = 980,
                    FAR_N = 30 * 29;  // agents, fewer than 1000 because of Ob::who; far records kept, 30 a second for as long as a replay can reach back
-  static const int WALKER = 3000, TRAM = 4000;  // from here on `who` of an Ob is a tram
+  static const int WALKER = 3000, TRAM = 4000, FIXED = 5000;  // where the numbers of Ob::who begin
   // What the number in Ob::who, Hit::who and Agent::foe stands for.
   static bool isCar(int who) { return who >= 1000 && who < 2000; }          // in `cars`, on nobody's rails
   static bool isPerson(int who) { return who >= 2000 && who < TRAM; }       // passers-by and players on foot
   static bool isWalker(int who) { return who >= WALKER && who < TRAM; }     // players on foot
-  static bool isTram(int who) { return who >= TRAM; }
+  static bool isTram(int who) { return who >= TRAM && who < FIXED; }
+  static bool isFixed(int who) { return who >= FIXED; }                     // what a level has put there
   static int agents() { return slotsFor(560, 60, AG); }  // so many of them are in use
   static int keep() { return 14 + 2 * (gTaken - 1); }  // slots of `cars` left to others
   static constexpr float SIGHT = 300, GONE = 330, INF = 1e9f;
@@ -54,7 +55,8 @@ struct Traffic {
     vec3 p, f, v;
     float hx, hz;
     int who, next;
-  };  // something solid on or near the road, as a box. who: agent index, 1000 + slot in cars, 2000 + pedestrian, WALKER + seat a player on foot, TRAM + tram
+  };  // something solid on or near the road, as a box. who: agent index, 1000 + slot in cars, 2000 + pedestrian, WALKER + seat a player on foot, TRAM + tram,
+      // FIXED + number of an edit
   struct Geo {
     bool line = true, level = true;
     vec3 d;
@@ -112,6 +114,22 @@ struct Traffic {
   std::vector<int> ord, near_;
   std::vector<int> lo, hi, touched;  // ord: agents by lane and distance; lo..hi: the part of it on each lane
   std::vector<Ob> ob;
+  // What a level has put on or beside the lanes and tracks, cut into pieces that a driver can judge. down: it has been knocked over.
+  struct Thing {
+    Ob o;
+    vec3 at;
+    int prop;  // PropKind, or -1
+    bool down;
+  };
+  std::vector<Thing> fixed;
+  struct Narrow {
+    int lane;
+    float s0, s1;
+  };
+  std::vector<Narrow> narrow;  // stretches of lanes where a car does not get past without leaving the lane
+  std::vector<char> barred;  // for each parking space: something stands in it
+  int fixedAt = 0, cityAt = -1;
+  size_t goneAt = 0;
   std::vector<int> cell;
   std::vector<std::vector<FarS>> rec;
   std::vector<float> recT;
@@ -177,6 +195,9 @@ struct Traffic {
   void along(const Agent &a, float ds, vec3 &p, vec3 &d) const;
   void sort();
   void obstacles();
+  void placed();
+  float narrowIn(int lane, float s) const;
+  bool blocked(vec3 p, vec3 f, float hx, float hz) const;
   void refill();
   float density(int lane) const;
   int kindFor(int lane);
