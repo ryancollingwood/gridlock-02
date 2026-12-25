@@ -30,15 +30,13 @@ static const float TRAM_L = 7, TRAM_W = 1.3f;  // half the length and width of a
 static const std::vector<TramLine> &tramLines() {
   static const std::vector<TramLine> all = [] {
     std::vector<TramLine> o;
-    if (!cellLand()) return o;
-    static const std::vector<const char *> NAME[] = {{"SWANSTON ST", "PRINCES BRIDGE", "ST KILDA RD"}, {"BOURKE ST"}, {"COLLINS ST"}, {"FLINDERS ST"}};
     const auto &road = melRoads();
-    for (auto &names : NAME) {
+    for (const TramWay &names : cityDef().tram) {
       TramLine t;
       std::vector<vec3> way;
       std::vector<std::pair<int, float>> nodes;  // with their distance from the start
       float L = 0;
-      for (const char *name : names)
+      for (const char *name : names.road)
         for (auto &r : road) {
           if (!r.tram || strcmp(r.name, name)) continue;
           if (nodes.empty())

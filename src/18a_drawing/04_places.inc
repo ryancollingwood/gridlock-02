@@ -325,7 +325,7 @@ struct PlacesArt {
   }
   void draw(MB &b, const Snap &s, const View &v) {
     auto near_ = [&](vec3 p, float d) { return len2(p - v.eye) < d * d; };
-    for (int i = 0; i < SPRAY_N; i++)
+    for (int i = 0; i < SPRAY.n(); i++)
       if (near_(SPRAY[i].p, 260)) {
         mat4 X = mAt(SPRAY[i].p, SPRAY[i].yaw);
         R.inst(&booth, X);
@@ -338,8 +338,8 @@ struct PlacesArt {
       if (near_(q.p, 160)) {
         R.inst(&stall, mAt(q.p, q.yaw - PI / 2));
       }
-    if (!melbourne() && near_(WANTED.p, 160)) R.inst(&board, mAt(WANTED.p, WANTED.yaw));
-    if (!melbourne() && near_(MOTORS.p, 90)) R.inst(&easel, mAt(MOTORS.p + vec3{0, 0, -1.3f}, MOTORS.yaw));
+    if (cityDef().jobs && near_(WANTED.p, 160)) R.inst(&board, mAt(WANTED.p, WANTED.yaw));
+    if (cityDef().jobs && near_(MOTORS.p, 90)) R.inst(&easel, mAt(MOTORS.p + vec3{0, 0, -1.3f}, MOTORS.yaw));
     for (auto &q : RAMPS)
       if (near_(q.p, 420)) R.inst(&ramp, mAt(q.p, q.yaw));
     clearBeacons();

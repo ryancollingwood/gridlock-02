@@ -29,7 +29,7 @@ struct SaveData {
   template <class V>
   void each(V &v) {
     v.set("jobs", jobs, DEF_N);
-    if (melbourne()) {
+    if (cityDef().quests) {
       v.row("quests", quests, QUEST_N, 0, 9999);
       v.num("quest_seed", seed, 1, 999999);
     }
@@ -208,9 +208,9 @@ struct Saves {
   // Every city has a game of its own, and so has every level: what somebody finds or earns in one stays there.
   static std::string file() { return gLevel.on ? fmt("levels/%016llx.save.txt", (unsigned long long)gLevel.id) : normal(); }
   static std::string damaged() {
-    return gLevel.on ? fmt("levels/%016llx.save.bad.txt", (unsigned long long)gLevel.id) : melbourne() ? "melbourne.bad.txt" : "save.bad.txt";
+    return gLevel.on ? fmt("levels/%016llx.save.bad.txt", (unsigned long long)gLevel.id) : cityDef().save + std::string(".bad.txt");
   }
-  static std::string normal() { return melbourne() ? "melbourne.txt" : "save.txt"; }
+  static std::string normal() { return cityDef().save + std::string(".txt"); }
   static std::string folder() { return disk::games(); }
   static std::string text(SaveData d) {
     SaveOut o;
@@ -411,7 +411,7 @@ struct Saves {
     }
     int m = 0;
     while (m < DEF_N && d.jobs >> m & 1) m++;
-    if (melbourne())
+    if (cityDef().quests)
       return fmt("%d of %d quests,  %d of %d tapes,  $", (int)(QUEST_N - std::count(d.quests, d.quests + QUEST_N, 0)), (int)QUEST_N, __builtin_popcountll(d.tapes), TAPES.n()) + commas(d.cash) +
              (s < 3600 ? fmt(",  %d min", std::max(1, s / 60)) : fmt(",  %d h %d min", s / 3600, s / 60 % 60));
     return (m == DEF_N ? std::string("All jobs done") : fmt("Job %d of %d: ", n + 1, DEF_N) + DEF[m].name) + ",  $" + commas(d.cash) +

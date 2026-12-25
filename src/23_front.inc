@@ -105,40 +105,22 @@ struct Front {
   }  // x and y as shares of the picture
 
   // ---- a flight over the city ----
-  struct Leg {
-    vec3 e0, e1, a0, a1;
-    float fov, hour, len;
-  };
   int leg = -1;
   float legT = 0;
   vec3 focus = homePoint();
-  static const std::vector<Leg> &legs() {
-    static const std::vector<Leg> L = {
-        {{-812, 21, 420}, {-742, 33, -150}, {-330, 74, 90}, {-140, 92, -420}, .92f, 18.75f, 13},  // up the Hudson, past the ship and the piers
-        {{bwayX(330) + 6, 9, 372}, {bwayX(60), 26, 96}, {bwayX(60) - 2, 32, 60}, {bwayX(-160) - 8, 34, -170}, 1.05f, 21.3f, 12},  // Times Square after dark
-        {{-452, 60, -694}, {-905, 80, -728}, {-900, 58, -775}, {-1500, 72, -772}, .95f, 18.95f, 13},                              // the bridge, into the sunset
-        {{505, 74, -1290}, {600, 112, -960}, {620, 66, -700}, {700, 84, 100}, .90f, 18.4f, 12},  // the park and the wall of towers behind it
-        {{1120, 34, 384}, {700, 11, 381}, {500, 26, 380}, {-300, 34, 376}, .82f, 18.9f, 12}};    // 42nd Street, straight into the sun
-    static const std::vector<Leg> M = {
-        {{-420, 16, 392}, {-140, 24, 424}, {-120, 12, 414}, {40, 9, 440}, .92f, 18.6f, 13},     // up the Yarra to Princes Bridge
-        {{3, 21, -440}, {3, 26, -170}, {0, 16, -200}, {0, 13, 60}, 1.0f, 21.3f, 12},            // Swanston Street after dark
-        {{150, 52, 480}, {60, 40, 440}, {10, 14, 290}, {-20, 14, 250}, .95f, 17.6f, 13},        // the square and the station
-        {{-330, 74, 720}, {-60, 96, 620}, {-60, 14, 440}, {10, 20, 120}, .90f, 18.9f, 13}};     // over Southbank to the city
-    return melbourne() ? M : L;
-  }
   // Called once per frame on the title. Cuts happen in the dark, where a moment's wait for the new surroundings does not show.
   View fly(float dt) {
-    const auto &L = legs();
+    const auto &L = cityDef().flight;
     legT += dt;
     if (leg < 0 || legT >= L[leg].len) {
-      leg = (leg + 1) % (int)L.size();
+      leg = (leg + 1) % L.n();
       legT = 0;
-      const Leg &l = L[leg];
+      const Flight &l = L[leg];
       focus = {(l.e0.x + l.a0.x) * .5f, 0, (l.e0.z + l.a0.z) * .5f};
       gEnv.hour = l.hour;
       W.stream(focus, {0, 0, 0}, true);
     }
-    const Leg &l = L[leg];
+    const Flight &l = L[leg];
     float u = legT / l.len, w = u + .06f * sinf(u * TAU);
     View v;
     v.eye = lerp(l.e0, l.e1, w);
@@ -221,7 +203,7 @@ struct Front {
   };
   std::vector<Spot> spots;  // spots: what the mouse can hit, as drawn last
   std::vector<std::pair<const char *, int>> items() const {
-    const char *const TO = melbourne() ? "FLY TO NEW YORK" : "FLY TO MELBOURNE";
+    const char *const TO = gCity == NEW_YORK ? "FLY TO MELBOURNE" : "FLY TO NEW YORK";
     if (!title)
       return {{"RESUME", 0},   {"MAP", 1},   {"MULTIPLAYER", 9}, {"LEVELS", 11},
               {"CONTROLS", 2}, {"STATS", 3}, {"OPTIONS", 4},
@@ -266,12 +248,12 @@ struct Front {
       if (gLevel.on) r.push_back({R_MAY, 0, "In this level the others may", MAY[building.may]});
       return r;
     }
-    std::vector<Row_> r = {{R_NAME, 0, "Your name", name}, {R_OPEN, 0, melbourne() ? "Open your Melbourne to others" : "Open your New York to others", "HOST"}};
+    std::vector<Row_> r = {{R_NAME, 0, "Your name", name}, {R_OPEN, 0, fmt("Open your %s to others", cityDef().name), "HOST"}};
     if (!title) return r;
     for (int i = 0; i < (int)finder.found.size(); i++) {
       const FoundS &f = finder.found[(size_t)i].f;
       const bool full = f.players >= f.most, old = f.version != NET_VERSION;
-      const char *const city = f.city == (int)MELBOURNE ? "Melbourne" : "New York";
+      const char *const city = cityName(f.city);
       r.push_back({R_GAME, i, f.name + fmt("'s %s,  %d of %d players", f.level.empty() ? city : f.level.c_str(), f.players, f.most), old ? "OTHER VERSION" : full ? "FULL" : "JOIN"});
     }
     r.push_back({R_ADDR, 0, "Or join by address", address});
@@ -311,11 +293,11 @@ struct Front {
     std::vector<Row_> r;
     if (gLevel.on) r = {{L_NAME, 0, "The name of this level", gLevel.name}, {L_BUILD, 0, "Build here (Y or 0 in the street)", "BUILD"}, {L_LEAVE, 0, "Back to the city as it was", "LEAVE"}};
     r.push_back({L_FRESH, 0, "The name of a new one", fresh});
-    r.push_back({L_NEW, 0, melbourne() ? "Begin it in Melbourne" : "Begin it in New York", "BEGIN"});
+    r.push_back({L_NEW, 0, fmt("Begin it in %s", cityDef().name), "BEGIN"});
     for (int i = 0; i < (int)levels.size(); i++) {
       const LevelFiles::Entry &e = levels[(size_t)i];
       const bool here = gLevel.on && e.path == levelFiles.path;
-      r.push_back({L_FILE, i, e.name + (e.why.empty() ? fmt(",  %s,  %d things", e.city ? "Melbourne" : "New York", e.size) : ""),
+      r.push_back({L_FILE, i, e.name + (e.why.empty() ? fmt(",  %s,  %d things", cityName(e.city), e.size) : ""),
                    !e.why.empty() ? "DAMAGED" : here && !built() ? "YOU ARE HERE" : "PLAY"});
     }
     return r;
@@ -825,7 +807,7 @@ struct Front {
           ink.text(FN_BODY, 21, 70, 152 + z * .60f + 42, C(Ink::CAB), notice, -1, Hud::ol(2));
         else
           ink.text(FN_CAPS, 19, 70, 152 + z * .60f + 42, C(Ink::PAPER, smooth(.9f, 1.3f, t)),
-                   melbourne() ? "MARVELLOUS MELBOURNE.  KEEP LEFT, MATE." : "MIDTOWN MANHATTAN.  ANY SET OF WHEELS.", -1, f);
+                   cityDef().slogan, -1, f);
       } else
         logo(66, 104, z * .72f, 9);
       column(74, page == HOME ? 336 : 300, 1);
@@ -1117,7 +1099,7 @@ void Saves::options() const {
 }
 void Saves::anew() {
   if (front.startHour == held.hour) front.startHour = SaveData().hour;
-  if (melbourne()) missions.seed = 1 + arc4random_uniform(999999);  // another game, other errands
+  if (cityDef().quests) missions.seed = 1 + arc4random_uniform(999999);  // another game, other errands
   start(false);
 }
 std::array<long, 10> Saves::marks() const {

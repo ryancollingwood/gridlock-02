@@ -48,7 +48,7 @@ struct Game {
     show(.95f);
     snd.prepare();
     gSeat->player->well = homePoint();
-    gSeat->sk8->respawn(homePoint(), melbourne() ? -PI / 2 : 0);
+    gSeat->sk8->respawn(homePoint(), cityDef().homeYaw);
     gSeat->sk8->fade = 1;
     gSeat->sk8->animate();
     for (int i = 0; i < 4; i++) tick(false);
@@ -1099,7 +1099,7 @@ int main(int n, char **arg) {
   Desk::Pool pool;
   window.run();
   if (front.travel) {
-    const std::string to = (front.toCity < 0 ? !melbourne() : front.toCity == (int)MELBOURNE) ? "melbourne" : "newyork";
+    const std::string to = (front.toCity < 0 ? gCity == NEW_YORK : front.toCity == (int)MELBOURNE) ? "melbourne" : "newyork";
     if (front.toCity < 0) Saves::write(Saves::folder(), "city.txt", to + "\n");
     std::vector<std::string> args = {"--city", to};
     if (!front.toLevel.empty())

@@ -415,7 +415,7 @@ static vec3 terrainN(float x, float z) {
 // The land or, in Melbourne, the bridge deck: whichever something at height y rests on.
 static inline float floorY(float x, float z, float y) { return cellLand() ? melLand().floor(x, z, y + 1) : terrainY(x, z); }
 // Where a new game begins.
-static inline vec3 homePoint() { return melbourne() ? vec3{21.5f, 9.4f, 316} : vec3{-33, 0, -1}; }
+static inline vec3 homePoint() { return cityDef().home; }
 static inline float waterY(float x, float z) {
   if (cellLand()) return melLand().water(x, z);
   return inRiver(x) ? WATER_Y : len(vec2{x, z} - POND) < POND_R + 6 && inPark(x, z) ? POND_Y : -1e9f;
@@ -448,26 +448,19 @@ enum Special {
   BK_HELMSLEY
 };
 enum District { DS_HELLS, DS_THEATER, DS_GARMENT, DS_MIDTOWN, DS_EAST, DS_TURTLE, DS_UPPER, DS_PIERS, DS_PARK, DS_JERSEY, DS_BRIDGE, DS_RIVER };
-static const char *DS_NAME[] = {"HELL'S KITCHEN", "THEATER DISTRICT", "GARMENT DISTRICT",     "MIDTOWN",       "MIDTOWN EAST", "TURTLE BAY", "UPPER SIDE",
-                                "HUDSON PIERS",   "CENTRAL PARK",     "PALISADE HEIGHTS, NJ", "HUDSON BRIDGE", "HUDSON RIVER"};
-// Melbourne uses the same list, each entry for the part of town whose bustle and traffic are most like it.
-static const char *MEL_DS_NAME[] = {"FEDERATION SQUARE", "BOURKE STREET", "CHINATOWN",      "COLLINS STREET", "FLINDERS STREET", "SOUTHBANK",
-                                    "ARTS PRECINCT",     "SOUTHGATE",     "DOMAIN GARDENS", "MELBOURNE",      "PRINCES BRIDGE",  "YARRA RIVER"};
-static inline const char *districtName(int d) { return melbourne() ? MEL_DS_NAME[d] : DS_NAME[d]; }
-static int melDistrictAt(vec3 p) {
+static inline const char *districtName(int d) { return cityDef().district[d]; }
+static int zoneAt(vec3 p) {  // the same on a map made of cells
   const MelLand &l = melLand();
-  if (p.z < -290) return DS_GARMENT;
-  if (p.z < -116) return DS_THEATER;
-  if (p.z < 117) return DS_MIDTOWN;
-  if (p.z < 254) return DS_EAST;
-  const float d = l.deck(p.x, p.z);
-  if (d > -100 && p.y > d - 1 && p.z < 520) return DS_BRIDGE;
-  if (p.y < 0 && l.water(p.x, p.z) > -100) return DS_RIVER;
-  if (p.x > 14 && p.z < 420) return DS_HELLS;
-  if (p.x < -14 && p.z < 420) return DS_PIERS;
-  if (p.x > 24) return DS_PARK;
-  if (p.x > -150) return DS_UPPER;
-  return p.x > -480 && p.z < 575 ? DS_PIERS : DS_TURTLE;
+  for (const Zone &q : cityDef().zone) {
+    if (!q.in.has(p.x, p.z)) continue;
+    if (q.where == Zone::WATER && !(p.y < 0 && l.water(p.x, p.z) > -100)) continue;
+    if (q.where == Zone::DECK) {
+      const float d = l.deck(p.x, p.z);
+      if (!(d > -100 && p.y > d - 1)) continue;
+    }
+    return q.kind;
+  }
+  return DS_TURTLE;
 }
 typedef std::vector<vec2> Poly;  // convex, counter-clockwise seen from above with x right and z down the page (interior on the left of each edge in x,-z)
 struct Block {
@@ -531,7 +524,7 @@ static int specialAt(int i, int n) {
   return BK_CITY;
 }
 static int districtAt(vec3 p) {
-  if (melbourne()) return melDistrictAt(p);
+  if (cellLand()) return zoneAt(p);
   if (p.x < NJ_SHORE || onFill(p.x, p.z)) return DS_JERSEY;
   if (fabsf(p.z - BR_Z) < 16 && p.x < BR_X0 && p.y > 4) return DS_BRIDGE;
   if (p.x < SHORE_W || p.x > SHORE_E) return p.x < SHORE_W && p.y > -1 ? DS_PIERS : DS_RIVER;

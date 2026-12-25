@@ -146,7 +146,8 @@
         solidBox({bp.x - bx, y, bp.y - bz}, {bp.x + bx, y + bh, bp.y + bz}, SF_BRICK);
       }
     }
-    bool tank = !melbourne() && l.mat != M_CURTAIN && l.use != US_GARAGE && l.use != US_SHED && l.floors >= 4 && r.chance(l.floors > 7 ? .8f : .42f);
+    bool tank = cityDef().look == LOOK_NEW_YORK && l.mat != M_CURTAIN && l.use != US_GARAGE && l.use != US_SHED && l.floors >= 4 &&
+                r.chance(l.floors > 7 ? .8f : .42f);
     if (tank) {
       float s = l.floors > 12 ? 1.25f : 1.f;
       vec3 p = high ? vec3{bp.x + bx * .3f, y + bh, bp.y} : vec3{lerp(lo.x, hi.x, r.chance(.5f) ? .27f : .73f), y, lerp(lo.y, hi.y, r.r(.3f, .7f))};
@@ -280,7 +281,7 @@
             y0 += l.F;
           }
           if (y0 < t.y1 - .1f) windows(m, l, small ? w * 3.2f / (w / std::max(1.f, roundf(w / 2.1f))) : w, 0, w, y0, t.y1);
-          if (!melbourne() && l.use == US_TENEMENT && l.floors >= 3 && w > 5 && (l.seed % 5)) {
+          if (cityDef().look == LOOK_NEW_YORK && l.use == US_TENEMENT && l.floors >= 3 && w > 5 && (l.seed % 5)) {
             float ew = std::min(w * .55f, 4.2f);
             escapeLite(m, (w - ew) * .5f, ew, l.G, l.floors, l.F, l.seed);
           }
@@ -297,7 +298,7 @@
         }
         windows(m, l, w, 0, w, t.y0, t.y1);
         if (!farView && f == FC_REAR && small && ground0) {
-          if (!melbourne() && l.seed & 1) escapeLite(m, w * .25f, std::min(3.f, w * .5f), l.G, l.floors, l.F, l.seed + 9);
+          if (cityDef().look == LOOK_NEW_YORK && l.seed & 1) escapeLite(m, w * .25f, std::min(3.f, w * .5f), l.G, l.floors, l.F, l.seed + 9);
           downpipe(m, .3f, 0, t.y1);
         }
       }

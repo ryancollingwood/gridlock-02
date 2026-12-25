@@ -651,7 +651,7 @@ struct Ears {
             cold;
     o.crowd = (o.crowd + FOLK[ds] * (1 - .30f * night) * (1 - .8f * late) * (1 - .8f * gEnv.rain)) * cold;
     const bool mel = cellLand();
-    const float north = mel ? smooth(10, 60, p.x) * smooth(480, 520, p.z)
+    const float north = mel ? smooth(cityDef().garden.x, cityDef().garden.x + 50, p.x) * smooth(cityDef().garden.y, cityDef().garden.y + 40, p.z)
                             : smooth(PARK_Z1 + 30, PARK_Z1 - 60, p.z) * smooth(PARK_X0 - 30, PARK_X0 + 40, p.x) * smooth(PARK_X1 + 30, PARK_X1 - 40, p.x),
                 jersey = ds == DS_JERSEY ? smooth(NJ_SHORE, NJ_TOP - 80, p.x) : 0,
                 dw = mel ? yarra(p) : std::min(std::min(fabsf(p.x - SHORE_W), fabsf(p.x - SHORE_E)), fabsf(p.x - NJ_SHORE)),

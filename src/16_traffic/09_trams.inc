@@ -2,8 +2,8 @@
 inline void Trams::init() {
   ready = true;
   t.clear();
-  if (!cellLand()) return;
   const auto &all = tramLines();
+  if (all.empty()) return;
   for (int l = 0; l < (int)all.size(); l++) {
     const int n = l ? 2 : 4;
     for (int i = 0; i < n; i++) {  // evenly spread over both ways

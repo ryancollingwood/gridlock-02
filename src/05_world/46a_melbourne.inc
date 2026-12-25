@@ -950,8 +950,9 @@
     MB m = mb();
     const float X0 = (float)MEL_X0, X1 = X0 + l.GX, Z0 = (float)MEL_Z0, Z1 = Z0 + l.GZ, R = 2600;
     m.st = S(0x4a4a34, M_RIVER, .05f, 0, .12f);  // the Yarra is brown
+    const Area &river = cityDef().river;
     for (int i = 0; i < 44; i++)
-      for (float z = 180; z < 560; z += 38) {
+      for (float z = river.z0; z < river.z1; z += 38) {
         const float w = (X1 - X0 + 2 * R) / 44, x = X0 - R + i * w;
         m.quad({x, WATER_Y, z + 38}, {x + w, WATER_Y, z + 38}, {x + w, WATER_Y, z}, {x, WATER_Y, z});
       }

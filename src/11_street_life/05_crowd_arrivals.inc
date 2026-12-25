@@ -15,7 +15,7 @@
     return w * (1 + .22f * rush * (1 - sat(n)));
   }
   static float melBustle(vec3 p, float h) {
-    const float mall = fabsf(p.x) < 60 ? 1.25f : 1.f;  // Swanston Street is where everybody goes
+    const float mall = fabsf(p.x) < cityDef().mall ? 1.25f : 1.f;
     switch (districtAt(p)) {
       case DS_THEATER:
       case DS_HELLS:

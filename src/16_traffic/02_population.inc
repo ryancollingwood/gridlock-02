@@ -34,7 +34,7 @@ inline int Traffic::kindFor(int id) {
   float w[VK_N], sum = 0;
   for (int k = 0; k < VK_N; k++) w[k] = t[k];
   if (kerbLane(l) && (q.kind == RK_AVENUE || q.hw > 8) && !fast && ds != DS_JERSEY) w[VK_BUS] = night ? 3 : 11;
-  if (melbourne()) w[VK_CAB] *= .3f;
+  w[VK_CAB] *= cityDef().cabs;
   if (night) {
     w[VK_CAB] *= 1.4f;
     w[VK_BMX] = 0;

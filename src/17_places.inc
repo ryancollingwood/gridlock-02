@@ -39,7 +39,7 @@ struct Pick {
   float away = 0;  // how long it stays away; 0: as usual for its kind
   long sum = 0;    // what cash is worth
 };  // price 0: free, comes back after a while. p.y: highest ground
-// Two lists of places, one for each city; the one of the city he is in is used like an array.
+// Two lists of things to find, one for each city of the program; the one of the city he is in is used like an array. Another map has only what a level adds.
 template <class T>
 struct Both {
   const T *a;
@@ -48,10 +48,19 @@ struct Both {
   int nb;
   template <int N, int M>
   constexpr Both(const T (&x)[N], const T (&y)[M]) : a(x), na(N), b(y), nb(M) {}
-  const T *begin() const { return melbourne() ? b : a; }
+  const T *begin() const { return gCity == MELBOURNE ? b : a; }
   const T *end() const { return begin() + n(); }
-  int n() const { return melbourne() ? nb : na; }
+  int n() const { return gCity == MELBOURNE ? nb : gCity == NEW_YORK ? na : 0; }
   const T &operator[](int i) const { return begin()[i]; }
+};
+// A table of the city he is in, used the same way.
+template <class T>
+struct Here {
+  Table<T> CityDef::*of;
+  const T *begin() const { return (cityDef().*of).begin(); }
+  const T *end() const { return (cityDef().*of).end(); }
+  int n() const { return (cityDef().*of).n(); }
+  const T &operator[](int i) const { return (cityDef().*of)[i]; }
 };
 // ---- where everything is ----
 // y is always the highest ground a thing may stand on: it is put down on whatever lies below that. `placescheck` walks to every one of these.
@@ -125,24 +134,9 @@ static const Pick PICKS_MEL[] = {
 };
 static const Both<Pick> PICKS(PICKS_NY, PICKS_MEL);
 
-struct Booth {
-  const char *name;
-  vec3 p;
-  float yaw;
-};  // yaw: the way its front looks
-static const Booth SPRAY_NY[] = {{"NO QUESTIONS AUTO PAINT", {-298.6f, CURB, -52}, 0},
-                              {"NO QUESTIONS, SOUTH", {312, CURB, 649.5f}, PI / 2},
-                              {"NO QUESTIONS, NEW JERSEY", {-1724.4f, NJ_Y, 177}, 0}};
-static const Booth SPRAY_MEL[] = {{"NO WORRIES PANEL & PAINT", {20.5f, 8.44f, 47.5f}, PI},
-                                  {"NO WORRIES, SOUTHBANK", {-222.5f, 2.5f, 605.5f}, PI / 2},
-                                  {"NO WORRIES, FLINDERS ST", {236.5f, 10.09f, 251.5f}, -PI / 2}};
-static const Both<Booth> SPRAY(SPRAY_NY, SPRAY_MEL);
-static const int SPRAY_N = 3;
-static const Booth STALL_NY[] = {{"SAL'S SURPLUS", {-78.6f, CURB, 41.6f}, 0}};
-static const Booth STALL_MEL[] = {{"BAZ'S DISPOSALS", {32.5f, 7.09f, 83.5f}, PI}};
-static const Both<Booth> STALL(STALL_NY, STALL_MEL);
-static const Booth SAFE_NY[] = {{"HOME", {54.6f, 1, -11.2f}, PI / 2}}, SAFE_MEL[] = {{"HOME", {52.5f, 8.8f, 253.5f}, -PI / 2}};
-static const Booth &safeHouse() { return melbourne() ? *SAFE_MEL : *SAFE_NY; }
+static const Here<Booth> SPRAY{&CityDef::paint}, STALL{&CityDef::stall};
+static const int SPRAY_N = 3;  // the most that a city may have: messages have room for so many shutters
+static const Booth &safeHouse() { return cityDef().flat[0]; }
 static const Booth WANTED{"ADOPTION LIST", {-1221, NJ_LOW, 604}, 0}, MOTORS{"MURRAY'S MOTORS", {-77, 1, 31.5f}, PI};
 
 // Sixty tapes of the skate video Mina shot all summer.
@@ -464,7 +458,7 @@ struct Places {
       wall({0, 3.5f, 0}, {4.6f, .10f, 3});
     }
     for (auto &s : STALL) solid(s.p + vec3{0, .45f, 0}, {1.5f, .45f, .4f}, s.yaw - PI / 2);
-    if (!melbourne()) solid(WANTED.p + vec3{0, 1.1f, 0}, {.08f, 1.1f, .9f}, WANTED.yaw);
+    if (cityDef().jobs) solid(WANTED.p + vec3{0, 1.1f, 0}, {.08f, 1.1f, .9f}, WANTED.yaw);
     for (auto &q : RAMPS) solid(q.p, RAMP_SIZE, q.yaw, true);
   }
   // ---- money, and what it says about it ----
@@ -567,7 +561,7 @@ struct Places {
                {"GETAWAY GRAY", 0x8a9096},  {"PURPLE TESTIMONY", 0x7a4ab8}, {"HEARING ORANGE", 0xe8641a}, {"BACHELOR BEIGE", 0xc8b48a},
                {"ROOT BEER", 0x5a2e1c},     {"LAWYER GREEN", 0x1f6a48}};
     if (m.spray < 0) {
-      for (int i = 0; i < SPRAY_N; i++) {
+      for (int i = 0; i < SPRAY.n(); i++) {
         const Booth &s = SPRAY[i];
         if (len2(flat(s.p - gSeat->hero.p)) > 900) continue;
         vec3 l = qrot(qaxis({0, 1, 0}, s.yaw), gSeat->hero.p - s.p);
@@ -792,7 +786,7 @@ struct Places {
   // Places he may go to.
   void visit() {
     const bool up = Places::up();
-    for (int i = 0; i < SPRAY_N; i++) gSeat->dash.blip(SPRAY[i].p, 0x4aa8ff, BI_SPRAY, false, SPRAY[i].name);
+    for (int i = 0; i < SPRAY.n(); i++) gSeat->dash.blip(SPRAY[i].p, 0x4aa8ff, BI_SPRAY, false, SPRAY[i].name);
     for (auto &s : STALL) gSeat->dash.blip(s.p, 0xffa24a, BI_GUN, false, s.name);
     const Booth &home = safeHouse();
     gSeat->dash.blip(home.p, 0x5fe07a, BI_FRIEND, false, home.name);
@@ -985,7 +979,7 @@ struct Places {
       gSeat->dash.say(fmt("%s  %d/%d", j.name, n, all), fmt("%.0f ft, %.1f s in the air. $%s.%s", m.flyD * 3.28f, m.airT,
           commas(d).c_str(), gOnline ? "" : " Z: watch it again"),
                 0xffd84a, 4.5f);
-      if (n == all) pay(15000, melbourne() ? "Every jump in town" : "Every jump in two states");
+      if (n == all) pay(15000, cityDef().jumps);
     } else
       gSeat->dash.say(j.name, fmt("%.0f ft, %.1f s", m.flyD * 3.28f, m.airT), 0xffd84a, 2);
   }

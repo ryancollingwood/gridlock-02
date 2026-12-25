@@ -6,14 +6,6 @@
 //      answers questions about it. Nothing here is touched in New York.
 // ============================================================================
 
-#define GRIDLOCK_CITIES 2
-enum City { NEW_YORK, MELBOURNE };
-static City gCity = NEW_YORK;  // set once, before the map is built
-static inline bool melbourne() { return gCity == MELBOURNE; }
-// What the rest of the game should ask instead of the name of the city.
-static inline bool keepLeft() { return melbourne(); }  // the side of the road they drive on
-static inline bool cellLand() { return melbourne(); }  // land, roads and houses come from a map of one-metre cells; if not, from the rules for New York
-
 // Undoes the raw deflate format of RFC 1951. The data is our own, so a broken stream just ends early.
 struct Inflate {
   const uint8_t *p, *e;
