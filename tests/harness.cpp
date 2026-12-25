@@ -1460,6 +1460,9 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #include "building_test.inc"
 #include "together_test.inc"
 #include "made_test.inc"
+#ifdef GRIDLOCK_MAPS
+#include "map_test.inc"
+#endif
 int main(int c, char **v) {
 #ifdef _WIN32
   setvbuf(stdout, nullptr, _IONBF, 0);  // it cannot wait for the end of a line only
@@ -1469,6 +1472,14 @@ int main(int c, char **v) {
   const std::string mode = c > 1 ? v[1] : "";
 #ifdef GRIDLOCK_CITIES
   if (c > 4 && !strcmp(v[c - 1], "melbourne")) gCity = MELBOURNE;
+#endif
+#ifdef GRIDLOCK_MAPS
+  if (mode == "maps") {
+    testMaps(c > 2 ? atoi(v[2]) : 1, c > 3 ? atoi(v[3]) : 4000);
+    printf("%s: %s\n", mode.c_str(), failures ? fmt("%d checks FAILED", failures).c_str() : "ok");
+    return failures ? 1 : 0;
+  }
+  if (gCity == MELBOURNE && getenv("MAP")) useMap(MELBOURNE, writtenAndRead()), printf("Melbourne comes from a file\n");
 #endif
   if (mode == "saves")
     testSaves();
