@@ -191,7 +191,7 @@ struct Chart {
     for (auto &t : tramLines()) band(flatten(t.mid), 1.1f, .5f, Ink::C(0x4f7f63));
   }
   void build() {
-    if (melbourne()) {
+    if (cellLand()) {
       buildMelbourne();
       return;
     }
@@ -473,7 +473,7 @@ struct Chart {
         fixed.push_back({r.p, law ? 0x3d7bffu : 0xf4f1e8u, law ? BI_PRECINCT : BI_HOSPITAL, false, r.name});
       }
     }
-    if (!melbourne()) fixed.push_back({{-33, 0, -1}, 0x62d884, BI_SKATE, false, "THE SKATE BLOCK"});
+    if (!cellLand()) fixed.push_back({{-33, 0, -1}, 0x62d884, BI_SKATE, false, "THE SKATE BLOCK"});
   }
 
   // ---- views ----
@@ -944,7 +944,7 @@ struct Chart {
     for (int tier = 0; tier < (k > .7f ? 2 : 1); tier++)
       for (auto &m : marks)
         if (m.tier == tier) name(FN_CAPS, tier ? 11.5f : 13, m.p, Ink::C(tier ? 0xf0dcb4 : 0xffe2a0), m.name, 0, .02f, 4);
-    if (melbourne())
+    if (cellLand())
       namesMelbourne(k);
     else
       namesNewYork(k);
@@ -987,7 +987,7 @@ struct Chart {
     }
     // cursor, and what lies under it
     vec2 w = eye.back(cur);
-    vec3 w3{w.x, melbourne() ? melLand().floor(w.x, w.y, 99) + .5f : w.x < NJ_SHORE ? NJ_Y : 0, w.y};
+    vec3 w3{w.x, cellLand() ? melLand().floor(w.x, w.y, 99) + .5f : w.x < NJ_SHORE ? NJ_Y : 0, w.y};
     for (int i = 0; i < 4; i++) {
       vec2 d{i == 0 ? 1.f : i == 1 ? -1.f : 0.f, i == 2 ? 1.f : i == 3 ? -1.f : 0.f};
       ink.line(cur + d * 7.f, cur + d * 20.f, 4.4f, Ink::C(Ink::NIGHT, .9f));

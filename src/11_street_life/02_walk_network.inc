@@ -417,7 +417,7 @@ struct WalkNet {
       if (!w.empty()) attach(w.back(), 16, PATH), attach(w[0], 22, WalkNet::DRIVE);
   }
   void build() {
-    if (melbourne()) {
+    if (cellLand()) {
       buildMelbourne();
       index();
     } else

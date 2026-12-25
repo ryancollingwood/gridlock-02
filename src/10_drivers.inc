@@ -57,7 +57,7 @@ struct Streets {
     };
     for (const Road &r : gMap.road)
       add(r.p, r.hw, r.spd, r.n0, r.n1, !r.fwd.empty(), !r.back.empty(), !r.fwd.empty() && !r.back.empty() && (r.kind == RK_AVENUE || r.kind == RK_BRIDGE));
-    if (!melbourne()) {
+    if (!cellLand()) {
       int a = gMap.grid[A10][47], b = gMap.grid[A9][47];
       add({gMap.node[a].p, gMap.node[b].p}, 5, 7, a, b, true, true, false);
     }  // the last one is the skaters' block, closed to traffic but open to a determined driver
@@ -128,7 +128,7 @@ struct Streets {
     return b;
   }
   // +1 or -1: the side of the road, right positive, that a two-way street is driven on.
-  static float hand() { return melbourne() ? -1.f : 1.f; }
+  static float hand() { return keepLeft() ? -1.f : 1.f; }
   // Quickest way from a to b for someone heading along head: turn: seconds it costs to turn round. Gives the legs in order, and how far along the first and
   // last one it starts and ends.
   bool find(vec3 a, vec3 head, vec3 b, std::vector<int> &leg, float &s0, float &s1, float turn = 4.5f) {
@@ -387,7 +387,7 @@ struct Pilot {
             z.lo = -r;
           }
           z.o = both ? clampf(w.hw * (wrong ? -.45f : .45f), z.lo, z.hi) : 0;
-          if (melbourne()) {
+          if (keepLeft()) {
             std::swap(z.lo, z.hi);
             z.lo = -z.lo;
             z.hi = -z.hi;
@@ -433,7 +433,7 @@ struct Pilot {
             z.lo = right ? -4 : -in;
             z.hi = right ? in : 4;
             z.o = right ? in * .5f : -in * .5f;
-            if ((w.split || w1.split) && right == melbourne()) {
+            if ((w.split || w1.split) && right == keepLeft()) {
               if (right)
                 z.hi = .5f, z.o = -1;
               else

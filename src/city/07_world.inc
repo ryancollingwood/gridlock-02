@@ -132,7 +132,7 @@ struct World {
   }
   // The highest surface at (x, z) that is not above yMax; the land itself when nothing stands there.
   Ground ground(float x, float z, float yMax) const {
-    if (melbourne()) return groundMel(x, z, yMax);
+    if (cellLand()) return groundMel(x, z, yMax);
     Ground g{terrainY(x, z), terrainN(x, z), inPark(x, z) ? ParkPlan::surface(x, z) : terrainFlat(x, z) ? SF_ASPHALT : SF_DIRT, -1};
     for (int i : cell[cz(z) * GX + cx(x)]) {
       const Solid &s = sol[i];
@@ -237,7 +237,7 @@ struct World {
     for (float s = 0; s < t; s += std::max(.5f, t / 40)) {
       vec3 p = o + d * s;
       if (p.y < terrainY(p.x, p.z)) return s;
-      if (melbourne())
+      if (cellLand())
         if (const float q = melLand().deck(p.x, p.z); p.y < q && p.y > q - 1) return s;
     }
     return t;

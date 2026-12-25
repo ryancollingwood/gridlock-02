@@ -176,7 +176,7 @@ struct CityPlan {
   // Lamp housings on the corner posts of a junction. The traffic system lights them.
   static void signalHeads(int node, std::vector<SignalHead> &out) {
     out.clear();
-    if (melbourne()) {
+    if (cellLand()) {
       for (const MelPole &p : melPoles(node)) {
         const vec3 at = p.p + p.n * .2f;
         out.push_back({at + vec3{0, 3.0f, 0}, p.n, p.phase, false, p.p});

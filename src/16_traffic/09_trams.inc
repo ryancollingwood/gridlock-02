@@ -2,7 +2,7 @@
 inline void Trams::init() {
   ready = true;
   t.clear();
-  if (!melbourne()) return;
+  if (!cellLand()) return;
   const auto &all = tramLines();
   for (int l = 0; l < (int)all.size(); l++) {
     const int n = l ? 2 : 4;

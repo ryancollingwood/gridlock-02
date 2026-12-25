@@ -54,7 +54,7 @@ inline void World::addTile(TileKind k, int a, int b, float x0, float x1, float z
   tile.push_back(std::move(t));
 }
 inline void World::listTiles() {
-  if (melbourne()) {
+  if (cellLand()) {
     const MelLand &l = melLand();
     const int N = 64;
     for (int j = 0; j < l.GZ; j += N)

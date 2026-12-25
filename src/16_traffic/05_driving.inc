@@ -272,7 +272,7 @@ inline float Traffic::junction(Agent &a, float &hold) {
       }
     }
     if (!wait_ && !yield_) continue;
-    if (before && hard < 6 && (wait_ || !j.signal || q.turn != (melbourne() ? 1 : -1))) {
+    if (before && hard < 6 && (wait_ || !j.signal || q.turn != (keepLeft() ? 1 : -1))) {
       stop(false, wait_ ? 'c' : 'y');
       return best;
     }
@@ -369,7 +369,7 @@ inline void Traffic::think(int i) {
   if (h.d < std::min(need + 9, 26.f) && h.who != foe && !isTram(h.who) && (h.who >= 1000 || ag[h.who].halt || two || a.wait > 4)) {  // go round it?
     const Road &rd = gMap.road[l.road];
     const auto &of = rd.fwd.size() > (size_t)l.idx ? rd.fwd : rd.back;
-    const bool left_ = melbourne();  // which side of the road they keep to
+    const bool left_ = keepLeft();  // which side of the road they keep to
     const int outer = left_ ? l.left : l.right, inner = left_ ? l.right : l.left;
     const float mid_ = l.link || (size_t)l.idx >= of.size() ? 0 : left_ ? -of[l.idx] : of[l.idx], curb = rd.hw - (rd.kind == RK_BRIDGE || l.spd > 16 ? .5f : 2.35f),
                 kerb = outer >= 0 ? 2.1f : std::max(0.f, curb - mid_ - sp.half.z),
@@ -525,7 +525,8 @@ inline void Traffic::move(int i, float dt) {
   }
   if (a.halt != H_NONE && a.haltLane == a.plan[0]) {
     if (a.haltS - a.s < 14) a.latT = a.haltLat;
-    if (a.v < .05f && a.haltS - a.s < 1.2f && (a.haltT -= dt) <= 0) a.halt = H_NONE, a.haltLane = -1, a.latT = 0, a.sig = melbourne() ? VL_RIGHT : VL_LEFT, a.sigT = 2.5f;
+    if (a.v < .05f && a.haltS - a.s < 1.2f && (a.haltT -= dt) <= 0)
+      a.halt = H_NONE, a.haltLane = -1, a.latT = 0, a.sig = keepLeft() ? VL_RIGHT : VL_LEFT, a.sigT = 2.5f;
   }
   float to = a.latT;
   if (l->link && !geo[a.plan[0]].line && sp.cls != VC_CAR) to = clampf(to, -.8f, .8f);
@@ -573,7 +574,7 @@ inline void Traffic::move(int i, float dt) {
     s |= tn == 0 ? 0 : tn == 1 ? VL_RIGHT : VL_LEFT;
   }
   if (a.halt == H_BUS)
-    s = melbourne() ? VL_LEFT : VL_RIGHT;
+    s = keepLeft() ? VL_LEFT : VL_RIGHT;
   else if (a.halt != H_NONE && a.haltS - a.s < 16 && a.haltLane == a.plan[0])
     s = VL_LEFT | VL_RIGHT;
   if (a.limp) s = VL_LEFT | VL_RIGHT;

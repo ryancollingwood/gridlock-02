@@ -189,8 +189,8 @@ struct Traffic {
   static bool his(int foe);
   void survey();
   void melKerbs();
-  static bool kerbLane(const Lane &l) { return (melbourne() ? l.left : l.right) < 0; }
-  static float toKerb(float d) { return melbourne() ? -d : d; }  // metres towards the kerb, as an offset to the right
+  static bool kerbLane(const Lane &l) { return (keepLeft() ? l.left : l.right) < 0; }
+  static float toKerb(float d) { return keepLeft() ? -d : d; }  // metres towards the kerb, as an offset to the right
   void coverage(bool now = false);
   void eval(int id, float s, vec3 &p, vec3 &d) const;
   void along(const Agent &a, float ds, vec3 &p, vec3 &d) const;

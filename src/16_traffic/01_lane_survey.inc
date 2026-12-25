@@ -338,7 +338,7 @@ inline void Traffic::init() {
           spot.push_back(o);
         }
   }
-  if (melbourne()) melKerbs();
+  if (cellLand()) melKerbs();
   Rng keep = cars.r;
   cars.r = Rng(5150);
   for (auto &o : spot)

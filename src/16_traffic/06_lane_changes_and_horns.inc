@@ -129,7 +129,7 @@ inline void Traffic::ponder(int i, float dt) {
     const bool stuck = (a.foe >= 0 && (a.foe >= 1000 || ag[a.foe].halt != H_NONE)) || (tight && narrowIn(a.plan[0], a.s) < 70);
     float g = stuck || a.wait > 4 ? .12f : a.kind == VK_BUS ? 3.f : lerp(1.5f, .5f, a.rude);
     int x = r.chance(.5f) ? l.left : l.right, y = x == l.left ? l.right : l.left;
-    if (a.kind == VK_BUS && !kerbLane(l)) x = melbourne() ? l.left : l.right, y = -1, g = -.6f;
+    if (a.kind == VK_BUS && !kerbLane(l)) x = keepLeft() ? l.left : l.right, y = -1, g = -.6f;
     if (!car && a.kind == VK_BMX) g = 9;
     if ((x < 0 || !change(i, x, g)) && (y < 0 || !change(i, y, g)) && a.wait > 3 && stuck && car && a.v < 1) {
       a.asked = a.asked > 14 ? -8 : a.asked + dt;

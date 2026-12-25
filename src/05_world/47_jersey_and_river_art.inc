@@ -230,7 +230,7 @@
     });
   }
   void waterFar() {
-    if (melbourne()) {
+    if (cellLand()) {
       melSurroundings();
       return;
     }

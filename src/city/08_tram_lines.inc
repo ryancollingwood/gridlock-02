@@ -30,7 +30,7 @@ static const float TRAM_L = 7, TRAM_W = 1.3f;  // half the length and width of a
 static const std::vector<TramLine> &tramLines() {
   static const std::vector<TramLine> all = [] {
     std::vector<TramLine> o;
-    if (!melbourne()) return o;
+    if (!cellLand()) return o;
     static const std::vector<const char *> NAME[] = {{"SWANSTON ST", "PRINCES BRIDGE", "ST KILDA RD"}, {"BOURKE ST"}, {"COLLINS ST"}, {"FLINDERS ST"}};
     const auto &road = melRoads();
     for (auto &names : NAME) {

@@ -169,7 +169,7 @@ void Job::taxi(float dt) {
         vec3 p = q.p[q.p.size() / 2];
         float d = len(flat(p - gSeat->hero.p));
         bool nj = p.x < -900, here = gSeat->hero.p.x < -900;
-        if (q.link || q.len < 40 || d < 260 || d > 800 || nj != here || (p.x > -900 && p.x < -450 && !melbourne())) continue;
+        if (q.link || q.len < 40 || d < 260 || d > 800 || nj != here || (p.x > -900 && p.x < -450 && !cellLand())) continue;
         l = &q;
         mark[0] = p;
         break;

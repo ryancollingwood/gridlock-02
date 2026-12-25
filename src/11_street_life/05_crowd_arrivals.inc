@@ -37,7 +37,7 @@
   static float bustle(vec3 p) {
     const float h = gEnv.hour;
     float a;
-    if (melbourne())
+    if (cellLand())
       a = melBustle(p, h);
     else if (p.x > 262 && p.x < 640 && p.z > -10 && p.z < 400)
       a = hourly(h, .97f, 1.1f, .55f);
@@ -167,8 +167,8 @@
                                            : 1.f;
       const int ds = districtAt(c + vec3{0, 5, 0});
       if (l.kind == WalkNet::SIDE && inPark(l.p.x, l.p.z)) w = .6f;
-      if (!melbourne() && ds == DS_THEATER && c.x > 264 && c.x < 616 && ave) w = c.z > -90 ? 3.2f : 2.2f;
-      if (!melbourne() && c.x < -98 && l.kind == WalkNet::SIDE) w *= .7f;
+      if (!cellLand() && ds == DS_THEATER && c.x > 264 && c.x < 616 && ave) w = c.z > -90 ? 3.2f : 2.2f;
+      if (!cellLand() && c.x < -98 && l.kind == WalkNet::SIDE) w *= .7f;
       v.push_back({i, w * bustle(c), q, off});
     });
     auto span = [&](const Run &u, float R) {

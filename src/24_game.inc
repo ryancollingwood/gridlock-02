@@ -25,7 +25,7 @@ struct Game {
     W.leaving = letGo;
     W.init(show);
     chart.init();
-    if (!melbourne()) Kit().puddles();
+    if (!cellLand()) Kit().puddles();
     {
       Mesh m;
       MB b(&m);
@@ -645,7 +645,7 @@ struct Game {
     drawRiders(b, s, v);
     drawVehicles(s, v);
     drawSignals(b, v.eye);
-    if (!melbourne())
+    if (!cellLand())
       harbor.draw(b, v);
     else
       tramArt.draw(b, s, v);

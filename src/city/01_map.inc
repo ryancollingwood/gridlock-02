@@ -34,8 +34,8 @@ static const vec2 BWAY_D = norm(BWAY_B - BWAY_A);  // heading downtown
 static const float PARK_X0 = 277, PARK_X1 = 779, PARK_Z0 = -1420, PARK_Z1 = -926;
 static const vec2 POND{655, -1010};
 static const float POND_R = 46, POND_Y = -.35f;
-static inline bool inPark(float x, float z) { return !melbourne() && x > PARK_X0 && x < PARK_X1 && z < PARK_Z1; }
-static inline bool inRiver(float x) { return !melbourne() && ((x < SHORE_W && x > NJ_SHORE) || x > SHORE_E); }
+static inline bool inPark(float x, float z) { return !cellLand() && x > PARK_X0 && x < PARK_X1 && z < PARK_Z1; }
+static inline bool inRiver(float x) { return !cellLand() && ((x < SHORE_W && x > NJ_SHORE) || x > SHORE_E); }
 
 // The bridge: up the 57th Street corridor from 10th Avenue, over 11th and 12th, across the Hudson onto the cliff top.
 static const float BR_Z = -760, BR_HW = 10, BR_OUT = 12.8f, BR_X0 = -98, BR_X1 = -470, BR_X2 = NJ_TOP, BR_Y1 = 28, BR_YM = 43, BR_TOWER_E = -590,
@@ -54,7 +54,7 @@ static inline float bridgeY(float x) {  // deck height along the crossing
 }
 // Would something h metres high standing at p poke into the viaduct above it?
 static inline bool underDeck(vec3 p, float h) {
-  if (melbourne()) return false;
+  if (cellLand()) return false;
   float y = bridgeY(p.x);
   return p.x < BR_X0 && p.x > SHORE_W && fabsf(p.z - BR_Z) < BR_OUT + (h > 6.5f ? 3.f : .6f) && p.y < y - .3f && p.y + h > y - 2.4f;
 }
@@ -402,22 +402,22 @@ static float parkHill(float x, float z) {
 }
 // Height of the land itself (no kerbs, decks or buildings).
 static float terrainY(float x, float z) {
-  if (melbourne()) return melLand().land(x, z);
+  if (cellLand()) return melLand().land(x, z);
   if (x >= SHORE_W && x <= SHORE_E) return inPark(x, z) ? parkHill(x, z) : 0;
   return x > SHORE_E ? RIVERBED : njY(x, z);
 }
-static inline bool terrainFlat(float x, float z) { return melbourne() ? false : x >= SHORE_W && x <= SHORE_E ? !inPark(x, z) : x < NjLand::CX0 && !inPit(x, z); }
+static inline bool terrainFlat(float x, float z) { return cellLand() ? false : x >= SHORE_W && x <= SHORE_E ? !inPark(x, z) : x < NjLand::CX0 && !inPit(x, z); }
 static vec3 terrainN(float x, float z) {
   if (terrainFlat(x, z)) return {0, 1, 0};
   const float e = .4f;
   return norm(vec3{terrainY(x - e, z) - terrainY(x + e, z), 2 * e, terrainY(x, z - e) - terrainY(x, z + e)});
 }
 // The land or, in Melbourne, the bridge deck: whichever something at height y rests on.
-static inline float floorY(float x, float z, float y) { return melbourne() ? melLand().floor(x, z, y + 1) : terrainY(x, z); }
+static inline float floorY(float x, float z, float y) { return cellLand() ? melLand().floor(x, z, y + 1) : terrainY(x, z); }
 // Where a new game begins.
 static inline vec3 homePoint() { return melbourne() ? vec3{21.5f, 9.4f, 316} : vec3{-33, 0, -1}; }
 static inline float waterY(float x, float z) {
-  if (melbourne()) return melLand().water(x, z);
+  if (cellLand()) return melLand().water(x, z);
   return inRiver(x) ? WATER_Y : len(vec2{x, z} - POND) < POND_R + 6 && inPark(x, z) ? POND_Y : -1e9f;
 }  // surface height, or far below when there is none
 
@@ -731,8 +731,8 @@ struct RoadMap {
         l.phase = fabsf(d.z) >= fabsf(d.x) ? 0 : 1;
         seal(l);
         if (k2) {  // lanes are counted from the middle of the road: to the right in New York, to the left in Melbourne
-          (melbourne() ? l.right : l.left) = first + (int)k2 - 1;
-          (melbourne() ? lane[first + k2 - 1].left : lane[first + k2 - 1].right) = first + (int)k2;
+          (keepLeft() ? l.right : l.left) = first + (int)k2 - 1;
+          (keepLeft() ? lane[first + k2 - 1].left : lane[first + k2 - 1].right) = first + (int)k2;
         }
         node[na].out.push_back((int)lane.size());
         node[nb].in.push_back((int)lane.size());
@@ -820,7 +820,7 @@ struct RoadMap {
     float L = len(p1 - p0), k = turn == 0 ? L * .33f : L * .52f;
     if (turn == 2) {  // the end of a road: swing out to the right, then round in a circle a real car can follow
       vec3 n{-d0.z, 0, d0.x}, mid = (p0 + p1) * .5f;
-      if (melbourne()) n = n * -1.f;  // or to the left, where they drive on that side
+      if (keepLeft()) n = n * -1.f;  // or to the left, where they drive on that side
       float R = std::max(4.9f, L * .5f), F = std::max(6.f, dot(node[nd].p - mid, d0) - 2);
       vec3 c = mid + d0 * F, A = c + n * R, B = c - n * R;
       auto curve = [&](vec3 a, vec3 e, vec3 da, vec3 de, int m, int first) {
@@ -843,7 +843,7 @@ struct RoadMap {
       return;
     }
     const vec3 rc{264, 0, -912};
-    if (!melbourne() && len(node[nd].p - rc) < 1) {  // the rotary: everybody goes counter-clockwise round the column
+    if (!cellLand() && len(node[nd].p - rc) < 1) {  // the rotary: everybody goes counter-clockwise round the column
       auto ang = [&](vec3 p) { return atan2f(p.z - rc.z, p.x - rc.x); };
       float a0 = ang(p0), sw = a0 - ang(p1), ring = l.idx == 0 ? 6.3f : 8.9f;  // between the column and the crossings, off both
       while (sw <= 0) sw += TAU;
@@ -905,7 +905,7 @@ struct RoadMap {
         for (int pass = 0; pass < 3 && lane[a].next.empty(); pass++)
           for (auto &q : c) {
             const Lane &lb = lane[q.b];
-            bool ok = q.turn == 0    ? (lb.idx == lane[a].idx || (lane[a].idx > lb.idx && (melbourne() ? lb.left : lb.right) < 0))
+            bool ok = q.turn == 0    ? (lb.idx == lane[a].idx || (lane[a].idx > lb.idx && (keepLeft() ? lb.left : lb.right) < 0))
                       : q.turn == 1  ? na && lb.right < 0
                       : q.turn == -1 ? nl && lb.left < 0
                                      : false;
@@ -918,7 +918,7 @@ struct RoadMap {
               ok = kb == RK_BROADWAY ? (rt ? na : nl) : (rt ? lb.left : lb.right) < 0;
             }
             ok &= dot(lb.p[0] - pa, da) > 1.5f;  // from Broadway to the avenue beside it, or back, by the lanes next to each other, so that nobody cuts across
-            const int kerb = melbourne() ? lb.left : lb.right, middle = melbourne() ? lb.right : lb.left;
+            const int kerb = keepLeft() ? lb.left : lb.right, middle = keepLeft() ? lb.right : lb.left;
             if (pass == 1) ok = q.turn != 2 && (q.turn == 1 ? lb.right < 0 : q.turn == -1 ? lb.left < 0 : kerb < 0);
             if (pass == 2) ok = q.turn == 2 && middle < 0;
             if (ok) link(a, q.b, nd, q.turn);
@@ -974,7 +974,7 @@ struct RoadMap {
   void build() {
     for (auto &g : grid)
       for (int &v : g) v = -1;
-    if (melbourne()) {
+    if (cellLand()) {
       buildMelbourne();
       return;
     }
@@ -1127,7 +1127,7 @@ struct RoadMap {
       }
   }
   const Block *blockAt(float x, float z) const {
-    if (melbourne()) return nullptr;
+    if (cellLand()) return nullptr;
     int i = (int)floorf((x - AV_X0) / AV_P), n = (int)floorf(47 - z / ST_P);
     if (i < 0 || i >= AV_N - 1 || n < ST_LO || n >= ST_HI) return nullptr;
     return &block[(n - ST_LO) * (AV_N - 1) + i];
