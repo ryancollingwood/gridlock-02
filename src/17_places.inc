@@ -572,7 +572,8 @@ struct Places {
     c.dent = -1;
     c.soft = false;
     c.hitT = 9;
-    c.lights &= ~VL_FIRE;
+    c.boil = c.stuck = 0;
+    c.lights &= ~(VL_FIRE | VL_HORN);
     memset(c.d, 0, sizeof c.d);
     memset(c.dv, 0, sizeof c.dv);
     memset(c.set, 0, sizeof c.set);
