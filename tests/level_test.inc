@@ -538,6 +538,9 @@ struct EditTest {
   void look(const char *name) {
     if (shots.empty()) return;
     frames(30);
+    photo(name);
+  }
+  void photo(const char *name) {
     std::vector<uint8_t> px((size_t)PW * PH * 4), row(PW * 3);
     game.draw(v, 1 / 60.f, fb, PW, PH, 1);
     glBindFramebuffer(GL_FRAMEBUFFER, fb);
