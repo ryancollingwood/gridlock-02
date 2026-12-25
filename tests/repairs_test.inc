@@ -12,7 +12,7 @@ struct RepairsTest {
   }
   // Nothing solid is inside out: its box has a width and a depth that are above nothing.
   void solids() {
-    int bad = 0, all = 0;
+    int bad = 0, all = 0, ledges = 0;
     for (const auto &t : W.tile) {
       Kit k;
       buildNear(*t, k);
@@ -22,9 +22,21 @@ struct RepairsTest {
         if (bad++ < 5) printf("inside out: %.1f %.1f, %.2f x %.2f, %.2f to %.2f\n", s.cx, s.cz, s.hx, s.hz, s.y0, std::max(s.ya, s.yb));
       }
       for (const Rail &q : k.rails)
-        if (q.name && !strcmp(q.name, "Gravel Ledge")) check(len(q.p.back() - q.p[0]) > 10, "the Gravel Ledge is ground along its long sides");
+        if (q.name && !strcmp(q.name, "Gravel Ledge")) {
+          ledges++;
+          const vec3 a = q.p[0], d = q.p.back() - a;
+          check(len(d) > 10, "the Gravel Ledge is ground along its long sides");
+          bool free = true;
+          for (int i = 0; i <= 40; i++) {
+            const vec3 p = a + d * (i / 40.f);
+            for (const Solid &s : k.sol)
+              free &= s.t != SOL_BOX || fabsf(p.x - s.cx) > s.hx + .05f || fabsf(p.z - s.cz) > s.hz + .05f || s.yb < p.y + .3f || s.y0 > p.y + 1.5f;
+          }
+          check(free, "and nothing stands in the way there");
+        }
     }
     printf("%d solids\n", all);
+    if (!cellLand()) check(ledges >= 4, "both Gravel Ledges are there");
     check(all > 100 && !bad, fmt("%d of %d solids are inside out", bad, all));
   }
   static int parked(int kind) {
@@ -57,6 +69,19 @@ struct RepairsTest {
       check(burns ? c.health == 0 : c.health > 0, burns ? "a fall does not put out a burning motorcycle" : "and one that is whole is not set on fire by it");
       for (int k = 0; k < 9 * 120 && !c.wrecked && c.gen == gen; k++) upkeep(c, DT);
       check(c.wrecked == burns, burns ? "it explodes" : "nor does it explode");
+      cars.remove(i);
+    }
+  }
+  // What burns glows and crackles, also while it moves.
+  void glow() {
+    for (const int kind : {VK_SEDAN, VK_SPORTBIKE}) {
+      const int i = parked(kind);
+      if (i < 0) return;
+      Vehicle &c = cars.v[i];
+      c.mode = VM_SIM;
+      c.health = 0;
+      for (int k = 0; k < 5; k++) cars.step(DT);
+      check(c.on && c.mode == VM_SIM && c.lights & VL_FIRE, std::string(kind == VK_SEDAN ? "a car" : "a motorcycle") + " that burns shows it while it moves");
       cars.remove(i);
     }
   }
@@ -121,6 +146,7 @@ static void testRepairs(int seed) {
   gSeat->in = Input();
   T.paint();
   T.fire();
+  T.glow();
   T.tape();
   if (!cellLand()) T.talk(), T.guards();
 }
