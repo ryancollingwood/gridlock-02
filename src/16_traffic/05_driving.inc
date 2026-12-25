@@ -107,15 +107,15 @@ inline Traffic::Hit Traffic::probe(const Agent &a, float lat, float margin) {
   }
   return h;
 }
-// Is somebody right next to this car on the side it wants to move to?
-inline bool Traffic::beside(const Agent &a, float lat) {
+// Is somebody right next to this car on the side it wants to move to? fast: only what a level has put there counts.
+inline bool Traffic::beside(const Agent &a, float lat, bool fast) {
   const VehSpec &sp = VEH[a.kind];
   const float way = lat > a.lat ? 1.f : -1.f, nose = sp.half.x + .5f, reach = sp.half.z + std::min(.9f, fabsf(lat - a.lat)) + .12f;
   const vec3 rt = vec3{-a.dir.z, 0, a.dir.x} * way;
   for (int i : cand) {
     const Ob &o = ob[i];
     const vec3 d = o.p - a.p;
-    if (fabsf(d.y) > 2.5f) continue;
+    if (fabsf(d.y) > 2.5f || (fast && !isFixed(o.who))) continue;
     const float cx = fabsf(dot(o.f, a.dir)), cz = fabsf(dot(o.f, rt)), x = dot(d, a.dir), z = dot(d, rt);
     if (z > 0 && z - (o.hz * cx + o.hx * cz) < reach && fabsf(x) < nose + o.hx * cx + o.hz * cz) return true;
   }
@@ -404,7 +404,8 @@ inline void Traffic::think(int i) {
     }
     if (!beside(a, bl)) a.latT = bl;
     a.mindT = std::min(a.mindT, 0.f);
-  } else if (a.latT != 0 && a.halt == H_NONE && a.way <= 0 && a.mindT <= 0 && h.d > 9 && probe(a, 0, .2f).d > std::min(need + 9, 26.f))
+  } else if (a.latT != 0 && a.halt == H_NONE && a.way <= 0 && a.mindT <= 0 && h.d > 9 && probe(a, 0, .2f).d > std::min(need + 9, 26.f) &&
+             (fixed.empty() || !beside(a, 0, true)))  // while his tail still has to get past it he goes on steering clear: halfway there he would scrape along
     a.latT = 0;
   a.shut = fabsf(a.latT - a.lat) > .12f && beside(a, a.latT);
   // (in front of something that will not move, room enough to steer round it is kept)

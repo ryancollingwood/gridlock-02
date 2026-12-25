@@ -239,7 +239,7 @@ struct Traffic {
   void ponder(int i, float dt);
   void move(int i, float dt);
   void stand(Agent &a);
-  bool beside(const Agent &a, float lat);
+  bool beside(const Agent &a, float lat, bool fast = false);
   float space(const Agent &a, int me, float way, int *who = nullptr, float side = .25f) const;  // side: how far he keeps from what he passes
   Hit probe(const Agent &a, float lat, float margin);
   float junction(Agent &a, float &hold);
