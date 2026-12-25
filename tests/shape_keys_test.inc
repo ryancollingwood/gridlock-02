@@ -203,7 +203,8 @@ static void testShapeKeys(int seed) {
   check(workshop.set(e), "somebody has put a ramp there");
   T.frames(12 * 60);
   check(mapRoom.dirty && !workshop.dirty, "the map cannot be written, and still the level is");
-  check(std::any_of(gSeat->dash.big.begin(), gSeat->dash.big.end(), [](const auto &b) { return b.a == "NOT SAVED"; }), "he is told, although he does not build");
+  check(std::any_of(gSeat->dash.big.begin(), gSeat->dash.big.end(), [](const auto &b) { return b.a == "NOT SAVED"; }),
+        "he is told, although he does not build");
   disk::drop(T.dir + "/maps");
   check(!rename((T.dir + "/away").c_str(), (T.dir + "/maps").c_str()), "the folder is back");
   check(editor.save() && there_(), "and now it can be written: " + why);

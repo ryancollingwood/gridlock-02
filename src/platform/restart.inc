@@ -28,7 +28,8 @@ void Desk::again(const std::vector<std::string> &args) {
   fflush(nullptr);
   ExitProcess(0);
 }
-// The words that the program was started with, as UTF-8 like every path in the game. What main is given has lost the letters that the system's own code page lacks.
+// The words that the program was started with, as UTF-8 like every path in the game. What main is given has lost the letters that the system's own code page
+// lacks.
 static std::vector<std::string> wordsSaid() {
   std::vector<std::string> o;
   int n = 0;
