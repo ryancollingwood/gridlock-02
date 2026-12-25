@@ -81,10 +81,11 @@ place 1021 flatwhite 2 -60.00 1.00 240.00
 change 1022 flatwhite pay 450 needs nothing name FLAT WHITE, FAST
 call 1023 flatwhite Dex! Bring a lid this time.
 change 1024 council closed
+jump 1025 52.10 9.30 316.00 yaw 1.571 far 14.200 fall 1.350 name OVER THE LANE
 end
 ```
 
-`job` and `stage`, which make new jobs, are still a plan; the rest is what `src/city/06a_level.inc` reads and writes. `size` is length, height and width.
+`job` and `stage`, which make new jobs, are still a plan; the rest is what `src/city/06a_level.inc` reads and writes. `size` is length, height and width. A `jump` begins where the player took off; `far` is how far he flew, and `fall` how much lower he came down.
 
 - Plain text, one edit on each line, sorted by ID, so that two versions can be compared.
 - `id` is drawn once and never changes. Finds are saved under it, so a level can be renamed or passed on. A copy that is developed further on its own gets a new one.
@@ -366,7 +367,7 @@ First the named questions for `who`, with no change. Then points 1 to 3 above.
 
 **Done when** a scene in both cities, with a ramp in one lane, a box at a junction and a box beside a tram track, runs for five minutes: no car or tram overlaps an object, and cars still get through.
 
-**Built,** in `src/16_traffic/10_placed_things.inc`. The scene is `harness placed`. A street that is blocked from side to side is not closed: cars wait there and turn back. That is step 9.
+**Built,** in `src/16_traffic/10_placed_things.inc`. The scene is `harness placed`. Streets that are blocked from side to side came with step 9.
 
 ### 4. The editor
 
@@ -387,7 +388,7 @@ The palette for things to find, the counter, and `Saves::file()` for levels.
 
 **Done when** a scene finds two of three tapes in a level, deletes one of these, starts again and reads "1 of 2"; and the 60 of the city have not changed. Money and weapons from the level are not in the normal saved game, whose file is the same byte for byte.
 
-**Built.** The scene is `harness finds`. The pickups and tapes of the city can be moved and hidden too. A tape of a level pays $100, and all of them $1000 more: these sums are a suggestion. Own stunt jumps wait for step 9.
+**Built.** The scene is `harness finds`. The pickups and tapes of the city can be moved and hidden too. A tape of a level pays $100, and all of them $1000 more: these sums are a suggestion. Own stunt jumps came with step 9.
 
 ### 6. Changing the jobs that exist
 
@@ -403,7 +404,7 @@ The palette for things to find, the counter, and `Saves::file()` for levels.
 - Places that depend on the shape of the city, such as the flight deck and the bridge of THE LOT, cannot be moved.
 - A stop of a quest that a level fixes is the same in every round. For COUNCIL APPROVED it chooses the nearest of the places to skate.
 - A job that is closed counts as done for those that wait for it.
-- The check looks at solid things of the level, water, the distance to a road, people who stand too close together, and jobs that wait for each other. It does not ask for a route yet: no lane can be closed before step 9.
+- The check looks at solid things of the level, water, the distance to a road, people who stand too close together, and jobs that wait for each other. It does not ask for a route.
 - To sink or raise something, the keys are now G and H.
 
 ### 7. New jobs
@@ -455,6 +456,25 @@ The messages, locks, permission from the host, and undo by player. Take one thin
 ### 9. Closed lanes and stunt jumps
 
 **Done when** a wall across a street empties it within a minute instead of filling it, traffic elsewhere goes on, and the street fills again when the wall is gone. A recorded jump can be done again, and is counted for the level.
+
+**Built.** Closed lanes are in `src/16_traffic/11_closed_lanes.inc`, the scenes `harness closed` and `harness leaps`, in both cities.
+
+A lane is closed if at some place of it an ordinary car finds no room, not even over the part of the road beside it that drivers use to go round something. A lane is closed too if every way on at its end is closed, and so on backwards. After a change only the lanes near it are looked at again.
+
+- **Cars already in it** change to an open lane, or else turn round into a lane that leads back, or back out across the junction. Nobody vanishes while a player sees them.
+- **Who is wedged** between parked cars for more than ten seconds may brush past other vehicles by up to 20 cm, never past people or walls. In a narrow street of Melbourne that a player watches, one car in some of the jams still needs more than two minutes.
+- **Routes** (the line on the radar, drivers of missions, racers, the police) go round closed lanes. They are not forbidden but count as five minutes longer, so that there is still a way when everything is closed.
+- **A jump is recorded by making it.** After a jump while trying the level, "The last jump" is the last thing on the shelf TO FIND, one press of Z after 3. A click makes it one of the level, where it was made; after that it can be moved, turned and made longer or shorter like other things. Setting a start and an end by hand would have meant guessing how far a car flies.
+
+Differences from the plan, and what is open:
+
+- The warning "This blocks the street" still looks at one thing at a time. Several things that close a street together do close it, but bring no warning.
+- Wide vehicles do not count by themselves: where a car gets through and a bus does not, the bus waits until nobody looks.
+- A jump is named JUMP 1, JUMP 2 and so on. Another name can only be written into the file.
+- Where the city has a jump of its own at the same place, that one is counted first, and the one of the level the next time.
+- A jump of a level pays $250, and all of them $1000 more: these sums are a suggestion.
+- The check of the jobs does not warn about a place that only a closed street leads to.
+- Of several who build together only the host can record a jump: a guest's computer does not work out his flight. The jumps of a level that a guest makes are kept in his own saved game of it.
 
 ### 10. Buildings
 
