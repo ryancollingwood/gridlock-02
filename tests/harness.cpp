@@ -20,6 +20,7 @@
 //   harness around [seed] [seconds] [players]  wreckage and pigeons around players who are far apart, and together
 //   harness hunted [seed] [seconds] [players]  the same, and all but one are wanted by the police
 //   harness levels [seed]                       level files: round trip, damaged ones, limits, undo
+//   harness maps [seed] [times]                map files: Melbourne written and read again, and so many damaged ones
 //   harness build [seed]                        a level changes round a player, who rides on what is taken away
 //   harness placed [seed] [seconds] [empty]     cars and trams with a ramp and boxes in their way, or for comparison without
 //   harness host [port] [seconds] [guests]     runs a city for others, in real time: see tests/net.sh
@@ -37,6 +38,8 @@
 //
 // With TRACE=file in the environment, a fingerprint of the world, the sound and the picture is written twice a second. The same program with the same seed
 // always writes the same file, so two versions of the game can be compared exactly: see tests/compare.sh. Not for `audio`, whose threads keep no order.
+//
+// With MAP=1, Melbourne is written to a map file and read again before the scene begins. Everything has to be the same as without.
 #include <map>
 #define GAME_TEST
 #include "../gridlock.cpp"
@@ -1202,6 +1205,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
   game.init();
   game.warm(fb, PW, PH, 1);
   check(glGetError() == GL_NO_ERROR, "start-up leaves no OpenGL error");
+  printf("the sum of this world is %08x\n", (unsigned)worldSum());
   R.budget = 1e9f;  // the game draws coarser when the graphics chip is busy; here every picture is drawn in full
   while (!snd.settled()) std::this_thread::sleep_for(std::chrono::milliseconds(2));  // or which sounds are ready would depend on the day
   FILE *trace = nullptr;
@@ -1479,7 +1483,10 @@ int main(int c, char **v) {
     printf("%s: %s\n", mode.c_str(), failures ? fmt("%d checks FAILED", failures).c_str() : "ok");
     return failures ? 1 : 0;
   }
-  if (gCity == MELBOURNE && getenv("MAP")) useMap(MELBOURNE, writtenAndRead()), printf("Melbourne comes from a file\n");
+  if (const char *m = getenv("MAP"); m && !strcmp(m, "small"))  // is a map of one's own fit to play on? For step 12 of the plan
+    useMap(OWN_MAP, std::make_unique<CellMap>(smallMap(cellMap())));
+  else if (gCity == MELBOURNE && m)
+    useMap(MELBOURNE, writtenAndRead()), printf("Melbourne comes from a file\n");
 #endif
   if (mode == "saves")
     testSaves();

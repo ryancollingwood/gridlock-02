@@ -27,7 +27,7 @@ runs=("saves" "play 1 60" "play 2 60" "drive 3 90" "chase 4 90" "jobs 5 90" "aud
   "shops 1 30" "shops 2 30 6 melbourne" "dips 1 16" "dips 2 16 6 melbourne" "solo 1 45" "solo 2 45 6 melbourne" "early 1 45" "early 2 45 6 melbourne"
   "eyes 1" "eyes 2 0 0 melbourne" "share 1" "share 2 0 0 melbourne" "shifts 1 120" "shifts 2 120 6 melbourne"
   "around 1 230 2" "around 2 230 6 melbourne" "crew 1 110" "crew 2 110 6 melbourne" "jobs 5 90 4" "jobs 5 200 4 melbourne"
-  "race 1 2100" "race 5 1700 6 melbourne" "levels 1" "build 1" "build 2 0 0 melbourne" "placed 1 300" "placed 2 300 0 melbourne"
+  "race 1 2100" "race 5 1700 6 melbourne" "levels 1" "maps 1" "build 1" "build 2 0 0 melbourne" "placed 1 300" "placed 2 300 0 melbourne"
   "editor 1" "editor 2 0 0 melbourne" "finds 1" "finds 2 0 0 melbourne" "moved 5 90" "moved 5 200 1 melbourne"
   "made 1" "made 2 4" "made 3 1 melbourne" "made 4 4 melbourne"
   "building 1" "building 2 0 0 melbourne")
