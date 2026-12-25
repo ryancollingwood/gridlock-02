@@ -393,7 +393,13 @@ struct Game {
     }
     if (mode == EDIT) {
       const float g = Front::gainOf(front.gain);
-      if (editor.step(gSeat->in, dt, gSeat->in.mx * g, gSeat->in.my * (front.invert ? -g : g)) == Editor::PAUSE) pause();
+      const Editor::Act a = editor.step(gSeat->in, dt, gSeat->in.mx * g, gSeat->in.my * (front.invert ? -g : g));
+      if (a == Editor::PAUSE) pause();
+      if (a == Editor::PLAY) {
+        editor.leave();
+        mode = PLAY;
+        missions.job.madeBegin(editor.tryJob, true, true, editor.tryFrom);
+      }
       return;
     }
     const bool stunt = gSeat->in.down[K_OLLIE] || (gSeat->hero.mode == PM_BOARD ? gSeat->sk8->st != SK_GROUND || gSeat->sk8->charging

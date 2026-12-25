@@ -417,6 +417,17 @@ First `say`, `go`, `car` and `drive`, which make a whole job. Then the other kin
 - damaged jobs (a stage without a job, texts that are too long, 1000 stages) are refused;
 - the owner has made a job of five stages in the editor, without touching the file.
 
+**Built,** except the last point, which only the owner can do. All kinds came at once: they share most of their code. The scene is `harness made`, alone and with four players, in both cities. In the editor, 5 has the new job, its stages and their further places. A new stage goes to the end of the job; its sheet (F) can move it. SPACE on a stage tries the job from there. Details that the plan left open:
+
+- **In the file** a job is `job`, each stage `stage … of <job> at <order>`, and each further place `stop … of <stage>`. They are edits of their own, so that two people can write one job. Taking away a job takes its stages along, as one step to undo.
+- **A job that is running goes on as it began.** What somebody changes meanwhile counts from the next time.
+- **A stage that lacks its places is left out,** and the editor says so.
+- Several `say` stages in a row, spoken on the spot, become one conversation.
+- A car of the job that is wrecked fails it only if a later stage needs that car.
+- A job can wait for any jobs of the city and for four new ones. One that has been taken away cannot be waited for, and counts as done.
+- What somebody has done is `level_jobs` in the saved game of that level.
+- The check does not ask for a route yet, only for a road close by.
+
 ### 8. Editing together
 
 The messages, locks, permission from the host, and undo by player. Take one thing after another: first guests who only watch, then guests who edit.

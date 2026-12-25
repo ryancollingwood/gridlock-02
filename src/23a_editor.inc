@@ -8,14 +8,14 @@
 
 struct Editor {
   enum Act { NOTHING, PLAY, PAUSE };
-  static const int SHELVES = 4, JOBS = 3;
+  static const int SHELVES = 5, JOBS = 3, NEWJOB = 4;
   struct Ware {
     EditKind kind;
     int what;
     std::string name;
   };
   static const char *shelfName(int i) {
-    static const char *const N[SHELVES] = {"TO SKATE", "STREET", "TO FIND", "JOBS"};
+    static const char *const N[SHELVES] = {"TO SKATE", "STREET", "TO FIND", "JOBS", "NEW"};
     return N[i];
   }
   static const std::vector<Ware> &shelf(int i) {
@@ -32,6 +32,9 @@ struct Editor {
         for (int p = melbourne() ? JobKeys::PLACE_MEL : 0; p < (melbourne() ? JobKeys::PLACE_MEL + JobKeys::MEL_N * JobKeys::STOPS : (int)JP_N); p++)
           if (JobKeys::place(p) && JobKeys::jobOf(p) == m) o[JOBS].push_back({ED_PLACE, p, ""});
       }
+      o[NEWJOB].push_back({ED_MADE, 0, "A new job"});
+      for (int k = 0; k < SG_N; k++) o[NEWJOB].push_back({ED_STAGE, k, STAGES[k].name});
+      o[NEWJOB].push_back({ED_STOP, 0, "Another place"});
       return o;
     }();
     return all[i];
@@ -54,12 +57,15 @@ struct Editor {
   float sayT = 0;
   unsigned sayC = Ink::PAPER;
   Found tape, jump;  // what he had found before he began to build
+  std::vector<int> made;  // and the new jobs that he had done
   struct Under {     // the thing under the cross
     bool on = false, city = false, hidden = false;
     Edit e;       // as if it were in the level. Of a hidden one what is missing, but with the number of the edit that hides it
     int no = -1;  // of the pickups and tapes of the city: which one
   } under;
   JobSheet sheet;
+  int myJob = 0, myStage = 0;  // of the new jobs: the ones he is working on
+  int tryJob = 0, tryFrom = 0;  // PLAY: which one he wants to try, and from which stage
   std::vector<Missions::Trouble> troubles;  // jobs that the level has spoilt
   int looked = -1;                          // the version of the level that they were looked for in
   GpuMesh ghost;
@@ -101,9 +107,11 @@ struct Editor {
       saves.quit();  // what he had is safe, and from now on nothing is added to it
       tape = places.my().tape;
       jump = places.my().jump;
+      made = missions.madeList;
       used = true;
     }
     if (Job *j = missions.jobOf(*gSeat)) j->giveUp();  // the first one begins by itself, and what he does now does not count anyway
+    gSeat->dash.line.clear();
     const float y = gSeat->hero.yaw;
     if (gSeat->hero.mode != PM_FOOT) him.toFoot(Player::freeNear(gSeat->hero.p, gSeat->hero.p.y + 1), y);
     body = gSeat->hero.p;
@@ -131,6 +139,7 @@ struct Editor {
     places.showAll = false;
     places.my().tape = tape;  // what he finds while he tries things does not count
     places.my().jump = jump;
+    missions.madeList = made;
     for (Pick &q : finds.pick) q.back = 0;
     recd.forget();  // a replay would show the city as it is now
     const int ids = gSeat->moments->ids;
@@ -213,7 +222,7 @@ struct Editor {
       under.on = true, under.city = ofCity, under.hidden = hidden, under.e = e, under.no = no;
     };
     for (const Edit &e : gLevel.list)
-      if (!e.hides() && !e.jobs()) look(e, false, false, -1);
+      if (!e.hides() && !e.jobs() && (!e.made() || group == NEWJOB)) look(e, false, false, -1);
     for (const Pick &q : finds.pick)
       if (q.id < Finds::OWN) look(ofPick(q), true, false, q.id);
     for (const Reel &q : finds.tape)
@@ -295,6 +304,7 @@ struct Editor {
   }
   void take() {  // from the shelf
     const Ware &w = chosen();
+    if (group == NEWJOB && !work()) return;
     const float y = full ? hand.yaw : roundf(yaw / (PI / 12)) * (PI / 12);
     hand = Edit();
     hand.kind = w.kind;
@@ -304,13 +314,47 @@ struct Editor {
       if (const Edit *q = JobMarks::edit(w.kind, w.what)) hand = *q;  // there is one of each: it is moved
     if (w.kind == ED_PIECE) hand.size = size[w.what];
     if (w.kind == ED_PICK && w.what == PU_CASH) hand.sum = 100;
+    if (w.kind == ED_MADE) hand.who = melbourne() ? C_GIO : C_MINA, hand.pay = 500, hand.needs = 0, hand.text = "NEW JOB";
+    if (w.kind == ED_STAGE || w.kind == ED_STOP) {
+      hand.of = w.kind == ED_STAGE ? myJob : myStage;
+      const auto parts = gLevel.parts(hand.of);
+      hand.order = parts.empty() ? 1000 : std::min(1000000, parts.back()->order + 1000);
+    }
+    if (w.kind == ED_STAGE) {
+      const StageDef &d = STAGES[w.what];
+      hand.amount = d.amount, hand.radius = d.radius;
+      if (w.what == SG_CAR || w.what == SG_CHASE) hand.car = VK_COMPACT;
+      if (w.what == SG_SAY) hand.who = gLevel.find(myJob)->who, hand.text = "...";
+      if (w.what == SG_FETCH) hand.who = C_FARE;
+    } else if (w.kind == ED_STOP)
+      hand.what = 0;
     full = true;
     city = false;
     if (hand.jobs()) lift = 0;
   }
+  // Whether there is something that a stage or a stop from the shelf can belong to.
+  bool work() {
+    const Edit *j = gLevel.find(myJob), *s = gLevel.find(myStage);
+    if (!j || j->kind != ED_MADE) j = nullptr;
+    if (!s || s->kind != ED_STAGE || !STAGES[s->what].stops) s = nullptr;
+    const EditKind k = chosen().kind;
+    if (k == ED_STAGE && !j) return full = false, tell("Put down a new job first, or point to one and click."), false;
+    if (k == ED_STOP && !s) return full = false, tell("Only a search, a race and a chase have more places. Point to one and click."), false;
+    return true;
+  }
+  void mine(const Edit &e) {  // from now on he works on this
+    const Edit *s = e.kind == ED_STOP ? gLevel.find(e.of) : &e;
+    if (!s) return;
+    myJob = s->kind == ED_MADE ? s->id : s->of;
+    myStage = s->kind == ED_STAGE ? s->id : 0;
+  }
   void grab(bool copy) {
     if (!under.on || under.hidden) return tell(under.hidden ? "It is hidden. X brings it back." : "There is nothing here to take.");
     if (copy && under.e.jobs()) return sheet.show(under.e.kind == ED_PLACE ? JobKeys::jobOf(under.e.what) : under.e.what);
+    if (under.e.made()) {
+      mine(under.e);
+      if (copy) return sheet.show(under.e);
+    }
     hand = under.e;
     if (hand.kind == ED_PIECE) size[hand.what] = hand.size;
     city = under.city && !copy && !hand.jobs();  // a mark of the city is not hidden: the edit says where it is now
@@ -334,6 +378,17 @@ struct Editor {
     }
     snd.play(SX_LAND, .5f);
     if (moved) full = false;
+    if (hand.made() && !moved) {
+      const Edit e = *gLevel.find(id);
+      mine(e);
+      full = false;
+      if (e.kind == ED_STOP || (e.kind == ED_STAGE && STAGES[e.what].stops)) {  // and the next place at once
+        ware[NEWJOB] = (int)shelf(NEWJOB).size() - 1;
+        if ((int)gLevel.parts(myStage).size() < STAGES[gLevel.find(myStage)->what].stops) take();
+      } else if (e.kind == ED_MADE || e.what == SG_SAY)
+        sheet.show(e);
+      if (e.kind == ED_MADE) ware[NEWJOB] = 1 + SG_GO;  // what comes next is a stage
+    }
   }
   void remove() {
     if (full) {
@@ -365,8 +420,9 @@ struct Editor {
       if (why.empty()) why = t.why;
       if (std::find(jobs.begin(), jobs.end(), t.job) != jobs.end()) continue;
       jobs.push_back(t.job);
-      names += (names.empty() ? "" : ", ") + std::string(JobMarks::job(JobMarks::first() + t.job));
+      names += (names.empty() ? "" : ", ") + std::string(missions.nameOf(t.job));
     }
+    if (now.empty() && !troubles.empty() && say.compare(0, 8, "Careful.") == 0) sayT = 0;  // it has been put right
     troubles = std::move(now);
     if (jobs.empty() || first) return;
     tell("Careful. " + why + "." + (jobs.size() > 1 ? "  Spoilt: " + names + "." : ""), 0xffc27a);
@@ -460,6 +516,23 @@ struct Editor {
       tell(grid ? "Half a metre at a time." : "Anywhere.");
     }
     point();
+    if (hit_(K_OLLIE) && group == NEWJOB) {
+      if (full || !under.on || !under.e.made())
+        tell("Point to a stage to try the job from there.");
+      else {
+        const Edit e = under.e.kind == ED_STOP ? *gLevel.find(under.e.of) : under.e;
+        mine(e);
+        const MadeJob *j = missions.madeJob(myJob);
+        tryJob = myJob, tryFrom = 0;
+        for (size_t i = 0; j && i < j->stage.size(); i++)
+          if (j->stage[i].id == e.id) tryFrom = (int)i;
+        if (j && !j->stage.empty()) {
+          memset(in.hit, 0, sizeof in.hit);
+          return PLAY;
+        }
+        tell("The job has no stages yet.");
+      }
+    }
     if (full && hit) {
       hand.p = at + vec3{0, lift, 0};
       Edit e = hand;
@@ -553,13 +626,21 @@ struct Editor {
     }
   }
   static std::string nameOf(const Edit &e) {
-    if (e.jobs()) return JobMarks::name(e);
+    if (e.jobs() || (e.made() && e.id)) return JobMarks::name(e);
+    if (e.made()) return e.kind == ED_MADE ? "A new job" : e.kind == ED_STAGE ? STAGES[e.what].name : "Another place";
     return e.kind == ED_PIECE ? PIECES[e.what].name : e.kind == ED_TAPE ? "Tape" : e.kind == ED_PICK ? Places::label(e.what) : PROPS[e.what].name;
   }
   static std::string sizes(const Edit &e) {
     if (e.kind == ED_PIECE) return fmt(",  %.1f long, %.1f high, %.1f wide", e.size.x, e.size.y, e.size.z);
     if (e.kind != ED_PICK) return "";
     return (e.what == PU_CASH ? fmt(" of $%d", e.sum) : "") + (e.price ? fmt(",  costs $%d", e.price) : ",  free") + fmt(",  back after %d s", e.back);
+  }
+  template <class F>
+  void eachMark(F f) const {
+    if (group == JOBS) JobMarks::each(f);
+    if (group == NEWJOB)
+      for (const Edit &e : gLevel.list)
+        if (e.made()) f(e);
   }
   void paint(const View &v, float, GLuint fb, int pw, int ph) {
     ink.begin(fb, pw, ph);
@@ -570,13 +651,21 @@ struct Editor {
       if (e.hides())
         if (const Edit o = shown(e); len2(o.p - eye) < 60 * 60) frame(l, o, 1.2f, Ink::C(0xff5a4a, .55f));
     std::vector<vec2> tags;
-    if (group == JOBS)
-      JobMarks::each([&](const Edit &e) {
+    if (group == NEWJOB)  // the way from stage to stage of the one he works on
+      if (const Edit *last = gLevel.find(myJob))
+        for (const Edit *e : gLevel.parts(myJob)) {
+          edge(l, last->p + vec3{0, .8f, 0}, e->p + vec3{0, .8f, 0}, 1.4f, Ink::C(Ink::CAB, .55f));
+          last = e;
+          for (const Edit *o : gLevel.parts(e->id)) edge(l, last->p + vec3{0, .8f, 0}, o->p + vec3{0, .8f, 0}, 1.2f, Ink::C(0x6ac8ff, .55f)), last = o;
+        }
+    if (group == JOBS || group == NEWJOB)
+      eachMark([&](const Edit &e) {
         const float D = len(e.p - eye);
-        if (D > 90 || (full && hand.kind == e.kind && hand.what == e.what)) return;
-        frame(l, e, 1.6f, Ink::C(e.kind == ED_GIVER ? 0xffd040 : 0x6ac8ff, e.id ? .95f : .6f));
-        const vec3 top = e.p + vec3{0, e.kind == ED_GIVER ? 2.2f : 1.9f, 0};
-        if (D > 45 || l.depth(top) < .5f || (under.on && under.e.kind == e.kind && under.e.what == e.what)) return;
+        const bool giver = e.kind == ED_GIVER || e.kind == ED_MADE;
+        if (D > 90 || (full && hand.kind == e.kind && hand.what == e.what && hand.id == e.id)) return;
+        frame(l, e, 1.6f, Ink::C(giver ? 0xffd040 : 0x6ac8ff, !e.id ? .6f : e.made() && e.id != myJob && e.of != myJob && e.of != myStage ? .5f : .95f));
+        const vec3 top = e.p + vec3{0, giver ? 2.2f : 1.9f, 0};
+        if (D > 45 || l.depth(top) < .5f || (under.on && under.e.kind == e.kind && under.e.what == e.what && under.e.id == e.id)) return;
         vec2 q = l.at(top);
         for (const vec2 &o : tags)  // two may stand side by side
           if (fabsf(o.x - q.x) < 260 && fabsf(o.y - q.y) < 16) q.y = o.y - 16;
@@ -627,8 +716,8 @@ struct Editor {
       ink.fit(FN_BODY, 15, 40, 89, Ink::C(0xffc27a), jobs.size() > 1 ? fmt("%d jobs may be impossible", (int)jobs.size()) : "Spoilt: " + troubles[0].why, 298);
     }
     const auto &w = shelf(group);
-    const float x0 = X - 400, y0 = ink.H - 74;
-    ink.plate(x0, y0, 800, 54, .8f);
+    const float x0 = X - 430, y0 = ink.H - 74;
+    ink.plate(x0, y0, 860, 54, .8f);
     float x = x0 + 16;
     for (int i = 0; i < SHELVES; i++) {
       x += ink.key(x, y0 + 27, std::to_string(i + 1), 13, i == group ? Ink::CAB : Ink::PAPER) + 7;
@@ -636,13 +725,27 @@ struct Editor {
       x += ink.width(FN_CAPS, 16, shelfName(i)) + 18;
     }
     x += ink.keys(x, y0 + 27, "Z C", 13) + 10;
-    ink.fit(FN_STEN, 22, x, y0 + 27, Ink::C(Ink::PAPER), chosenName() + fmt("  %d/%d", ware[group] + 1, (int)w.size()), x0 + 784 - x);
+    ink.fit(FN_STEN, 22, x, y0 + 27, Ink::C(Ink::PAPER), chosenName() + fmt("  %d/%d", ware[group] + 1, (int)w.size()), x0 + 844 - x);
     if (help) {
-      static const KeyRow K[] = {{"W A S D", "Fly"},           {"E Q", "Up, down"},      {"SHIFT", "Faster; turn finely"}, {"CLICK", "Put down, or take"},
-                                 {"RIGHT", "Put away"},        {"J L", "Turn (or wheel)"}, {"U O", "Shorter, longer"},     {"K I", "Lower, higher"},
-                                 {"N M", "Narrower, wider"},   {"G H", "Sink, raise"},   {"F", "Copy; sheet of a job"},    {"X", "Take away, bring back"},
-                                 {"T R", "Undo, redo"},        {"V", "Half metres"},     {"ENTER", "Save"},                {"Y", "Play here"},
-                                 {"ESC", "Menu"},              {"TAB", "Hide this"}};
+      static const KeyRow K[] = {{"W A S D", "Fly"},
+                                 {"E Q", "Up, down"},
+                                 {"SHIFT", "Faster; turn finely"},
+                                 {"CLICK", "Put down, or take"},
+                                 {"RIGHT", "Put away"},
+                                 {"J L", "Turn (or wheel)"},
+                                 {"U O", "Shorter, longer"},
+                                 {"K I", "Lower, higher"},
+                                 {"N M", "Narrower, wider"},
+                                 {"G H", "Sink, raise"},
+                                 {"F", "Copy; sheet of a job"},
+                                 {"X", "Take away, bring back"},
+                                 {"T R", "Undo, redo"},
+                                 {"V", "Half metres"},
+                                 {"SPACE", "Try a new job from here"},
+                                 {"ENTER", "Save"},
+                                 {"Y", "Play here"},
+                                 {"ESC", "Menu"},
+                                 {"TAB", "Hide this"}};
       const int n = sizeof K / sizeof *K;
       const float px = ink.W - 268, h = 22;
       ink.plate(px, 22, 244, n * h + 18, .72f);

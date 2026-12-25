@@ -49,7 +49,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 15b | Letting go | [`15b_letting_go.inc`](../src/15b_letting_go.inc) |  | skaters and bikes leave a rail or ramp that a level takes away |
 | 16 | Traffic | [`16_traffic.inc`](../src/16_traffic.inc) | 10 | `Traffic` and `Trams` functions |
 | 17 | Things to find | [`17_places.inc`](../src/17_places.inc) |  | `Places places`, pickups, stunt jumps |
-| 18 | Missions | [`18_missions.inc`](../src/18_missions.inc) | 17 | `DEF` (the job table), `Job` (one job while it is done), `Missions missions` (the city's jobs: those that run, and those on offer) |
+| 18 | Missions | [`18_missions.inc`](../src/18_missions.inc) | 19 | `DEF` (the job table), `Job` (one job while it is done), `Missions missions` (the city's jobs: those that run, and those on offer) |
 | 18a | Drawing | [`18a_drawing.inc`](../src/18a_drawing.inc) | 12 | `drawPlayer`, `drawCrowd` and so on, `EffectsArt fxArt`, `GunArt`, `PlacesArt`, `Harbor` |
 | 19 | Ink | [`19_ink.inc`](../src/19_ink.inc) |  | `Ink ink`, flat drawing for the HUD and menus |
 | 20 | HUD | [`20_hud.inc`](../src/20_hud.inc) |  | `Hud hud` |
@@ -58,7 +58,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 22 | Saved progress | [`22_saves.inc`](../src/22_saves.inc) |  | `SaveData`, `Saves saves` |
 | 22a | Playing with others | [`22a_session.inc`](../src/22a_session.inc) | 4 | `Host host`, `Guest guest`, `Finder finder`, `sitDown`: see [MULTIPLAYER.md](MULTIPLAYER.md) |
 | 22b | Level files | [`22b_levels.inc`](../src/22b_levels.inc) |  | `LevelFiles levelFiles` |
-| 22c | Jobs in the editor | [`22c_job_sheet.inc`](../src/22c_job_sheet.inc) |  | `JobMarks`, `JobSheet`: moving and rewriting the jobs of the city |
+| 22c | Jobs in the editor | [`22c_job_sheet.inc`](../src/22c_job_sheet.inc) |  | `JobMarks`, `JobSheet`: moving and rewriting the jobs of the city, and writing new ones |
 | 23 | Front end | [`23_front.inc`](../src/23_front.inc) |  | `Tally`, `Front front` |
 | 23a | Editor | [`23a_editor.inc`](../src/23a_editor.inc) |  | `Editor editor`: building a level, for one player |
 | 24 | Game loop and window | [`24_game.inc`](../src/24_game.inc) |  | `Game game`, `Pacer`, `Window window`, `main` |
@@ -240,6 +240,7 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 | A job's giver, place, pay or prerequisites | `CITY_DEF` in `18_missions/03_job_list.inc`. `DEF` is what holds now, with the changes of a level: `Missions::follow` |
 | Where a job of New York leads | `JOB_PLACES` in `city/05a_job_places.inc`. The scripts ask `jobAt` |
 | What happens in a job | `Job::script` in `18_missions/07_job_scripts.inc` |
+| What a stage of a new job can be | `STAGES` in `city/05b_made_jobs.inc`, `Job::madeStep` in `18_missions/08b_made_jobs.inc`, and `JobSheet::rows` in `22c_job_sheet.inc` |
 | Vehicle handling | `VEH` in `07_vehicles/01_vehicle_specs.inc` and `Feel` in `09_crash/01_hulls_and_contacts.inc` |
 | Key bindings | `mapKey` in `24_game.inc` and `enum Key` in `core/01_maths_and_input.inc`. Y is `Chat::KEY`. The list that TAB shows is `keySheet` in `20_hud.inc` |
 | Wanted level | `Police::watch` in `14a_police_actions/03_wanted_level.inc`, and `Police::raise` |

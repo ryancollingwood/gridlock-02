@@ -26,7 +26,7 @@ static void testLevels(int seed) {
   gLevel.on = true;
   gLevel.id = 0x6f1c09a2b7e4d385ull;
   gLevel.name = "ROOFTOP RUN";
-  gLevel.other = {"job 7 giver gio  20.50"};
+  gLevel.other = {"weather 7 rain  20.50"};
   for (int i = 0; i < 600; i++) {
     Edit e = anyEdit(r, {0, 0, 0}, 1000);
     if (const int k = r.i(8); k < 4) {
@@ -90,6 +90,27 @@ static void testLevels(int seed) {
   refused(with("change 1001 murray pay -3"), "pay below nothing");
   refused(with("change 1001 murray pay 1e8"), "far too much pay");
   refused(with("call 1001 murray"), "a call without words");
+  const std::string made = with(
+      "job 1010 giver gio 1 2 3 yaw 0.500 pay 400 needs 1,2,1020 name ROOF RUSH\nstage 1011 of 1010 at 1 say 1 2 3 yaw 0.000 who gio how 0 text Up there.\n"
+      "stage 1012 of 1010 at 2 fetch 1 2 3 yaw 0.000 time 90\nstop 1013 of 1012 at 1 7 8 9\ncall 1014 1010 Come over.\njob 1020 giver mo 4 5 6 name B");
+  check(Level::parse(made, back, why) && Level::parse(back.text(), again, why) && again.list == back.list && back.list.size() == 6,
+        "a new job comes back word for word: " + why);
+  refused(with("stage 1011 of 1010 at 1 go 1 2 3"), "a stage without a job");
+  refused(with("job 1010 giver gio 1 2 3 name A\nstop 1011 of 1010 at 1 1 2 3"), "a stop of a job");
+  refused(with("job 1010 giver gio 1 2 3 name A\nstage 1011 of 1010 at 1 go 1 2 3\nstop 1012 of 1011 at 1 1 2 3"), "a second place for a stage that has one");
+  refused(with("job 1010 giver nobody 1 2 3 name A"), "a job from nobody");
+  refused(with("job 1010 giver gio 1 2 3"), "a job without a name");
+  refused(with("job 1010 giver gio 1 2 3 needs 1010 name A"), "a job that waits for itself");
+  refused(with("job 1010 giver gio 1 2 3 needs 13 name A"), "a job that waits for one that no city has");
+  refused(with("call 1001 1010 Hello"), "a call about a job that is not there");
+  refused(with("job 1010 giver gio 1 2 3 name A\nstage 1011 of 1010 at 1 dance 1 2 3"), "a stage of a kind that does not exist");
+  refused(with("job 1010 giver gio 1 2 3 name A\nstage 1011 of 1010 at 1 chase 1 2 3"), "a chase without a car");
+  refused(with("job 1010 giver gio 1 2 3 name A\nstage 1011 of 1010 at 1 go 1 2 3 text " + std::string(400, 'x')), "a text that is too long");
+  std::string heap = "job 1010 giver gio 1 2 3 name A";
+  for (int i = 0; i < 1000; i++) heap += fmt("\nstage %d of 1010 at %d go 1 2 3", 1011 + i, i + 1);
+  std::string big = with(heap);
+  if (const size_t k = big.find("next "); k != std::string::npos) big.replace(k, big.find('\n', k) - k, "next 5000");
+  refused(big, "a thousand stages");
   refused(with("giver 1001 murray 1 2 3\ngiver 1002 murray 4 5 6"), "two places for one giver");
   refused(with("put 1001 kicker nan 2 3"), "a place that is no number");
   refused(with("put 1001 kicker 1e30 2 3"), "a place outside the city");
@@ -545,6 +566,7 @@ static std::string testFolder() {
 #endif
 }
 static int shelf_() { return editor.hand.kind == ED_PICK ? editor.hand.what : -1; }
+static vec3 elsewhere(vec3 p, float r0, float r1, bool road, const std::vector<vec3> &apart = {});
 static void testEditor(int seed) {
   EditTest T;
   if (const char *l = getenv("LOOK")) T.shots = l;
@@ -746,7 +768,7 @@ static void testEditor(int seed) {
   for (const char *c : {"s", "o", "u", "p"}) key(1, c);
   T.look("job-sheet");
   T.tap(K_DOWN), T.tap(K_DOWN);
-  check(editor.sheet.row == JobSheet::PAY && !key(125, ""), "the arrows choose a line");
+  check(editor.sheet.row == 2 && !key(125, ""), "the arrows choose a line");
   for (int i = 0; i < 9; i++) key(51, "");
   for (const char *c : {"4", "x", "5", "0"}) key(1, c);
   T.tap(K_OK);
@@ -784,8 +806,85 @@ static void testEditor(int seed) {
   check(gLevel.text().find("change") == std::string::npos && len(person() - stood) < .01f && editor.troubles.empty(), "all of it can be undone");
   W.stream(spot, {0, 0, 0}, true);
 
+  // A new job, stage by stage, and trying it from one of them.
+  const size_t before = workshop.done.size(), things_ = gLevel.list.size();
+  const vec3 lot = elsewhere(spot, 25, 200, false, {spot});
+  auto put = [&](vec3 p) {
+    W.stream(p, {0, 0, 0}, true);
+    T.aim(onLand(p), {-3, 7, 0});
+    check(editor.full && editor.hit, "something new is in his hand");
+    T.tap(K_FIRE);
+  };
+  auto ware = [&](EditKind k, int what) {
+    for (int i = 0; i < 30 && !(editor.full && editor.hand.kind == k && editor.hand.what == what); i++) T.tap(K_CAM);
+  };
+  T.tap(K_5), ware(ED_STAGE, SG_GO);
+  check(!editor.full, "there is no stage without a job");
+  while (Editor::shelf(Editor::NEWJOB)[(size_t)editor.ware[Editor::NEWJOB]].kind != ED_MADE) editor.ware[Editor::NEWJOB]--;
+  T.tap(K_5);
+  put(lot);
+  check(editor.sheet.open && editor.sheet.about == JobSheet::MADE && gLevel.list.size() == things_ + 1, "a new job opens its sheet");
+  for (int i = 0; i < 40; i++) key(51, "");
+  for (const char *c : {"k", "e", "g"}) key(1, c);
+  T.look("new-job");
+  T.tap(K_OK);
+  const int job = editor.myJob;
+  check(!editor.sheet.open && gLevel.find(job)->text == "KEG", "it gets a name");
+  T.tap(K_AIM);
+  check(editor.full && editor.hand.kind == ED_STAGE && editor.hand.what == SG_GO && editor.hand.of == job, "then come its stages");
+  const vec3 there = elsewhere(lot, 18, 200, false, {spot});
+  put(there);
+  T.tap(K_AIM), ware(ED_STAGE, SG_FETCH);
+  const vec3 third = elsewhere(there, 14, 200, false, {spot, lot});
+  put(third);
+  const int search = editor.myStage;
+  check(editor.full && editor.hand.kind == ED_STOP && editor.hand.of == search, "a search asks for its places at once");
+  T.frames(2);
+  check(!editor.troubles.empty(), "and is reported while it has none");
+  put(third + vec3{3, 0, 0}), put(third + vec3{-3, 0, 1});
+  T.tap(K_AIM);
+  T.frames(2);
+  check(gLevel.parts(job).size() == 2 && gLevel.parts(search).size() == 2 && editor.troubles.empty(), "two stages and two places, and nothing is wrong");
+  T.aim(gLevel.find(search)->p + vec3{0, .4f, 0}, {-6, 5, 2});
+  T.look("new-stages");
+  T.tap(K_ENTER);
+  check(editor.sheet.open && editor.sheet.about == JobSheet::STAGE, "F opens the sheet of a stage");
+  while (editor.sheet.rows()[(size_t)editor.sheet.row].figures == false) T.tap(K_DOWN);
+  key(51, "");
+  for (const char *c : {"4", "5"}) key(1, c);
+  T.tap(K_UP);
+  key(124, "");
+  T.look("stage-sheet");
+  while (editor.sheet.row + 1 < (int)editor.sheet.rows().size()) T.tap(K_DOWN);
+  key(123, "");
+  T.tap(K_OK);
+  check(gLevel.find(search)->time == 45 && gLevel.find(search)->who == C_FARE + 1, "time and people can be chosen");
+  check(gLevel.parts(job)[0]->id == search, "and it comes first now");
+  T.aim(gLevel.find(search)->p + vec3{0, .4f, 0}, {-6, 5, 2});
+  T.tap(K_OLLIE);
+  T.frames(120);
+  check(game.mode == Game::PLAY && missions.job.cur == JobTools::MADE && missions.job.st == 0 && len(gSeat->hero.p - lot) < 12,
+        "SPACE tries the job from there");
+  T.look("trying");
+  missions.job.giveUp();
+  T.frames(60);
+  T.swap();
+  check(game.mode == Game::EDIT, "and Y leads back");
+  T.aim(gLevel.find(job)->p + vec3{0, .4f, 0}, {-6, 5, 2});
+  T.tap(K_X);
+  check(gLevel.list.size() == things_, "X takes the job with all its stages");
+  T.tap(K_T);
+  check(gLevel.list.size() == things_ + 5, "and T brings all of it back");
+  while (workshop.done.size() > before && workshop.undo()) {
+  }
+  T.frames(3);
+  check(gLevel.text() == plainText_ || gLevel.list.size() == things_, "all of it can be undone");
+  gSeat->player->toFoot(body, 0);
+  T.swap(), T.swap();
+  W.stream(spot, {0, 0, 0}, true);
+
   // Trying it, and what counts afterwards.
-  check(len(gSeat->hero.p - body) < .3f, "his body has stood still");
+  check(len(gSeat->hero.p - editor.body) < .3f, "his body has stood still");
   T.aim(spot + vec3{2, 0, 6});
   T.swap();
   check(game.mode == Game::PLAY && len(gSeat->hero.p - editor.at) < 4 && gSeat->hero.mode == PM_FOOT, "Y puts him where he was looking");
@@ -925,7 +1024,7 @@ static void testFinds(int seed) {
 // ---- the jobs of the city, moved ------------------------------------------------
 #ifdef GRIDLOCK_LEVEL_JOBS
 // A place of the same kind some way off: on the pavement, or in a street.
-static vec3 elsewhere(vec3 p, float r0, float r1, bool road, const std::vector<vec3> &apart = {}) {
+static vec3 elsewhere(vec3 p, float r0, float r1, bool road, const std::vector<vec3> &apart) {
   vec3 best = p;
   float bd = 1e9f;
   auto look = [&](vec3 q) {

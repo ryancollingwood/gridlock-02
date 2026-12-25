@@ -15,7 +15,24 @@ struct JobMarks {
       if (e.kind == kind && e.what == what) return &e;
     return nullptr;
   }
+  static int numberOf(const Edit &e) {  // of a stage in its job, or of a stop in its stage
+    int k = 1;
+    for (const Edit *q : gLevel.parts(e.of)) {
+      if (q->id == e.id) break;
+      k++;
+    }
+    return k;
+  }
   static std::string name(const Edit &e) {
+    if (e.kind == ED_MADE) return e.text + ": who gives it";
+    if (e.kind == ED_STOP) {
+      const Edit *s = gLevel.find(e.of);
+      return s ? name(*s) + fmt(", place %d", numberOf(e)) : "";
+    }
+    if (e.kind == ED_STAGE) {
+      const Edit *j = gLevel.find(e.of);
+      return (j ? j->text : std::string()) + fmt(" %d: ", numberOf(e)) + STAGES[e.what].name;
+    }
     if (e.kind != ED_PLACE) return std::string(job(e.what)) + ": who gives it";
     const std::string of = std::string(job(JobKeys::jobOf(e.what))) + ": ";
     if (e.what >= JobKeys::PLACE_MEL) return of + fmt("stop %d", (e.what - JobKeys::PLACE_MEL) % JobKeys::STOPS + 1);
@@ -45,14 +62,25 @@ struct JobMarks {
 };
 
 // ---- the sheet ----
-// While it is open letters are letters, and the arrows choose. Nothing is changed before it is closed with ENTER.
+// While it is open letters are letters, up and down choose a line, left and right what is in it. Nothing is changed before it is closed with ENTER.
 struct JobSheet {
-  enum Row { NAME, CALL, PAY, OFFERED, NEEDS };  // from NEEDS on one for each other job
+  enum About { CITY, MADE, STAGE };
+  struct Row {
+    std::string what;
+    std::string *text = nullptr;  // a line to type in: letters, or figures only
+    size_t most = 0;
+    bool figures = false, caps = false;
+    int *pick = nullptr;  // or one of several
+    std::vector<std::string> names;
+    int id = -1;  // the job that he may have to wait for: see other
+  };
   bool open = false;
-  int m = 0, row = 0;  // m as in JobKeys
-  std::string name, call, pay;
-  bool closed = false;
-  uint32_t needs = 0;
+  About about = CITY;
+  int m = 0, row = 0;  // m: a job as in JobKeys, or the number of the edit
+  std::string name, call, pay, words, time, amount, radius;
+  int offered = 1, who = 0, how = 0, car = 0, place = 0, stars = 0, rivals = 0;
+  std::vector<int> need;   // for each job that it could wait for: 0 or 1
+  std::vector<int> other;  // which these are: numbers as in JobKeys, or those of new jobs
   bool keyed[128] = {}, stale = true;  // as in Chat: a key that was down before, like the one that opens it, types nothing until it is pressed anew
 
   static uint32_t cityNeeds(int m) {
@@ -68,34 +96,113 @@ struct JobSheet {
     return c ? c : "";
   }
   static int cityPay(int m) { return (int)(m >= JobKeys::MEL ? CITY_QUESTS[m - JobKeys::MEL].pay : CITY_DEF[m].pay); }
-  int self() const { return m % JobKeys::MEL; }
-  int rows() const { return NEEDS + JobMarks::count() - 1; }
-  int other(int r) const { return r - NEEDS + (r - NEEDS >= self()); }  // the job that this row is about
+  int kind() const {  // of the stage
+    const Edit *e = about == STAGE ? gLevel.find(m) : nullptr;
+    return e ? e->what : -1;
+  }
 
-  void show(int job) {
-    m = job, row = 0, open = stale = true;
+  void begin(About a, int job) {
+    about = a, m = job, row = 0, open = stale = true;
     std::fill(keyed, keyed + 128, false);
+    need.clear(), other.clear();
+  }
+  void could(int id, bool on) { other.push_back(id), need.push_back(on); }
+  void show(int job) {  // one of the city
+    begin(CITY, job);
     const Edit *t = JobMarks::edit(ED_JOB, m), *c = JobMarks::edit(ED_CALL, m);
     name = t && !t->text.empty() ? t->text : cityName(m);
     call = c ? c->text : cityCall(m);
     pay = std::to_string(t && t->pay >= 0 ? t->pay : cityPay(m));
-    closed = t && t->closed;
-    needs = t && t->needs >= 0 ? (uint32_t)t->needs : cityNeeds(m);
+    offered = !(t && t->closed);
+    const uint32_t bits = t && t->needs >= 0 ? (uint32_t)t->needs : cityNeeds(m);
+    for (int i = 0; i < JobMarks::count(); i++)
+      if (JobMarks::first() + i != m) could(JobMarks::first() + i, bits >> i & 1);
   }
-  void type(const char *s, bool erase) {
-    std::string *to = row == NAME ? &name : row == CALL ? &call : row == PAY ? &pay : nullptr;
-    if (!to) {
-      if (s && *s == ' ') flip();
+  void show(const Edit &e) {  // something that the level has added
+    if (e.kind == ED_STOP) {
+      if (const Edit *s = gLevel.find(e.of)) show(*s);
       return;
     }
-    if (erase && !to->empty()) to->pop_back();
-    for (; s && *s; s++)
-      if (row == PAY ? *s >= '0' && *s <= '9' && pay.size() < 6 : *s >= 32 && *s < 127 && to->size() < (row == NAME ? 32u : 160u))
-        *to += row == NAME ? (char)toupper((unsigned char)*s) : *s;
+    begin(e.kind == ED_MADE ? MADE : STAGE, e.id);
+    who = e.who;
+    if (about == MADE) {
+      const Edit *c = JobMarks::edit(ED_CALL, m);
+      name = e.text, call = c ? c->text : "", pay = std::to_string(e.pay);
+      who--;  // Dex gives nothing
+      for (int i = 0; i < JobMarks::count(); i++) could(JobMarks::first() + i, e.needs >> i & 1);
+      for (const Edit &q : gLevel.list)
+        if (q.kind == ED_MADE && q.id != m) could(q.id, std::find(e.after, e.after + AFTER, q.id) != e.after + AFTER);
+      return;
+    }
+    words = e.text, time = std::to_string(e.time), amount = std::to_string(e.amount), radius = fmt("%.0f", e.radius);
+    how = stars = e.amount, rivals = e.amount - 1, car = std::max(0, e.car);
+    if (e.what == SG_FETCH) who++;  // -1: things
+    place = JobMarks::numberOf(e) - 1;
   }
-  void flip() {
-    if (row == OFFERED) closed = !closed;
-    if (row >= NEEDS) needs ^= 1u << other(row);
+  std::vector<Row> rows() {
+    std::vector<Row> r;
+    auto text = [&](const char *what, std::string &to, size_t most, bool caps = false) { r.push_back({what, &to, most, false, caps, nullptr, {}, -1}); };
+    auto figures = [&](const char *what, std::string &to, size_t most) { r.push_back({what, &to, most, true, false, nullptr, {}, -1}); };
+    auto pick = [&](const std::string &what, int &to, std::vector<std::string> names, int id = -1) {
+      r.push_back({what, nullptr, 0, false, false, &to, std::move(names), id});
+    };
+    const std::vector<std::string> people(CAST_NAME, CAST_NAME + C_ROLES);
+    if (about != STAGE) {
+      text("Name", name, 32, true);
+      text(about == MADE ? "A call before, if any" : "The call", call, 160);
+      figures("Pay in dollars", pay, 6);
+      if (about == CITY) pick("Offered", offered, {"no", "yes"});
+      if (about == MADE) pick("Who gives it", who, std::vector<std::string>(people.begin() + 1, people.end()));
+      for (size_t i = 0; i < other.size(); i++) {
+        const Edit *e = other[i] >= Level::OWN ? gLevel.find(other[i]) : nullptr;
+        pick(e ? e->text : other[i] >= Level::OWN ? "" : JobMarks::job(other[i]), need[i], {"no", "yes"}, other[i]);
+      }
+      return r;
+    }
+    const int k = kind();
+    if (k < 0) return r;
+    text(k == SG_SAY ? "What is said" : "What he is told to do", words, 160);
+    if (k == SG_SAY) pick("Who says it", who, people), pick("How", how, {"where he stands", "by phone", "on the way"});
+    if (k == SG_FETCH) {
+      std::vector<std::string> any = people;
+      any.insert(any.begin(), "THINGS");
+      pick("Whom he looks for", who, any);
+    }
+    if (k == SG_CAR || k == SG_CHASE) {
+      std::vector<std::string> cars_;
+      for (int i = 0; i < (k == SG_CHASE ? 11 : CAR_KEYS); i++) cars_.push_back(VEH[i].name);
+      pick("Which one", car, cars_);
+    }
+    if (k == SG_DRIVE) figures("How much of it must be left, %", amount, 2);
+    if (k == SG_RACE) pick("Drivers against him", rivals, {"1", "2", "3"});
+    if (k == SG_TRICKS) figures("Points", amount, 7);
+    if (k == SG_POLICE) pick("Stars", stars, {"he has to lose them", "1", "2", "3", "4", "5"});
+    if (STAGES[k].radius > 0 && k != SG_FETCH && k != SG_RACE) figures("How near, in metres", radius, 3);
+    if (k != SG_SAY && k != SG_CAR && !(k == SG_POLICE && stars)) figures("Seconds, 0 for no limit", time, 4);
+    std::vector<std::string> at;
+    if (const Edit *e = gLevel.find(m))
+      for (size_t i = 0; i < gLevel.parts(e->of).size(); i++) at.push_back(fmt("%d", (int)i + 1));
+    pick("Its place in the job", place, at);
+    return r;
+  }
+  void type(const char *s, bool erase) {
+    const std::vector<Row> all = rows();
+    if (row >= (int)all.size()) return;
+    const Row &r = all[(size_t)row];
+    if (!r.text) {
+      if (s && *s == ' ') turn(1);
+      return;
+    }
+    if (erase && !r.text->empty()) r.text->pop_back();
+    for (; s && *s; s++)
+      if (r.text->size() < r.most && (r.figures ? *s >= '0' && *s <= '9' : *s >= 32 && *s < 127)) *r.text += r.caps ? (char)toupper((unsigned char)*s) : *s;
+  }
+  void turn(int d) {
+    const std::vector<Row> all = rows();
+    if (row >= (int)all.size() || !all[(size_t)row].pick || all[(size_t)row].names.empty()) return;
+    const int n = (int)all[(size_t)row].names.size();
+    int &v = *all[(size_t)row].pick;
+    v = ((v + d) % n + n) % n;
   }
   // Puts one edit in the level, or takes it out if it says nothing that the city does not say.
   static bool put(EditKind kind, int what, Edit e, bool nothing) {
@@ -105,15 +212,62 @@ struct JobSheet {
     return workshop.set(e) != 0;
   }
   bool write() {
-    Edit t, c;
+    workshop.why = "";
     const std::string n = Level::plain(name), said = Level::spoken(call);
-    if (!n.empty() && n != Level::plain(cityName(m))) t.text = n;
-    if (!pay.empty() && atoi(pay.c_str()) != cityPay(m)) t.pay = atoi(pay.c_str());
-    if (needs != cityNeeds(m)) t.needs = (int)needs;
-    t.closed = closed;
+    Edit c;
     c.text = said;
-    return put(ED_JOB, m, t, t.text.empty() && t.pay < 0 && t.needs < 0 && !closed) &&
-           put(ED_CALL, m, c, said.empty() || said == Level::spoken(cityCall(m)));
+    if (about == CITY) {
+      Edit t;
+      uint32_t bits = 0;
+      for (size_t i = 0; i < other.size(); i++) bits |= (uint32_t)need[i] << (other[i] - JobMarks::first());
+      if (!n.empty() && n != Level::plain(cityName(m))) t.text = n;
+      if (!pay.empty() && atoi(pay.c_str()) != cityPay(m)) t.pay = atoi(pay.c_str());
+      if (bits != cityNeeds(m)) t.needs = (int)bits;
+      t.closed = !offered;
+      return put(ED_JOB, m, t, t.text.empty() && t.pay < 0 && t.needs < 0 && !t.closed) &&
+             put(ED_CALL, m, c, said.empty() || said == Level::spoken(cityCall(m)));
+    }
+    const Edit *old = gLevel.find(m);
+    if (!old) return workshop.why = "it is gone", false;
+    Edit e = *old;
+    if (about == MADE) {
+      e.text = n, e.pay = atoi(pay.c_str()), e.who = who + 1, e.needs = 0;
+      std::fill(e.after, e.after + AFTER, 0);
+      int k = 0;
+      for (size_t i = 0; i < other.size(); i++) {
+        if (!need[i]) continue;
+        if (other[i] < Level::OWN)
+          e.needs |= 1 << (other[i] - JobMarks::first());
+        else if (k < AFTER)
+          e.after[k++] = other[i];
+        else
+          return workshop.why = "it can wait for four new jobs only", false;
+      }
+      return workshop.set(e) && put(ED_CALL, m, c, said.empty());
+    }
+    e.text = words;
+    e.time = atoi(time.c_str());
+    e.radius = (float)atoi(radius.c_str());
+    if (e.what == SG_SAY || e.what == SG_FETCH) e.who = who - (e.what == SG_FETCH);
+    if (e.what == SG_CAR || e.what == SG_CHASE) e.car = car;
+    e.amount = e.what == SG_SAY ? how : e.what == SG_POLICE ? stars : e.what == SG_RACE ? rivals + 1 : atoi(amount.c_str());
+    if (e.what == SG_POLICE && stars) e.time = 0;
+    if (place != JobMarks::numberOf(e) - 1) {  // between two others, or, when there is no number left between them, all of them anew
+      std::vector<const Edit *> all = gLevel.parts(e.of);
+      all.erase(std::remove(all.begin(), all.end(), old), all.end());
+      const size_t k = std::min((size_t)place, all.size());
+      const int a = k ? all[k - 1]->order : 0, b = k < all.size() ? all[k]->order : a + 2000;
+      if (b - a > 1)
+        e.order = (a + b) / 2;
+      else {
+        std::vector<Edit> anew;
+        for (size_t i = 0; i < all.size(); i++) anew.push_back(*all[i]), anew.back().order = 1000 * (int)(i + 1 + (i >= k));
+        for (const Edit &q : anew)
+          if (!workshop.set(q)) return false;
+        e.order = 1000 * (int)(k + 1);
+      }
+    }
+    return workshop.set(e) != 0;
   }
   // From the keyboard; true when it is not for the game.
   bool event(const DeskEvent &e) {
@@ -131,14 +285,14 @@ struct JobSheet {
     if (stale) return true;
     if (c == 36 || c == 76 || c == 53 || c == 125 || c == 126 || c == 48) return false;  // ENTER, ESC, up, down, TAB: as keys of the game
     if (c == 123 || c == 124)
-      flip();
+      turn(c == 124 ? 1 : -1);
     else
       type(c == 51 || c == 117 ? "" : e.text, c == 51 || c == 117);
     return true;
   }
   enum End { STAYS, DONE, REFUSED, LEFT };
   End step(Input &in) {
-    const int n = rows();
+    const int n = std::max(1, (int)rows().size());
     row = (row + in.hit[K_DOWN] - in.hit[K_UP] + n) % n;
     End o = STAYS;
     if (in.hit[K_OK]) o = write() ? DONE : REFUSED;
@@ -146,39 +300,51 @@ struct JobSheet {
     if (o == DONE || o == LEFT) open = false;
     return o;
   }
-  void paint() const {
-    const float w = 640, x = (ink.W - w) * .5f, step = 27, room = w - 210;
-    const auto said = ink.wrap(FN_BODY, 16, call + (row == CALL ? "|" : ""), room);
-    const int lines = std::max(1, (int)said.size());
-    const float h = 92 + step * (float)(rows() + 1) + 20 * (float)(lines - 1) + 34;
-    float y = std::max(20.f, (ink.H - h) * .5f);
+  void paint() {
+    const std::vector<Row> all = rows();
+    static const int SHOWN = 15;
+    const int n = (int)all.size(), top = std::max(0, std::min(row - SHOWN / 2, n - SHOWN)), end = std::min(n, top + SHOWN);
+    const float w = 660, x = (ink.W - w) * .5f, step = 25, left = 220, room = w - left - 24;
+    std::vector<std::vector<std::string>> said((size_t)n);
+    float h = 100;
+    for (int i = top; i < end; i++) {
+      const Row &r = all[(size_t)i];
+      if (r.text && r.most > 40) said[(size_t)i] = ink.wrap(FN_BODY, 16, *r.text + (i == row ? "|" : ""), room);
+      h += step + 19 * (float)(std::max<size_t>(1, said[(size_t)i].size()) - 1);
+    }
+    float y = std::max(16.f, (ink.H - h) * .5f);
     ink.plate(x, y, w, h, .93f);
-    ink.fit(FN_STEN, 25, x + 22, y + 28, Ink::C(Ink::CAB), JobMarks::job(m), w - 44);
-    y += 64;
-    auto line = [&](int r, const std::string &what, const std::string &value, bool dim = false) {
-      const bool on = r == row;
-      if (on) ink.box(x + 12, y - 12, w - 24, 24, 4, Ink::C(Ink::CAB, .16f));
-      ink.fit(FN_BODY, 16, x + 22, y, Ink::C(on ? Ink::CAB : Ink::PAPER, dim ? .65f : 1), what, 160);
-      if (r != CALL) ink.fit(FN_BODY, 16, x + 188, y, Ink::C(Ink::PAPER, dim ? .65f : 1), value + (on && r < OFFERED ? "|" : ""), room);
-    };
-    line(NAME, "Name", name), y += step;
-    line(CALL, "The call", "");
-    for (const std::string &s : said) ink.text(FN_BODY, 16, x + 188, y, Ink::C(Ink::PAPER), s), y += 20;
-    if (said.empty()) y += 20;
-    y += step - 20;
-    line(PAY, "Pay in dollars", pay), y += step;
-    line(OFFERED, "Offered", closed ? "no" : "yes"), y += step;
-    ink.text(FN_CAPS, 14, x + 22, y, Ink::C(Ink::DUST), "What must be done before"), y += step;
-    for (int r = NEEDS; r < rows(); r++, y += step) {
-      const bool on = needs >> other(r) & 1;
-      line(r, on ? "yes" : "no", JobMarks::job(JobMarks::first() + other(r)), !on);
+    const Edit *e = about == CITY ? nullptr : gLevel.find(m);
+    ink.fit(FN_STEN, 25, x + 22, y + 28, Ink::C(Ink::CAB),
+            about == CITY ? std::string(JobMarks::job(m))
+            : e           ? (about == MADE ? e->text : JobMarks::name(*e))
+                          : "It is gone",
+            w - 44);
+    y += 62;
+    for (int i = top; i < end; i++) {
+      const Row &r = all[(size_t)i];
+      const bool on = i == row, job = r.id >= 0;
+      if (on) ink.box(x + 12, y - 11, w - 24, 22, 4, Ink::C(Ink::CAB, .16f));
+      const float dim = job && !*r.pick ? .6f : 1;
+      if (job) ink.fit(FN_BODY, 15, x + 22, y, Ink::C(Ink::DUST), i && all[(size_t)i - 1].id < 0 ? "Only after" : "", left - 40);
+      const std::string value = r.text                             ? *r.text + (on ? "|" : "")
+                                : job                              ? (*r.pick ? "yes   " : "no    ") + r.what
+                                : (size_t)*r.pick < r.names.size() ? r.names[(size_t)*r.pick]
+                                                                   : "";
+      if (!job) ink.fit(FN_BODY, 16, x + 22, y, Ink::C(on ? Ink::CAB : Ink::PAPER), r.what, left - 40);
+      if (said[(size_t)i].empty())
+        ink.fit(FN_BODY, 16, x + left, y, Ink::C(Ink::PAPER, dim), value, room);
+      else
+        for (const std::string &l : said[(size_t)i]) ink.text(FN_BODY, 16, x + left, y, Ink::C(Ink::PAPER), l), y += 19;
+      y += said[(size_t)i].empty() ? step : step - 19;
     }
     float k = x + 22;
-    y += 6;
-    for (const auto &q : {std::pair<const char *, const char *>{"ENTER", "Keep"}, {"ESC", "Leave as it was"}, {"SPACE", "Yes or no"}}) {
+    y += 4;
+    for (const auto &q : {std::pair<const char *, const char *>{"ENTER", "Keep"}, {"ESC", "Leave as it was"}, {"SPACE", "Change"}}) {
       k += ink.keys(k, y, q.first, 11) + 8;
       ink.text(FN_BODY, 15, k, y, Ink::C(Ink::PAPER), q.second);
       k += ink.width(FN_BODY, 15, q.second) + 22;
     }
+    if (n > SHOWN) ink.text(FN_BODY, 14, x + w - 22, y, Ink::C(Ink::DUST), fmt("%d of %d", row + 1, n), 1);
   }
 };
