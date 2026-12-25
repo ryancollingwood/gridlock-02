@@ -168,6 +168,7 @@ struct Traffic {
   void sweep(vec3 p, float R);  // adopt: takes over a car with its driver, steer: also one that stands askew; fetch: somebody on foot takes what stands about;
                                 // sweep: nobody within R of p any more, for places nobody can see
   FarS farOff(const Agent &a) const;  // as the distant traffic is written down
+  void placed();
   void nearby();                       // lists the parking spaces around the players anew if they have moved
   int count(int *moving = nullptr) const {
     int n = 0, m = 0;
@@ -195,7 +196,6 @@ struct Traffic {
   void along(const Agent &a, float ds, vec3 &p, vec3 &d) const;
   void sort();
   void obstacles();
-  void placed();
   float narrowIn(int lane, float s) const;
   bool blocked(vec3 p, vec3 f, float hx, float hz) const;
   void refill();

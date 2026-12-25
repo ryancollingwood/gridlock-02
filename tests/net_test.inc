@@ -272,6 +272,7 @@ static void testGuest(int n, int port, double seconds) {
   q.end();
 }
 // What if somebody sends rubbish? Real messages are damaged in every way and given to both sides. To be run with the address sanitizer.
+static AskS anyAsk(Rng &r);  // building_test.inc
 static void testRubbish(int seed, double seconds) {
   NetRun q;
   if (!q.begin()) return;
@@ -304,6 +305,12 @@ static void testRubbish(int seed, double seconds) {
     check(p.seat && places.visitor[p.seat].beaten == 5, "the host knows which skate spots a guest has cleared before");
     if (p.seat) standUp(gSeats[p.seat]);
   }
+  if (seed % 2) {  // the same in a level that others may change
+    gLevel.on = true, gLevel.id = 9, gLevel.name = "RUBBISH", gLevel.city = melbourne();
+    for (int i = 0; i < 50; i++) workshop.set(anyEdit(r, gSeat->hero.p, 100));
+    building.may = MAY_KEEP;
+    workshop.open = true;
+  }
   long hellos = 0, in = 0;
   for (int n = 0; n < 3000; n++) {
     Host::Peer p;
@@ -328,6 +335,21 @@ static void testRubbish(int seed, double seconds) {
     for (int k = 0; k < 20; k++) {
       SayS s{std::string((size_t)r.i(101), (char)r.i(256))};
       host.listen(p, harm(packed(s)), n + k);
+    }
+    if (gLevel.on) {
+      MineS mine;
+      mine.had = h, mine.own = {{1000, true}, {5, true}};
+      host.brings(p, harm(packed(mine)));
+      p.line.lost = false;
+      for (int k = 0; k < 5; k++) {
+        AskS ask = anyAsk(r);
+        host.wish(p, harm(packed(ask)), n + k);
+      }
+      if (n % 100 == 0) {
+        Level read;
+        std::string why;
+        check(Level::parse(gLevel.text(), read, why), "whatever is asked for, the level stays a good one: " + why);
+      }
     }
     for (auto &l : chat.line)
       check(l.seat < SEATS && !l.text.empty() && l.text.size() <= Chat::LONGEST && plainText(l.text, 100) == l.text, "what is let through can be read");
@@ -408,6 +430,18 @@ static void testRubbish(int seed, double seconds) {
   said.push_back({MSG_SAY, packed(word)});
   Viewer::Wish wish{true, true, 1, 2};
   said.push_back({MSG_WISH, packed(wish)});
+  if (gLevel.on) {
+    std::vector<int> ids;
+    for (const Edit &e : gLevel.list)
+      if (ids.size() < 20) ids.push_back(e.id);
+    ids.push_back(Level::LAST - 5);
+    said.push_back({MSG_EDITED, packed(Building::told(ids, 1)[0])});
+    SharedS shared = building.shared();
+    said.push_back({MSG_SHARED, packed(shared)});
+    AnswerS answer{1, 1000, "It is gone."};
+    said.push_back({MSG_ANSWER, packed(answer)});
+    many(MSG_FOUND, std::vector<TakenS>{{1000, true}, {3, true}});
+  }
   host.shut();
   const Hero safe = gSeat->hero;
   guest.welcome.key = 77, guest.welcome.seat = 1, guest.welcome.t = gTime, guest.welcome.p = safe.p;

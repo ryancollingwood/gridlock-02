@@ -185,6 +185,7 @@ struct Missions : JobTools {
   bool madeOffered(const MadeJob &m) const;
   const MadeJob *madeRival(const MadeJob &m) const;
   void madeOffers(float dt);
+  bool tryOut(int id, int from, int seat);
   // Whether it can be begun at all, by any of its numbers, whether it has been done before, and where its giver looks.
   bool onOffer(int m) const {
     return isMade(m) ? madeJob(m) && madeOffered(*madeJob(m)) : isRace(m) && m >= RACE_M ? true : melbourne() ? questOpen(m) : offered(m);

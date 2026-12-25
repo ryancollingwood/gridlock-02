@@ -85,6 +85,7 @@ struct Edit {
 };
 
 struct Level {
+  static const int LINE = 400;  // letters in a line of its file
   static const int MOST = 4000, CELL = 400, FINDS = 200, OWN = 1000, LAST = 1000000000;  // edits in all, solid ones in one tile, pickups and tapes each; numbers start
                                                                                        // at OWN, because lower ones are the city's
   static constexpr float TILE = 64;
@@ -382,6 +383,20 @@ struct Level {
       if (!s.empty() && s == key[i]) return (int)i;
     return -1;
   }
+  static bool verb(const std::string &k) {  // whether a line that begins like this is an edit
+    static const char *const V[] = {"put", "pick", "tape", "hide", "giver", "place", "change", "call", "job", "stage", "stop"};
+    return std::any_of(std::begin(V), std::end(V), [&](const char *v) { return k == v; });
+  }
+  // One line alone, as other players send it. Whether it fits into the level is another question: see room.
+  static bool one(const std::string &s, Edit &e, std::string &why) {
+    Words w(s);
+    const std::string k = w.more() ? w.word() : "";
+    e = Edit();
+    if (s.size() > LINE || !verb(k) || !read(w, k, e)) return why = "it makes no sense", false;
+    if (const char *no = check(e)) return why = no, false;
+    if (e.id < OWN || e.id >= LAST) return why = "its number makes no sense", false;
+    return true;
+  }
   static bool read(Words &w, const std::string &verb, Edit &e) {
     e.id = w.whole();
     if (verb == "tape") {
@@ -583,7 +598,7 @@ struct Level {
       i = e + 1;
       n++;
       if (!q.empty() && q.back() == '\r') q.pop_back();
-      if (q.size() > 400) return bad("it is too long");
+      if (q.size() > LINE) return bad("it is too long");
       for (char c : q)
         if ((c < 32 && c != '\t') || c == 127) return bad("it is no text");
       Words w(q);
@@ -612,8 +627,7 @@ struct Level {
         l.next = w.whole();
         if (!w.ok || l.next < OWN || l.next > LAST) return bad("the next number is damaged");
         numbered = true;
-      } else if (k == "put" || k == "pick" || k == "tape" || k == "hide" || k == "giver" || k == "place" || k == "change" || k == "call" ||
-                 k == "job" || k == "stage" || k == "stop") {
+      } else if (verb(k)) {
         Edit d;
         if (!read(w, k, d)) return bad("it makes no sense");
         if (const char *no = check(d)) return bad(no);

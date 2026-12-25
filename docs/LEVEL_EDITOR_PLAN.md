@@ -239,7 +239,7 @@ The host runs all rules, so it also keeps the level. A guest asks; the host deci
 - The host's order decides. If somebody deletes a tape while another player takes it, whichever reached the host first holds.
 - `HelloS` compares the two cities with `worldSum`. That stays the sum of the city without a level, because the level is sent after it.
 - A guest gets a copy of the level only if the host allows it.
-- **Guests are not trusted.** Besides `MSG_HELLO`, `Host::hear` knows only `MSG_SAY`, the chat, and takes at most 2048 bytes. **Chat is the pattern for edits:** the guest asks, the host checks and adds who it was, and everybody is told, the sender too. `Pace` limits how much a guest may say in ten seconds; edits get one of their own. Every new message needs a sample in `testRubbish`, and `NET_VERSION`, now 5, goes up.
+- **Guests are not trusted.** Besides `MSG_HELLO`, `Host::hear` knows only `MSG_SAY`, the chat, and takes at most 2048 bytes. **Chat is the pattern for edits:** the guest asks, the host checks and adds who it was, and everybody is told, the sender too. `Pace` limits how much a guest may say in ten seconds; edits get one of their own. Every new message needs a sample in `testRubbish`, and `NET_VERSION` goes up.
 
 A shared document without a host, where changes merge by themselves, is not needed: there is always a host.
 
@@ -439,6 +439,18 @@ The messages, locks, permission from the host, and undo by player. Take one thin
 - two who reach for the same thing get one lock;
 - damaged, excessive and forbidden requests change nothing;
 - two people have built something together on two computers.
+
+**Built,** except the last point, which needs two people. The rules are in `src/22a_session/02a_building.inc`, the scenes are `harness building` (the rules alone) and `harness builders` (a host and two guests, in `tests/net.sh`). To play: the host opens a level, then the city; on the page for playing with others he chooses whether the others may only play, build too, or also keep a copy. 0 changes between playing and building, for everybody; Y writes to the others. Details that the plan left open:
+
+- An edit travels as its line of the level file. So the file and the network have the same limits, and a new kind of thing needs nothing in the network code.
+- `MSG_EDITED` says how things are now, not what was done. Hearing it twice does no harm.
+- A guest's change names the version he saw by a checksum of its line. If that has changed, he is told so.
+- Undo is refused, too, when somebody has built on the thing, for example added a stage to a new job.
+- A job that somebody holds a part of cannot be taken away.
+- Whoever builds stands still, is safe, and the traffic is filled up around his eye instead of his body.
+- Trying a job from one of its stages works with others in the city: he does it alone.
+- The host keeps the level and writes it to disk ten seconds after somebody has changed it.
+- A guest's money, weapons and tapes in a level are in his own saved game of that level, on his own computer. What he has in his normal game is not taken along.
 
 ### 9. Closed lanes and stunt jumps
 

@@ -20,6 +20,9 @@ struct Viewer {
   };
   std::vector<Wish> wishes;  // for the camera on that computer
   long replays = -1;
+  bool builds = false;  // he is away and flies over the city to change the level; from: where his eye is meanwhile; built: the last time that was so
+  vec3 from;
+  double built = -99;
   void turn(float to) {
     wantOff = to;
     turnOff = true;

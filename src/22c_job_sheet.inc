@@ -205,14 +205,16 @@ struct JobSheet {
     v = ((v + d) % n + n) % n;
   }
   // Puts one edit in the level, or takes it out if it says nothing that the city does not say.
-  static bool put(EditKind kind, int what, Edit e, bool nothing) {
+  static void put(std::vector<ChangeS> &o, EditKind kind, int what, Edit e, bool nothing) {
     const Edit *q = JobMarks::edit(kind, what);
     e.kind = kind, e.what = what, e.id = q ? q->id : 0;
-    if (nothing) return !q || workshop.take(q->id);
-    return workshop.set(e) != 0;
+    if (!nothing)
+      o.push_back(Building::set(e));
+    else if (q)
+      o.push_back(Building::take(q->id));
   }
-  bool write() {
-    workshop.why = "";
+  // What has to change in the level for all that is written here, or false and why.
+  bool write(std::vector<ChangeS> &o, std::string &why) const {
     const std::string n = Level::plain(name), said = Level::spoken(call);
     Edit c;
     c.text = said;
@@ -224,11 +226,12 @@ struct JobSheet {
       if (!pay.empty() && atoi(pay.c_str()) != cityPay(m)) t.pay = atoi(pay.c_str());
       if (bits != cityNeeds(m)) t.needs = (int)bits;
       t.closed = !offered;
-      return put(ED_JOB, m, t, t.text.empty() && t.pay < 0 && t.needs < 0 && !t.closed) &&
-             put(ED_CALL, m, c, said.empty() || said == Level::spoken(cityCall(m)));
+      put(o, ED_JOB, m, t, t.text.empty() && t.pay < 0 && t.needs < 0 && !t.closed);
+      put(o, ED_CALL, m, c, said.empty() || said == Level::spoken(cityCall(m)));
+      return true;
     }
     const Edit *old = gLevel.find(m);
-    if (!old) return workshop.why = "it is gone", false;
+    if (!old) return why = "it is gone", false;
     Edit e = *old;
     if (about == MADE) {
       e.text = n, e.pay = atoi(pay.c_str()), e.who = who + 1, e.needs = 0;
@@ -241,9 +244,11 @@ struct JobSheet {
         else if (k < AFTER)
           e.after[k++] = other[i];
         else
-          return workshop.why = "it can wait for four new jobs only", false;
+          return why = "it can wait for four new jobs only", false;
       }
-      return workshop.set(e) && put(ED_CALL, m, c, said.empty());
+      o.push_back(Building::set(e));
+      put(o, ED_CALL, m, c, said.empty());
+      return true;
     }
     e.text = words;
     e.time = atoi(time.c_str());
@@ -262,12 +267,12 @@ struct JobSheet {
       else {
         std::vector<Edit> anew;
         for (size_t i = 0; i < all.size(); i++) anew.push_back(*all[i]), anew.back().order = 1000 * (int)(i + 1 + (i >= k));
-        for (const Edit &q : anew)
-          if (!workshop.set(q)) return false;
+        for (const Edit &q : anew) o.push_back(Building::set(q));
         e.order = 1000 * (int)(k + 1);
       }
     }
-    return workshop.set(e) != 0;
+    o.push_back(Building::set(e));
+    return true;
   }
   // From the keyboard; true when it is not for the game.
   bool event(const DeskEvent &e) {
@@ -290,14 +295,14 @@ struct JobSheet {
       type(c == 51 || c == 117 ? "" : e.text, c == 51 || c == 117);
     return true;
   }
-  enum End { STAYS, DONE, REFUSED, LEFT };
+  enum End { STAYS, KEEP, LEFT };
   End step(Input &in) {
     const int n = std::max(1, (int)rows().size());
     row = (row + in.hit[K_DOWN] - in.hit[K_UP] + n) % n;
     End o = STAYS;
-    if (in.hit[K_OK]) o = write() ? DONE : REFUSED;
+    if (in.hit[K_OK]) o = KEEP;
     if (in.hit[K_PAUSE]) o = LEFT;
-    if (o == DONE || o == LEFT) open = false;
+    if (o == LEFT) open = false;
     return o;
   }
   void paint() {

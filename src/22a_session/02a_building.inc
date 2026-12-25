@@ -1,0 +1,303 @@
+// ---- building together ----
+// The host keeps the level. Whoever wants to change it asks him, he himself too; he decides, and everybody is told how the things look now that have changed.
+// A thing travels as its line of the level file, so that there is one place that knows its fields and their limits.
+static uint32_t lineSum(const std::string &s) {
+  uint32_t h = 2166136261u;
+  for (char c : s) h = (h ^ (uint8_t)c) * 16777619u;
+  return h;
+}
+struct ChangeS {
+  int id = 0;           // 0: a new one
+  bool there = true;    // false: it goes
+  uint32_t saw = 0;     // what it was when he decided to change it: lineSum of its line
+  std::string line;     // how it is to be
+};
+template <class IO>
+static void pass(IO &io, ChangeS &c) {
+  io.whole(c.id, 4, 0, Level::LAST);
+  io.flag(c.there);
+  io.whole(c.saw, 4);
+  io.text(c.line, Level::LINE);
+}
+// What somebody wants. HOLD: nobody else may change that thing until he lets go. ARRIVE: he has done with building and wants to stand there. TRY: a new job.
+enum Want { WANT_CHANGE, WANT_UNDO, WANT_REDO, WANT_HOLD, WANT_FREE, WANT_ARRIVE, WANT_TRY, WANT_N };
+struct AskS {
+  static const int MOST = 32;
+  int no = 0, what = WANT_CHANGE, id = 0, from = 0;
+  vec3 p;
+  float yaw = 0;
+  std::vector<ChangeS> change;
+};
+template <class IO>
+static void pass(IO &io, AskS &q) {
+  io.whole(q.no, 4, 0, 1 << 30);
+  io.whole(q.what, 1, 0, WANT_N - 1);
+  io.whole(q.id, 4, 0, Level::LAST);
+  io.whole(q.from, 1, 0, STAGES_MOST - 1);
+  place(io, q.p);
+  angle(io, q.yaw);
+  list(io, q.change, AskS::MOST, 11);
+}
+struct AnswerS {
+  int no = 0, id = 0;  // id: of the last thing, or 0: it was refused
+  std::string why;
+};
+template <class IO>
+static void pass(IO &io, AnswerS &q) {
+  io.whole(q.no, 4, 0, 1 << 30);
+  io.whole(q.id, 4, 0, Level::LAST);
+  io.text(q.why, 160);
+}
+// How some things are now. seat: who did it.
+struct EditedS {
+  static const int MOST = 100;
+  int seat = 0, next = Level::OWN;
+  bool all = false;  // the last part of the whole level, for somebody who has just come
+  std::vector<ChangeS> change;
+};
+template <class IO>
+static void pass(IO &io, EditedS &q) {
+  io.whole(q.seat, 1, 0, SEATS - 1);
+  io.whole(q.next, 4, Level::OWN, Level::LAST);
+  io.flag(q.all);
+  list(io, q.change, EditedS::MOST, 11);
+}
+enum May { MAY_WATCH, MAY_BUILD, MAY_KEEP, MAY_N };  // the others: look at it, build too, and take a copy home as well
+struct SharedS {
+  int may = MAY_WATCH, held[SEATS] = {};  // what each has in his hand
+  std::string name;
+};
+template <class IO>
+static void pass(IO &io, SharedS &q) {
+  io.whole(q.may, 1, 0, MAY_N - 1);
+  for (int &i : q.held) io.whole(i, 4, 0, Level::LAST);
+  io.text(q.name, 32);
+}
+// What a guest brings along from his own saved game of this level. Money and weapons of his normal game stay there.
+struct MineS {
+  HelloS had;
+  std::vector<TakenS> own;
+};
+template <class IO>
+static void pass(IO &io, MineS &q) {
+  pass(io, q.had);
+  list(io, q.own, Level::FINDS * 2, 5);
+}
+
+struct Building {
+  typedef std::function<void(int id, const std::string &why)> Then;
+  static constexpr double IDLE = 60, PATIENCE = 5;  // seconds: until a thing is let go that nobody moves, and until a guest gives up waiting
+  int may = MAY_WATCH;
+  int held[SEATS] = {};
+  double since[SEATS] = {};
+  std::vector<AskS> out;  // a guest: what is still to be sent
+  int no = 0, waits = 0;  // and the number of the question that he waits for
+  double asked = 0;
+  Then then;
+  bool whole = false;  // a guest: all of the level has arrived
+
+  static std::string nameOf(int seat) {
+    const std::string &s = gGuest ? gMen.name[seat] : gSeats[seat].name;
+    return s.empty() ? "Somebody" : s;
+  }
+  int holder(int id, int but) const {  // who else has it, or -1
+    for (int i = 0; i < SEATS; i++)
+      if (id && i != but && held[i] == id) return i;
+    return -1;
+  }
+  static uint32_t sum(int id) {
+    const Edit *e = gLevel.find(id);
+    return e ? lineSum(Level::line(*e)) : 0;
+  }
+  static ChangeS set(const Edit &e) {
+    Edit q = e;
+    if (!q.id) q.id = Level::OWN;  // any number will do there
+    return {e.id, true, sum(e.id), Level::line(q)};
+  }
+  static ChangeS take(int id) { return {id, false, sum(id), ""}; }
+
+  // ---- the host ----
+  std::string free(int id, int seat, bool all) const {  // "", or who has it. all: also what goes with it
+    std::vector<int> v = all ? gLevel.with(id) : std::vector<int>{id};
+    for (int i : v)
+      if (const int k = holder(i, seat); k >= 0) return nameOf(k) + " has it in hand";
+    return "";
+  }
+  // Everything is checked anew: what a guest sends can be anything.
+  AnswerS decide(int seat, const AskS &q) {
+    AnswerS a{q.no, 0, ""};
+    auto no_ = [&](const std::string &why) { return a.why = why, a; };
+    if (!gLevel.on) return no_("there is no level here");
+    if (q.what == WANT_FREE) return held[seat] = 0, a.id = 1, a;
+    if (seat && may == MAY_WATCH) return no_("the host lets nobody else build");
+    const double now = netNow();
+    switch (q.what) {
+      case WANT_HOLD: {
+        if (!gLevel.find(q.id)) return no_("it is gone");
+        if (const std::string w = free(q.id, seat, false); !w.empty()) return no_(w);
+        held[seat] = q.id, since[seat] = now;
+        a.id = q.id;
+        return a;
+      }
+      case WANT_CHANGE: {
+        std::vector<Workshop::Change> c;
+        for (const ChangeS &s : q.change) {
+          Workshop::Change k;
+          k.there = s.there;
+          std::string why;
+          if (s.there && !Level::one(s.line, k.e, why)) return no_(why);
+          k.e.id = s.id;
+          if (s.id) {
+            if (!gLevel.find(s.id)) return no_("it is gone");
+            if (sum(s.id) != s.saw) return no_("somebody else has just changed it");
+            if (const std::string w = free(s.id, seat, !s.there); !w.empty()) return no_(w);
+          } else if (!s.there)
+            return no_("it is gone");
+          c.push_back(k);
+        }
+        workshop.as(seat);
+        a.id = workshop.set(c);
+        a.why = a.id || !workshop.why ? "" : workshop.why;
+        workshop.as(0);
+        if (a.id) held[seat] = 0;
+        return a;
+      }
+      case WANT_UNDO:
+      case WANT_REDO: {
+        workshop.as(seat);
+        const auto &from = q.what == WANT_UNDO ? workshop.done : workshop.undone;
+        std::string w;
+        if (!from.empty())
+          for (const auto &s : from.back().was)
+            if (w.empty()) w = free(s.first.id, seat, false);
+        workshop.why = nullptr;
+        if (w.empty()) a.id = q.what == WANT_UNDO ? workshop.undo() : workshop.redo();
+        a.why = !w.empty() ? w : workshop.why ? workshop.why : "";
+        workshop.as(0);
+        held[seat] = 0;
+        return a;
+      }
+      case WANT_ARRIVE: {
+        if (!seat || !gSeats[seat].viewer.builds) return no_("he does not build");
+        held[seat] = 0;
+        const Turn turn(gSeats[seat]);
+        const vec3 p{clampf(q.p.x, -2030, 2000), clampf(q.p.y, -20, 390), clampf(q.p.z, -1450, 1210)};
+        gSeat->viewer.builds = false;
+        arrive(p, q.yaw);
+        a.id = 1;
+        return a;
+      }
+      case WANT_TRY:
+        if (!missions.tryOut(q.id, q.from, seat)) return no_("it has no stages, or he is busy");
+        a.id = q.id;
+        return a;
+    }
+    return no_("that is not possible");
+  }
+  // Puts whoever has his turn into the street.
+  static void arrive(vec3 p, float yaw) {
+    if (gSeat->no() == 0) W.stream(p, {0, 0, 0}, true);
+    Player &him = *gSeat->player;
+    him.toFoot(Player::freeNear(p, p.y + 1), yaw);
+    him.board = true;
+    him.well = gSeat->hero.p;
+    gSeat->viewer.turnAll(yaw);
+  }
+  // Whoever does nothing lets go, and so does whoever has left. Somebody else may take away what one holds only as part of a job.
+  void step() {
+    for (int i = 0; i < SEATS; i++)
+      if (held[i] && ((i && !gSeats[i].here) || netNow() - since[i] > IDLE || !gLevel.find(held[i]))) held[i] = 0;
+  }
+  void left(int seat) {
+    held[seat] = 0;
+    workshop.past.erase(seat);
+  }
+  SharedS shared() const {
+    SharedS s;
+    s.may = may;
+    std::copy(held, held + SEATS, s.held);
+    s.name = gLevel.name;
+    return s;
+  }
+  // The things with these numbers as they are now, in parts that fit into a message.
+  static std::vector<EditedS> told(const std::vector<int> &ids, int seat) {
+    std::vector<EditedS> o(1);
+    for (int id : ids) {
+      if (o.back().change.size() >= (size_t)EditedS::MOST) o.emplace_back();
+      const Edit *e = gLevel.find(id);
+      o.back().change.push_back({id, e != nullptr, 0, e ? Level::line(*e) : ""});
+    }
+    for (EditedS &q : o) q.seat = seat, q.next = gLevel.next;
+    return o;
+  }
+
+  // ---- whoever builds ----
+  // then: called with the answer, for the host at once.
+  bool busy() {
+    if (waits && netNow() - asked > PATIENCE) {
+      waits = 0;
+      const Then t = std::move(then);
+      then = nullptr;
+      if (t) t(0, "the host does not answer");
+    }
+    return waits != 0;
+  }
+  void ask(AskS q, Then t = nullptr) {
+    if (!gGuest) {
+      const AnswerS a = decide(0, q);
+      if (t) t(a.id, a.why);
+      return;
+    }
+    if (t && busy()) return t(0, "the host has not answered yet");
+    q.no = ++no;
+    if (t) waits = no, asked = netNow(), then = std::move(t);
+    out.push_back(std::move(q));
+  }
+  void change(std::vector<ChangeS> c, Then t) {
+    AskS q;
+    q.change = std::move(c);
+    ask(std::move(q), std::move(t));
+  }
+  void want(int what, int id = 0, Then t = nullptr) {
+    AskS q;
+    q.what = what, q.id = id;
+    ask(std::move(q), std::move(t));
+  }
+
+  // ---- a guest ----
+  void answered(const AnswerS &a) {
+    if (a.no != waits) return;
+    waits = 0;
+    const Then t = std::move(then);
+    then = nullptr;
+    if (t) t(a.id, a.why);
+  }
+  // False when it makes no sense. What goes goes first, and a job comes before its stages, whatever the order it was told in.
+  bool heard(EditedS &q) {
+    std::vector<Edit> come;
+    bool ok = true;
+    for (const ChangeS &c : q.change) {
+      Edit e;
+      std::string why;
+      if (c.id < Level::OWN || c.id >= Level::LAST)
+        ok = false;
+      else if (!c.there)
+        Workshop::put(c.id, {Edit(), false});
+      else if (Level::one(c.line, e, why) && e.id == c.id)
+        come.push_back(e);
+      else
+        ok = false;
+    }
+    auto rank = [](const Edit &e) { return e.kind == ED_MADE ? 0 : e.kind == ED_STAGE ? 1 : 2; };
+    std::stable_sort(come.begin(), come.end(), [&](const Edit &a, const Edit &b) { return rank(a) < rank(b); });
+    for (const Edit &e : come)
+      if (gLevel.room(e))
+        ok = false;
+      else
+        Workshop::put(e.id, {e, true});
+    gLevel.next = std::max(gLevel.next, q.next);
+    whole |= q.all;
+    return ok;
+  }
+};
+static Building building;

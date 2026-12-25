@@ -1,7 +1,7 @@
 // ---- a guest's keys ----
 // Sent with every picture. A key that was pressed is counted, so that one lost packet loses no press.
 struct KeysS {
-  bool down[K_COUNT] = {}, mouse = false, away = false;
+  bool down[K_COUNT] = {}, mouse = false, builds = false;
   uint8_t hits[K_COUNT] = {};
   vec3 eye, look{1, 0, 0};
 };
@@ -10,6 +10,7 @@ static void pass(IO &io, KeysS &k) {
   for (bool &b : k.down) io.flag(b);
   for (uint8_t &h : k.hits) io.whole(h, 1);
   io.flag(k.mouse);
+  io.flag(k.builds);
   place(io, k.eye);
   arrow(io, k.look, 1);
 }
@@ -17,7 +18,7 @@ static void pass(IO &io, KeysS &k) {
 struct FoundS {
   uint32_t magic = NET_MAGIC, id = 0;  // id: a number for this host, who may be reached at two addresses
   int version = NET_VERSION, city = 0, players = 1, most = SEATS;
-  std::string name;
+  std::string name, level;
 };
 template <class IO>
 static void pass(IO &io, FoundS &f) {
@@ -28,6 +29,7 @@ static void pass(IO &io, FoundS &f) {
   io.whole(f.players, 1, 0, SEATS);
   io.whole(f.most, 1, 0, SEATS);
   io.text(f.name, 16);
+  io.text(f.level, 32);
 }
 struct SorryS {
   int why = 0, city = 0;
@@ -48,6 +50,8 @@ static std::string plainName(const std::string &s) {  // what the game's letteri
   const std::string o = plainText(s, 14);
   return o.empty() ? "PLAYER" : o;
 }
+
+static const size_t ASK_SIZE = 96;  // bytes in the question who is playing: not less than in the answer
 
 // ---- the host ----
 // hear() before the ticks of a picture, tell() after them.
@@ -77,7 +81,11 @@ struct Host {
     std::vector<uint8_t> dash, names;
     std::string tricks;
     const char *bubble[NPC_ALL] = {};
-    Pace pace;
+    Pace pace, edits;
+    bool ready = true;            // false: he comes into a level, and has not said yet what he has there
+    bool stays = false;           // he has done with building, but keys from before may still arrive
+    std::vector<int> own;         // what he has found of the level, as far as he has been told
+    std::vector<uint8_t> shared;  // and what he knows of who holds what
   };
   bool on = false;
   std::string name = "PLAYER";
@@ -104,12 +112,16 @@ struct Host {
     }
     id = arc4random();
     on = gOnline = true;
+    workshop.open = gLevel.on;
+    workshop.news.clear();
     gSeats[0].name = name;
     return true;
   }
   void shut() {
     for (auto &p : peers)
       if (p->seat) standUp(gSeats[p->seat]);
+    for (int i = 1; i < SEATS; i++) building.left(i);
+    workshop.open = false;
     peers.clear();
     door.shut();
     udp.shut();
@@ -145,6 +157,10 @@ struct Host {
           hello(p, b, playing_);
         else if (type == MSG_SAY && p.seat)
           listen(p, b, now);
+        else if (type == MSG_EDIT && p.seat)
+          wish(p, b, now);
+        else if (type == MSG_MINE && p.seat && !p.ready)
+          brings(p, b);
       p.line.flush();
       if (p.line.lost || now - (p.seat ? p.heard : p.since) > gWeather.patience) {
         farewell(p);
@@ -157,6 +173,7 @@ struct Host {
     if (!p.seat) return;
     Seat &s = gSeats[p.seat];
     const std::string who = s.name;
+    building.left(p.seat);
     standUp(s);
     for (Seat &q : seats()) q.dash.say(who + " HAS LEFT", "", MAN_COL[p.seat], 3);
   }
@@ -174,6 +191,55 @@ struct Host {
     chat.add(seat, q.who, q.text);
     for (auto &p : peers)
       if (p->seat) p->line.say(MSG_CHAT, packed(q));
+  }
+  // He wants to change the level. Everybody hears of the change before he gets his answer, so that he finds the thing when he looks for it.
+  void wish(Peer &p, const std::vector<uint8_t> &b, double now) {
+    if (!p.edits.may(now, 200)) return;
+    AskS q;
+    Reader r(b.data(), b.size());
+    pass(r, q);
+    if (r.bad || r.left()) return;
+    AnswerS a = building.decide(p.seat, q);
+    if (q.what == WANT_ARRIVE && a.id) p.stays = true;
+    spread();
+    p.line.say(MSG_ANSWER, packed(a));
+  }
+  void spread() {  // what has changed in the level
+    while (!workshop.news.empty()) {
+      auto &n = workshop.news;
+      const int seat = n[0].second;
+      std::vector<int> ids;
+      size_t k = 0;
+      for (; k < n.size() && n[k].second == seat; k++) ids.push_back(n[k].first);
+      n.erase(n.begin(), n.begin() + (long)k);
+      std::sort(ids.begin(), ids.end());
+      ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+      for (EditedS &q : Building::told(ids, seat)) {
+        const auto s = packed(q);
+        for (auto &p : peers)
+          if (p->seat) p->line.say(MSG_EDITED, s);
+      }
+    }
+  }
+  static void furnish(int seat, const HelloS &h) {
+    Seat &s = gSeats[seat];
+    s.hero.restore(h.cash, h.armor, h.guns >> h.weapon & 1 ? h.weapon : (int)WP_FISTS, (uint64_t)h.guns | 1, h.ammo);
+    s.sk8->score = h.score;
+    s.sk8->best = h.best;
+    places.visitor[seat] = Visitor();
+    places.visitor[seat].found(h.tapes, h.jumps);
+    places.visitor[seat].beaten = h.beaten & ((1u << SPOTS.n()) - 1);
+  }
+  void brings(Peer &p, const std::vector<uint8_t> &b) {
+    MineS m;
+    Reader r(b.data(), b.size());
+    pass(r, m);
+    if (r.bad || r.left()) return p.line.shut();
+    furnish(p.seat, m.had);
+    for (const TakenS &q : m.own)
+      if (q.id >= Level::OWN) places.visitor[p.seat].tape.add(q.id);
+    p.own = places.visitor[p.seat].tape.id;
+    p.ready = true;
   }
   void sorry(Peer &p, int why) {
     SorryS s{why, (int)gCity};
@@ -200,35 +266,48 @@ struct Host {
     for (int n = 2; n <= SEATS && taken(); n++) who = plainName(h.name).substr(0, 12) + fmt(" %d", n);
     s->name = who;
     s->viewer.away = true;
-    s->hero.restore(h.cash, h.armor, h.guns >> h.weapon & 1 ? h.weapon : (int)WP_FISTS, (uint64_t)h.guns | 1, h.ammo);
-    s->sk8->score = h.score;
-    s->sk8->best = h.best;
-    places.visitor[s->no()] = Visitor();
-    places.visitor[s->no()].found(h.tapes, h.jumps);
-    places.visitor[s->no()].beaten = h.beaten & ((1u << SPOTS.n()) - 1);
+    furnish(s->no(), gLevel.on ? HelloS() : h);  // money and weapons of his normal game stay there: he says later what he has in this level
+    s->viewer.builds = false;
     p.seat = s->no();
+    p.ready = !gLevel.on;
+    p.line.most = 16384;  // a change of many things at once
     do arc4random_buf(&p.key, sizeof p.key);
     while (!p.key);
     p.heard = p.teller.heard = netNow();
     p.notes = snd.notes;
     p.asked = fx.asked;
     p.marked = std::max(0L, fx.marked - 1500);
-    WelcomeS w{p.key, p.seat, gTime, s->hero.p};
+    WelcomeS w{p.key, p.seat, gTime, s->hero.p, gLevel.on ? gLevel.id : 0, gLevel.on ? gLevel.name : ""};
     p.line.say(MSG_WELCOME, packed(w));
+    if (gLevel.on) {
+      SharedS now = building.shared();
+      p.line.say(MSG_SHARED, p.shared = packed(now));
+      std::vector<int> ids;
+      for (const Edit &e : gLevel.list) ids.push_back(e.id);
+      auto parts = Building::told(ids, 0);
+      parts.back().all = true;
+      for (EditedS &q : parts) p.line.say(MSG_EDITED, packed(q));
+    }
     for (Seat &q : seats())
       if (&q != s) q.dash.say(s->name + " IS HERE", "", MAN_COL[p.seat], 3);
+  }
+  static void begins(Seat &s) {  // his body stands still while he builds
+    const Turn turn(s);
+    if (Job *j = missions.jobOf(s)) j->giveUp();
+    if (s.hero.mode != PM_FOOT) s.player->toFoot(Player::freeNear(s.hero.p, s.hero.p.y + 1), s.hero.yaw);
   }
   void packet(const Addr &from, const std::vector<uint8_t> &b, double now, bool playing_) {
     Reader r(b.data(), b.size());
     const uint64_t key = r.get(8);
     if (r.bad) return;
     if (!key) {  // who is playing here? The question is as long as the answer, so that nobody can use this to shout at others
-      if (b.size() < 64 || !from.home() || (uint32_t)r.get(4) != NET_MAGIC || !playing_) return;
+      if (b.size() < ASK_SIZE || !from.home() || (uint32_t)r.get(4) != NET_MAGIC || !playing_) return;
       FoundS f;
       f.city = (int)gCity;
       f.players = playing();
       f.name = name;
       f.id = id;
+      if (gLevel.on) f.level = gLevel.name;
       Writer w;
       w.put(0, 8);
       pass(w, f);
@@ -255,6 +334,12 @@ struct Host {
         if (!p.first && k.hits[i] != p.keys.hits[i]) s.in.hit[i] = true;
       }
       s.in.mx = k.mouse;
+      if (!k.builds) p.stays = false;
+      const bool builds = k.builds && !p.stays && gLevel.on && building.may != MAY_WATCH;
+      if (builds && !s.viewer.builds) begins(s);
+      s.viewer.builds = builds;
+      s.viewer.from = k.eye;
+      if (builds) s.viewer.built = now;
       if (const float l = len(k.look); l > .5f) s.viewer.look = k.look / l;
       const vec3 behind = s.hero.p + vec3{0, 2.2f, 0} - norm(flat(s.viewer.look) + vec3{1e-4f, 0, 0}) * 4.f;
       s.viewer.onBoard = s.viewer.offBoard = len(k.eye - s.hero.p) < 60 ? k.eye : behind;
@@ -409,6 +494,13 @@ struct Host {
       some(p, MSG_TAKEN, say);
       p.taken.swap(taken);
     }
+    if (gLevel.on && p.own != places.visitor[me].tape.id) {
+      std::vector<TakenS> say;
+      for (int i : places.visitor[me].tape.id)
+        if (i >= Level::OWN && !std::binary_search(p.own.begin(), p.own.end(), i)) say.push_back({i, true});
+      some(p, MSG_FOUND, say);
+      p.own = places.visitor[me].tape.id;
+    }
     for (int i = 0; i < NPC_ALL; i++) {  // what people say, when he is near enough to read it
       const auto &n = life.npc[i];
       const char *t = n.on && n.sayT > 0 ? n.say : nullptr;
@@ -464,18 +556,29 @@ struct Host {
     toldAt = now;
     bool any = false;
     for (auto &q : peers) any |= q->seat != 0;
+    if (gLevel.on) {
+      building.step();
+      any ? spread() : workshop.news.clear();
+    }
     if (!any) return;
     paint(s);
+    SharedS who = building.shared();
+    const auto shared = gLevel.on ? packed(who) : std::vector<uint8_t>();
     for (auto &q : peers) {
       Peer &p = *q;
       if (!p.seat || p.line.lost) continue;
+      if (!p.ready) {
+        p.line.flush();
+        continue;
+      }
+      if (shared != p.shared) p.line.say(MSG_SHARED, p.shared = shared);
       const Turn turn(gSeats[p.seat]);
       static SelfS self;
       self.take(scratch);
       Writer w;
       pass(w, self);
       if (w.b != p.self.b) p.self.b.swap(w.b), p.self.rev++;
-      const vec3 at = gSeat->hero.p;
+      const vec3 at = gSeat->viewer.builds ? gSeat->viewer.from : gSeat->hero.p;
       p.self.p = at;
       events(p, at, now, s);
       screen(p, now);

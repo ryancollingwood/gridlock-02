@@ -141,6 +141,34 @@ void Job::madeBegin(int id, bool place, bool again, int from) {
     }
   });
 }
+// Somebody who builds wants to see how a job goes from one of its stages on. He does it alone, whoever else is here.
+bool Missions::tryOut(int id, int from, int seat) {
+  follow();
+  const Turn turn(gSeats[seat]);
+  const MadeJob *m = madeJob(id);
+  if (!m || m->stage.empty()) return false;
+  if (Job *j = jobOf(*gSeat)) j->giveUp();
+  gSeat->viewer.builds = false;
+  if (gTaken == 1) return job.madeBegin(id, true, true, from), true;
+  from = std::max(0, std::min((int)m->stage.size() - 1, from));
+  Job &j = vacant();
+  if (j.cur >= 0) return false;
+  j.start(id, 1u << seat);
+  if (j.cur != JobTools::MADE) return false;
+  if (!from) return true;
+  const std::shared_ptr<const MadeJob> k = j.made;
+  j.next(from);
+  const vec3 p = k->before((size_t)from);
+  W.stream(p, {0, 0, 0}, true);
+  gSeat->player->toFoot(Player::freeNear(onLand(p), p.y + .5f), wrapPi(k->yaw + PI));
+  if (const MadeJob::Stage *c = k->lastCar((size_t)from); c && k->wantsCar((size_t)from)) {  // he has it already
+    float yaw = c->yaw;
+    const vec3 q = Job::kerbSide(p, &yaw);
+    W.stream(q, {0, 0, 0}, true);
+    if (Vehicle *v = j.need(0, c->car, q, yaw)) gSeat->player->enter(v->id);
+  }
+  return true;
+}
 void Job::madePass() {
   const std::shared_ptr<const MadeJob> m = made;
   const bool less = early || repeat;

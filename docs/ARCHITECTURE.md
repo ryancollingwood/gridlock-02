@@ -56,11 +56,11 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 20a | Chat | [`20a_chat.inc`](../src/20a_chat.inc) |  | `Chat chat`: the line being typed and the last few messages. They travel through 22a |
 | 21 | City plan | [`21_chart.inc`](../src/21_chart.inc) |  | `Chart chart`, radar and full map |
 | 22 | Saved progress | [`22_saves.inc`](../src/22_saves.inc) |  | `SaveData`, `Saves saves` |
-| 22a | Playing with others | [`22a_session.inc`](../src/22a_session.inc) | 4 | `Host host`, `Guest guest`, `Finder finder`, `sitDown`: see [MULTIPLAYER.md](MULTIPLAYER.md) |
+| 22a | Playing with others | [`22a_session.inc`](../src/22a_session.inc) | 5 | `Host host`, `Guest guest`, `Building building`, `Finder finder`, `sitDown`: see [MULTIPLAYER.md](MULTIPLAYER.md) |
 | 22b | Level files | [`22b_levels.inc`](../src/22b_levels.inc) |  | `LevelFiles levelFiles` |
 | 22c | Jobs in the editor | [`22c_job_sheet.inc`](../src/22c_job_sheet.inc) |  | `JobMarks`, `JobSheet`: moving and rewriting the jobs of the city, and writing new ones |
 | 23 | Front end | [`23_front.inc`](../src/23_front.inc) |  | `Tally`, `Front front` |
-| 23a | Editor | [`23a_editor.inc`](../src/23a_editor.inc) |  | `Editor editor`: building a level, for one player |
+| 23a | Editor | [`23a_editor.inc`](../src/23a_editor.inc) |  | `Editor editor`: building a level. It changes nothing itself: it asks `building`, which decides at once or asks the host |
 | 24 | Game loop and window | [`24_game.inc`](../src/24_game.inc) |  | `Game game`, `Pacer`, `Window window`, `main` |
 
 The first three are **layers with a header**. Everything numbered may use all of them. The rest keep the numbers of the original file; 1 and 4 went into the layers, and so did some parts, so a few numbers are missing.

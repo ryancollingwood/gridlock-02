@@ -5,6 +5,7 @@
 struct Game {
   enum Mode { TITLE, PLAY, REPLAY, PAUSE, EDIT } mode = TITLE;
   Mode back = PLAY;   // where the pause menu leads back to: PLAY or EDIT
+  float kept = 0;  // seconds since the level was last written for changes of others
   bool swap = false;  // the key that changes between building and playing
   double acc = 0;
   Snap prev, cur, shown;
@@ -248,6 +249,11 @@ struct Game {
     vec3 home = gSeat->hero.p;
     if (mode == TITLE) gSeat->player->pretendAt(front.focus);  // on the title the city lives where the camera flies
     if (mode == EDIT) gSeat->player->pretendAt(editor.eye + vec3{0, 6, 0});  // and here too, but nobody drives round a camera
+    vec3 body[SEATS];  // of the others who build
+    for (Seat &s : seats()) {
+      body[s.no()] = s.hero.p;
+      if (s.viewer.builds) s.player->pretendAt(s.viewer.from + vec3{0, 6, 0});
+    }
     traffic.step(DT);
     trams.step(DT);
     lots.step();
@@ -261,6 +267,12 @@ struct Game {
         s.sk8->bump(flat(life.npc[h].p - s.sk8->pos));
       }
     if (mode == TITLE || mode == EDIT) gSeat->player->pretendAt(mode == EDIT ? editor.body : home);  // nobody pushes him about while he builds
+    for (Seat &s : seats())
+      if (s.viewer.builds) {
+        const Turn turn(s);
+        s.player->pretendAt(body[s.no()]);
+        Editor::safe();
+      }
     if (mode == EDIT)
       Editor::safe();
     else if (mode != TITLE)
@@ -398,7 +410,11 @@ struct Game {
       if (a == Editor::PLAY) {
         editor.leave();
         mode = PLAY;
-        missions.job.madeBegin(editor.tryJob, true, true, editor.tryFrom);
+        AskS q;
+        q.what = WANT_TRY, q.id = editor.tryJob, q.from = editor.tryFrom;
+        building.ask(q, [](int id, const std::string &why) {
+          if (!id) gSeat->dash.hint("That does not work: " + why + ".", 4);
+        });
       }
       return;
     }
@@ -446,7 +462,8 @@ struct Game {
     menu(dt);
     if (mode == TITLE) knock();
     if (gGuest) return lookOn(dt);
-    host.hear(mode == PLAY || mode == PAUSE);
+    host.hear(mode == PLAY || mode == PAUSE || mode == EDIT);
+    if (host.on && workshop.dirty && (kept += dt) > 10) kept = 0, levelFiles.save();  // others may change it while he does not look
     if (mode == REPLAY) {
       float sdt = 0;
       if (!replay.step(dt, sdt))
@@ -548,17 +565,18 @@ struct Game {
     shown.mode = PM_FOOT;
     shown.t = gTime;
     mode = PLAY;
+    if (gLevel.on) gSeat->dash.say(gLevel.name, "0 builds here, if the host lets you", 0x7dff9a, 6);
   }
   // A picture for somebody whose city is on another computer: no rules, only what he is told.
   View lookOn(float dt) {
     turnCameras();
-    const bool play = mode == PLAY;
+    const bool play = mode == PLAY, build = mode == EDIT || (mode == PAUSE && back == EDIT);
     if (play) {
       const float g = Front::gainOf(front.gain);
       mcam.look(gSeat->in.mx * g, gSeat->in.my * (front.invert ? -g : g));
     }
     const vec3 along = norm(gSeat->hero.mode == PM_BOARD ? yawDir(cam.yaw) : yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0});
-    guest.press(gSeat->in, play, gSeat->hero.mode == PM_BOARD ? cam.eye : mcam.eye, along);
+    guest.press(gSeat->in, play, build ? editor.eye : gSeat->hero.mode == PM_BOARD ? cam.eye : mcam.eye, along, build);
     guest.send(netNow());
     memset(gSeat->in.hit, 0, sizeof gSeat->in.hit);
     gSeat->in.any = false;
@@ -579,8 +597,12 @@ struct Game {
       v = mcam.update(shown, dt);
       cam.yaw = mcam.yaw;
     }
-    film(v);
-    front.tally.step(dt);
+    if (build)
+      v = editor.view();
+    else {
+      film(v);
+      front.tally.step(dt);
+    }
     saves.step(dt);
     if (!(fine(v.eye) && fine(v.at) && fabsf(v.fov) < 4)) {
       cam = ChaseCam();
@@ -591,7 +613,7 @@ struct Game {
       v.at = gSeat->hero.p + vec3{0, 1.2f, 0};
       v.eye = v.at + vec3{-3, 1, 0};
     }
-    W.stream(gSeat->hero.p, gSeat->hero.v);
+    W.stream(build ? editor.eye : gSeat->hero.p, gSeat->hero.v);
     fx.live = std::min(fx.live, shown.t);
     fx.step(shown, dt);
     return v;
@@ -645,6 +667,7 @@ static Game game;
 // ---- what the window needs besides the system, kept apart so that it can be tried without one ----
 // Everything that can be held down: the places of keys 0-127 as in DeskEvent, then shift, control and the two mouse buttons.
 enum { SRC_SHIFT = 128, SRC_CTRL, SRC_LEFT, SRC_RIGHT, SRC_N };
+static const int BUILD_KEY = 29;  // 0
 static int mapKey(int code) {  // 16, Y, is Chat::KEY
   static const std::pair<int, int> k[] = {
       {13, K_UP},         {126, K_UP},        {1, K_DOWN},       {125, K_DOWN}, {0, K_LEFT},   {123, K_LEFT}, {2, K_RIGHT},  {124, K_RIGHT},
@@ -877,7 +900,7 @@ struct Window final : DeskOwner {
       if (c != 36 && c != 76 && c != 53 && c != 125 && c != 126) return front.type(e.text ? e.text : "", false), true;
     }
     if (game.mode == Game::EDIT && editor.sheet.event(e)) return true;
-    if (gOnline && game.mode == Game::PLAY && talk(e, held, in)) return e.kind != E::SHIFTS;
+    if (gOnline && (game.mode == Game::PLAY || game.mode == Game::EDIT) && talk(e, held, in)) return e.kind != E::SHIFTS;
     if (e.kind == E::TEXT) {
       if (menu && !e.cmd) front.type(e.text ? e.text : "", false);
       return true;
@@ -885,7 +908,7 @@ struct Window final : DeskOwner {
     if (e.kind == E::KEY_DOWN) {
       const bool again = e.again || (c < SRC_SHIFT && held.on[c]);
       if (e.cmd && !again) return false;
-      if (c == Chat::KEY && !again && gLevel.on && !gOnline) game.swap = !menu;  // a level is played alone, so nobody is written to
+      if ((c == BUILD_KEY || (c == Chat::KEY && !gOnline)) && !again && gLevel.on) game.swap = !menu;  // alone he writes to nobody, and Y is easier to find
       if (!again && c < SRC_SHIFT) held.set(c, true, in);
       return true;
     }  // kept from the system, which would beep. A key that is held when CMD goes down is no shortcut

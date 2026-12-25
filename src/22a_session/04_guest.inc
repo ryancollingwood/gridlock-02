@@ -16,7 +16,7 @@ struct Finder {
       Writer w;
       w.put(0, 8);
       w.put(NET_MAGIC, 4);
-      w.b.resize(64);
+      w.b.resize(ASK_SIZE);
       udp.send(Addr(INADDR_BROADCAST, port), w.b);
       udp.send(Addr(INADDR_LOOPBACK, port), w.b);
     }
@@ -103,6 +103,10 @@ struct Guest {
     return true;
   }
   void introduce(const std::string &name, const SaveData &d) {
+    HelloS h = about(name, d);
+    line.say(MSG_HELLO, packed(h));
+  }
+  static HelloS about(const std::string &name, const SaveData &d) {
     HelloS h;
     h.version = NET_VERSION;
     h.city = (int)gCity;
@@ -118,7 +122,7 @@ struct Guest {
     h.tapes = (uint64_t)d.tapes;
     h.jumps = (uint64_t)d.jumps;
     h.beaten = (uint32_t)d.spots;
-    line.say(MSG_HELLO, packed(h));
+    return h;
   }
   void end(const std::string &because) {
     if (state == OVER) return;
@@ -166,8 +170,27 @@ struct Guest {
     state = IN;
   }
 
+  // The host's city has a level. He has it too from now on, and plays with what he has in his own saved game of it.
+  void level() {
+    if (!welcome.level) return;
+    gLevel = Level();
+    gLevel.on = true, gLevel.id = welcome.level, gLevel.city = (int)gCity;
+    gLevel.name = Level::plain(welcome.name);
+    if (gLevel.name.empty()) gLevel.name = "LEVEL";
+    building = Building();
+    if (!saves.off) saves.open(saves.dir);
+  }
+  void bring() {
+    if (!gLevel.on) return;
+    const SaveData &d = saves.held;
+    MineS m;
+    m.had = about("", d);
+    for (int i : d.own) m.own.push_back({i, true});
+    line.say(MSG_MINE, packed(m));
+  }
+
   // ---- what he does ----
-  void press(const Input &in, bool playing_, vec3 eye, vec3 look) {
+  void press(const Input &in, bool playing_, vec3 eye, vec3 look, bool builds = false) {
     static const uint8_t mine[] = {K_REPLAY, K_CAM, K_MUSIC, K_PAUSE, K_FULL, K_HELP};
     for (int i = 0; i < K_COUNT; i++) {
       const bool own = std::find(mine, mine + sizeof mine, i) != mine + sizeof mine;
@@ -176,6 +199,7 @@ struct Guest {
     }
     keys.mouse = playing_ && (in.mx != 0 || in.my != 0);
     keys.eye = eye;
+    keys.builds = builds;
     keys.look = look;
   }
   void say(const std::string &text) {
@@ -183,6 +207,11 @@ struct Guest {
     if (state == IN) line.say(MSG_SAY, packed(q));
   }
   void send(double now) {
+    if (state == IN && !building.out.empty()) {
+      for (AskS &q : building.out) line.say(MSG_EDIT, packed(q));
+      building.out.clear();
+      line.flush();
+    }
     if (state != IN || now - sentAt < 1 / 130.) return;
     sentAt = now;
     Writer w;
@@ -221,8 +250,10 @@ struct Guest {
         if (type != MSG_WELCOME) continue;
         pass(r, welcome);
         if (r.bad || !fineP(welcome.p)) return end("The host said something that makes no sense.");
+        level();
         welcomed();
         enter();
+        bring();
         continue;
       }
       message(type, r);
@@ -350,6 +381,34 @@ struct Guest {
         for (auto &q : many<TakenS>(r))
           if (Pick *k = finds.pickOf(q.id)) k->back = q.there ? 0 : 1;  // nothing counts down here
         break;
+      case MSG_FOUND:
+        for (auto &q : many<TakenS>(r))
+          if (q.id >= Level::OWN && places.my().tape.id.size() < 1000) places.my().tape.add(q.id);
+        break;
+      case MSG_ANSWER: {
+        AnswerS q;
+        pass(r, q);
+        if (!r.bad) building.answered(q);
+        break;
+      }
+      case MSG_EDITED: {
+        EditedS q;
+        pass(r, q);
+        if (r.bad) break;
+        if (!gLevel.on || !building.heard(q)) r.bad = true;
+        finds.follow();
+        missions.follow();
+        break;
+      }
+      case MSG_SHARED: {
+        SharedS q;
+        pass(r, q);
+        if (r.bad) break;
+        building.may = q.may;
+        std::copy(q.held, q.held + SEATS, building.held);
+        if (const std::string n = Level::plain(q.name); gLevel.on && !n.empty()) gLevel.name = n;
+        break;
+      }
       case MSG_BUBBLE: {
         BubbleS q;
         pass(r, q);
@@ -435,7 +494,7 @@ struct Guest {
     s.t = t;
     gEnv.hour = s.hour;
     me.give();
-    const vec3 eye = me.him.p;
+    const vec3 eye = keys.builds ? keys.eye : me.him.p;
     auto see = [&](int kind, int i, auto &h, auto &o, auto &&where) {
       float &l = lag[slotId(kind, i)];
       const float p = h.n ? Teller::pace(kind, len(flat(where(h.v[h.n - 1]) - eye))) : 0, to = std::max(0.f, (p < 0 ? .09f : p) - .02f);
@@ -521,6 +580,7 @@ struct Guest {
     for (auto &p : gSeat->sk8->pops) p.t += dt;
     auto &pops = gSeat->sk8->pops;
     pops.erase(std::remove_if(pops.begin(), pops.end(), [](const Popup &p) { return p.t > p.life; }), pops.end());
+    if (gLevel.on) traffic.placed();
     traffic.nearby();
   }
   // What was to be heard and seen at a moment that has now come.

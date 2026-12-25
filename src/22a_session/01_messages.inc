@@ -1,12 +1,15 @@
 // ---- messages ----
-static const int NET_VERSION = 7, NET_PORT = 27202;  // the version goes up with every change of what is sent
+static const int NET_VERSION = 8, NET_PORT = 27202;  // the version goes up with every change of what is sent
 static const uint32_t NET_MAGIC = 0x32304447;        // "GD02"
 enum NetMsg : uint8_t {
   MSG_HELLO, MSG_WELCOME, MSG_SORRY, MSG_NAMES, MSG_LOOK, MSG_DENT,
   MSG_SOUNDS, MSG_EFFECTS, MSG_MARKS, MSG_GONE, MSG_SPOUT, MSG_DASH, MSG_BIG, MSG_LINE, MSG_WISH, MSG_LABEL,
   MSG_SPOTS, MSG_TRICKS, MSG_BUBBLE,
   MSG_SAY, MSG_CHAT,  // a guest says something; somebody has said something
-  MSG_TAKEN           // what lies about has been taken, or is there again
+  MSG_TAKEN,          // what lies about has been taken, or is there again
+  // Building together: a guest wants something, is answered; some things are different now; who may and who holds what. What a guest brings along that he has
+  // found and earned in this level before, and what else of it he has found.
+  MSG_EDIT, MSG_ANSWER, MSG_EDITED, MSG_SHARED, MSG_MINE, MSG_FOUND
 };
 enum Sorry { SORRY_VERSION, SORRY_CITY, SORRY_FULL, SORRY_BUSY };
 static const int LOOKS = 4096 + 64 + CAST_N;  // clothes by number: the wardrobe of the passers-by, the faces of the police, the cast
@@ -72,6 +75,8 @@ struct WelcomeS {
   int seat = 1;
   float t = 0;
   vec3 p;
+  uint64_t level = 0;  // the one that this city has, or 0
+  std::string name;
 };
 template <class IO>
 static void pass(IO &io, WelcomeS &w) {
@@ -79,6 +84,8 @@ static void pass(IO &io, WelcomeS &w) {
   io.whole(w.seat, 1, 1, SEATS - 1);
   io.real(w.t);
   place(io, w.p);
+  io.whole(w.level, 8);
+  io.text(w.name, 32);
 }
 template <class IO>
 static void pass(IO &io, Look &l) {

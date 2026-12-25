@@ -66,6 +66,8 @@ struct Editor {
   JobSheet sheet;
   int myJob = 0, myStage = 0;  // of the new jobs: the ones he is working on
   int tryJob = 0, tryFrom = 0;  // PLAY: which one he wants to try, and from which stage
+  int holding = 0;                          // the thing that nobody else may change now
+  double heldAt = 0, touched = 0;           // when that was last said, and when he last did something
   std::vector<Missions::Trouble> troubles;  // jobs that the level has spoilt
   int looked = -1;                          // the version of the level that they were looked for in
   GpuMesh ghost;
@@ -86,7 +88,7 @@ struct Editor {
   }
   void tell(const std::string &s, unsigned c = Ink::PAPER) { say = s, sayT = 3.5f, sayC = c; }
   bool save() {
-    if (!workshop.dirty) return true;
+    if (gGuest || !workshop.dirty) return true;  // the host keeps it
     if (levelFiles.save()) return true;
     tell("The level cannot be written to the disk.", 0xff8a4a);
     return false;
@@ -96,7 +98,8 @@ struct Editor {
   // Why he cannot build just now, or nullptr.
   static const char *no() {
     return !gLevel.on ? "There is no level here to build on."
-           : gOnline ? "Building with others is not possible yet."
+           : gGuest && building.may == MAY_WATCH ? "The host lets nobody else build here."
+           : gGuest && !building.whole ? "The level is still on its way."
            : gSeat->hero.dead || gSeat->hero.busted ? "Not now."
            : gSeat->hero.mode == PM_ENTER ? "Not while you get in."
                                           : nullptr;
@@ -110,15 +113,17 @@ struct Editor {
       made = missions.madeList;
       used = true;
     }
-    if (Job *j = missions.jobOf(*gSeat)) j->giveUp();  // the first one begins by itself, and what he does now does not count anyway
+    if (!gGuest)
+      if (Job *j = missions.jobOf(*gSeat)) j->giveUp();  // the first one begins by itself, and what he does now does not count anyway
     gSeat->dash.line.clear();
     const float y = gSeat->hero.yaw;
-    if (gSeat->hero.mode != PM_FOOT) him.toFoot(Player::freeNear(gSeat->hero.p, gSeat->hero.p.y + 1), y);
+    if (!gGuest && gSeat->hero.mode != PM_FOOT) him.toFoot(Player::freeNear(gSeat->hero.p, gSeat->hero.p.y + 1), y);
     body = gSeat->hero.p;
     yaw = look;
     pitch = .4f;
     eye = gSeat->hero.p + vec3{0, 5, 0} - yawDir(yaw) * 6.f;
     full = false;
+    holding = 0;
     wheel = 0;
     sheet.open = false;
     looked = -1;
@@ -127,15 +132,17 @@ struct Editor {
   // Back into the street, where he was looking: at once, to try a ramp.
   void leave() {
     save();
-    full = sheet.open = false;
+    drop();
+    sheet.open = false;
     vec3 p = hit ? at : eye;
     if (!hit) p.y = W.ground(p.x, p.z, p.y).y;
-    W.stream(p, {0, 0, 0}, true);
-    Player &him = *gSeat->player;
-    him.toFoot(Player::freeNear(p - flat(dir()) * .5f, p.y + 1), yaw);
-    him.board = true;
-    him.well = gSeat->hero.p;
-    gSeat->viewer.turnAll(yaw);
+    p -= flat(dir()) * .5f;
+    if (gGuest) {
+      AskS q;
+      q.what = WANT_ARRIVE, q.p = p, q.yaw = yaw;
+      building.ask(q);
+    } else
+      Building::arrive(p, yaw);
     places.showAll = false;
     places.my().tape = tape;  // what he finds while he tries things does not count
     places.my().jump = jump;
@@ -302,8 +309,42 @@ struct Editor {
     e.kind = chosen().kind, e.what = chosen().what;
     return e.jobs() ? JobMarks::name(e) : chosen().name;
   }
+  void drop() {  // whatever he has in his hand; the others may have it now
+    full = false;
+    if (holding) building.want(WANT_FREE);
+    holding = 0;
+  }
+  void refuse(const std::string &why) {
+    snd.play(SX_CLICK, .6f, 0, .7f);
+    tell("That does not work: " + why + ".", 0xff8a4a);
+  }
+  // Asks for a thing of the level, so that nobody else changes it meanwhile, and goes on when he has it.
+  template <class F>
+  void hold(int id, F &&then) {
+    if (!id) return then();
+    building.want(WANT_HOLD, id, [this, then](int got, const std::string &why) {
+      if (!got) return refuse(why);
+      holding = got, heldAt = netNow();
+      then();
+    });
+  }
+  // While he is at it he keeps it; when he goes away from the keyboard for a minute, the host takes it from him.
+  void keep(const Input &in, float mx, float my) {
+    const double now = netNow();
+    if (in.any || mx != 0 || my != 0 || std::find(in.down, in.down + K_COUNT, true) != in.down + K_COUNT) touched = now;
+    if (!holding) return;
+    if (building.held[gMen.me] != holding && now - heldAt > 2) {
+      holding = 0;
+      full = sheet.open = false;
+      return tell("You have let go of it: nothing was done with it for a minute.");
+    }
+    if (now - heldAt < 10 || touched < heldAt) return;
+    heldAt = now;
+    building.want(WANT_HOLD, holding);
+  }
   void take() {  // from the shelf
     const Ware &w = chosen();
+    if (holding) building.want(WANT_FREE), holding = 0;
     if (group == NEWJOB && !work()) return;
     const float y = full ? hand.yaw : roundf(yaw / (PI / 12)) * (PI / 12);
     hand = Edit();
@@ -350,61 +391,78 @@ struct Editor {
   }
   void grab(bool copy) {
     if (!under.on || under.hidden) return tell(under.hidden ? "It is hidden. X brings it back." : "There is nothing here to take.");
-    if (copy && under.e.jobs()) return sheet.show(under.e.kind == ED_PLACE ? JobKeys::jobOf(under.e.what) : under.e.what);
-    if (under.e.made()) {
-      mine(under.e);
-      if (copy) return sheet.show(under.e);
+    const Edit e = under.e;
+    if (copy && e.jobs()) return sheet.show(e.kind == ED_PLACE ? JobKeys::jobOf(e.what) : e.what);
+    if (e.made()) mine(e);
+    const bool new_ = under.city && !copy && !e.jobs();  // a mark of the city is not hidden: the edit says where it is now
+    const Edit away = new_ ? hides() : Edit();
+    if (copy && e.made()) {
+      const Edit *q = gLevel.find(e.kind == ED_STOP ? e.of : e.id);
+      const int id = q ? q->id : 0;
+      return hold(id, [this, id] {
+        if (const Edit *now = gLevel.find(id)) sheet.show(*now);
+      });
     }
-    hand = under.e;
-    if (hand.kind == ED_PIECE) size[hand.what] = hand.size;
-    city = under.city && !copy && !hand.jobs();  // a mark of the city is not hidden: the edit says where it is now
-    if (city) hide = hides();
-    if (copy) hand.id = 0;
-    lift = 0;
-    full = true;
-    snd.play(SX_CLICK, .4f, 0, 1.4f);
+    hold(under.city || copy ? 0 : e.id, [this, e, copy, new_, away] {
+      const Edit *now = e.id && !copy ? gLevel.find(e.id) : nullptr;
+      hand = now ? *now : e;
+      if (hand.kind == ED_PIECE) size[hand.what] = hand.size;
+      city = new_;
+      if (city) hide = away;
+      if (copy) hand.id = 0;
+      lift = 0;
+      full = true;
+      snd.play(SX_CLICK, .4f, 0, 1.4f);
+    });
   }
   void put() {
     if (!hit) return tell("Point to the ground or to something that stands on it.");
     const bool moved = hand.id || city || hand.jobs();
-    int id;
-    if (city)
-      id = workshop.set(hide, hand);
-    else
-      id = workshop.set(hand);
-    if (!id) {
-      snd.play(SX_CLICK, .6f, 0, .7f);
-      return tell(std::string("That does not work: ") + workshop.why + ".", 0xff8a4a);
-    }
-    snd.play(SX_LAND, .5f);
-    if (moved) full = false;
-    if (hand.made() && !moved) {
-      const Edit e = *gLevel.find(id);
+    std::vector<ChangeS> c;
+    if (city) c.push_back(Building::set(hide));
+    c.push_back(Building::set(hand));
+    building.change(std::move(c), [this, moved, made = hand.made()](int id, const std::string &why) {
+      if (!id) return refuse(why);
+      snd.play(SX_LAND, .5f);
+      if (moved) full = false, holding = 0;
+      const Edit *q = made && !moved ? gLevel.find(id) : nullptr;
+      if (!q) return;
+      const Edit e = *q;
       mine(e);
       full = false;
       if (e.kind == ED_STOP || (e.kind == ED_STAGE && STAGES[e.what].stops)) {  // and the next place at once
         ware[NEWJOB] = (int)shelf(NEWJOB).size() - 1;
-        if ((int)gLevel.parts(myStage).size() < STAGES[gLevel.find(myStage)->what].stops) take();
+        if (const Edit *of = gLevel.find(myStage); of && (int)gLevel.parts(myStage).size() < STAGES[of->what].stops) take();
       } else if (e.kind == ED_MADE || e.what == SG_SAY)
-        sheet.show(e);
+        hold(id, [this, e] { sheet.show(e); });
       if (e.kind == ED_MADE) ware[NEWJOB] = 1 + SG_GO;  // what comes next is a stage
-    }
+    });
   }
   void remove() {
-    if (full) {
-      full = false;
-      return;
-    }
+    if (full) return drop();
     if (!under.on) return tell("There is nothing here to take away.");
-    bool ok;
     if (under.city && under.e.jobs()) return tell("A job needs this. F opens its sheet, where it can be closed.");
-    if (under.city)
-      ok = workshop.set(hides());
-    else
-      ok = workshop.take(under.e.id);
-    if (!ok) return tell(std::string("That does not work: ") + workshop.why + ".", 0xff8a4a);
-    snd.play(SX_CLICK, .5f, 0, .8f);
-    tell(under.hidden ? "It is back." : "Gone. T brings it back.");
+    building.change({under.city ? Building::set(hides()) : Building::take(under.e.id)}, [this, back = under.hidden](int id, const std::string &why) {
+      if (!id) return refuse(why);
+      snd.play(SX_CLICK, .5f, 0, .8f);
+      tell(back ? "It is back." : "Gone. T brings it back.");
+    });
+  }
+  void again(bool redo) {
+    full = false;
+    holding = 0;
+    building.want(redo ? WANT_REDO : WANT_UNDO, 0, [this, redo](int id, const std::string &why) {
+      if (!id && !why.empty()) return tell("That stays as it is: " + why + ".");
+      tell(id ? redo ? "Done again." : "Undone." : redo ? "There is nothing to do again." : "There is nothing to undo.");
+    });
+  }
+  void write() {  // what is on the sheet
+    std::vector<ChangeS> c;
+    std::string no_;
+    auto done = [this] { sheet.open = false, holding = 0, tell("It is on the sheet now."); };
+    if (!sheet.write(c, no_)) return refuse(no_);
+    if (c.empty()) return done();
+    building.change(std::move(c), [this, done](int id, const std::string &why) { id ? done() : refuse(why); });
   }
   // After every change: which jobs has it spoilt? He is told about new ones; how many there are stands beside the name of the level.
   void spoilt() {
@@ -470,11 +528,13 @@ struct Editor {
       return h;
     };
     sayT = std::max(0.f, sayT - dt);
+    building.busy();  // somebody who gets no answer is told so
+    keep(in, mx, my);
     spoilt();
     if (sheet.open) {
       switch (sheet.step(in)) {
-        case JobSheet::DONE: tell("It is on the sheet now."); break;
-        case JobSheet::REFUSED: tell(std::string("That does not work: ") + (workshop.why ? workshop.why : "") + ".", 0xff8a4a); break;
+        case JobSheet::KEEP: write(); break;
+        case JobSheet::LEFT: drop(); break;
         default: break;
       }
       memset(in.hit, 0, sizeof in.hit);
@@ -546,17 +606,17 @@ struct Editor {
     if (hit_(K_FIRE)) full ? put() : grab(false);
     if (hit_(K_AIM)) {
       if (full)
-        full = false;
+        drop();
       else
         take();
     }
     if (hit_(K_ENTER)) grab(true);
     if (hit_(K_X)) remove();
-    if (hit_(K_T)) tell(workshop.undo() ? "Undone." : "There is nothing to undo."), full = false;
-    if (hit_(K_RESET)) tell(workshop.redo() ? "Done again." : "There is nothing to do again."), full = false;
+    if (hit_(K_T)) again(false);
+    if (hit_(K_RESET)) again(true);
     if (hit_(K_HELP)) help = !help;
     if (hit_(K_MUSIC)) snd.button();
-    if (hit_(K_OK) && save()) tell("Saved.", 0x7dff9a);
+    if (hit_(K_OK) && save()) tell(gGuest ? "The host keeps the level." : "Saved.", 0x7dff9a);
     const bool out = hit_(K_PAUSE);
     memset(in.hit, 0, sizeof in.hit);
     return out ? PAUSE : NOTHING;
@@ -642,7 +702,7 @@ struct Editor {
       for (const Edit &e : gLevel.list)
         if (e.made()) f(e);
   }
-  void paint(const View &v, float, GLuint fb, int pw, int ph) {
+  void paint(const View &v, float dt, GLuint fb, int pw, int ph) {
     ink.begin(fb, pw, ph);
     const float X = ink.W * .5f, Y = ink.H * .5f;
     const Lens l(v);
@@ -650,6 +710,12 @@ struct Editor {
     for (const Edit &e : gLevel.list)
       if (e.hides())
         if (const Edit o = shown(e); len2(o.p - eye) < 60 * 60) frame(l, o, 1.2f, Ink::C(0xff5a4a, .55f));
+    for (int i = 0; i < SEATS; i++)  // what the others have in hand
+      if (const Edit *e = i != gMen.me && building.held[i] ? gLevel.find(building.held[i]) : nullptr; e && !e->hides() && len(e->p - eye) < 150) {
+        frame(l, *e, 2.4f, Ink::C(MAN_COL[i], .95f));
+        const vec3 top = e->p + vec3{0, e->box().y1 - e->p.y + .4f, 0};
+        if (l.depth(top) > .5f) ink.text(FN_CAPS, 15, l.at(top).x, l.at(top).y, Ink::C(MAN_COL[i]), Building::nameOf(i), 0, Hud::ol(2));
+      }
     std::vector<vec2> tags;
     if (group == NEWJOB)  // the way from stage to stage of the one he works on
       if (const Edit *last = gLevel.find(myJob))
@@ -727,25 +793,25 @@ struct Editor {
     x += ink.keys(x, y0 + 27, "Z C", 13) + 10;
     ink.fit(FN_STEN, 22, x, y0 + 27, Ink::C(Ink::PAPER), chosenName() + fmt("  %d/%d", ware[group] + 1, (int)w.size()), x0 + 844 - x);
     if (help) {
-      static const KeyRow K[] = {{"W A S D", "Fly"},
-                                 {"E Q", "Up, down"},
-                                 {"SHIFT", "Faster; turn finely"},
-                                 {"CLICK", "Put down, or take"},
-                                 {"RIGHT", "Put away"},
-                                 {"J L", "Turn (or wheel)"},
-                                 {"U O", "Shorter, longer"},
-                                 {"K I", "Lower, higher"},
-                                 {"N M", "Narrower, wider"},
-                                 {"G H", "Sink, raise"},
-                                 {"F", "Copy; sheet of a job"},
-                                 {"X", "Take away, bring back"},
-                                 {"T R", "Undo, redo"},
-                                 {"V", "Half metres"},
-                                 {"SPACE", "Try a new job from here"},
-                                 {"ENTER", "Save"},
-                                 {"Y", "Play here"},
-                                 {"ESC", "Menu"},
-                                 {"TAB", "Hide this"}};
+      const KeyRow K[] = {{"W A S D", "Fly"},
+                          {"E Q", "Up, down"},
+                          {"SHIFT", "Faster; turn finely"},
+                          {"CLICK", "Put down, or take"},
+                          {"RIGHT", "Put away"},
+                          {"J L", "Turn (or wheel)"},
+                          {"U O", "Shorter, longer"},
+                          {"K I", "Lower, higher"},
+                          {"N M", "Narrower, wider"},
+                          {"G H", "Sink, raise"},
+                          {"F", "Copy; sheet of a job"},
+                          {"X", "Take away, bring back"},
+                          {"T R", "Undo, redo"},
+                          {"V", "Half metres"},
+                          {"SPACE", "Try a new job from here"},
+                          {"ENTER", "Save"},
+                          {gOnline ? "0" : "Y", "Play here"},
+                          {"ESC", "Menu"},
+                          {"TAB", "Hide this"}};
       const int n = sizeof K / sizeof *K;
       const float px = ink.W - 268, h = 22;
       ink.plate(px, 22, 244, n * h + 18, .72f);
@@ -757,6 +823,7 @@ struct Editor {
       }
     }
     if (sheet.open) sheet.paint();
+    if (gOnline) chat.draw(dt);
     ink.flush();
   }
 };

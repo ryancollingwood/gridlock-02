@@ -100,10 +100,33 @@ struct Workshop {
     std::vector<std::pair<Edit, bool>> was, now;  // each edit it touched, before and after; false: it was not there
   };
   static const size_t KEEP = 500;
-  std::vector<Step> done, undone;
+  struct Change {
+    Edit e;             // without a number: a new one
+    bool there = true;  // false: the one with that number goes
+  };
+  std::vector<Step> done, undone;  // of the player whose turn it is
+  struct Past {
+    std::vector<Step> done, undone;
+  };
+  std::unordered_map<int, Past> past;  // and of the others, by seat: everybody takes back only what he has done himself
+  int who = 0;
+  bool open = false;                       // others see the level too:
+  std::vector<std::pair<int, int>> news;  // which numbers have changed, and by whom, since they were told
+  Step *group = nullptr;                   // several changes that are to be one step
   const char *why = nullptr;  // why the last change was refused
   bool dirty = false;         // something is not in the file yet
 
+  void as(int seat) {
+    if (seat == who) return;
+    past[who] = {std::move(done), std::move(undone)};
+    who = seat;
+    done = std::move(past[seat].done), undone = std::move(past[seat].undone);
+    past.erase(seat);
+  }
+  void now(int id, const std::pair<Edit, bool> &to) {
+    put(id, to);
+    if (open) news.push_back({id, who});
+  }
   static void put(int id, const std::pair<Edit, bool> &to) {
     const Edit *q = gLevel.find(id);
     const Edit old = q ? *q : Edit();
@@ -115,6 +138,11 @@ struct Workshop {
     W.change(had ? &old : nullptr, to.second ? &to.first : nullptr);
   }
   void add(Step s) {
+    if (group) {
+      group->was.insert(group->was.end(), s.was.begin(), s.was.end());
+      group->now.insert(group->now.end(), s.now.begin(), s.now.end());
+      return;
+    }
     done.push_back(std::move(s));
     if (done.size() > KEEP) done.erase(done.begin());
     undone.clear();
@@ -132,7 +160,7 @@ struct Workshop {
     if (!e.id) e.id = gLevel.next++;
     s.was.push_back({old ? *old : e, old != nullptr});
     s.now.push_back({e, true});
-    put(e.id, s.now[0]);
+    now(e.id, s.now[0]);
     add(std::move(s));
     return e.id;
   }
@@ -144,35 +172,62 @@ struct Workshop {
       s.was.push_back({old, true});
       s.now.push_back({old, false});
     }
-    for (const auto &q : s.now) put(q.first.id, q);
+    for (const auto &q : s.now) now(q.first.id, q);
     add(std::move(s));
     return true;
   }
-  // Both or neither, as one step: something of the city is moved by hiding it and putting the same thing elsewhere. Returns the number of the second.
-  int set(const Edit &a, const Edit &b) {
-    if (!set(a)) return 0;
-    const int id = set(b);
-    if (!id) {
-      undo();
-      undone.pop_back();
-      return 0;
+  // All of them or none, as one step. Returns the number of the last one, or 0 and why.
+  int set(const std::vector<Change> &all) {
+    Step s;
+    group = &s;
+    int id = 0;
+    why = all.empty() ? "there is nothing to do" : nullptr;
+    for (const Change &c : all) {
+      id = c.there ? set(c.e) : take(c.e.id) ? c.e.id : 0;
+      if (!id) break;
     }
-    Step s = std::move(done.back());
-    done.pop_back();
-    done.back().was.push_back(s.was[0]);
-    done.back().now.push_back(s.now[0]);
+    group = nullptr;
+    if (!id)
+      restore(s.was);
+    else if (!s.was.empty())
+      add(std::move(s));
     return id;
   }
+  // Something of the city is moved by hiding it and putting the same thing elsewhere. Returns the number of the second.
+  int set(const Edit &a, const Edit &b) { return set(std::vector<Change>{{a, true}, {b, true}}); }
   bool undo() { return back(done, undone, false); }
   bool redo() { return back(undone, done, true); }
+  void restore(const std::vector<std::pair<Edit, bool>> &was) {
+    for (size_t i = was.size(); i-- > 0;) now(was[i].first.id, was[i]);
+  }
+  // Takes back the last step, or does it again. Somebody else may have changed the same things meanwhile, or built on them: then the step is forgotten.
   bool back(std::vector<Step> &from, std::vector<Step> &to, bool again) {
+    why = nullptr;
     if (from.empty()) return false;
     Step s = std::move(from.back());
     from.pop_back();
+    std::unordered_map<int, const std::pair<Edit, bool> *> left;  // how each was when the step had been done, or taken back
     if (again)
-      for (auto &q : s.now) put(q.first.id, q);
+      for (size_t i = s.was.size(); i-- > 0;) left[s.was[i].first.id] = &s.was[i];
     else
-      for (size_t i = s.was.size(); i-- > 0;) put(s.was[i].first.id, s.was[i]);
+      for (const auto &q : s.now) left[q.first.id] = &q;
+    for (const auto &q : left) {
+      const Edit *e = gLevel.find(q.first);
+      if ((e != nullptr) != q.second->second || (e && !(*e == q.second->first))) return why = "somebody has changed it since", false;
+    }
+    if (again)
+      for (auto &q : s.now) now(q.first.id, q);
+    else
+      restore(s.was);
+    for (const auto &q : left) {
+      const Edit *e = gLevel.find(q.first);
+      if (e ? gLevel.room(*e) == nullptr : gLevel.with(q.first).size() == 1) continue;
+      if (again)
+        restore(s.was);
+      else
+        for (auto &k : s.now) now(k.first.id, k);
+      return why = "somebody has built on it since", false;
+    }
     to.push_back(std::move(s));
     return dirty = true;
   }

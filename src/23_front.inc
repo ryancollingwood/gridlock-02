@@ -250,21 +250,29 @@ struct Front {
     return "";
   }
   // ---- the page for playing with others ----
-  enum { R_NAME, R_OPEN, R_SHUT, R_GAME, R_ADDR };
+  enum { R_NAME, R_OPEN, R_SHUT, R_GAME, R_ADDR, R_MAY, R_KEEP };
   struct Row_ {
     int kind, i;
     std::string label, value;
   };
   std::vector<Row_> rows() const {
-    if (gGuest) return {};
-    if (host.on) return {{R_SHUT, 0, "Close this city to others", "CLOSE"}};
+    static const char *const MAY[MAY_N] = {"ONLY PLAY", "BUILD TOO", "BUILD, KEEP A COPY"};
+    if (gGuest) {
+      if (gLevel.on && building.may == MAY_KEEP) return {{R_KEEP, 0, "Keep a copy of this level", "KEEP"}};
+      return {};
+    }
+    if (host.on) {
+      std::vector<Row_> r = {{R_SHUT, 0, "Close this city to others", "CLOSE"}};
+      if (gLevel.on) r.push_back({R_MAY, 0, "In this level the others may", MAY[building.may]});
+      return r;
+    }
     std::vector<Row_> r = {{R_NAME, 0, "Your name", name}, {R_OPEN, 0, melbourne() ? "Open your Melbourne to others" : "Open your New York to others", "HOST"}};
     if (!title) return r;
     for (int i = 0; i < (int)finder.found.size(); i++) {
       const FoundS &f = finder.found[(size_t)i].f;
       const bool full = f.players >= f.most, old = f.version != NET_VERSION;
       const char *const city = f.city == (int)MELBOURNE ? "Melbourne" : "New York";
-      r.push_back({R_GAME, i, f.name + fmt("'s %s,  %d of %d players", city, f.players, f.most), old ? "OTHER VERSION" : full ? "FULL" : "JOIN"});
+      r.push_back({R_GAME, i, f.name + fmt("'s %s,  %d of %d players", f.level.empty() ? city : f.level.c_str(), f.players, f.most), old ? "OTHER VERSION" : full ? "FULL" : "JOIN"});
     }
     r.push_back({R_ADDR, 0, "Or join by address", address});
     return r;
@@ -301,7 +309,7 @@ struct Front {
   std::vector<Row_> levelRows() const {
     if (gOnline) return {};
     std::vector<Row_> r;
-    if (gLevel.on) r = {{L_NAME, 0, "The name of this level", gLevel.name}, {L_BUILD, 0, "Build here (Y in the street)", "BUILD"}, {L_LEAVE, 0, "Back to the city as it was", "LEAVE"}};
+    if (gLevel.on) r = {{L_NAME, 0, "The name of this level", gLevel.name}, {L_BUILD, 0, "Build here (Y or 0 in the street)", "BUILD"}, {L_LEAVE, 0, "Back to the city as it was", "LEAVE"}};
     r.push_back({L_FRESH, 0, "The name of a new one", fresh});
     r.push_back({L_NEW, 0, melbourne() ? "Begin it in Melbourne" : "Begin it in New York", "BEGIN"});
     for (int i = 0; i < (int)levels.size(); i++) {
@@ -393,7 +401,7 @@ struct Front {
       spots.push_back({x + 18, yy - 21, w - 36, 42, 300 + i});
     }
     const std::string say = !notice.empty() ? notice
-                            : gOnline       ? "Levels are for one player for now. Close the city to others first."
+                            : gOnline       ? "To load another level, close the city to others first."
                                             : "Every level has a saved game of its own. The game starts again to load one.";
     ink.fit(FN_BODY, 17, x + 30, yy + 4, C(notice.empty() ? Ink::PAPER : Ink::CAB), say, w - 60);
   }
@@ -465,10 +473,6 @@ struct Front {
       case R_OPEN:
         name = plainName(name);
         netFile(true);
-        if (gLevel.on) {
-          notice = "A level can only be played alone for now.";
-          break;
-        }
         if (!host.open(name)) {
           notice = "The network cannot be used. Is another GRIDLOCK '02 open on this Mac?";
           break;
@@ -481,6 +485,14 @@ struct Front {
       case R_SHUT:
         host.shut();
         break;
+      case R_MAY:
+        building.may = (building.may + 1) % MAY_N;
+        break;
+      case R_KEEP: {
+        const std::string f = LevelFiles::fresh(gLevel);
+        notice = f.empty() ? "The copy cannot be written." : "You have a copy now. LEVELS in the menu shows it when you are at home.";
+        break;
+      }
       case R_GAME: {
         const Finder::Game_ g = finder.found[(size_t)r[(size_t)opt].i];
         if (g.f.version != NET_VERSION) {

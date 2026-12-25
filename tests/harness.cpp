@@ -28,6 +28,8 @@
 //   harness rubbish [seed] [seconds]           damaged messages are given to host and guest
 //   harness guest [number] [port] [seconds]    joins it and presses random keys
 //   harness together 0|1|2 [port] [seconds]    a host and two guests: one has his car painted, then all do a job and run a race
+//   harness building [seed]                     several people change one level: who may, who holds what, undo for each
+//   harness builders 0|1|2 [port]               the same over a network, a host and two guests: 500 changes, and the second guest comes in the middle
 //
 // A last argument `melbourne` plays there instead of in New York; `jobs` are then the eight quests, twice each.
 //
@@ -1453,9 +1455,10 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 
 #include "eyes_test.inc"
 #include "share_test.inc"
-#include "net_test.inc"
-#include "together_test.inc"
 #include "level_test.inc"
+#include "net_test.inc"
+#include "building_test.inc"
+#include "together_test.inc"
 #include "made_test.inc"
 int main(int c, char **v) {
 #ifdef _WIN32
@@ -1495,6 +1498,10 @@ int main(int c, char **v) {
     testTogetherHost(atoi(v[3]), c > 4 ? atof(v[4]) : 90);
   else if (mode == "together" && c > 3)
     testTogetherGuest(atoi(v[2]), atoi(v[3]), c > 4 ? atof(v[4]) : 90);
+  else if (mode == "building")
+    testBuilding(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "builders" && c > 3)
+    testBuilders(atoi(v[2]), atoi(v[3]));
   else if (mode == "menu")
     testMenu(c > 2 ? atoi(v[2]) : 27700);
   else if (mode == "chat")

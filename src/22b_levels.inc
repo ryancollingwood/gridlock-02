@@ -71,11 +71,16 @@ struct LevelFiles {
   static std::string create(const std::string &name, int city) {
     if (folder().empty()) return "";
     Level l;
+    l.name = Level::plain(name);
+    l.city = city;
+    return fresh(l);
+  }
+  // The same for any level: it gets an id of its own.
+  static std::string fresh(Level l) {
+    if (folder().empty()) return "";
     arc4random_buf(&l.id, sizeof l.id);
     if (!l.id) l.id = 1;
-    l.name = Level::plain(name);
     if (l.name.empty()) l.name = "NEW LEVEL";
-    l.city = city;
     std::string slug;
     for (char c : l.name)
       if (isalnum((unsigned char)c))
