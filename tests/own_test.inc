@@ -20,7 +20,8 @@ static void ownFiles(const std::string &dir) {
   check(MapFile::write(one) == MapFile::write(two), "a copy has all that the first one has");
 
   // A level names its map.
-  const std::string f = LevelFiles::create("first steps", OWN_MAP, a), g = LevelFiles::create("lost", OWN_MAP, 0xdead), h = LevelFiles::create("usual", MELBOURNE);
+  const std::string f = LevelFiles::create("first steps", OWN_MAP, a), g = LevelFiles::create("lost", OWN_MAP, 0xdead);
+  const std::string h = LevelFiles::create("usual", MELBOURNE);
   std::string s;
   check(LevelFiles::read(f, s) && s.find("city " + MapFiles::name(a).substr(0, 16) + "\n") != std::string::npos, "by its number");
   Level l;
@@ -105,7 +106,8 @@ static void ownMenu() {
   front.go(Front::NET);
   const auto r = front.rows();
   for (front.opt = 0; front.opt < (int)r.size() && r[(size_t)front.opt].kind != Front::R_OPEN;) front.opt++;
-  check(front.netSteer(0, true, false, false, false, -1) == Front::NOTHING && !gOnline && front.notice.find("cannot be played with others") != std::string::npos,
+  const bool stays = front.netSteer(0, true, false, false, false, -1) == Front::NOTHING && !gOnline;
+  check(stays && front.notice.find("cannot be played with others") != std::string::npos,
         "it cannot be opened to others, and the page says so: " + front.notice);
   check(!host.open("SOMEBODY", 27999) && !gOnline, "not in any other way either");
   front.notice.clear();

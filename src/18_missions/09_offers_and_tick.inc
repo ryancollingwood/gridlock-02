@@ -224,8 +224,8 @@ void Missions::idle(float dt) {
     personalForAll(dt);
     return;
   }
-  if (cityDef().jobs && spot(LAP_AT, 0xff8a4a, BI_JOB, "THE PIT", best > 0 ? fmt("one lap (best %.2f)", best) : "one lap against the clock", c && c->s().cls != VC_CAR,
-           "bring anything with two wheels", 5)) {
+  if (cityDef().jobs && spot(LAP_AT, 0xff8a4a, BI_JOB, "THE PIT", best > 0 ? fmt("one lap (best %.2f)", best) : "one lap against the clock",
+           c && c->s().cls != VC_CAR, "bring anything with two wheels", 5)) {
     job.sideBegin(CROSS);
     return;
   }

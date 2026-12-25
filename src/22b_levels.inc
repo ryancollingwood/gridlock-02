@@ -62,7 +62,7 @@ struct MapFiles {
   }
   // An empty map in a file of its own. Answers its id, or 0 if it cannot be written.
   static uint64_t create(const std::string &called, int size = 512) { return keep(freshMap(newId(), title(called), size)); }
-  // The same for a copy: of a city, or of the map with the id `of`. New York cannot be copied, because the program works it out by rules and has no cells of it.
+  // The same for a copy: of a city, or of the map with the id `of`. New York cannot be copied: the program works it out by rules and has no cells of it.
   static uint64_t copy(int city, uint64_t of, const std::string &called, std::string &why) {
     CellMap m;
     if (city == NEW_YORK) return why = "New York cannot be copied: it is not made of cells", 0;

@@ -57,7 +57,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 21 | City plan | [`21_chart.inc`](../src/21_chart.inc) |  | `Chart chart`, radar and full map |
 | 22 | Saved progress | [`22_saves.inc`](../src/22_saves.inc) |  | `SaveData`, `Saves saves` |
 | 22a | Playing with others | [`22a_session.inc`](../src/22a_session.inc) | 5 | `Host host`, `Guest guest`, `Building building`, `Finder finder`, `sitDown`: see [MULTIPLAYER.md](MULTIPLAYER.md) |
-| 22b | Level files | [`22b_levels.inc`](../src/22b_levels.inc) |  | `LevelFiles levelFiles` |
+| 22b | Level files and maps | [`22b_levels.inc`](../src/22b_levels.inc) |  | `LevelFiles levelFiles` |
 | 22c | Jobs in the editor | [`22c_job_sheet.inc`](../src/22c_job_sheet.inc) |  | `JobMarks`, `JobSheet`: moving and rewriting the jobs of the city, and writing new ones |
 | 23 | Front end | [`23_front.inc`](../src/23_front.inc) |  | `Tally`, `Front front` |
 | 23a | Editor | [`23a_editor.inc`](../src/23a_editor.inc) |  | `Editor editor`: building a level. It changes nothing itself: it asks `building`, which decides at once or asks the host |
@@ -137,6 +137,8 @@ There are two kinds of land:
 
 `MapFile` (`city/05c_map_file.inc`) writes a `CellMap` to a file and reads it; the format is described there. `useMap` takes one into use. It has to be called on the main thread before the city is built, because everybody reads the cells without a lock.
 
+`MapFiles` (`22b_levels.inc`) keeps them in the folder `maps`, and a level names the one it lies on by its number: `LevelFiles::begin` loads both when the program starts. `Level::city` and `gCity` are then `OWN_MAP`. `cityWork()` says how many jobs the city itself has, which is none there, so do not take everything that is not Melbourne for New York. `Front::here()` is the city of the program to go back to.
+
 What differs:
 
 | What | Where |
@@ -177,7 +179,7 @@ python3 -I tools/minecraft/convert.py tools/melbourne/city.toml WORKDIR src/city
 | The rules, one class for each, and their order (`RULES`) | `tools/minecraft/rules/` |
 | What the rules read and change | `City` in `tools/minecraft/city.py` |
 | Reading and checking the TOML files | `tools/minecraft/config.py` |
-| Writing the data | `tools/minecraft/pack.py` |
+| Writing the data | `tools/minecraft/pack.py`, `tools/minecraft/mapfile.py` |
 
 To convert another world, write another `city.toml`. Each of its tables but `[map]` belongs to the rule of that name. The fields of the rule's class are the settings, and those with a default may be left out. So a threshold can be changed for one city, as with `leaves = 0.4` under `[find_trees]`. A setting that is unknown, missing or of the wrong kind stops the converter with a message that names it.
 
@@ -187,7 +189,7 @@ To add a rule, write a dataclass that derives from `Rule`, with a `table` and an
 - One block counts as one metre.
 - The land has two layers at most: the ground, and a deck over it. `Bridges` finds those of the bridges and tunnels named in `city.toml`. `Underpasses` finds the other ways below the street by itself, if one can walk into them. A third layer is left out, and rooms at street level are filled in.
 - Roads are not found: their courses have to be traced by hand in `city.toml`.
-- `pack.py` writes C++ for Melbourne only. The packed part is the same as in a map file, so it can write one of those instead: step 12 of the [plan for the editor](LEVEL_EDITOR_PLAN.md).
+- `pack.py` writes C++ for Melbourne only. For any other city `mapfile.py` writes a map file, when the last argument of `convert.py` ends in `.map` or is a folder. `[map.places]` in the settings says where home, hospitals, police and paint shops are; what is missing is made up. The number of the map comes from its name and source, so levels on it find a city that was converted again.
 
 ### Quests
 

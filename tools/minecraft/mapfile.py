@@ -18,6 +18,9 @@ BYTES = 8 << 20  # the most of a file
 
 def write(city, out):
     """Writes the city to the file `out`, or into the folder `out` under the name by which the game looks for it."""
+    known = config.read(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'blocks.toml'))['materials']
+    if [material.name for material in city.table.materials] != [material['name'] for material in known]:
+        raise config.ConfigError('blocks.materials: the game knows only those of blocks.toml, in their order, so a map file cannot have others')
     number = identity(city)
     path = os.path.join(out, f'{number}.map') if os.path.isdir(out) else out
     raw, data = pack.packed(city)

@@ -60,7 +60,9 @@ Everybody brings and keeps their own money, weapons, tapes and stunt jumps. Pick
 
 **Levels** in the menus puts ramps, ledges, rails, street furniture, pickups and tapes of your own into New York or Melbourne. Begin one there, then press **Y** in the street to build, and **Y** again to try it out. The keys are shown at the side while you build.
 
-Every level has a saved game of its own: money, weapons and tapes from it do not count in the normal game, and the other way round. What you find or earn while you build is not kept. Levels are text files in `levels`, beside `save.txt`, and can be passed on. `./gridlock --level <file>` starts with one, and `--edit <file>` starts building it. Others can play in a level and build in it with you, if you allow it on the page for playing together: 0 changes between playing and building. More is planned: see [the plan](docs/LEVEL_EDITOR_PLAN.md).
+Every level has a saved game of its own: money, weapons and tapes from it do not count in the normal game, and the other way round. What you find or earn while you build is not kept. Levels are text files in `levels`, beside `save.txt`, and can be passed on. `./gridlock --level <file>` starts with one, and `--edit <file>` starts building it. Others can play in a level and build in it with you, if you allow it on the page for playing together: 0 changes between playing and building.
+
+A level can also lie on a **map** of its own: a new one with a few streets on grass, or a copy of Melbourne. The page begins both. Maps are files in `maps`, beside `levels`; whoever gets a level from you needs its map as well. On such a map there are only the jobs, pickups and tapes that the level brings, and it cannot be opened to others yet. More is planned: see [the plan](docs/LEVEL_EDITOR_PLAN.md).
 
 ## Melbourne
 
