@@ -169,6 +169,16 @@ static void testShapeKeys(int seed) {
   T.swap();
   check(game.mode == Game::PLAY, "he plays again");
   T.frames(120);
+  // Somebody rubs out a street while people far away are in the picture. It still has the numbers of the walks as they were.
+  const int walks = (int)life.net.link.size();
+  for (auto &f : game.shown.far) f = FarS(), f.link = (int16_t)(walks - 1), f.look = 0;
+  MapStep rub;
+  rub.what = MapStep::RUB_ROAD, rub.id = m.road.back().id;
+  check(ReshapeTest::now(rub) && (int)life.net.link.size() < walks, "there are fewer walks without a street");
+  game.draw(T.v, 1 / 60.f, T.fb, PW, PH, 1);
+  rub = MapStep(), rub.what = MapStep::BACK;
+  check(ReshapeTest::now(rub) && (int)life.net.link.size() == walks, "and as many as before when it is back");
+  T.frames(2);
   // While others shape the land and he plays, it is written once they pause; and he is told when that cannot be done.
   bool open_ = false;
   for (int i = 0; i < 20 && !open_; i++) open_ = host.open("HOST", 27900 + i);
