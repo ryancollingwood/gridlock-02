@@ -185,6 +185,7 @@ inline void Traffic::leaving(int i, float dt) {
   a.age += dt;
   a.tm += dt;
   a.panic = std::max(0.f, a.panic - dt);
+  a.push -= dt;
   a.hid = seen(a.p) ? 0 : (uint8_t)std::min(a.hid + 1, 99);
   if (clean(a) && a.hid > (a.car < 0 ? 8 : 30)) return drop(a);
   const float was = a.v;
@@ -419,7 +420,22 @@ inline void Traffic::backOut(int i, float dt) {
     backStep(b, -.12f);
     if (fits(i, b.p, b.dir, a.tm > 10 ? -.15f : .03f)) go = .7f;
   }
-  a.v = -std::min(go, fabsf(a.v) + 1.5f * dt);
+  // Somebody who drives cannot get past his tail and tells him so: one of the two has to go the other way, and he has the room to.
+  // (once he rolls he goes on while he is asked to: the room he leaves behind him is not for himself)
+  if (a.push > 0 && (a.v > .05f || (go < .1f && a.wait > 3)) && a.s < gMap.lane[a.plan[0]].len - .5f) {
+    int ahead = -1;
+    if (space(a, i, 1, &ahead) > 1) {
+      const float v = std::min(1.3f, std::max(0.f, a.v) + 1.5f * dt);
+      Agent b = a;
+      backStep(b, v * dt);
+      if (fits(i, b.p, b.dir, 0)) {
+        a.v = v, a.steer = 0;
+        return backStep(a, v * dt);
+      }
+    } else if (ahead >= 0 && ahead < 1000 && ag[ahead].st == T_LEAVE)
+      ag[ahead].push = std::max(ag[ahead].push, 3.f);  // who is in front backs out as well: he has to make room first, a car's length of it
+  }
+  a.v = -std::min(go, fabsf(std::min(a.v, 0.f)) + 1.5f * dt);
   backStep(a, a.v * dt);
   a.steer = 0;
 }

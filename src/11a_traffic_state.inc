@@ -41,8 +41,8 @@ struct Traffic {
     int askLane = -1, haltLane = -1, sig = 0,
         foe = -1;  // wait: seconds held up by something other than a light; slow: seconds in this queue, red lights included; clear: a siren is behind him and
                    // he makes room by going on over the crossing, give: he stops short of it because one is coming from the side; way: seconds left of making
-                   // way; back_: metres still to reverse; push: somebody in front needs him to back up; askLane: stuck and asking to be let into that lane;
-                   // shut: somebody is in the way of moving over; foe: what is in front, see Ob
+                   // way; back_: metres still to reverse; push: somebody in front needs him to back up, or behind him, when he backs out, to roll forward;
+                   // askLane: stuck and asking to be let into that lane; shut: somebody is in the way of moving over; foe: what is in front, see Ob
     uint32_t ticket = 0;
     long at = 0;
     int lights = 0;
