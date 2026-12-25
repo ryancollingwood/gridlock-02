@@ -26,7 +26,7 @@ struct ClosedTest {
       const Road &q = gMap.road[(size_t)l.road];
       if (q.back.empty() == two || q.hw > 11 || traffic.geo[(size_t)i].shut || traffic.geo[(size_t)i].ease < .6f) continue;
       if (len(l.p.back() - l.p[0]) < l.len - .3f || fabsf(l.p.back().y - l.p[0].y) > 3) continue;
-      if (TrafficTest::density(i) * l.len < (melbourne() ? .8f : 1.6f)) continue;
+      if (TrafficTest::density(i) * l.len < (cellLand() ? .8f : 1.6f)) continue;
       at = gMap.at(i, l.len * .62f, &d);
       vec3 p;
       bool tram = false;
@@ -259,16 +259,29 @@ struct ClosedTest {
            n2, n3, past, through, turned, backed);
   }
 };
+// A new map has no street that is long enough and goes on at both ends, so it gets more of them. They drive on the left there; with an even seed on the right.
+static void closedMap(int seed) {
+  auto m = std::make_unique<CellMap>(freshMap(0xc105ed, "NEW TOWN", 1024));
+  m->place.left = seed & 1;
+  Shaping s(*m);
+  const float R = 84, far_ = 316;  // R: its own streets make a square, as far from the middle as this
+  auto street = [&](vec2 a, vec2 b) { check(s.draw({a, b}, 1) && s.draw({{a.y, a.x}, {b.y, b.x}}, 1), "a street can be drawn: " + s.why); };
+  for (float x : {-far_, -200.f, 200.f, far_}) street({-far_, x}, {far_, x});
+  for (float x : {-R, 0.f, R})
+    for (float side : {-1.f, 1.f}) street({side * R, x}, {side * far_, x});
+  useMap(OWN_MAP, std::move(m));
+}
 static void testClosed(int seed) {
+  if (gCity == OWN_MAP) closedMap(seed);
   gLevel = Level();
-  gLevel.on = true, gLevel.id = 0xc105ed, gLevel.name = "CLOSED", gLevel.city = melbourne();
+  gLevel.on = true, gLevel.id = 0xc105ed, gLevel.name = "CLOSED", gLevel.city = gCity;
   srand((unsigned)seed);
   if (!readyCity()) return;
   Rng r(seed);
   playOn(2);
   ClosedTest T;
   for (int n = 0; n < 2; n++) {
-    if (!melbourne()) T.play(r, false, n);
+    if (!cellLand()) T.play(r, false, n);
     T.play(r, true, n);
   }
   snd.stop();
