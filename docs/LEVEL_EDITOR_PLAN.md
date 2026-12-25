@@ -464,6 +464,7 @@ A lane is closed if at some place of it an ordinary car finds no room, not even 
 
 - **Cars already in it** change to an open lane, or else turn round into a lane that leads back, or back out across the junction. Nobody vanishes while a player sees them.
 - **Who is wedged** between parked cars for more than ten seconds may brush past other vehicles by up to 20 cm, never past people or walls. In a narrow street of Melbourne that a player watches, one car in some of the jams still needs more than two minutes.
+- **Drivers who wait for each other in a circle** (each stands behind the next) kept each other patient for ever, and the streets behind them filled up. With a level they now notice the circle and back up. It happens without a level too, but there traffic has to stay as it is.
 - **Routes** (the line on the radar, drivers of missions, racers, the police) go round closed lanes. They are not forbidden but count as five minutes longer, so that there is still a way when everything is closed.
 - **A jump is recorded by making it.** After a jump while trying the level, "The last jump" is the last thing on the shelf TO FIND, one press of Z after 3. A click makes it one of the level, where it was made; after that it can be moved, turned and made longer or shorter like other things. Setting a start and an end by hand would have meant guessing how far a car flies.
 

@@ -287,6 +287,12 @@ inline float Traffic::junction(Agent &a, float &hold) {
   }  // nobody rushes into a crossing without lights
   return best;
 }
+// Does this driver wait for foe, who waits for somebody else, and so on, until one of them waits for him?
+inline bool Traffic::circle(int i, int foe) const {
+  for (int n = 0; n < 8 && foe >= 0 && foe < 1000 && ag[foe].on && ag[foe].v < .05f; n++, foe = ag[foe].foe)
+    if (foe == i) return true;
+  return false;
+}
 inline void Traffic::think(int i) {
   Agent &a = ag[i];
   const VehSpec &sp = VEH[a.kind];
@@ -432,7 +438,9 @@ inline void Traffic::think(int i) {
   // standing still: do not creep, and know why
   if (v < .02f && want < .25f) want = std::min(want, 0.f);
   if (v < .05f && gap < a.s0 + .8f && vl < .4f && fabsf(a.latT - a.lat) < .3f) want = std::min(want, 0.f);
-  const bool queue = foe >= 0 && foe < 1000 && gap < 12 && ag[foe].quiet > 0;
+  // Drivers who wait for each other in a circle are no queue: each would keep the next one patient for ever, and the streets behind them fill up.
+  // (Only with a level, though it happens without one too: there traffic has to stay as it is.)
+  const bool queue = foe >= 0 && foe < 1000 && gap < 12 && ag[foe].quiet > 0 && !(gLevel.on && a.v < .05f && circle(i, foe));
   a.quiet = light || queue ? .6f : a.halt != H_NONE && a.haltLane == a.plan[0] && a.haltS - a.s < 1 ? .6f : a.quiet;
   a.foe = gap < 14 ? foe : -1;
   a.want = want;

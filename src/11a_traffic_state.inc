@@ -213,6 +213,7 @@ struct Traffic {
   void barsOf(int lane);
   bool trapped(const Agent &a) const;
   bool clean(const Agent &a) const { return a.car < 0 || (!cars.v[a.car].mission && !cars.v[a.car].stolen); }
+  bool circle(int i, int foe) const;
   int wayBack(const Agent &a, bool &free) const;
   bool leave(int i);
   void leaving(int i, float dt);
