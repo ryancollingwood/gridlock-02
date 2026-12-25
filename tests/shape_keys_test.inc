@@ -185,8 +185,9 @@ static void testShapeKeys(int seed) {
   };
   auto there_ = [&] { return MapFiles::open(T.dir + "/maps", 77, there, why) && MapFile::write(there) == MapFile::write(m); };
   editor.save();
+  const std::vector<float> start = m.y;
   others(15);
-  check(mapRoom.dirty && !there_(), "the picture does not stop while they are at it");
+  check(MapFiles::open(T.dir + "/maps", 77, there, why) && there.y == start && m.y != start, "the picture does not stop while they are at it " + why);
   T.frames(5 * 60);
   settle();
   check(!mapRoom.dirty && there_(), "the land is in its file soon after: " + why);
