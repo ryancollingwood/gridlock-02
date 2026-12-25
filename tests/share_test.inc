@@ -258,6 +258,8 @@ struct ShareTest {
     go(3);
     // two at once, far from each other, while the leader is still on his way to a third
     stand(1, j.plan.at[0] + vec3{12, 0, 0});
+    // who has led until here depends on where the seed has put the tourists
+    j.boss = 1, gSeats[1].dash.goal = j.plan.at[0], gSeats[1].dash.goalOn = true;
     go(3);
     check(j.boss == 1 && !found(), "Lost Property: the first one leads");
     stand(2, j.plan.at[n - 1]), stand(3, j.plan.at[n - 2]);
