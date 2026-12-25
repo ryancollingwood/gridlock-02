@@ -16,7 +16,7 @@ inline void Traffic::barsOf(int id) {
   if (here.empty()) return;
   const Road &rd = gMap.road[l.road];
   const auto &of = rd.fwd.size() > (size_t)l.idx ? rd.fwd : rd.back;
-  const bool left_ = melbourne();
+  const bool left_ = keepLeft();
   const float hz = VEH[VK_SEDAN].half.z;  // what is wider than an ordinary car waits, and goes when nobody looks
   const int outer = left_ ? l.left : l.right, inner = left_ ? l.right : l.left;
   const float mid_ = l.link || (size_t)l.idx >= of.size() ? 0 : left_ ? -of[l.idx] : of[l.idx];
@@ -126,11 +126,11 @@ inline int Traffic::wayBack(const Agent &a, bool &free) const {
   int opp = -1;
   float at = 0;
   free = false;
-  if (l.link || a.tried) return -1;
+  if (l.link || a.tried || !gMap.shut) return -1;  // nothing: what was in the way has gone while he turned round
   for (int k : gMap.node[l.n1].out) {
     const Lane &o = gMap.lane[k];
     vec3 p;
-    if (float s, d; o.road == l.road && o.n1 == l.n0 && nearWay(o.p, a.F, 14, p, &s) && s < o.len - 14 && !gMap.shut->ahead(k, s) &&
+    if (float s, d; o.road == l.road && o.n1 == l.n0 && nearWay(o.p, a.F, 14, p, &s) && s < o.len - 14 && !cityShut[(size_t)k] && !gMap.shut->ahead(k, s) &&
                     ((d = len(flat(p - a.F))), opp < 0 || d < len(flat(gMap.at(opp, at) - a.F))))
       opp = k, at = s;
   }
@@ -296,7 +296,7 @@ inline void Traffic::turnRound(int i, float dt) {
   const float c = dot(a.dir, d), z = a.dir.x * rt.x + a.dir.z * rt.z, off = atan2f(-z, c);  // off: how far he still has to turn, to the right
   const vec3 q = p + d * 6.f - a.F;
   const float to = c > .4f && a.gear > 0 && a.turnTo != a.plan[0] ? atan2f(-q.x * a.dir.z + q.z * a.dir.x, dot(q, a.dir))
-                   : fabsf(off) > 2.6f              ? (melbourne() ? 1.f : -1.f)
+                   : fabsf(off) > 2.6f              ? (keepLeft() ? 1.f : -1.f)
                                                     : off;
   const float lock = a.latV > 0 ? 0 : clampf(to * 1.6f, -1, 1) * sp.steer * (float)a.gear;  // latV: so many metres straight on first
   a.steer += clampf(lock - a.steer, -2.5f * dt, 2.5f * dt);
@@ -329,10 +329,13 @@ inline void Traffic::turnRound(int i, float dt) {
 }
 // A link by which somebody can have come into this lane.
 inline int Traffic::leadsTo(int lane) const {
-  int best = -1;
+  int best = -1, most = -1;
   for (int e : gMap.node[gMap.lane[lane].n0].in)
-    for (int k : gMap.lane[e].next)
-      if (gMap.lane[k].next[0] == lane && (best < 0 || (gMap.lane[k].turn == 0 && gMap.lane[best].turn != 0))) best = k;
+    for (int k : gMap.lane[e].next) {
+      if (gMap.lane[k].next[0] != lane) continue;
+      const int good = 2 * (cityShut.empty() || !cityShut[(size_t)e]) + (gMap.lane[k].turn == 0);  // not from a street without cars, and straight on
+      if (good > most) most = good, best = k;
+    }
   return best;
 }
 // Can somebody back across the junction on this link just now?
