@@ -271,8 +271,8 @@ static void closedMap(int seed) {
     for (float side : {-1.f, 1.f}) street({side * R, x}, {side * far_, x});
   useMap(OWN_MAP, std::move(m));
 }
-static void testClosed(int seed) {
-  if (gCity == OWN_MAP) closedMap(seed);
+static void testClosed(int seed, bool fresh) {
+  if (fresh) closedMap(seed);  // a new map has too few streets; a copy or a map from a file is played as it is
   gLevel = Level();
   gLevel.on = true, gLevel.id = 0xc105ed, gLevel.name = "CLOSED", gLevel.city = gCity;
   srand((unsigned)seed);

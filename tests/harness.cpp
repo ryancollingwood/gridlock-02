@@ -1659,7 +1659,7 @@ int main(int c, char **v) {
   else if (mode == "houses")  // buildings that a level changes
     testHouses(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "closed")
-    testClosed(c > 2 ? atoi(v[2]) : 1);
+    testClosed(c > 2 ? atoi(v[2]) : 1, c > 4 && !strcmp(v[c - 1], "fresh"));
   else if (mode == "leaps")
     testLeaps(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "editor")
