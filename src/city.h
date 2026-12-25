@@ -28,6 +28,7 @@
 #include "city/04_lot_plans.inc"  // inside struct CityPlan: building lots, ground-floor modules
 #include "city/05_kerbs.inc"  // inside struct CityPlan: what stands on sidewalks, parking spaces
 #include "city/06_park_paths.inc"  // struct ParkPlan
+#include "city/05a_job_places.inc"  // JOB_PLACES, jobAt: where the jobs of New York lead
 #include "city/06a_level.inc"  // struct Level gLevel: what somebody has added to the city, its limits and its file
 #include "city/07_world.inc"  // tiles, World: queries, props, what loading offers
 #include "city/08_tram_lines.inc"  // tramLines(): tracks, stops and junctions of the trams of Melbourne

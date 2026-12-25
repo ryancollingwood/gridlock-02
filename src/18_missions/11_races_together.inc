@@ -59,7 +59,7 @@ Grid Missions::gridFor(int m) const {
     g.yaw = atan2f(f.z, f.x);
   } else {
     const bool bikes = m == 4;
-    g.gate = bikes ? RUN_BIKES : RUN_CARS;
+    g.gate = jobWay(bikes ? JP_BIKES : JP_CARS);
     g.kind = bikes ? VK_SPORTBIKE : VK_SPORT;
     g.top = bikes ? 24 : 22;
     g.purse = DEF[m].pay;
