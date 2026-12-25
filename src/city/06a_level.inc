@@ -38,8 +38,8 @@ struct Edit {
   bool solid() const { return kind == ED_PIECE || kind == ED_PROP; }
   bool operator==(const Edit &o) const {
     auto same = [](vec3 a, vec3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
-    return id == o.id && kind == o.kind && what == o.what && same(p, o.p) && yaw == o.yaw && same(size, o.size) && price == o.price && back == o.back && sum == o.sum &&
-           pay == o.pay && needs == o.needs && closed == o.closed && text == o.text;
+    return id == o.id && kind == o.kind && what == o.what && same(p, o.p) && yaw == o.yaw && same(size, o.size) && price == o.price && back == o.back &&
+           sum == o.sum && pay == o.pay && needs == o.needs && closed == o.closed && text == o.text;
   }
   // Its box: middle on the ground, half length and width, from where to where it reaches. Leaning parts of a prop do not count.
   struct Box {

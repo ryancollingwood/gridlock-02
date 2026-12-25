@@ -1,6 +1,6 @@
 # Level and map editor: the plan
 
-Written on 2026-12-24, extended on 2026-12-25 with jobs, a saved game for each level, and new maps. Brought up to date with the work on several players as of `e80a274`; the times were measured before that, at `b57b721`. **Steps 1 to 5 are built, but nobody has played with the editor in a real window yet:** see [Steps](#steps). Read [ARCHITECTURE.md](ARCHITECTURE.md) first, and [MULTIPLAYER.md](MULTIPLAYER.md) before step 8.
+Written on 2026-12-24, extended on 2026-12-25 with jobs, a saved game for each level, and new maps. Brought up to date with the work on several players as of `e80a274`; the times were measured before that, at `b57b721`. **Steps 1 to 6 are built, but nobody has played with the editor in a real window yet:** see [Steps](#steps). Read [ARCHITECTURE.md](ARCHITECTURE.md) first, and [MULTIPLAYER.md](MULTIPLAYER.md) before step 8.
 
 **The goal:** create and change levels inside the game, together with other players at the same time. Pickups, collectables and jobs can be placed and changed, not only scenery.
 
@@ -76,11 +76,15 @@ job 1010 giver gio 20.50 8.40 310.00 yaw 1.571 pay 400 name ROOF RUSH
 stage 1011 of 1010 at 1 say giver "Somebody left my van up there."
 stage 1012 of 1010 at 2 car van 48.00 14.30 330.00 yaw 0
 stage 1013 of 1010 at 3 drive 21.00 8.40 305.00 radius 4 time 90
-change job FLAT_WHITE_RUN pay 450
+giver 1020 thief -188.00 1.20 604.50 yaw 0.500
+place 1021 flatwhite 2 -60.00 1.00 240.00
+change 1022 flatwhite pay 450 needs nothing name FLAT WHITE, FAST
+call 1023 flatwhite Dex! Bring a lid this time.
+change 1024 council closed
 end
 ```
 
-The lines about jobs are still a plan; the rest is what `src/city/06a_level.inc` reads and writes. `size` is length, height and width.
+`job` and `stage`, which make new jobs, are still a plan; the rest is what `src/city/06a_level.inc` reads and writes. `size` is length, height and width.
 
 - Plain text, one edit on each line, sorted by ID, so that two versions can be compared.
 - `id` is drawn once and never changes. Finds are saved under it, so a level can be renamed or passed on. A copy that is developed further on its own gets a new one.
@@ -392,6 +396,15 @@ The palette for things to find, the counter, and `Saves::file()` for levels.
 3. The marks in the editor, and the check whether a job can still be done.
 
 **Done when** `harness jobs` plays every job and quest to its end in a level that has moved each giver and at least one place of each job, and a wall on Murray's yard brings a warning that names his jobs.
+
+**Built.** The scene is `harness moved`, in both cities; as in `harness jobs`, its bot skips stages that need skill. In the editor, 4 shows the marks and F opens the sheet of a job. Differences from the plan:
+
+- **Who gives a job cannot be changed,** only where he stands: the scripts speak with him by name.
+- Places that depend on the shape of the city, such as the flight deck and the bridge of THE LOT, cannot be moved.
+- A stop of a quest that a level fixes is the same in every round. For COUNCIL APPROVED it chooses the nearest of the places to skate.
+- A job that is closed counts as done for those that wait for it.
+- The check looks at solid things of the level, water, the distance to a road, people who stand too close together, and jobs that wait for each other. It does not ask for a route yet: no lane can be closed before step 9.
+- To sink or raise something, the keys are now G and H.
 
 ### 7. New jobs
 

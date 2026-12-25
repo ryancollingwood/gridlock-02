@@ -86,7 +86,8 @@ std::vector<Missions::Trouble> Missions::troubles() const {
     for (const JobPlaceDef &d : JOB_PLACES)
       for (int i = 0; i < d.n; i++) {
         const vec3 p = jobAt(d.first + i);
-        look(d.job, p, d.first == JP_RAIL ? 0 : 2, "\"" + std::string(d.name) + "\"" + (d.n > 1 ? fmt(" %d", i + 1) : ""), len2(p - d.at[i]) > 0, d.first != JP_RAIL);
+        const std::string what = "\"" + std::string(d.name) + "\"" + (d.n > 1 ? fmt(" %d", i + 1) : "");
+        look(d.job, p, d.first == JP_RAIL ? 0 : 2, what, len2(p - d.at[i]) > 0, d.first != JP_RAIL);
       }
   // E goes to one of two who stand side by side, and nobody gets at the other. In New York the city has such pairs itself, and shows one job at a time (rival).
   auto where = [&](int m) { return melbourne() ? post[m] : DEF[m].at; };

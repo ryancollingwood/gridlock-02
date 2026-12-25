@@ -870,6 +870,7 @@ struct Window final : DeskOwner {
       if (c == 51 || c == 117) return front.type("", true), true;
       if (c != 36 && c != 76 && c != 53 && c != 125 && c != 126) return front.type(e.text ? e.text : "", false), true;
     }
+    if (game.mode == Game::EDIT && editor.sheet.event(e)) return true;
     if (gOnline && game.mode == Game::PLAY && talk(e, held, in)) return e.kind != E::SHIFTS;
     if (e.kind == E::TEXT) {
       if (menu && !e.cmd) front.type(e.text ? e.text : "", false);
@@ -1008,7 +1009,7 @@ struct Window final : DeskOwner {
     desk.live(true);
     while (!quit && !front.quit) {
       Desk::Pool pool;
-      desk.typing((game.mode == Game::TITLE || game.mode == Game::PAUSE) ? front.typing() : chat.open);
+      desk.typing((game.mode == Game::TITLE || game.mode == Game::PAUSE) ? front.typing() : chat.open || (game.mode == Game::EDIT && editor.sheet.open));
       desk.pump();
       const bool m0 = menus;
       menus = game.mode == Game::TITLE || game.mode == Game::PAUSE;

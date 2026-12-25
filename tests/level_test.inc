@@ -78,7 +78,8 @@ static void testLevels(int seed) {
                                 "call 1006 murray Kid, 100% of %s is mine.");
   check(Level::parse(jobs, back, why) && back.text().find("call 1006 murray Kid, 100% of %s is mine.\nend\n") != std::string::npos && Level::parse(back.text(), again, why) && again.list == back.list,
         "changes to jobs come back word for word: " + why);
-  check(back.list.size() == 6 && back.list[3].closed && back.list[3].pay == 450 && back.list[3].needs == 3 && back.list[4].needs == 0, "and mean the same");
+  check(back.list.size() == 6 && back.list[3].closed && back.list[3].pay == 450 && back.list[3].needs == 3 && back.list[4].needs == 0,
+        "and mean the same");
   refused(with("giver 1001 nobody 1 2 3"), "a job that nobody knows");
   refused(with("giver 1001 rosa 1 2 3"), "a job of the other city");
   refused(with("place 1001 deckend 1 2 3"), "a place that is fixed");
@@ -717,6 +718,72 @@ static void testEditor(int seed) {
     check(!workshop.set(e) && workshop.why, "nothing is put on tram tracks");
   }
 
+  // Jobs: their marks, the sheet and the warnings.
+  const std::string plainText_ = gLevel.text();
+  const size_t steps = workshop.done.size();
+  auto key = [&](int code, const char *text, bool again = false) {
+    DeskEvent e;
+    e.kind = DeskEvent::KEY_DOWN, e.code = code, e.text = text, e.again = again;
+    return editor.sheet.event(e);
+  };
+  auto person = [] { return melbourne() ? missions.post[1] : DEF[1].at; };
+  const vec3 stood = person();
+  W.stream(stood, {0, 0, 0}, true);
+  vec3 side{0, 4, 0};
+  for (int i = 0; i < 16; i++)
+    if (const vec3 o{cosf(i * TAU / 16) * 4, 1.5f, sinf(i * TAU / 16) * 4}; W.clear(stood + vec3{0, .8f, 0} + o, stood + vec3{0, .8f, 0} + norm(o) * .8f)) side = o;
+  T.aim(stood + vec3{0, .4f, 0}, side);
+  T.tap(K_4), T.tap(K_AIM);
+  T.frames(2);
+  check(!editor.full && editor.under.on && editor.under.e.kind == ED_GIVER && editor.under.e.what % JobKeys::MEL == 1, "4 shows who gives a job");
+  T.look("job-mark");
+  T.tap(K_X);
+  check(gLevel.text() == plainText_, "X does not take away what a job needs");
+  T.tap(K_ENTER);
+  check(editor.sheet.open && editor.sheet.m % JobKeys::MEL == 1, "F opens the sheet");
+  check(key(3, "f", true) && editor.sheet.name == JobSheet::cityName(editor.sheet.m), "the F that opened it writes nothing");
+  for (int i = 0; i < 40; i++) key(51, "");
+  for (const char *c : {"s", "o", "u", "p"}) key(1, c);
+  T.look("job-sheet");
+  T.tap(K_DOWN), T.tap(K_DOWN);
+  check(editor.sheet.row == JobSheet::PAY && !key(125, ""), "the arrows choose a line");
+  for (int i = 0; i < 9; i++) key(51, "");
+  for (const char *c : {"4", "x", "5", "0"}) key(1, c);
+  T.tap(K_OK);
+  const Edit *sheet = JobMarks::edit(ED_JOB, editor.sheet.m);
+  check(!editor.sheet.open && sheet && sheet->text == "SOUP" && sheet->pay == 450 && sheet->needs < 0 && !sheet->closed, "ENTER keeps what is written");
+  T.frames(3);
+  check(std::string(missions.nameOf(1)) == "SOUP", "and the job has another name");
+  T.tap(K_ENTER);
+  key(1, "x");
+  T.tap(K_PAUSE);
+  check(!editor.sheet.open && game.mode == Game::EDIT && std::string(missions.nameOf(1)) == "SOUP", "ESC leaves it as it was, and stays in the editor");
+  T.tap(K_FIRE);
+  check(editor.full && editor.hand.kind == ED_GIVER && !editor.hand.id && !editor.city, "a click takes the mark");
+  Edit where;
+  T.aim(onLand(stood) + vec3{1.5f, 0, .5f}, side + vec3{0, 3, 0});
+  where = editor.hand;
+  T.tap(K_FIRE);
+  T.frames(2);
+  check(!editor.full && JobMarks::edit(ED_GIVER, where.what) && len(flat(person() - where.p)) < .01f && len(person() - stood) > .5f,
+        "and another puts it elsewhere");
+  T.tap(K_4);
+  while (editor.hand.what != where.what) T.hold(K_MANUAL, 1), gSeat->in.down[K_MANUAL] = true, T.tap(K_CAM), gSeat->in.down[K_MANUAL] = false;
+  check(editor.hand.id == JobMarks::edit(ED_GIVER, where.what)->id, "from the shelf it is the same one again");
+  T.tap(K_AIM);
+  check(editor.troubles.empty(), "nothing is spoilt by that" + (editor.troubles.empty() ? "" : ": " + editor.troubles[0].why));
+  Edit wall;
+  wall.what = PC_WALL, wall.size = {4, 2, .5f}, wall.p = person() - vec3{0, .5f, 0};
+  check(workshop.set(wall), "a wall can be built where he stands");
+  T.frames(2);
+  check(!editor.troubles.empty() && editor.troubles[0].job == 1 && editor.say.find("SOUP") != std::string::npos, "and the editor names the job: " + editor.say);
+  T.look("job-warning");
+  while (workshop.done.size() > steps && workshop.undo()) {
+  }
+  T.frames(3);
+  check(gLevel.text().find("change") == std::string::npos && len(person() - stood) < .01f && editor.troubles.empty(), "all of it can be undone");
+  W.stream(spot, {0, 0, 0}, true);
+
   // Trying it, and what counts afterwards.
   check(len(gSeat->hero.p - body) < .3f, "his body has stood still");
   T.aim(spot + vec3{2, 0, 6});
@@ -913,8 +980,8 @@ static void moveJobs(int seed) {
       put(ED_PLACE, JobKeys::PLACE_MEL + q * JobKeys::STOPS, to, p);
     }
   } else
-    for (const int p : {(int)JP_RAIL, (int)JP_POUND, (int)JP_MURRAY, (int)JP_GT, JP_DROP + 1, JP_BIKES + 3, JP_FLEET + 2, (int)JP_FAY, (int)JP_OFFICE, (int)JP_COINS,
-                        JP_CARS + 4, (int)JP_LIMO})
+    for (const int p : {(int)JP_RAIL, (int)JP_POUND, (int)JP_MURRAY, (int)JP_GT, JP_DROP + 1, JP_BIKES + 3, JP_FLEET + 2, (int)JP_FAY, (int)JP_OFFICE,
+                        (int)JP_COINS, JP_CARS + 4, (int)JP_LIMO})
       put(ED_PLACE, p, p == JP_RAIL ? jobAt(p) + vec3{5, -1, 0} : elsewhere(jobAt(p), 15, 220, true), jobAt(p));
   if (!melbourne()) {  // these two begin in front of a ramp, and have to stay there
     put(ED_PLACE, JP_STUNT_BIKE, jobAt(JP_STUNT_BIKE) + vec3{6, -1, 0}, jobAt(JP_STUNT_BIKE));
@@ -974,7 +1041,7 @@ static void movedJobs() {
   missions.follow();
   check(gLevel.list.empty() && missions.troubles().empty(), "without the changes everything is as in the city");
   for (int m = 0; m < N; m++)
-    check(std::string(missions.nameOf(m)) == (m == 4 && melbourne() ? CITY_QUESTS[m].name : melbourne() ? CITY_QUESTS[m].name : CITY_DEF[m].name), "with its name");
+    check(std::string(missions.nameOf(m)) == (melbourne() ? CITY_QUESTS[m].name : CITY_DEF[m].name), "with its name");
   const vec3 a = melbourne() ? missions.post[Q_ROSA] : DEF[1].at, b = melbourne() ? a + vec3{1, 0, 0} : jobAt(JP_MURRAY);
   Edit w;
   w.what = PC_WALL, w.size = {12, 3, 1.5f}, w.p = (a + b) * .5f + vec3{0, -.8f, 0}, w.yaw = atan2f((b - a).z, (b - a).x);

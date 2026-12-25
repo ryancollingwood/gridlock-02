@@ -16,7 +16,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | # | Section | File | Parts | Main types and globals |
 | --- | --- | --- | --- | --- |
 | | **Core** | [`core.h`](../src/core.h) | 4 | `vec3`, `quat`, `mat4`, `Rng`, `Input`, `gTime`, `Env gEnv`, `EventBus gEvents` |
-| | **City** | [`city.h`](../src/city.h) | 12 | `RoadMap gMap`, terrain, `Solid`, `Prop`, `CityPlan`, `ParkPlan`, `Tile`, `World W`, `Level gLevel`, `Workshop workshop` |
+| | **City** | [`city.h`](../src/city.h) | 13 | `RoadMap gMap`, terrain, `Solid`, `Prop`, `CityPlan`, `ParkPlan`, `Tile`, `World W`, `Level gLevel`, `Workshop workshop` |
 | | **Snapshot** | [`snapshot.h`](../src/snapshot.h) | 8 | `Skel`, `VehS`, `Snap`, `Hero`, `Dash`, `Viewer`, `Seat *gSeat`, `Past gPast`, `Recorder recd` |
 | | **Net** | [`net.h`](../src/net.h) | 4 | `Writer`, `Reader`, `Udp`, `Tcp`, `Teller`, `Listener` |
 | 2 | Renderer | [`02_render.inc`](../src/02_render.inc) | 14 | `Mesh`, `MB` (mesh builder), GLSL sources, `Renderer R` |
@@ -49,7 +49,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 15b | Letting go | [`15b_letting_go.inc`](../src/15b_letting_go.inc) |  | skaters and bikes leave a rail or ramp that a level takes away |
 | 16 | Traffic | [`16_traffic.inc`](../src/16_traffic.inc) | 10 | `Traffic` and `Trams` functions |
 | 17 | Things to find | [`17_places.inc`](../src/17_places.inc) |  | `Places places`, pickups, stunt jumps |
-| 18 | Missions | [`18_missions.inc`](../src/18_missions.inc) | 16 | `DEF` (the job table), `Job` (one job while it is done), `Missions missions` (the city's jobs: those that run, and those on offer) |
+| 18 | Missions | [`18_missions.inc`](../src/18_missions.inc) | 17 | `DEF` (the job table), `Job` (one job while it is done), `Missions missions` (the city's jobs: those that run, and those on offer) |
 | 18a | Drawing | [`18a_drawing.inc`](../src/18a_drawing.inc) | 12 | `drawPlayer`, `drawCrowd` and so on, `EffectsArt fxArt`, `GunArt`, `PlacesArt`, `Harbor` |
 | 19 | Ink | [`19_ink.inc`](../src/19_ink.inc) |  | `Ink ink`, flat drawing for the HUD and menus |
 | 20 | HUD | [`20_hud.inc`](../src/20_hud.inc) |  | `Hud hud` |
@@ -58,6 +58,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 22 | Saved progress | [`22_saves.inc`](../src/22_saves.inc) |  | `SaveData`, `Saves saves` |
 | 22a | Playing with others | [`22a_session.inc`](../src/22a_session.inc) | 4 | `Host host`, `Guest guest`, `Finder finder`, `sitDown`: see [MULTIPLAYER.md](MULTIPLAYER.md) |
 | 22b | Level files | [`22b_levels.inc`](../src/22b_levels.inc) |  | `LevelFiles levelFiles` |
+| 22c | Jobs in the editor | [`22c_job_sheet.inc`](../src/22c_job_sheet.inc) |  | `JobMarks`, `JobSheet`: moving and rewriting the jobs of the city |
 | 23 | Front end | [`23_front.inc`](../src/23_front.inc) |  | `Tally`, `Front front` |
 | 23a | Editor | [`23a_editor.inc`](../src/23a_editor.inc) |  | `Editor editor`: building a level, for one player |
 | 24 | Game loop and window | [`24_game.inc`](../src/24_game.inc) |  | `Game game`, `Pacer`, `Window window`, `main` |
@@ -177,13 +178,13 @@ To add a rule, write a dataclass that derives from `Rule`, with a `table` and an
 
 ### Quests
 
-Melbourne has eight quests instead of the twelve jobs. The table `QUESTS` says who gives each one and where. `Job::questStep` runs its stages, with the same tools as the jobs.
+Melbourne has eight quests instead of the twelve jobs. The table `CITY_QUESTS` says who gives each one and where; `QUESTS` is the same with the changes of a level. `Job::questStep` runs its stages, with the same tools as the jobs.
 
 `Missions::questPlan(q, round)` decides where a quest leads: stops, passengers, parked cars, race gates, target scores and time limits. It draws everything from three numbers: the seed of the saved game, the quest, and how often it has been done. It changes nothing and reads no clock, so the same numbers always give the same plan. A second try is therefore the same quest again, and the next round is a new one. Only places that a car can reach by road are used, and a bus never has to turn back in the road.
 
 The seed is `quest_seed` in `melbourne.txt`. It is 3000 for the first game, and **New game** draws another one. `quests` in the same file counts how often each quest has been done.
 
-To add a quest, extend `QuestId` and `QUESTS`, then add a case to `questPlan` and to `questStep`. `tests/harness jobs 5 200 melbourne` plays every quest twice and checks the plans of twelve seeds.
+To add a quest, extend `QuestId`, `CITY_QUESTS` and `JobKeys` (its name in level files), then add a case to `questPlan` and to `questStep`. `tests/harness jobs 5 200 melbourne` plays every quest twice and checks the plans of twelve seeds.
 
 ### Trams
 
@@ -236,7 +237,8 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 
 | To change | Look at |
 | --- | --- |
-| A job's giver, place, pay or prerequisites | `DEF` in `18_missions/03_job_list.inc` |
+| A job's giver, place, pay or prerequisites | `CITY_DEF` in `18_missions/03_job_list.inc`. `DEF` is what holds now, with the changes of a level: `Missions::follow` |
+| Where a job of New York leads | `JOB_PLACES` in `city/05a_job_places.inc`. The scripts ask `jobAt` |
 | What happens in a job | `Job::script` in `18_missions/07_job_scripts.inc` |
 | Vehicle handling | `VEH` in `07_vehicles/01_vehicle_specs.inc` and `Feel` in `09_crash/01_hulls_and_contacts.inc` |
 | Key bindings | `mapKey` in `24_game.inc` and `enum Key` in `core/01_maths_and_input.inc`. Y is `Chat::KEY`. The list that TAB shows is `keySheet` in `20_hud.inc` |

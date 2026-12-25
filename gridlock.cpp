@@ -152,6 +152,7 @@ using std::min;
 #include "src/22_saves.inc"
 #include "src/22a_session.inc"
 #include "src/22b_levels.inc"
+#include "src/22c_job_sheet.inc"
 #include "src/23_front.inc"
 #include "src/23a_editor.inc"
 #include "src/24_game.inc"

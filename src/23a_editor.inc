@@ -8,14 +8,14 @@
 
 struct Editor {
   enum Act { NOTHING, PLAY, PAUSE };
-  static const int SHELVES = 3;
+  static const int SHELVES = 4, JOBS = 3;
   struct Ware {
     EditKind kind;
     int what;
-    const char *name;
+    std::string name;
   };
   static const char *shelfName(int i) {
-    static const char *const N[SHELVES] = {"TO SKATE", "STREET", "TO FIND"};
+    static const char *const N[SHELVES] = {"TO SKATE", "STREET", "TO FIND", "JOBS"};
     return N[i];
   }
   static const std::vector<Ware> &shelf(int i) {
@@ -27,6 +27,11 @@ struct Editor {
       o[2].push_back({ED_TAPE, 0, "Tape"});
       for (int k = 0; k < PICK_KINDS; k++)
         if (*PICK_KEY[k]) o[2].push_back({ED_PICK, k, Places::label(k)});
+      for (int m = JobMarks::first(); m < JobMarks::first() + JobMarks::count(); m++) {
+        o[JOBS].push_back({ED_GIVER, m, ""});  // their names can change
+        for (int p = melbourne() ? JobKeys::PLACE_MEL : 0; p < (melbourne() ? JobKeys::PLACE_MEL + JobKeys::MEL_N * JobKeys::STOPS : (int)JP_N); p++)
+          if (JobKeys::place(p) && JobKeys::jobOf(p) == m) o[JOBS].push_back({ED_PLACE, p, ""});
+      }
       return o;
     }();
     return all[i];
@@ -54,6 +59,9 @@ struct Editor {
     Edit e;       // as if it were in the level. Of a hidden one what is missing, but with the number of the edit that hides it
     int no = -1;  // of the pickups and tapes of the city: which one
   } under;
+  JobSheet sheet;
+  std::vector<Missions::Trouble> troubles;  // jobs that the level has spoilt
+  int looked = -1;                          // the version of the level that they were looked for in
   GpuMesh ghost;
   Edit cast;  // what ghost shows
   bool ready = false;
@@ -104,12 +112,14 @@ struct Editor {
     eye = gSeat->hero.p + vec3{0, 5, 0} - yawDir(yaw) * 6.f;
     full = false;
     wheel = 0;
+    sheet.open = false;
+    looked = -1;
     places.showAll = true;
   }
   // Back into the street, where he was looking: at once, to try a ramp.
   void leave() {
     save();
-    full = false;
+    full = sheet.open = false;
     vec3 p = hit ? at : eye;
     if (!hit) p.y = W.ground(p.x, p.z, p.y).y;
     W.stream(p, {0, 0, 0}, true);
@@ -208,6 +218,7 @@ struct Editor {
       if (q.id < Finds::OWN) look(ofPick(q), true, false, q.id);
     for (const Reel &q : finds.tape)
       if (q.id < Finds::OWN) look(ofTape(q.p), true, false, q.id);
+    if (group == JOBS) JobMarks::each([&](const Edit &e) { look(e, !e.id, false, -1); });
     for (const auto &q : W.tile) {
       if (q->state != Tile::LIVE || q->kind == TK_EDIT || q->dist(eye) > FAR_) continue;
       for (int i = q->prop0; i < q->prop0 + q->nprop; i++) {
@@ -277,6 +288,11 @@ struct Editor {
 
   // ---- what he does with it ----
   const Ware &chosen() const { return shelf(group)[(size_t)ware[group]]; }
+  std::string chosenName() const {
+    Edit e;
+    e.kind = chosen().kind, e.what = chosen().what;
+    return e.jobs() ? JobMarks::name(e) : chosen().name;
+  }
   void take() {  // from the shelf
     const Ware &w = chosen();
     const float y = full ? hand.yaw : roundf(yaw / (PI / 12)) * (PI / 12);
@@ -284,16 +300,20 @@ struct Editor {
     hand.kind = w.kind;
     hand.what = w.what;
     hand.yaw = y;
+    if (hand.jobs())
+      if (const Edit *q = JobMarks::edit(w.kind, w.what)) hand = *q;  // there is one of each: it is moved
     if (w.kind == ED_PIECE) hand.size = size[w.what];
     if (w.kind == ED_PICK && w.what == PU_CASH) hand.sum = 100;
     full = true;
     city = false;
+    if (hand.jobs()) lift = 0;
   }
   void grab(bool copy) {
     if (!under.on || under.hidden) return tell(under.hidden ? "It is hidden. X brings it back." : "There is nothing here to take.");
+    if (copy && under.e.jobs()) return sheet.show(under.e.kind == ED_PLACE ? JobKeys::jobOf(under.e.what) : under.e.what);
     hand = under.e;
     if (hand.kind == ED_PIECE) size[hand.what] = hand.size;
-    city = under.city && !copy;
+    city = under.city && !copy && !hand.jobs();  // a mark of the city is not hidden: the edit says where it is now
     if (city) hide = hides();
     if (copy) hand.id = 0;
     lift = 0;
@@ -302,7 +322,7 @@ struct Editor {
   }
   void put() {
     if (!hit) return tell("Point to the ground or to something that stands on it.");
-    const bool moved = hand.id || city;
+    const bool moved = hand.id || city || hand.jobs();
     int id;
     if (city)
       id = workshop.set(hide, hand);
@@ -322,6 +342,7 @@ struct Editor {
     }
     if (!under.on) return tell("There is nothing here to take away.");
     bool ok;
+    if (under.city && under.e.jobs()) return tell("A job needs this. F opens its sheet, where it can be closed.");
     if (under.city)
       ok = workshop.set(hides());
     else
@@ -330,11 +351,32 @@ struct Editor {
     snd.play(SX_CLICK, .5f, 0, .8f);
     tell(under.hidden ? "It is back." : "Gone. T brings it back.");
   }
+  // After every change: which jobs has it spoilt? He is told about new ones; how many there are stands beside the name of the level.
+  void spoilt() {
+    if (looked == gLevel.version) return;
+    const bool first = looked < 0;
+    looked = gLevel.version;
+    missions.follow();
+    std::vector<Missions::Trouble> now = missions.troubles();
+    std::string names, why;
+    std::vector<int> jobs;
+    for (const auto &t : now) {
+      if (std::any_of(troubles.begin(), troubles.end(), [&](const Missions::Trouble &q) { return q.job == t.job && q.why == t.why; })) continue;
+      if (why.empty()) why = t.why;
+      if (std::find(jobs.begin(), jobs.end(), t.job) != jobs.end()) continue;
+      jobs.push_back(t.job);
+      names += (names.empty() ? "" : ", ") + std::string(JobMarks::job(JobMarks::first() + t.job));
+    }
+    troubles = std::move(now);
+    if (jobs.empty() || first) return;
+    tell("Careful. " + why + "." + (jobs.size() > 1 ? "  Spoilt: " + names + "." : ""), 0xffc27a);
+    sayT = 7;
+  }
   // Longer, higher, wider; also how far above the ground.
   void shape(const Input &in, float dt) {
     static const struct {
       Key less, more;
-    } K[4] = {{K_TRE, K_IMP}, {K_HEEL, K_HARD}, {K_INDY, K_METHOD}, {K_4, K_5}};
+    } K[4] = {{K_TRE, K_IMP}, {K_HEEL, K_HARD}, {K_INDY, K_METHOD}, {K_BOARD, K_HORN}};
     bool any = false;
     for (int i = 0; i < 4; i++) {
       const int d = in.down[K[i].more] - in.down[K[i].less], h = in.hit[K[i].more] - in.hit[K[i].less];
@@ -372,6 +414,16 @@ struct Editor {
       return h;
     };
     sayT = std::max(0.f, sayT - dt);
+    spoilt();
+    if (sheet.open) {
+      switch (sheet.step(in)) {
+        case JobSheet::DONE: tell("It is on the sheet now."); break;
+        case JobSheet::REFUSED: tell(std::string("That does not work: ") + (workshop.why ? workshop.why : "") + ".", 0xff8a4a); break;
+        default: break;
+      }
+      memset(in.hit, 0, sizeof in.hit);
+      return NOTHING;
+    }
     yaw += mx * .0024f;
     yaw -= TAU * roundf(yaw / TAU);
     pitch = clampf(pitch + my * .0024f, -1.45f, 1.5f);
@@ -390,7 +442,11 @@ struct Editor {
       }
     if (const int d = hit_(K_CAM) - hit_(K_REPLAY)) {
       const int n = (int)shelf(group).size();
-      if (full && !hand.id && !city) ware[group] = (ware[group] + d + n) % n;  // the first press only takes what was there last
+      if (full && ((!hand.id && !city) || group == JOBS)) {  // the first press only takes what was there last
+        do
+          ware[group] = (ware[group] + d + n) % n;
+        while (quick && group == JOBS && chosen().kind != ED_GIVER);  // from job to job
+      }
       take();
       snd.play(SX_CLICK, .3f, 0, 1.6f);
     }
@@ -497,6 +553,7 @@ struct Editor {
     }
   }
   static std::string nameOf(const Edit &e) {
+    if (e.jobs()) return JobMarks::name(e);
     return e.kind == ED_PIECE ? PIECES[e.what].name : e.kind == ED_TAPE ? "Tape" : e.kind == ED_PICK ? Places::label(e.what) : PROPS[e.what].name;
   }
   static std::string sizes(const Edit &e) {
@@ -512,6 +569,20 @@ struct Editor {
     for (const Edit &e : gLevel.list)
       if (e.hides())
         if (const Edit o = shown(e); len2(o.p - eye) < 60 * 60) frame(l, o, 1.2f, Ink::C(0xff5a4a, .55f));
+    std::vector<vec2> tags;
+    if (group == JOBS)
+      JobMarks::each([&](const Edit &e) {
+        const float D = len(e.p - eye);
+        if (D > 90 || (full && hand.kind == e.kind && hand.what == e.what)) return;
+        frame(l, e, 1.6f, Ink::C(e.kind == ED_GIVER ? 0xffd040 : 0x6ac8ff, e.id ? .95f : .6f));
+        const vec3 top = e.p + vec3{0, e.kind == ED_GIVER ? 2.2f : 1.9f, 0};
+        if (D > 45 || l.depth(top) < .5f || (under.on && under.e.kind == e.kind && under.e.what == e.what)) return;
+        vec2 q = l.at(top);
+        for (const vec2 &o : tags)  // two may stand side by side
+          if (fabsf(o.x - q.x) < 260 && fabsf(o.y - q.y) < 16) q.y = o.y - 16;
+        tags.push_back(q);
+        ink.text(FN_BODY, 14, q.x, q.y, Ink::C(Ink::PAPER, sat((45 - D) * .1f)), JobMarks::name(e), 0, Hud::ol(2));
+      });
     if (under.on && !full) frame(l, under.e, 2, Ink::C(under.hidden ? 0xff5a4a : under.city ? Ink::PAPER : Ink::CAB, .95f));
     const bool bad = worry & WO_TRACK;
     if (full && hit) {
@@ -542,16 +613,22 @@ struct Editor {
     if (!b.empty()) ink.text(FN_BODY, 18, X, Y + 70, Ink::C(c), b, 0, Hud::ol(2));
     if (sayT > 0) ink.text(FN_BODY, 20, X, Y + 104, Ink::C(sayC, sat(sayT * 2)), say, 0, Hud::ol(2));
     // The level, and the shelf.
-    ink.plate(24, 22, 330, 62, .8f);
+    ink.plate(24, 22, 330, 62 + 22 * !troubles.empty(), .8f);
     ink.fit(FN_STEN, 25, 40, 43, Ink::C(Ink::CAB), gLevel.name, 298);
     const int gone = lost();
     ink.fit(FN_BODY, 15, 40, 67, Ink::C(gone ? 0xffc27a : Ink::PAPER),
             fmt("%d of %d things,  %d tapes%s", (int)gLevel.list.size(), (int)Level::MOST, finds.tapes(true), workshop.dirty ? ",  not saved yet" : "") +
                 (gone ? fmt(",  %d hidden in vain", gone) : ""),
             298);
+    if (!troubles.empty()) {
+      std::vector<int> jobs;
+      for (const auto &t : troubles)
+        if (std::find(jobs.begin(), jobs.end(), t.job) == jobs.end()) jobs.push_back(t.job);
+      ink.fit(FN_BODY, 15, 40, 89, Ink::C(0xffc27a), jobs.size() > 1 ? fmt("%d jobs may be impossible", (int)jobs.size()) : "Spoilt: " + troubles[0].why, 298);
+    }
     const auto &w = shelf(group);
-    const float x0 = X - 330, y0 = ink.H - 74;
-    ink.plate(x0, y0, 660, 54, .8f);
+    const float x0 = X - 400, y0 = ink.H - 74;
+    ink.plate(x0, y0, 800, 54, .8f);
     float x = x0 + 16;
     for (int i = 0; i < SHELVES; i++) {
       x += ink.key(x, y0 + 27, std::to_string(i + 1), 13, i == group ? Ink::CAB : Ink::PAPER) + 7;
@@ -559,11 +636,11 @@ struct Editor {
       x += ink.width(FN_CAPS, 16, shelfName(i)) + 18;
     }
     x += ink.keys(x, y0 + 27, "Z C", 13) + 10;
-    ink.fit(FN_STEN, 22, x, y0 + 27, Ink::C(Ink::PAPER), std::string(chosen().name) + fmt("  %d/%d", ware[group] + 1, (int)w.size()), x0 + 644 - x);
+    ink.fit(FN_STEN, 22, x, y0 + 27, Ink::C(Ink::PAPER), chosenName() + fmt("  %d/%d", ware[group] + 1, (int)w.size()), x0 + 784 - x);
     if (help) {
       static const KeyRow K[] = {{"W A S D", "Fly"},           {"E Q", "Up, down"},      {"SHIFT", "Faster; turn finely"}, {"CLICK", "Put down, or take"},
                                  {"RIGHT", "Put away"},        {"J L", "Turn (or wheel)"}, {"U O", "Shorter, longer"},     {"K I", "Lower, higher"},
-                                 {"N M", "Narrower, wider"},   {"4 5", "Sink, raise"},   {"F", "Copy"},                    {"X", "Take away, bring back"},
+                                 {"N M", "Narrower, wider"},   {"G H", "Sink, raise"},   {"F", "Copy; sheet of a job"},    {"X", "Take away, bring back"},
                                  {"T R", "Undo, redo"},        {"V", "Half metres"},     {"ENTER", "Save"},                {"Y", "Play here"},
                                  {"ESC", "Menu"},              {"TAB", "Hide this"}};
       const int n = sizeof K / sizeof *K;
@@ -576,6 +653,7 @@ struct Editor {
         ink.fit(FN_BODY, 14.5f, px + 98, y, Ink::C(Ink::PAPER), q.d, 140);
       }
     }
+    if (sheet.open) sheet.paint();
     ink.flush();
   }
 };
