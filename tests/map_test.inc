@@ -237,6 +237,11 @@ static void testMaps(int seed, int times) {
     check(i != std::string::npos, "the small map has " + a);
     return i == std::string::npos ? s : seal(s.replace(i, a.size(), b));
   };
+  for (size_t i = 0; i < 90; i++) {  // for the list of maps: cut anywhere, under a checksum that fits
+    uint64_t id = 0;
+    std::string name, e;
+    if (!MapFile::head(MapFile::sealed(good.substr(good.find('\n') + 1, i)), id, name, e)) check(!e.empty(), "a beginning that is cut off is refused with a reason");
+  }
   offer("", true, "nothing");
   offer("gridlock-map 1", true, "a first line without an end");
   offer(swap("home ", "home nan "), true, "a number too many");

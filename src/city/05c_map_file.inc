@@ -138,6 +138,7 @@ struct MapFile {
     Reader r(m);
     for (int i = 0; i < 2; i++) {
       const size_t from = ++at;
+      if (from > s.size()) return why = "its name is damaged", false;
       at = std::min(s.size(), s.find('\n', from));
       Words w(s.substr(from, std::min<size_t>(at - from, 100)));
       const std::string verb = w.word();
