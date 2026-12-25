@@ -1,6 +1,6 @@
 # Level and map editor: the plan
 
-Written on 2026-12-24 against `main` at `b57b721`, extended on 2026-12-25 with jobs, a saved game for each level, and new maps. **Nothing of this has been built.** Read [ARCHITECTURE.md](ARCHITECTURE.md) first, and [MULTIPLAYER.md](MULTIPLAYER.md) before step 8.
+Written on 2026-12-24, extended on 2026-12-25 with jobs, a saved game for each level, and new maps. Brought up to date with the work on several players as of `e80a274`; the times were measured before that, at `b57b721`. **Nothing of this has been built.** Read [ARCHITECTURE.md](ARCHITECTURE.md) first, and [MULTIPLAYER.md](MULTIPLAYER.md) before step 8.
 
 **The goal:** create and change levels inside the game, together with other players at the same time. Pickups, collectables and jobs can be placed and changed, not only scenery.
 
@@ -131,7 +131,7 @@ They are rules, not geometry, and are in fixed tables in `17_places.inc`. That h
 Each city already has a saved game of its own: `Saves::file()` answers `save.txt` or `melbourne.txt`. With a level it answers `levels/<id>.save.txt`.
 
 - **Money, weapons, armour, jobs done, tapes and jumps are then separate** without further rules, and nothing can get from a level into the normal game. That includes the city's own 60 tapes: found in a level, they count only there.
-- A level begins like a new game, so at first New York offers only the block party. A level can change what a job needs. Settings such as music and mouse speed are taken from the normal saved game the first time.
+- A level begins like a new game, so whoever plays New York alone is first offered only the block party. A level can change what a job needs. With several players nearly everything is open from the start (`Missions::offered`), in levels too. Settings such as music and mouse speed are taken from the normal saved game the first time.
 - It lies on each player's own computer, so a guest finds his things again next time, also with another host.
 - Finds of the level's own tapes, and jobs of its own that are done, are lists of IDs in the same file.
 - **Joining takes one more turn.** `HelloS` brings money and finds before the guest knows which level it is. The host has to send the level first; the guest then answers with what he has in it.
@@ -169,11 +169,14 @@ First all places have to leave the scripts for tables with names. The editor the
 - A job fails when its time is up or its car is a wreck. Any stage can have a time limit.
 - **No conditions, branches or scripts** in a level. That keeps levels safe to pass on, and the editor easy to use.
 - One more kind of job, beside `QUEST` and `STREET`, runs all of them: `Job::made`. It uses `boss` and `crew` like the scripts, so several players can do it together.
+- **Everybody in the job counts,** as in the existing ones: the points of all add up (`Job::tricked`), anyone delivers or collects, a blue light shows the stop after this one (`Job::nextStop`), and only crashes of players in the job count (`Job::rammed`).
+- **What is open** follows the same rule as in New York: alone, a job waits for those it needs; with several players it can be done before its turn, for a quarter of the pay, and is not ticked off (`Job::early`, `Job::repeat`).
+- Two jobs may have their giver at the same place. One is shown, and T brings the other. `Missions::samePlace` knows only `DEF` today.
 - Who gives a job is somebody from the cast, or a passer-by drawn from a number.
-- Texts come from others: plain letters only, at most 160 of them, and never used as a format.
+- Texts come from others: plain letters only (`plainText`, as for chat), at most 160 of them, and never used as a format. Typing them in the editor can use what `Chat::event` does with keys: while a line is open the game sees none of them.
 - Limits: 32 jobs in a level, 24 stages in a job, and the 12 cars and 8 people that `Job` has room for.
 
-**What has to give way to IDs.** `Missions::done` has a bit for each job, and `Job::name`, `Missions::running`, `Invitation::m` and `DEF[].need` use numbers from the tables. Existing jobs keep their numbers; new ones use their number in the level, which starts at 1000. `TAXI`, `RACE_M` and the like must not overlap with those.
+**What has to give way to IDs.** `Missions::done` has a bit for each job, and `Job::name`, `Missions::running`, `Invitation::m` and `DEF[].need` use numbers from the tables. So do `Worker::soon` and `Worker::failed`. Existing jobs keep their numbers; new ones use their number in the level, which starts at 1000. `TAXI`, `RACE_M` and the like must not overlap with those.
 
 **Can it be done?** Jobs are offered in every level, so an edit can spoil one. The editor checks after every edit and says which job is affected:
 
@@ -228,7 +231,7 @@ The host runs all rules, so it also keeps the level. A guest asks; the host deci
 - The host's order decides. If somebody deletes a tape while another player takes it, whichever reached the host first holds.
 - `HelloS` compares the two cities with `worldSum`. That stays the sum of the city without a level, because the level is sent after it.
 - A guest gets a copy of the level only if the host allows it.
-- **Guests are not trusted.** `Host::hear` knows only `MSG_HELLO` today, and takes at most 2048 bytes. Limit how many edits a guest may ask for in ten seconds. Every new message needs a sample in `testRubbish`, and `NET_VERSION` goes up.
+- **Guests are not trusted.** Besides `MSG_HELLO`, `Host::hear` knows only `MSG_SAY`, the chat, and takes at most 2048 bytes. **Chat is the pattern for edits:** the guest asks, the host checks and adds who it was, and everybody is told, the sender too. `Pace` limits how much a guest may say in ten seconds; edits get one of their own. Every new message needs a sample in `testRubbish`, and `NET_VERSION`, now 5, goes up.
 
 A shared document without a host, where changes merge by themselves, is not needed: there is always a host.
 
@@ -444,7 +447,7 @@ The host's order holds, as in step 8. A stroke of the brush is sent as a stroke,
 
 | Risk | Answer |
 | --- | --- |
-| Conflicts with work on several players: `17_places.inc`, `18_missions/`, `22a_session/` and `24_game.inc` are busy files | Do steps 1 and 6 in one go each, when no other branch has changes to those files. Look at `git worktree list` first |
+| Conflicts with further work on several players, although what existed on 2026-12-25 is included here: `17_places.inc`, `18_missions/`, `22a_session/` and `24_game.inc` are busy files | Do steps 1 and 6 in one go each, when no other branch has changes to those files. Look at `git worktree list` first |
 | A later version of the game moves what a level has hidden | The edit does nothing and is listed as lost. The first line of the file has a version |
 | Too many things in one place | Limits by tile and level, measured in step 2 |
 | Hidden tiles in Melbourne take up to 0.2 s | The old tile stays until the new one is there |
