@@ -145,7 +145,7 @@ struct CityPlan {
     }
     return o;
   }
-  // Melbourne: a pole on the left of every way in, and another across the junction. n: the way it faces.
+  // On a map made of cells: a pole on the left of every way in, and another across the junction. n: the way it faces.
   struct MelPole {
     vec3 p, n;
     int phase;
@@ -161,7 +161,7 @@ struct CityPlan {
       vec3 d;
       gMap.at(id, q.len, &d);
       d = norm(flat(d));
-      const vec3 left{d.z, 0, -d.x};
+      const vec3 left = keepLeft() ? vec3{d.z, 0, -d.x} : vec3{-d.z, 0, d.x};  // or on the right, where they drive on that side
       if (std::find(seen.begin(), seen.end(), q.road) != seen.end()) continue;
       seen.push_back(q.road);
       const float r = fabsf(d.x) > fabsf(d.z) ? j.rx : j.rz;
