@@ -19,6 +19,7 @@ struct Game {
     R.init(show);
     ui.init();
     show(.55f);
+    W.leaving = letGo;
     W.init(show);
     chart.init();
     if (!melbourne()) Kit().puddles();
@@ -1008,6 +1009,13 @@ int main(int n, char **arg) {
     if (!strcmp(arg[i], "--join")) front.toHost = arg[i + 1];
     if (!strcmp(arg[i], "--note")) front.notice = std::string(arg[i + 1]).substr(0, 100);
   }
+  for (int i = 1; i + 1 < n && front.toHost.empty(); i++)  // whoever goes to somebody else's city leaves his level behind
+    if (std::string why; !strcmp(arg[i], "--level")) {
+      if (levelFiles.open(arg[i + 1], why))
+        gCity = gLevel.city ? MELBOURNE : NEW_YORK;
+      else
+        front.notice = "That level cannot be opened: " + why + ".";
+    }
   Desk::Pool pool;
   window.run();
   if (front.travel) {

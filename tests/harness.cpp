@@ -19,6 +19,8 @@
 //   harness shifts [seed] [seconds]              the same, and what each does by himself: skate spots, a cab, police work
 //   harness around [seed] [seconds] [players]  wreckage and pigeons around players who are far apart, and together
 //   harness hunted [seed] [seconds] [players]  the same, and all but one are wanted by the police
+//   harness levels [seed]                       level files: round trip, damaged ones, limits, undo
+//   harness build [seed]                        a level changes round a player, who rides on what is taken away
 //   harness host [port] [seconds] [guests]     runs a city for others, in real time: see tests/net.sh
 //   harness menu [port]                        every way through the page for playing with others
 //   harness chat [port]                        the line that players write to each other with, and its limits
@@ -1405,6 +1407,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #include "share_test.inc"
 #include "net_test.inc"
 #include "together_test.inc"
+#include "level_test.inc"
 int main(int c, char **v) {
 #ifdef _WIN32
   setvbuf(stdout, nullptr, _IONBF, 0);  // it cannot wait for the end of a line only
@@ -1419,6 +1422,10 @@ int main(int c, char **v) {
     testSaves();
   else if (mode == "crew" || mode == "race" || mode == "shops" || mode == "dips" || mode == "solo" || mode == "early" || mode == "shifts" || mode == "around" || mode == "hunted" || mode == "play" || mode == "drive" || mode == "chase" || mode == "jobs" || mode == "audio" || mode == "party")
     testGame(mode, c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : mode == "jobs" ? 90 : 60, c > 4 && atoi(v[4]) ? std::min(SEATS, atoi(v[4])) : mode == "jobs" ? 1 : SEATS);
+  else if (mode == "levels")
+    testLevels(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "build")
+    testBuild(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "eyes")
     testEyes(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "share")

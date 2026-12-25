@@ -1,0 +1,331 @@
+// ---- levels: what somebody has added to a city, or taken out of it ------------
+// A level is a list of edits, sorted by number, and a text file with a line for each. It can come from anybody, so every value has limits and a file that is
+// damaged is refused as a whole. The rules for changing one are in 09_level_edits.inc.
+enum EditKind { ED_PIECE, ED_PROP, ED_PICK, ED_TAPE, ED_HIDE, ED_HIDE_PICK, ED_HIDE_TAPE };
+enum PieceKind { PC_KICKER, PC_QUARTER, PC_BLOCK, PC_RAIL, PC_WALL, PC_DECK, PC_BARRIER, PC_N };
+// What can be built, for +x at yaw 0 like all street furniture. size: length along x, height, width along z, each with its smallest and largest value.
+struct PieceDef {
+  const char *key, *name;
+  vec3 size, lo, hi;
+};
+static const PieceDef PIECES[PC_N] = {
+    {"kicker", "Launch ramp", {2.6f, 1, 1.8f}, {1, .2f, .8f}, {12, 5, 10}},     {"quarter", "Quarter pipe", {2.4f, 1.8f, 4}, {1.2f, .8f, 1.5f}, {6, 4.5f, 16}},
+    {"block", "Ledge", {4, .5f, 1}, {.4f, .1f, .4f}, {16, 6, 16}},              {"rail", "Handrail", {5, .6f, .08f}, {1, .2f, .08f}, {16, 2, .08f}},
+    {"wall", "Wall", {5, 3, .3f}, {.5f, .5f, .2f}, {16, 12, 4}},                {"deck", "Wooden deck", {4, .2f, 4}, {1, .1f, 1}, {16, .6f, 16}},
+    {"barrier", "Concrete barrier", {3, .8f, .6f}, {1, .8f, .6f}, {8, .8f, .6f}}};
+// Names of props in a file: they must never change. Signals belong to the crossings and a toll arm to its booth; those stay as they are.
+static const char *const PROP_KEY[PR_COUNT] = {"lamp",    "",         "hydrant", "mailbox", "newsbox", "trash",    "phone",  "meter",   "cone",  "sawhorse", "bench",
+                                               "tree",    "tree2",    "tree3",   "shelter", "dumpster", "jersey",  "bikerack", "hotdog", "aframe", "garbage", "signpost",
+                                               "",        "",         "newsbox2", "newsbox3", "newsbox4", "scaffold", "newsstand", "cart", "planter", ""};
+static const int PICK_KINDS = 8;  // as in PickKind of 17_places, which has a check for it; a tape has a line of its own
+static const char *const PICK_KEY[PICK_KINDS] = {"", "food", "armor", "bat", "pistol", "smg", "bribe", "cash"};
+
+struct Edit {
+  int id = 0;
+  EditKind kind = ED_PIECE;
+  int what = 0;  // PieceKind, PropKind or PickKind; for ED_HIDE_PICK and ED_HIDE_TAPE the number of the one that is gone
+  vec3 p;        // the ground under its middle; of a hidden prop where it stood
+  float yaw = 0;
+  vec3 size{};                        // pieces only
+  int price = 0, back = 120, sum = 0;  // pickups: what it costs, seconds until it is there again, what cash is worth
+  bool solid() const { return kind == ED_PIECE || kind == ED_PROP; }
+  bool operator==(const Edit &o) const {
+    auto same = [](vec3 a, vec3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
+    return id == o.id && kind == o.kind && what == o.what && same(p, o.p) && yaw == o.yaw && same(size, o.size) && price == o.price && back == o.back && sum == o.sum;
+  }
+  // Its box: middle on the ground, half length and width, from where to where it reaches. Leaning parts of a prop do not count.
+  struct Box {
+    vec3 p;
+    float hx, hz, y0, y1;
+  };
+  Box box() const {
+    if (kind != ED_PIECE) {
+      const PropDef &d = PROPS[kind == ED_PROP || kind == ED_HIDE ? what : PR_CONE];
+      return {p, d.r, d.r, p.y, p.y + d.h};
+    }
+    if (what == PC_QUARTER) return {p + yawDir(yaw) * QUARTER_DECK, size.x * .5f + QUARTER_DECK, size.z * .5f, p.y, p.y + size.y};
+    return {p, size.x * .5f, size.z * .5f, p.y, p.y + size.y};
+  }
+  static constexpr float QUARTER_DECK = .6f;  // half of the platform behind its lip
+};
+
+struct Level {
+  static const int MOST = 4000, CELL = 400, FINDS = 200, OWN = 1000, LAST = 1000000000;  // edits in all, solid ones in one tile, pickups and tapes each; numbers start
+                                                                                       // at OWN, because lower ones are the city's
+  static constexpr float TILE = 64;
+  bool on = false;
+  uint64_t id = 0;  // drawn once: finds are saved under it
+  std::string name;
+  int city = 0, next = OWN;  // next: the next free number. One is never used again
+  std::vector<Edit> list;
+  std::vector<std::string> other;  // lines of a kind this version does not know, kept as they are
+  int version = 0;                 // changes with every edit
+
+  const Edit *find(int id) const {
+    const auto i = std::lower_bound(list.begin(), list.end(), id, [](const Edit &e, int k) { return e.id < k; });
+    return i != list.end() && i->id == id ? &*i : nullptr;
+  }
+  void set(const Edit &e) {
+    const auto i = std::lower_bound(list.begin(), list.end(), e.id, [](const Edit &q, int k) { return q.id < k; });
+    if (i != list.end() && i->id == e.id)
+      *i = e;
+    else
+      list.insert(i, e);
+    version++;
+  }
+  void unset(int id) {
+    list.erase(std::remove_if(list.begin(), list.end(), [&](const Edit &e) { return e.id == id; }), list.end());
+    version++;
+  }
+  static int cell(vec3 p) { return (int)floorf((p.z + 1480) / TILE) * 64 + (int)floorf((p.x + 2060) / TILE); }
+
+  // ---- limits ----
+  // Brings a value to the thousandths that a file keeps, so that a level reads back exactly as it was.
+  static float neat(float v) { return roundf(v * 1000) / 1000 + 0.f; }
+  static vec3 neat(vec3 v) { return {neat(v.x), neat(v.y), neat(v.z)}; }
+  // Rounds an edit and says what is wrong with it, or nullptr.
+  static const char *check(Edit &e) {
+    if (!(fabsf(e.p.x) < 1e4f && fabsf(e.p.y) < 1e4f && fabsf(e.p.z) < 1e4f && fabsf(e.yaw) < 1e4f)) return "it is nowhere";
+    if (!(fabsf(e.size.x) < 1e4f && fabsf(e.size.y) < 1e4f && fabsf(e.size.z) < 1e4f)) return "it has no size";
+    e.p = neat(e.p);
+    e.yaw = neat(e.yaw - TAU * roundf(e.yaw / TAU));
+    e.size = neat(e.size);
+    const bool place = e.kind != ED_HIDE_PICK && e.kind != ED_HIDE_TAPE;
+    if (place && !(e.p.x > -2040 && e.p.x < 2016 && e.p.z > -1460 && e.p.z < 1220 && e.p.y > -30 && e.p.y < 400)) return "it is outside the city";
+    if (e.kind == ED_PIECE) {
+      if (e.what < 0 || e.what >= PC_N) return "there is no such piece";
+      const PieceDef &d = PIECES[e.what];
+      auto in = [](float v, float a, float b) { return v >= a - .0005f && v <= b + .0005f; };
+      if (!in(e.size.x, d.lo.x, d.hi.x) || !in(e.size.y, d.lo.y, d.hi.y) || !in(e.size.z, d.lo.z, d.hi.z)) return "it is too large or too small";
+      if (e.what == PC_QUARTER && e.size.y > e.size.x * .95f) return "it is too steep";  // the curve would lean over
+    } else
+      e.size = {};
+    if ((e.kind == ED_PROP || e.kind == ED_HIDE) && (e.what < 0 || e.what >= PR_COUNT || !*PROP_KEY[e.what])) return "there is no such thing";
+    if (e.kind == ED_PICK) {
+      if (e.what < 0 || e.what >= PICK_KINDS || !*PICK_KEY[e.what]) return "there is no such pickup";
+      if (e.price < 0 || e.price > 100000 || e.back < 5 || e.back > 86400 || e.sum < 0 || e.sum > 100000) return "its numbers are out of range";
+    } else {
+      const Edit n;
+      e.price = n.price, e.back = n.back, e.sum = n.sum;
+    }
+    if (!place) {
+      if (e.what < 0 || e.what >= 64) return "there is no such find";
+      e.p = {};
+    } else if (e.kind == ED_TAPE)
+      e.what = 0;
+    if (!e.solid() && e.kind != ED_PICK) e.yaw = 0;
+    return nullptr;
+  }
+  // Whether e fits in beside the others, one of which it may replace.
+  const char *room(const Edit &e) const {
+    int all = 0, near = 0, same = 0;
+    for (const Edit &q : list) {
+      if (q.id == e.id) continue;
+      all++;
+      same += q.kind == e.kind;
+      near += q.solid() && e.solid() && cell(q.p) == cell(e.p);
+    }
+    if (all >= MOST) return "the level is full";
+    if (near >= CELL) return "too much stands here already";
+    if ((e.kind == ED_PICK || e.kind == ED_TAPE) && same >= FINDS) return "there are too many of these";
+    return nullptr;
+  }
+  static std::string plain(const std::string &s) {  // a name that every font and file system can take
+    std::string o;
+    for (char c : s)
+      if (o.size() < 32 && (isalnum((unsigned char)c) || (c && strchr(" '-.,!&", c))) && (c != ' ' || (!o.empty() && o.back() != ' '))) o += c;
+    while (!o.empty() && o.back() == ' ') o.pop_back();
+    return o;
+  }
+
+  // ---- the file ----
+  static const char *cityKey(int c) { return c ? "melbourne" : "newyork"; }
+  static std::string line(const Edit &e) {
+    const std::string at = fmt(" %.3f %.3f %.3f", e.p.x, e.p.y, e.p.z);
+    switch (e.kind) {
+      case ED_PIECE:
+        return fmt("put %d %s", e.id, PIECES[e.what].key) + at + fmt(" yaw %.3f size %.3f %.3f %.3f", e.yaw, e.size.x, e.size.y, e.size.z);
+      case ED_PROP:
+        return fmt("put %d prop", e.id) + at + fmt(" yaw %.3f kind %s", e.yaw, PROP_KEY[e.what]);
+      case ED_PICK:
+        return fmt("pick %d %s", e.id, PICK_KEY[e.what]) + at + fmt(" yaw %.3f price %d back %d sum %d", e.yaw, e.price, e.back, e.sum);
+      case ED_TAPE:
+        return fmt("tape %d", e.id) + at;
+      case ED_HIDE:
+        return fmt("hide %d %s", e.id, PROP_KEY[e.what]) + at;
+      case ED_HIDE_PICK:
+        return fmt("hide %d pick %d", e.id, e.what);
+      case ED_HIDE_TAPE:
+        return fmt("hide %d tape %d", e.id, e.what);
+    }
+    return "";
+  }
+  std::string text() const {
+    std::string o = fmt("gridlock-level 1\nid %016llx\n", (unsigned long long)id) + "name " + name + "\ncity " + cityKey(city) + fmt("\nnext %d\n", next);
+    for (const Edit &e : list) o += line(e) + "\n";
+    for (const std::string &l : other) o += l + "\n";
+    return o + "end\n";
+  }
+  // The words of a line, and numbers from them.
+  struct Words {
+    std::vector<std::string> w;
+    size_t at = 0;
+    bool ok = true;
+    explicit Words(const std::string &l) {
+      for (size_t i = 0; i < l.size() && w.size() < 40;) {
+        const size_t a = l.find_first_not_of(" \t", i);
+        if (a == std::string::npos) break;
+        i = std::min(l.size(), l.find_first_of(" \t", a));
+        w.push_back(l.substr(a, i - a));
+      }
+    }
+    bool more() const { return at < w.size(); }
+    std::string word() { return more() ? w[at++] : (ok = false, std::string()); }
+    double number() {
+      const std::string s = word();
+      char *e = nullptr;
+      const double v = strtod(s.c_str(), &e);
+      if (s.empty() || *e || !(fabs(v) < 1e9 + 1)) return ok = false, 0;
+      return v;
+    }
+    int whole() {
+      const double v = number();
+      if (v != floor(v)) ok = false;
+      return ok ? (int)v : 0;
+    }
+    vec3 place() {
+      const float x = (float)number(), y = (float)number(), z = (float)number();
+      return {x, y, z};
+    }
+  };
+  template <size_t N>
+  static int index(const char *const (&key)[N], const std::string &s) {
+    for (size_t i = 0; i < N; i++)
+      if (!s.empty() && s == key[i]) return (int)i;
+    return -1;
+  }
+  static bool read(Words &w, const std::string &verb, Edit &e) {
+    e.id = w.whole();
+    if (verb == "tape") {
+      e.kind = ED_TAPE;
+      e.p = w.place();
+      return w.ok && !w.more();
+    }
+    const std::string k = w.word();
+    if (verb == "hide") {
+      if (k == "pick" || k == "tape") {
+        e.kind = k == "pick" ? ED_HIDE_PICK : ED_HIDE_TAPE;
+        e.what = w.whole();
+      } else {
+        e.kind = ED_HIDE;
+        e.what = index(PROP_KEY, k);
+        e.p = w.place();
+      }
+      return w.ok && !w.more();
+    }
+    if (verb == "pick") {
+      e.kind = ED_PICK;
+      e.what = index(PICK_KEY, k);
+    } else if (k == "prop") {
+      e.kind = ED_PROP;
+      e.what = -1;
+    } else {
+      e.kind = ED_PIECE;
+      e.what = -1;
+      for (int i = 0; i < PC_N; i++)
+        if (k == PIECES[i].key) e.what = i;
+      if (e.what < 0) return false;
+      e.size = PIECES[e.what].size;
+    }
+    e.p = w.place();
+    while (w.ok && w.more()) {
+      const std::string f = w.word();
+      if (f == "yaw")
+        e.yaw = (float)w.number();
+      else if (f == "size" && e.kind == ED_PIECE)
+        e.size = w.place();
+      else if (f == "kind" && e.kind == ED_PROP)
+        e.what = index(PROP_KEY, w.word());
+      else if (f == "price" && e.kind == ED_PICK)
+        e.price = w.whole();
+      else if (f == "back" && e.kind == ED_PICK)
+        e.back = w.whole();
+      else if (f == "sum" && e.kind == ED_PICK)
+        e.sum = w.whole();
+      else
+        return false;
+    }
+    return w.ok;
+  }
+  // Reads a file into `to`, which stays as it is when that fails. why: what is wrong with it, for a person.
+  static bool parse(const std::string &s, Level &to, std::string &why) {
+    Level l;
+    bool head = false, end = false, named = false, placed = false, numbered = false;
+    int n = 0;
+    auto bad = [&](const char *q) {
+      why = fmt("line %d: %s", n, q);
+      return false;
+    };
+    if (s.size() > 1 << 20) return why = "the file is too large", false;
+    std::unordered_map<int, int> cells;
+    int finds[2] = {};
+    for (size_t i = 0; i < s.size() && !end;) {
+      const size_t e = std::min(s.size(), s.find('\n', i));
+      std::string q = s.substr(i, e - i);
+      i = e + 1;
+      n++;
+      if (!q.empty() && q.back() == '\r') q.pop_back();
+      if (q.size() > 400) return bad("it is too long");
+      for (char c : q)
+        if ((c < 32 && c != '\t') || c == 127) return bad("it is no text");
+      Words w(q);
+      if (!w.more() || w.w[0][0] == '#') continue;
+      const std::string k = w.word();
+      if (!head) {
+        if (k != "gridlock-level") return bad("this is no level");
+        if (w.whole() != 1 || !w.ok) return bad("it was made by a newer version of the game");
+        head = true;
+      } else if (k == "end")
+        end = true;
+      else if (k == "id") {
+        const std::string h = w.word();
+        if (h.size() != 16 || h.find_first_not_of("0123456789abcdef") != std::string::npos) return bad("the id is damaged");
+        l.id = strtoull(h.c_str(), nullptr, 16);
+      } else if (k == "name") {
+        const size_t a = q.find("name") + 4;
+        l.name = plain(q.substr(a));
+        named = !l.name.empty();
+      } else if (k == "city") {
+        const std::string c = w.word();
+        if (c != cityKey(0) && c != cityKey(1)) return bad("there is no such city");
+        l.city = c == cityKey(1);
+        placed = true;
+      } else if (k == "next") {
+        l.next = w.whole();
+        if (!w.ok || l.next < OWN || l.next > LAST) return bad("the next number is damaged");
+        numbered = true;
+      } else if (k == "put" || k == "pick" || k == "tape" || k == "hide") {
+        Edit d;
+        if (!read(w, k, d)) return bad("it makes no sense");
+        if (const char *no = check(d)) return bad(no);
+        if (d.id < OWN || d.id >= LAST || (!l.list.empty() && d.id <= l.list.back().id)) return bad("its number is out of order");
+        if (l.list.size() >= (size_t)MOST) return bad("the level is full");
+        if (d.solid() && ++cells[cell(d.p)] > CELL) return bad("too much stands here already");
+        if ((d.kind == ED_PICK || d.kind == ED_TAPE) && ++finds[d.kind == ED_TAPE] > FINDS) return bad("there are too many of these");
+        l.list.push_back(d);
+      } else {
+        if (l.other.size() >= (size_t)MOST) return bad("the level is full");
+        l.other.push_back(q);
+      }
+    }
+    if (!head) return why = "this is no level", false;
+    if (!end) return why = "its end is missing", false;
+    if (!l.id || !named || !placed || !numbered) return why = "its id, name, city or next number is missing", false;
+    if (!l.list.empty() && l.next <= l.list.back().id) return why = "its next number is taken", false;
+    l.on = true;
+    l.version = to.version + 1;
+    to = l;
+    return true;
+  }
+};
+static Level gLevel;  // the one that is loaded; most of the time none is

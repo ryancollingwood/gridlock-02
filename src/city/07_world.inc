@@ -1,6 +1,6 @@
 // ---- the loaded city ---------------------------------------------------------
 struct TileArt;
-enum TileKind { TK_BLOCK, TK_SHORE, TK_EAST, TK_PARK, TK_EDGE_N, TK_EDGE_S, TK_BRIDGE, TK_JERSEY, TK_WATER, TK_MEL };
+enum TileKind { TK_BLOCK, TK_SHORE, TK_EAST, TK_PARK, TK_EDGE_N, TK_EDGE_S, TK_BRIDGE, TK_JERSEY, TK_WATER, TK_MEL, TK_EDIT };
 struct Tile {
   enum State { EMPTY, QUEUED, BUILT, LIVE };
   int id = 0;
@@ -10,6 +10,12 @@ struct Tile {
   std::atomic<int> state{EMPTY};  // a, b: which block, street or cell of its kind
   std::unique_ptr<TileArt> art;  // how it looks
   int sol0 = 0, nsol = 0, rail0 = 0, nrail = 0, prop0 = 0, nprop = 0;
+  // What a level changes here. For TK_EDIT, a square of Level::TILE metres, all that it adds; for other tiles the props that are to be left out. Only the main
+  // thread touches plan; made is what the tile is built from, and stays as it is meanwhile. want and got count their changes: when they differ, a new one is
+  // built aside as `next` and exchanged for this one.
+  std::vector<Edit> plan, made;
+  int want = 0, got = 0, farGot = 0;
+  std::unique_ptr<Tile> next;
   std::vector<Emitter> emit;
   vec4 fountain{0, 0, 0, 0};
   float d = 0, show = 0, swap = -9;
@@ -60,9 +66,9 @@ struct Slots {
 };
 
 struct World {
-  static constexpr float GC = 8, PAD = 1.3f, NEAR_R = 150, DROP_R = 230, SWAP = .7f;
+  static constexpr float GC = 8, PAD = 1.3f, NEAR_R = 150, DROP_R = 230, SWAP = .7f, SAME = .03f;
   static const int GX = 512, GZ = 340;  // collision cells; NEAR_R: tiles closer than this are built in full, and dropped beyond DROP_R; SWAP: seconds in which
-                                        // one look melts into the other
+                                        // one look melts into the other; SAME: things of one kind closer than this are the same one
   std::vector<Solid> sol;
   std::vector<Rail> rails;
   std::vector<Prop> props;
@@ -249,11 +255,14 @@ struct World {
   std::vector<Gone> gone;  // everything that has been knocked over, for guests
   // Takes a broken prop out of the world; whoever knocked it down spawns the flying piece.
   void breakProp(int i) {
+    if (props[i].broken) return;
+    if (gone.size() < 100000) gone.push_back({props[i].p, gTime});
+    fell(i, gTime);
+  }
+  void fell(int i, float at) {
     Prop &q = props[i];
-    if (q.broken) return;
     q.broken = true;
-    q.brokenAt = gTime;
-    if (gone.size() < 100000) gone.push_back({q.p, gTime});
+    q.brokenAt = at;
     for (int k = 0; k < q.nsol; k++) {
       Solid &s = sol[q.sol0 + k];
       s.y0 = 1e6f;
@@ -328,6 +337,13 @@ struct World {
   void prepare(Tile &t) const;  // everything a worker can do for a tile without touching the World
   void commit(Tile &t);
   void drop(Tile &t);
+  // ---- levels ----
+  void (*leaving)(const Tile &t) = nullptr;  // told before a tile is exchanged: whoever keeps an index into it has to let go
+  void change(const Edit *was, const Edit *now);  // an edit has come, gone or become another one
+  void renew(Tile &t);     // starts to build the tile again, aside
+  void exchange(Tile &t);  // the new one is ready
+  void refar(Tile &t);     // its distant look, on this thread
+  bool stale(const Tile &t) const { return t.want != t.got || t.next; }
   void relist();
   void addTile(TileKind k, int a, int b, float x0, float x1, float z0, float z1);
   void listTiles();

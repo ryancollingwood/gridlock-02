@@ -1,0 +1,331 @@
+// ---- levels ------------------------------------------------------------------
+static Edit anyEdit(Rng &r, vec3 around, float R) {
+  Edit e;
+  const float k = r.f();
+  e.p = around + vec3{r.r(-R, R), 0, r.r(-R, R)};
+  e.p.y = std::max(0.f, terrainY(e.p.x, e.p.z));
+  e.yaw = r.r(-9, 9);
+  if (k < .55f) {
+    e.what = r.i(PC_N);
+    const PieceDef &d = PIECES[e.what];
+    e.size = {r.r(d.lo.x, d.hi.x), r.r(d.lo.y, d.hi.y), r.r(d.lo.z, d.hi.z)};
+    if (e.what == PC_QUARTER) e.size.y = std::min(e.size.y, e.size.x * .9f);
+  } else {
+    e.kind = ED_PROP;
+    do e.what = r.i(PR_COUNT);
+    while (!*PROP_KEY[e.what]);
+  }
+  return e;
+}
+// The list, its file and its rules, without a city.
+static void testLevels(int seed) {
+  static_assert(PICK_KINDS == PU_N && PU_CASH == 7 && PU_FOOD == 1, "names of pickups in a level file");
+  Rng r(seed);
+  gLevel = Level();
+  gLevel.on = true;
+  gLevel.id = 0x6f1c09a2b7e4d385ull;
+  gLevel.name = "ROOFTOP RUN";
+  gLevel.other = {"job 7 giver gio  20.50"};
+  for (int i = 0; i < 600; i++) {
+    Edit e = anyEdit(r, {0, 0, 0}, 1000);
+    if (const int k = r.i(8); k < 4) {
+      e.kind = k == 0 ? ED_PICK : k == 1 ? ED_TAPE : k == 2 ? ED_HIDE : i & 1 ? ED_HIDE_PICK : ED_HIDE_TAPE;
+      e.what = k == 0 ? 1 + r.i(7) : k == 2 ? (int)PR_HYDRANT : r.i(60);
+      e.price = r.i(5000), e.sum = r.i(900), e.back = 5 + r.i(900);
+    }
+    const int id = workshop.set(e);
+    check(id == Level::OWN + i, fmt("edit %d gets the next number, not %d (%s)", i, id, workshop.why ? workshop.why : ""));
+  }
+  int taken = 0;
+  for (int i = 0; i < 100; i++) taken += workshop.take(Level::OWN + r.i(600));
+  check(gLevel.next == Level::OWN + 600, "taking something away gives no number back");
+  const std::string good = gLevel.text();
+  Level back;
+  std::string why;
+  check(Level::parse(good, back, why), "a good level is read: " + why);
+  check(back.text() == good && back.list == gLevel.list, "a level comes back word for word, and every number exactly");
+
+  for (int i = 0; i < 300; i++) workshop.undo();
+  const std::string then = gLevel.text();
+  check(then != good, "undo changes it");
+  while (workshop.redo()) {
+  }
+  check(gLevel.text() == good, "redo brings all of it back");
+  while (workshop.undo()) {
+  }
+  check(gLevel.list.size() == 600 + taken - Workshop::KEEP && gLevel.next == Level::OWN + 600, "undo goes back 500 steps, and gives no number back either");
+
+  // What must not get in. The level that was there stays.
+  auto refused = [&](const std::string &s, const char *what) {
+    Level l;
+    l.name = "UNTOUCHED";
+    std::string q;
+    check(!Level::parse(s, l, q) && !q.empty() && l.name == "UNTOUCHED" && l.list.empty(), std::string("refused: ") + what);
+  };
+  const std::string head = "gridlock-level 1\nid 6f1c09a2b7e4d385\nname A\ncity newyork\nnext 1100\n";
+  auto with = [&](const std::string &l) { return head + l + "\nend\n"; };
+  check(Level::parse(with("put 1001 kicker 1 2 3 yaw 1 size 2.6 1 1.8"), back, why), "the shortest level is read: " + why);
+  refused("", "nothing");
+  refused("GRIDLOCK 02 SAVE 1\nend\n", "a saved game");
+  refused("gridlock-level 2\nend\n", "a newer version");
+  refused(good.substr(0, good.size() / 2), "half a file");
+  refused(good.substr(0, good.size() - 5), "a file without its end");
+  refused(with("put 1001 kicker nan 2 3"), "a place that is no number");
+  refused(with("put 1001 kicker 1e30 2 3"), "a place outside the city");
+  refused(with("put 1001 kicker 1 2 3 size 900 1 1"), "a ramp of 900 m");
+  refused(with("put 1001 castle 1 2 3"), "a piece that nobody knows");
+  refused(with("put 1001 prop 1 2 3 kind signal"), "a prop that must not be placed");
+  refused(with("put 1001 prop 1 2 3"), "a prop without a kind");
+  refused(with("put 7 kicker 1 2 3"), "a number of the city's own");
+  refused(with("put 1100 kicker 1 2 3"), "a number that is still to be given");
+  refused(with("tape 1002 1 2 3\ntape 1002 1 2 3"), "a number twice");
+  refused(with("tape 1003 1 2 3\ntape 1002 1 2 3"), "numbers out of order");
+  refused(with("pick 1001 cash 1 2 3 price -5"), "a price below nothing");
+  refused(with("tape 1001 1 2 3 4"), "too much in a line");
+  refused(with("name " + std::string(500, 'A')), "a line that is too long");
+  refused(with(std::string("tape 1001 1 2 3\0", 16)), "a byte that is no text");
+  std::string many = head;
+  many.replace(many.find("1100"), 4, "99999");
+  std::string full = many;
+  for (int i = 0; i < Level::CELL + 1; i++) many += fmt("put %d kicker 1 2 3\n", 1001 + i);
+  refused(many + "end\n", "too much in one place");
+  for (int i = 0; i < Level::MOST + 1; i++) full += fmt("hide %d hydrant 1 2 3\n", 1001 + i);
+  refused(full + "end\n", "too many edits");
+
+  for (int n = 0; n < 6000; n++) {
+    std::string s = good;
+    for (int k = 1 + r.i(4); k > 0; k--) {
+      const size_t p = r.next() % s.size();
+      const int how = r.i(3);
+      if (how == 0)
+        s[p] = (char)r.i(256);
+      else if (how == 1)
+        s.erase(p, 1 + r.i(9));
+      else
+        s.insert(p, std::to_string((Big)r.next() * (r.chance(.5f) ? -1 : 1)));
+    }
+    Level a, b;
+    if (!Level::parse(s, a, why)) continue;
+    check(Level::parse(a.text(), b, why) && a.text() == b.text(), fmt("damaged level %d settles after one reading", n));
+    check(a.list.size() <= (size_t)Level::MOST && a.next > (a.list.empty() ? 0 : a.list.back().id), "and stays in range");
+  }
+  gLevel = Level();
+  workshop = Workshop();
+}
+static bool readyCity() {
+  GLuint fb = 0;
+  if (!openGL(fb)) return check(false, "OpenGL 4.1 is available"), false;
+  game.init();
+  front.leave();
+  game.mode = Game::PLAY;
+  gSeat->in = Input();
+  return true;
+}
+// Every index in the grids belongs to something that is there, and every slot in use to a tile or to a solid that somebody has added by himself.
+static void soundWorld(const char *when) {
+  std::vector<int> owner(W.sol.size(), -1), rails(W.rails.size(), -1);
+  int inTiles = 0, inRails = 0, inProps = 0;
+  for (auto &t : W.tile) {
+    if (t->state != Tile::LIVE) {
+      check(!t->nsol && !t->nrail && !t->nprop, fmt("%s: an unloaded tile holds nothing", when));
+      continue;
+    }
+    for (int i = t->sol0; i < t->sol0 + t->nsol; i++) {
+      check(owner[i] < 0, fmt("%s: a solid belongs to one tile", when));
+      owner[i] = t->id;
+    }
+    for (int i = t->rail0; i < t->rail0 + t->nrail; i++) rails[i] = t->id;
+    inTiles += t->nsol, inRails += t->nrail, inProps += t->nprop;
+  }
+  auto used = [](const Slots &s) {
+    int n = s.top;
+    for (auto &g : s.gap) n -= g.second;
+    return n;
+  };
+  static int loose = -1;  // solids that belong to no tile: trams, shops, the edge of the map
+  if (loose < 0) loose = used(W.sSol) - inTiles;
+  check(used(W.sSol) == inTiles + loose, fmt("%s: %d slots for solids are used, for %d and %d loose ones", when, used(W.sSol), inTiles, loose));
+  check(used(W.sRail) == inRails, fmt("%s: %d slots for rails are used, for %d", when, used(W.sRail), inRails));
+  check(used(W.sProp) == inProps, fmt("%s: %d slots for props are used, for %d", when, used(W.sProp), inProps));
+  std::set<int> free_;
+  for (auto &g : W.sSol.gap)
+    for (int i = 0; i < g.second; i++) free_.insert(g.first + i);
+  bool ok = true;
+  for (auto &c : W.cell)
+    for (int i : c) ok &= i < W.sSol.top && !free_.count(i);
+  for (auto &c : W.rcell)
+    for (int i : c) ok &= i < (int)rails.size() && rails[i] >= 0;
+  check(ok, fmt("%s: nothing is left in the grids", when));
+}
+static void playOn(int n) {
+  for (int i = 0; i < n; i++) {
+    gSeat->hero.hp = 1;
+    game.mode = Game::PLAY;
+    game.advance(1 / 60.f);
+  }
+}
+static uint64_t cityPrint() {  // what stands where, whatever its indices are
+  Print o;
+  for (auto &c : W.cell) {
+    std::vector<uint64_t> v;
+    for (int i : c) {
+      Print q;
+      const Solid &s = W.sol[i];
+      if (std::any_of(trams.t.begin(), trams.t.end(), [&](auto &q) { return q.sol == i; })) continue;  // it moves
+      q.add(s.cx), q.add(s.cz), q.add(s.hx), q.add(s.hz), q.add(s.yb), q.add((int)s.t);
+      v.push_back(q.h);
+    }
+    std::sort(v.begin(), v.end());
+    for (uint64_t h : v) o.add(h);
+  }
+  for (auto &c : W.rcell) o.add(c.size());
+  return o.h;
+}
+// 200 things come, move and go round somebody who walks, skates and falls about.
+static void testBuild(int seed) {
+  if (!readyCity()) return;
+  Rng r(seed);
+  soundWorld("before");
+  const vec3 home = gSeat->hero.p;
+  const uint64_t was = cityPrint();
+  gLevel.on = true;
+  std::vector<int> mine;
+  int moved = 0, hidden = 0;
+  for (int i = 0; i < 700; i++) {
+    const float k = r.f();
+    if (mine.size() < 200 && (i < 200 || k < .4f)) {
+      Edit e = anyEdit(r, gSeat->hero.p, 60);
+      if (i % 9 == 0) {  // something of the city goes instead
+        const Prop *q = nullptr;
+        for (int j = 0; j < 400 && !q; j++)
+          if (auto &t = W.tile[r.i((int)W.tile.size())]; t->state == Tile::LIVE && t->kind != TK_EDIT && t->nprop)
+            if (const Prop &c = W.props[t->prop0 + r.i(t->nprop)]; *PROP_KEY[c.kind] && !c.broken) q = &c;
+        if (q) e.kind = ED_HIDE, e.what = q->kind, e.p = q->p, hidden++;
+      }
+      const int id = workshop.set(e);
+      check(id, std::string("it can be placed: ") + (workshop.why ? workshop.why : ""));
+      if (id) mine.push_back(id);
+    } else if (k < .8f && !mine.empty()) {
+      const int id = mine[r.i((int)mine.size())];
+      Edit e = *gLevel.find(id);
+      if (!e.solid()) continue;
+      e.p += vec3{r.r(-40, 40), 0, r.r(-40, 40)};
+      e.yaw += 1;
+      moved += workshop.set(e) == id;
+    } else if (!mine.empty()) {
+      const int at = r.i((int)mine.size());
+      check(workshop.take(mine[at]), "it can be taken away");
+      mine.erase(mine.begin() + at);
+    }
+    if (i % 5 == 0) press(r);
+    if (i % 50 == 49) {
+      const vec3 to = onLand(home + vec3{r.r(-200, 200), 0, r.r(-200, 200)});
+      W.stream(to, {0, 0, 0}, true);
+      gSeat->player->toFoot(Player::freeNear(to, to.y + 2), 0);
+      gSeat->player->board = true;
+    }
+    playOn(r.i(12));
+    if (i % 100 == 99) soundWorld(fmt("after %d changes", i + 1).c_str());
+  }
+  gSeat->in = Input();
+  W.stream(gSeat->hero.p, {0, 0, 0}, true);
+  soundWorld("with all of it");
+  int seen = 0;
+  for (const Edit &e : gLevel.list)
+    if (e.kind == ED_PIECE && e.what != PC_RAIL && len(flat(e.p - gSeat->hero.p)) < 100) {
+      seen++;
+      bool there = false;
+      const float top = e.p.y + e.size.y;
+      for (int j : W.list(e.p, 1)) there |= fabsf(W.sol[j].yb - top) < .01f && fabsf(W.sol[j].y0 - e.p.y) < .01f;
+      check(there, fmt("%s %d stands where it was put", PIECES[e.what].key, e.id));
+    }
+  for (const Edit &e : gLevel.list)
+    if (e.kind == ED_HIDE)
+      for (auto &t : W.tile)
+        if (t->state == Tile::LIVE && t->kind != TK_EDIT)
+          for (int j = t->prop0; j < t->prop0 + t->nprop; j++) check(W.props[j].kind != e.what || len(W.props[j].p - e.p) > .03f, "what was hidden is gone");
+  check(moved > 50 && hidden > 5 && seen > 2, fmt("%d moved, %d hidden, %d pieces looked at", moved, hidden, seen));
+  while (!gLevel.list.empty()) workshop.take(gLevel.list.back().id);
+  W.stream(home, {0, 0, 0}, true);
+  for (int i = 0; i < 3; i++) W.stream(home, {0, 0, 0}, true);
+  soundWorld("after all of it has gone");
+  for (auto &t : W.tile)
+    if (t->state == Tile::LIVE && t->d > World::NEAR_R) W.drop(*t);  // those near the start only, as at the start
+  // The city must be the one from before, except for what has been knocked over in it.
+  for (auto &t : W.tile)
+    if (t->state == Tile::LIVE) W.drop(*t);
+  W.stream(home, {0, 0, 0}, true);
+  soundWorld("loaded again");
+  check(cityPrint() == was, "the city is the same as before");
+
+  // Somebody grinds a rail, rides a quarter pipe on a board and on a bike, and it is taken away.
+  auto stand = [&](vec3 p) {
+    W.stream(p, {0, 0, 0}, true);
+    gSeat->player->toFoot(p, 0);
+  };
+  stand(home);
+  Edit e;
+  e.what = PC_RAIL;
+  e.size = PIECES[PC_RAIL].size;
+  e.size.x = 14;
+  e.p = home + vec3{0, 0, 3};
+  const int rail = workshop.set(e);
+  W.stream(home, {0, 0, 0}, true);
+  int at = -1;
+  W.railsNear(e.p.x, e.p.z, 8, [&](int i, const Rail &q) {
+    if (q.name && !strcmp(q.name, "Handrail")) at = i;
+  });
+  check(at >= 0, "the rail can be found");
+  if (at >= 0) {
+    Skater &k = *gSeat->sk8;
+    k.respawn(W.rails[at].at(1), 0);
+    gSeat->hero.mode = PM_BOARD;
+    k.pos = W.rails[at].at(1) + vec3{0, .05f, 0};
+    k.vel = {6, 0, 0};
+    k.toAir(true);
+    k.startGrind(at, 1, 0);
+    playOn(12);
+    check(k.st == SK_GRIND && k.rail == at, "he grinds on it");
+    workshop.take(rail);
+    W.stream(gSeat->hero.p, {0, 0, 0}, true);
+    check(k.rail < 0 && k.st == SK_AIR, "when it goes he is in the air");
+    playOn(90);
+    check(k.st != SK_GRIND && Game::fine(k.pos) && k.pos.y < home.y + 1, "and lands");
+    workshop.undo();
+    W.stream(gSeat->hero.p, {0, 0, 0}, true);
+  }
+  Edit q;
+  q.what = PC_QUARTER;
+  q.size = PIECES[PC_QUARTER].size;
+  q.p = home + vec3{0, 0, 9};
+  const int ramp = workshop.set(q);
+  W.stream(home, {0, 0, 0}, true);
+  for (int i : W.list(q.p, 1))
+    if (W.sol[i].t == SOL_QUARTER) at = i;
+  Skater &k = *gSeat->sk8;
+  k.respawn(q.p + vec3{.8f, 2.5f, 0}, 0);
+  gSeat->hero.mode = PM_BOARD;
+  k.pos = q.p + vec3{.8f, 2.5f, 0};
+  k.toAir(true);
+  k.vert = true, k.vertQ = at;
+  workshop.take(ramp);
+  W.stream(home, {0, 0, 0}, true);
+  check(!k.vert && k.vertQ < 0, "whoever is in the air over a quarter pipe forgets it");
+  playOn(60);
+  const int id = cars.spawn(VK_BMX, home + vec3{0, 1.2f, 3}, 0);
+  if (id >= 0) {
+    W.railsNear(e.p.x, e.p.z, 8, [&](int i, const Rail &g) {
+      if (g.name && !strcmp(g.name, "Handrail")) at = i;
+    });
+    playOn(1);
+    gBikes[id].mode = BM_GRIND, gBikes[id].rail = at, gBikes[id].gs = 5, gBikes[id].gv = 4;
+    workshop.take(rail);
+    W.stream(home, {0, 0, 0}, true);
+    check(gBikes[id].rail < 0 && gBikes[id].mode == BM_AIR, "a bike lets go too");
+    playOn(60);
+    check(Game::fine(cars.v[id].p), "and is still somewhere");
+  }
+  soundWorld("at the end");
+  snd.stop();
+  W.shut();
+}
