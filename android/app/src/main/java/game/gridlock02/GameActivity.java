@@ -22,10 +22,15 @@ public class GameActivity extends SDLActivity {
         }
     }
 
-    /** The game keeps its city in memory that is only right once, so the process ends with the window. */
+    /**
+     * The game keeps its city in memory that is only right once, so the process ends with the window.
+     * If Android only wants a new window, after a change of theme for instance, the game starts again from its save.
+     */
     @Override
     protected void onDestroy() {
+        final boolean again = isChangingConfigurations();
         super.onDestroy();
+        if (again) again();
         System.exit(0);
     }
 
