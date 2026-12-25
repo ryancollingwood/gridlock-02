@@ -148,7 +148,7 @@ void Job::script(float dt) {
         }
         need(0, VK_SPORT, jobAt(JP_GT), 0, rgb(0xd8201a));
         if (gSeat->keys.ok && t > .4f) {
-          gSeat->dash.line.pop_front();
+          if (!gSeat->dash.line.empty()) gSeat->dash.line.pop_front();
           gSeat->dash.lineT = 0;
           gSeat->keys.ok = false;
         }
