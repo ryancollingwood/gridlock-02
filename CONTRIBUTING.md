@@ -10,6 +10,7 @@ You need a Mac with Apple's Command Line Tools (`xcode-select --install`), and P
 | [docs/LEVEL_EDITOR_PLAN.md](docs/LEVEL_EDITOR_PLAN.md) | The plan for making levels and maps inside the game |
 | [docs/REARCHITECTURE.md](docs/REARCHITECTURE.md) | Why the code is being restructured, and how far that should go |
 | [docs/FINDINGS.md](docs/FINDINGS.md) | Known problems, and what has and has not been checked |
+| [docs/CONTRIBUTORS.md](docs/CONTRIBUTORS.md) | Who contributed what, and how to credit work from elsewhere |
 
 ## Build
 
