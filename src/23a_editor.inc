@@ -125,6 +125,7 @@ struct Editor {
     recd.forget();  // a replay would show the city as it is now
     const int ids = gSeat->moments->ids;
     *gSeat->moments = Moments();
+    gSeat->dash.hint("Just trying: nothing you find is kept. LEVELS in the menu plays it for real.", 6);
     gSeat->moments->ids = ids;
   }
   // Nothing happens to him while he builds, and nobody looks for him.

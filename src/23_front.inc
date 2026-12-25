@@ -243,7 +243,7 @@ struct Front {
     if (id == 10) return "What you have earned here is yours to keep.";
     if (id == 5 && !title)
       return host.on && playing() > 1 ? "The others have to go home when you quit."
-             : gLevel.on && saves.off ? "What you did while building is not kept. The level is."
+             : built()          ? "What you did while building is not kept. The level is."
              : saves.lost          ? "The save file cannot be written on this Mac."
              : missions.jobOf(*gSeat) ? "The job you are on starts over next time."
                                  : "Next time you start at home, with all you have.";
@@ -297,6 +297,7 @@ struct Front {
   }
   // ---- the page for levels ----
   enum { L_NAME, L_FRESH, L_NEW, L_BUILD, L_LEAVE, L_FILE };
+  static bool built() { return gLevel.on && saves.off; }  // he has built here, so nothing is kept until the game starts again
   std::vector<Row_> levelRows() const {
     if (gOnline) return {};
     std::vector<Row_> r;
@@ -307,7 +308,7 @@ struct Front {
       const LevelFiles::Entry &e = levels[(size_t)i];
       const bool here = gLevel.on && e.path == levelFiles.path;
       r.push_back({L_FILE, i, e.name + (e.why.empty() ? fmt(",  %s,  %d things", e.city ? "Melbourne" : "New York", e.size) : ""),
-                   !e.why.empty() ? "DAMAGED" : here ? "YOU ARE HERE" : "PLAY"});
+                   !e.why.empty() ? "DAMAGED" : here && !built() ? "YOU ARE HERE" : "PLAY"});
     }
     return r;
   }
@@ -366,8 +367,10 @@ struct Front {
         const LevelFiles::Entry &e = levels[(size_t)q.i];
         if (!e.why.empty())
           notice = "It cannot be opened: " + e.why + ".";
-        else if (!gLevel.on || e.path != levelFiles.path)
+        else if (!gLevel.on || e.path != levelFiles.path || built()) {
+          if (gLevel.on) levelName();
           open(e.path, e.city, false);
+        }
       }
     }
     return NOTHING;

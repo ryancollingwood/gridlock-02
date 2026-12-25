@@ -716,6 +716,7 @@ static void testEditor(int seed) {
   T.frames(2);
   check(game.mode == Game::EDIT, "and leads back to it");
   front.levels = LevelFiles::all();
+  check(front.levelRows().back().value == "PLAY", "and offers to play it for real, now that he has built");
   check(front.levels.size() == 1 && front.levels[0].name == "TEST SPOT" && front.levels[0].why.empty(), "the menu lists the level");
   game.pause();
   front.go(Front::LEVELS);
