@@ -163,6 +163,7 @@ struct Host {
   void whole(Peer &p) {
     if (mapRoom.walkT > 0) mapRoom.layOut();  // he lays out all of it when he gets it
     mapRoom.forget();
+    p.spots = 0;  // which parked cars are gone he has to hear again
     MapStep s;
     s.what = MapStep::FORGET;
     step(0, s);
