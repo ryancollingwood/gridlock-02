@@ -206,7 +206,7 @@ inline void Traffic::relay() {
     if (o.car >= 0 && slot[o.car] && cars.v[o.car].on && !needed(o.car)) cars.remove(o.car);
   std::fill(slot, slot + VEH_MAX, 0u);
   for (Vehicle &c : cars.v) c.lane = -1;
-  spot.clear(), asks.clear(), stray.clear(), touched.clear(), ord.clear(), act.clear(), narrow.clear(), barred.clear();
+  spot.clear(), near_.clear(), asks.clear(), stray.clear(), touched.clear(), ord.clear(), act.clear(), narrow.clear(), barred.clear();
   fixedWas.clear(), bars.clear(), cityShut.clear();  // what a level closes is looked for again, on the new lanes
   std::atomic_store(&gMap.shut, std::shared_ptr<const Closures>());
   init();

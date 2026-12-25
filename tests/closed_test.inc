@@ -85,6 +85,7 @@ struct ClosedTest {
     for (int f = 0; f < n; f++) {
       if (len(flat(gSeat->hero.p - post)) > 1) gSeat->player->toFoot(post, 0);
       gSeat->in = Input();
+      gEnv.hour = 13;  // at night there are fewer cars anyway, and all of this takes some hours
       if (stare) {
         const vec3 q = norm(flat(look - gSeat->hero.p));
         gSeat->hero.look = gSeat->viewer.look = q;
