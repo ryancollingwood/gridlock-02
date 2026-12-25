@@ -11,6 +11,18 @@ static void sameMap(const CellMap &a, const CellMap &b, const std::string &what)
   bytes(a.dy, b.dy, "heights of decks");
   bytes(a.flag, b.flag, "cover");
   bytes(a.over, b.over, "cover of decks");
+  bytes(a.base, b.base, "land without its roads");
+  bytes(a.under, b.under, "cover without its roads");
+  bytes(a.deckBase.dy, b.deckBase.dy, "heights of decks without its roads");
+  bytes(a.deckBase.over, b.deckBase.over, "cover of decks without its roads");
+  const CellMap::Decks &p = a.deckBase, &q = b.deckBase;
+  check(a.made == b.made && p.bx == q.bx && p.bz == q.bz && p.bw == q.bw && p.bh == q.bh, what + ": the same beginnings");
+  auto made = [&](const auto &x, const auto &y, const char *n) {
+    bool same = x.size() == y.size();
+    for (size_t i = 0; same && i < x.size(); i++) same = x[i].made == y[i].made;
+    check(same, what + ": the same " + n + " are drawn");
+  };
+  made(a.road, b.road, "roads"), made(a.house, b.house, "houses"), made(a.place.trail, b.place.trail, "paths");
   bytes(a.tree, b.tree, "trees");
   bytes(a.box, b.box, "houses around it");
   for (int k = 0; k < 2; k++) {
@@ -35,6 +47,16 @@ static std::unique_ptr<CellMap> writtenAndRead() {
     if (FILE *q = fopen(f, "wb")) fwrite(s.data(), 1, s.size(), q), fclose(q);
   return o;
 }
+#ifdef GRIDLOCK_LEVEL_MAPS
+// A map as the menu begins it, by way of its file. SIZE: its side in metres.
+static void freshFromFile() {
+  const char *const size = getenv("SIZE");
+  auto o = std::make_unique<CellMap>();
+  std::string why;
+  check(MapFile::read(MapFile::write(freshMap(0x5e1f, "NEW TOWN", size ? atoi(size) : 512)), *o, why), "a fresh map can be read: " + why);
+  useMap(OWN_MAP, std::move(o));
+}
+#endif
 // 128 x 128 m around a crossing, with something of every kind: small, so that it can be damaged thousands of times.
 static CellMap smallMap(const CellMap &a) {
   const int N = 128, i0 = 600, j0 = 920;  // Princes Bridge
@@ -90,6 +112,9 @@ static CellMap smallMap(const CellMap &a) {
   for (Stand &s : q.stand) s.x = h.x, s.z = h.z;
   q.trail = {{true, 8, {{x + 40, z + 40}, {x + 60, z + 70}}}, {false, 8, {{x + 70, z + 40}, {x + 70, z + 70}, {x + 90, z + 70}}}};
   q.tram = {{{"NORTH ST"}}};
+  Shaping(m).own();
+  for (size_t i = 0; i < m.base.size(); i += 37) m.base[i] -= (float)(i % 90) / 32, m.under[i] = MC_DIRT;  // as if some of it had been drawn
+  m.road.back().made = m.house.back().made = q.trail.back().made = true;
   return m;
 }
 static void testPacking(Rng &r) {
@@ -170,6 +195,15 @@ static void testMaps(int seed, int times) {
     check((d.x * in.z - d.z * in.x > 0) == !side, "and the lanes are on that side");
   }
 
+  {  // one that was drawn in the editor
+    CellMap fresh = freshMap(77, "NEW TOWN", 256), back;
+    Shaping s(fresh);
+    s.stroke({Stroke::RAISE, {60, 4, 60}, {60, 4, 60}, 24, 3, MC_GRASS});
+    const std::string f = MapFile::write(fresh);
+    check(MapFile::read(f, back, why), "a fresh map can be read: " + why);
+    sameMap(fresh, back, "a fresh map");
+    printf("a fresh map: %d bytes\n", (int)f.size());
+  }
   int refused = 0, accepted = 0;
   std::map<std::string, int> reasons;
   auto offer = [&](const std::string &s, bool must, const std::string &what) {
@@ -189,6 +223,11 @@ static void testMaps(int seed, int times) {
     check(MapFile::read(MapFile::write(to), b, e), what + ": what was accepted can be written and read again: " + e);
     useMap(OWN_MAP, std::make_unique<CellMap>(std::move(b)));
     walkMap();
+    CellMap shaped = to;  // and somebody goes on building there
+    Shaping sh(shaped);
+    const vec3 c{(float)to.X0 + to.GX * .5f, 8, (float)to.Z0 + to.GZ * .5f};
+    sh.stroke({Stroke::RAISE, c, c, 20, 1, MC_GRASS});
+    if (!shaped.road.empty()) sh.erase(shaped.road.back().id);
     check(MapFile::read(good, to, e), "the good one can always be read");
   };
   auto seal = [&](const std::string &s) { return MapFile::sealed(s.substr(s.find('\n') + 1)); };  // a first line that fits
@@ -221,12 +260,34 @@ static void testMaps(int seed, int times) {
     offer(seal(good.substr(0, cells) + "cells " + v + "\n" + good.substr(start)), true, std::string("land of ") + v + " bytes");
   // the land packed again, with sizes and a checksum that fit
   const std::vector<uint8_t> raw = to.pack();
+  const std::vector<uint8_t> raw2 = to.packBase(), zip2 = Deflate(raw2.data(), raw2.size()).out;
+  const std::string tail(zip2.begin(), zip2.end());
   auto land = [&](const std::vector<uint8_t> &v) {
     const std::vector<uint8_t> z = Deflate(v.data(), v.size()).out;
-    return seal(good.substr(0, cells) + "cells " + std::to_string(v.size()) + " " + std::to_string(z.size()) + "\n" + std::string(z.begin(), z.end()));
+    return seal(good.substr(0, cells) + "cells " + std::to_string(v.size()) + " " + std::to_string(z.size()) + "\n" + std::string(z.begin(), z.end()) + tail);
   };
+  const size_t below = good.find("\nbase ") + 1;
+  auto bottom = [&](const std::vector<uint8_t> &v) {  // the same for the land without its roads
+    const std::vector<uint8_t> z = Deflate(v.data(), v.size()).out;
+    return seal(good.substr(0, below) + "base " + std::to_string(v.size()) + " " + std::to_string(z.size()) + "\n" +
+                good.substr(cells, good.size() - tail.size() - cells) + std::string(z.begin(), z.end()));
+  };
+  offer(bottom(raw2), false, "the land without roads as it was");
   offer(land(raw), false, "the land as it was");
-  check(accepted == 1, "the land as it was is accepted");
+  check(accepted == 2, "the land as it was is accepted");
+  for (int f = 0; f < 5; f++)  // the same for the decks below its roads
+    for (int32_t v : {-1, 0, 1, 63, 2049, 65536, INT32_MAX, INT32_MIN}) {
+      std::vector<uint8_t> d = raw2;
+      memcpy(&d[(size_t)f * 4], &v, 4);
+      offer(bottom(d), d != raw2 && v < 0, fmt("number %d of the land without roads as %d", f, v));
+    }
+  {  // files from before there was anything to draw are read as well, and one without the land below its roads
+    std::string old = good.substr(0, below) + good.substr(cells, good.size() - tail.size() - cells), e;
+    for (size_t i; (i = old.find("drawn-")) != std::string::npos;) old.erase(i, 6);
+    CellMap m;
+    check(MapFile::read(seal(old), m, e) && m.base.empty() && !m.road.back().made, "a file without anything drawn can be read: " + e);
+    offer(seal(good.substr(0, below) + good.substr(cells)), true, "more bytes than the file says");
+  }
   for (int f = 0; f < 10; f++)  // the length of the first part, then what is in it: sizes, decks, how many trees and houses
     for (int32_t v : {-1, 0, 1, 63, 2049, 65536, INT32_MAX, INT32_MIN}) {
       std::vector<uint8_t> d = raw;
@@ -240,7 +301,7 @@ static void testMaps(int seed, int times) {
   for (int k = 0; k < times; k++) {
     std::string s = good, what;
     bool must = false;
-    const int kind = k % 8;
+    const int kind = k % 9;
     if (kind == 0) {
       s.resize(any(s.size()));
       must = true, what = fmt("cut off after %d bytes", (int)s.size());
@@ -271,6 +332,10 @@ static void testMaps(int seed, int times) {
       std::vector<uint8_t> d = raw;
       for (int n = 1 + r.i(3); n > 0; n--) d[kind == 5 ? any(d.size()) : any(60)] = (uint8_t)r.i(256);
       s = land(d), what = "other bytes in the land";
+    } else if (kind == 8) {
+      std::vector<uint8_t> d = raw2;
+      for (int n = 1 + r.i(3); n > 0; n--) d[r.i(3) ? any(d.size()) : any(24)] = (uint8_t)r.i(256);
+      s = bottom(d), what = "other bytes in the land without roads";
     } else {
       std::vector<uint8_t> d(raw.begin(), raw.begin() + (std::ptrdiff_t)(1 + any(raw.size() - 1)));
       s = land(d), must = true, what = "land that ends early";

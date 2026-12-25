@@ -150,7 +150,8 @@ struct CellMap {
   }
 
   // The surface next to a deck is taken to be as high as its edge, three cells far, so that it stays level right up to it. After every change of dy or over.
-  void rimDeck() {
+  void rimDeck() { rimDeck(dy, over, bw, bh); }
+  static void rimDeck(std::vector<float> &dy, const std::vector<uint8_t> &over, int bw, int bh) {
     for (size_t i = 0; i < over.size(); i++)
       if (!over[i]) dy[i] = 0;
     std::vector<uint8_t> has(over);
@@ -204,6 +205,26 @@ struct CellMap {
     }
     bool done() const { return ok && p == e; }
   };
+  static bool heights(Bytes p, std::vector<float> &o, int nx, int nz) {
+    if ((size_t)nx * nz > p.left()) return false;  // before any memory is taken
+    std::vector<int> v((size_t)nx * nz);
+    o.resize(v.size());
+    for (int j = 0; j < nz; j++)
+      for (int i = 0; i < nx; i++) {
+        const uint32_t c = p.var();
+        const int l = i ? v[j * nx + i - 1] : 0, u = j ? v[(j - 1) * nx + i] : 0, d = i && j ? v[(j - 1) * nx + i - 1] : 0;
+        const int64_t h = (int64_t)(c >> 1) * (c & 1 ? -1 : 1) - (int)(c & 1) + l + u - d;
+        if (!p.ok || h < (int)LOW * 32 || h > (int)HIGH * 32) return false;
+        v[j * nx + i] = (int)h;
+        o[j * nx + i] = (int)h / 32.f;
+      }
+    return p.done();
+  }
+  static bool covers(Bytes p, std::vector<uint8_t> &o, size_t n, int most, int bits) {  // the lowest bits hold a kind of cover
+    if (p.left() != n) return false;
+    o.assign(p.p, p.e);
+    return std::all_of(o.begin(), o.end(), [&](uint8_t v) { return v < most && (v & bits) < MC_COUNT; });
+  }
   // Fills the grid, the trees and the houses around it. X0, Z0 and Y0 have to be there already. The bytes may come from anybody: false says why they are
   // refused, and then the map is good for nothing.
   bool unpack(const std::vector<uint8_t> &raw, std::string &why) {
@@ -217,32 +238,10 @@ struct CellMap {
     const int nt = head[7], nb = head[8];
     if (GX < LEAST || GZ < LEAST || GX > MOST || GZ > MOST || H2 < 1 || H2 > HIGHEST) return no("the land is too large or too small");
     if (bx < 0 || bz < 0 || bw < 0 || bh < 0 || bw > GX - bx || bh > GZ - bz || !bw != !bh || bw == 1 || bh == 1) return no("the decks lie outside the land");
-    auto heights = [&](std::vector<float> &o, int nx, int nz) {
-      Bytes p = in.part();
-      if ((size_t)nx * nz > p.left()) return false;  // before any memory is taken
-      std::vector<int> v((size_t)nx * nz);
-      o.resize(v.size());
-      for (int j = 0; j < nz; j++)
-        for (int i = 0; i < nx; i++) {
-          const uint32_t c = p.var();
-          const int l = i ? v[j * nx + i - 1] : 0, u = j ? v[(j - 1) * nx + i] : 0, d = i && j ? v[(j - 1) * nx + i - 1] : 0;
-          const int64_t h = (int64_t)(c >> 1) * (c & 1 ? -1 : 1) - (int)(c & 1) + l + u - d;
-          if (!p.ok || h < (int)LOW * 32 || h > (int)HIGH * 32) return false;
-          v[j * nx + i] = (int)h;
-          o[j * nx + i] = (int)h / 32.f;
-        }
-      return p.done();
-    };
-    auto bytes = [&](std::vector<uint8_t> &o, size_t n, int most, int bits) {  // the lowest bits hold a kind of cover
-      const Bytes p = in.part();
-      if (p.left() != n) return false;
-      o.assign(p.p, p.e);
-      return std::all_of(o.begin(), o.end(), [&](uint8_t v) { return v < most && (v & bits) < MC_COUNT; });
-    };
-    if (!heights(y, GX, GZ)) return no("the heights of the land are damaged");
-    if (!bytes(flag, (size_t)GX * GZ, 64, 15)) return no("the cover of the land is damaged");
-    if (!heights(dy, bw, bh)) return no("the heights of the decks are damaged");
-    if (!bytes(over, (size_t)bw * bh, 256, 255)) return no("the cover of the decks is damaged");
+    if (!heights(in.part(), y, GX, GZ)) return no("the heights of the land are damaged");
+    if (!covers(in.part(), flag, (size_t)GX * GZ, 64, 15)) return no("the cover of the land is damaged");
+    if (!heights(in.part(), dy, bw, bh)) return no("the heights of the decks are damaged");
+    if (!covers(in.part(), over, (size_t)bw * bh, 256, 255)) return no("the cover of the decks is damaged");
     rimDeck();
     auto columns = [&](Columns &o) {
       Bytes n = in.part(), gap = in.part(), len = in.part(), m = in.part();
@@ -293,38 +292,72 @@ struct CellMap {
     }
     return true;
   }
-  // The same bytes that unpack reads.
+  // The land without the roads of the editor (base, under, deckBase), once the land itself is there: whether there are decks and where they lie; its heights,
+  // as what has to be added to those of the land; its cover; heights and cover of its decks.
+  bool unpackBase(const std::vector<uint8_t> &raw, std::string &why) {
+    auto no = [&](const char *s) { return why = s, false; };
+    Bytes in{raw.data(), raw.data() + raw.size()};
+    Bytes q = in.part(), h = in.part();
+    Decks &d = deckBase;
+    for (int *v : {&d.bx, &d.bz, &d.bw, &d.bh}) *v = q.whole();
+    if (!q.done() || d.bx < 0 || d.bz < 0 || d.bw < 0 || d.bh < 0 || d.bw > GX - d.bx || d.bh > GZ - d.bz || !d.bw != !d.bh || d.bw == 1 || d.bh == 1)
+      return no("the decks below the roads lie outside the land");
+    if (d.bw && (d.bx < bx || d.bz < bz || d.bx + d.bw > bx + bw || d.bz + d.bh > bz + bh)) return no("the decks below the roads lie outside the others");
+    if (h.left() < y.size()) return no("the land below the roads is damaged");
+    base.resize(y.size());
+    for (size_t i = 0; i < y.size(); i++) {
+      const uint32_t c = h.var();
+      const int64_t v = (int64_t)(c >> 1) * (c & 1 ? -1 : 1) - (int)(c & 1) + (int)lroundf(y[i] * 32);
+      if (!h.ok || v < (int)LOW * 32 || v > (int)HIGH * 32) return no("the land below the roads is damaged");
+      base[i] = (float)(int)v / 32.f;
+    }
+    if (!h.done() || !covers(in.part(), under, y.size(), 64, 15)) return no("the land below the roads is damaged");
+    if (!heights(in.part(), d.dy, d.bw, d.bh) || !covers(in.part(), d.over, (size_t)d.bw * d.bh, 256, 255) || !in.done())
+      return no("the decks below the roads are damaged");
+    rimDeck(d.dy, d.over, d.bw, d.bh);
+    return true;
+  }
+  static void u32(std::vector<uint8_t> &to, uint32_t v) {
+    for (int s = 0; s < 32; s += 8) to.push_back((uint8_t)(v >> s));
+  }
+  static void var(std::vector<uint8_t> &to, uint32_t v) {
+    for (; v > 127; v >>= 7) to.push_back((uint8_t)(v | 128));
+    to.push_back((uint8_t)v);
+  }
+  static void signedVar(std::vector<uint8_t> &to, int c) { var(to, c < 0 ? (uint32_t)-c * 2 - 1 : (uint32_t)c * 2); }
+  static void part(std::vector<uint8_t> &to, const std::vector<uint8_t> &v) {
+    u32(to, (uint32_t)v.size());
+    to.insert(to.end(), v.begin(), v.end());
+  }
+  static std::vector<uint8_t> packed(const std::vector<float> &h, int nx, int nz, const std::vector<uint8_t> *only) {  // what heights reads
+    std::vector<int> v((size_t)nx * nz);
+    for (size_t i = 0; i < v.size(); i++) v[i] = only && !(*only)[i] ? 0 : (int)lroundf(h[i] * 32);
+    std::vector<uint8_t> z;
+    for (int j = 0; j < nz; j++)
+      for (int i = 0; i < nx; i++) {
+        const int l = i ? v[j * nx + i - 1] : 0, u = j ? v[(j - 1) * nx + i] : 0, d = i && j ? v[(j - 1) * nx + i - 1] : 0;
+        signedVar(z, v[j * nx + i] - l - u + d);
+      }
+    return z;
+  }
+  // The same bytes that unpackBase and unpack read.
+  std::vector<uint8_t> packBase() const {
+    std::vector<uint8_t> o, head, h;
+    const Decks &d = deckBase;
+    for (int v : {d.bx, d.bz, d.bw, d.bh}) u32(head, (uint32_t)v);
+    for (size_t i = 0; i < y.size(); i++) signedVar(h, (int)lroundf(base[i] * 32) - (int)lroundf(y[i] * 32));
+    for (const auto &v : {head, h, under, packed(d.dy, d.bw, d.bh, &d.over), d.over}) part(o, v);
+    return o;
+  }
   std::vector<uint8_t> pack() const {
     std::vector<uint8_t> o;
-    auto u32 = [](std::vector<uint8_t> &to, uint32_t v) {
-      for (int s = 0; s < 32; s += 8) to.push_back((uint8_t)(v >> s));
-    };
-    auto var = [](std::vector<uint8_t> &to, uint32_t v) {
-      for (; v > 127; v >>= 7) to.push_back((uint8_t)(v | 128));
-      to.push_back((uint8_t)v);
-    };
-    auto part = [&](const std::vector<uint8_t> &v) {
-      u32(o, (uint32_t)v.size());
-      o.insert(o.end(), v.begin(), v.end());
-    };
     std::vector<uint8_t> head;
     for (int v : {GX, GZ, H2, bx, bz, bw, bh, (int)tree.size(), (int)box.size()}) u32(head, (uint32_t)v);
-    part(head);
-    auto heights = [&](const std::vector<float> &h, int nx, int nz, const std::vector<uint8_t> *only) {
-      std::vector<int> v((size_t)nx * nz);
-      for (size_t i = 0; i < v.size(); i++) v[i] = only && !(*only)[i] ? 0 : (int)lroundf(h[i] * 32);
-      std::vector<uint8_t> z;
-      for (int j = 0; j < nz; j++)
-        for (int i = 0; i < nx; i++) {
-          const int l = i ? v[j * nx + i - 1] : 0, u = j ? v[(j - 1) * nx + i] : 0, d = i && j ? v[(j - 1) * nx + i - 1] : 0, c = v[j * nx + i] - l - u + d;
-          var(z, c < 0 ? (uint32_t)-c * 2 - 1 : (uint32_t)c * 2);
-        }
-      part(z);
-    };
-    heights(y, GX, GZ, nullptr);
-    part(flag);
-    heights(dy, bw, bh, &over);
-    part(over);
+    part(o, head);
+    part(o, packed(y, GX, GZ, nullptr));
+    part(o, flag);
+    part(o, packed(dy, bw, bh, &over));
+    part(o, over);
     for (const Columns *c : {&stand, &thin}) {
       std::vector<uint8_t> n, gap, l, m;
       for (size_t i = 0; i + 1 < c->first.size(); i++) {
@@ -338,7 +371,7 @@ struct CellMap {
           h = r.b;
         }
       }
-      for (const auto *v : {&n, &gap, &l, &m}) part(*v);
+      for (const auto *v : {&n, &gap, &l, &m}) part(o, *v);
     }
     std::vector<uint8_t> t, b;
     auto field = [](std::vector<uint8_t> &to, float v) {
@@ -359,8 +392,8 @@ struct CellMap {
                  : f == 6 ? q.h * 10
                  : f == 7 ? q.style
                           : q.row);
-    part(t);
-    part(b);
+    part(o, t);
+    part(o, b);
     return o;
   }
 };

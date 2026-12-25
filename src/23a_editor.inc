@@ -553,6 +553,10 @@ struct Editor {
 
     for (int i = 0; i < SHELVES; i++)
       if (hit_((Key)(K_1 + i))) {
+        if (shelf(i).empty()) {  // on a map that somebody has made
+          tell("This map has no jobs of its own. 5 makes new ones.");
+          continue;
+        }
         group = i;
         take();
       }

@@ -51,7 +51,7 @@ struct Missions : JobTools {
   bool running(int m) const {  // or about to. Its cars and people stand in fixed places, so it cannot be done twice at a time
     if (soonBy(m)) return true;
     if (doing(m)) return true;
-    for (int n = 0; n < DEF_N && !melbourne(); n++)  // the same person stands there for both
+    for (int n = 0; n < DEF_N && cityDef().jobs; n++)  // the same person stands there for both
       if (samePlace(m, n) && (doing(n) || soonBy(n))) return true;
     if (const MadeJob *a = isMade(m) ? madeJob(m) : nullptr)
       for (const auto &b : mades)
@@ -217,7 +217,7 @@ struct Missions : JobTools {
   bool offered(int m) const { return terms[m].closed ? false : several() ? m < DEF_N - 1 || open(m) : open(m) && !(done >> m & 1); }
   bool quarter(int m) const {
     if (isMade(m)) return madeJob(m) && (!madeOpen(*madeJob(m)) || madeDone(m));
-    return !melbourne() && m < DEF_N && (!open(m) || done >> m & 1);
+    return cityDef().jobs && m < DEF_N && (!open(m) || done >> m & 1);
   }  // of the pay
   bool racesOpen() const { return several() || done & 2; }
   int rival(int m) const;

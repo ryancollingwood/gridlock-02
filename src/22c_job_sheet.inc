@@ -7,7 +7,7 @@
 // ---- marks ----
 struct JobMarks {
   static int first() { return melbourne() ? JobKeys::MEL : 0; }
-  static int count() { return melbourne() ? (int)QUEST_N : DEF_N; }
+  static int count() { return cityWork(); }
   static const char *job(int m) { return m >= JobKeys::MEL ? QUESTS[m - JobKeys::MEL].name : DEF[m].name; }
   // The edit of the level that changes this already, or nullptr.
   static const Edit *edit(EditKind kind, int what) {
@@ -55,7 +55,7 @@ struct JobMarks {
     if (melbourne()) {
       for (const Edit &e : gLevel.list)
         if (e.kind == ED_PLACE) f(e);
-    } else
+    } else if (cityDef().jobs)
       for (int p = 0; p < JP_N; p++)
         if (JobKeys::place(p)) show(ED_PLACE, p, jobAt(p) - vec3{0, .5f, 0}, 0);
   }

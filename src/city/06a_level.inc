@@ -92,7 +92,8 @@ struct Level {
   bool on = false;
   uint64_t id = 0;  // drawn once: finds are saved under it
   std::string name;
-  int city = 0, next = OWN;  // next: the next free number. One is never used again
+  int city = NEW_YORK, next = OWN;  // city: a City. next: the next free number. One is never used again
+  uint64_t map = 0;                 // for OWN_MAP: the id of the map that it lies on
   std::vector<Edit> list;
   std::vector<std::string> other;  // lines of a kind this version does not know, kept as they are
   int version = 0;                 // changes with every edit
@@ -204,6 +205,12 @@ struct Level {
     if (e.what == SG_SAY && e.text.empty()) return "nothing is said";
     return nullptr;
   }
+  // The jobs that its city has, and whether that has what e changes. A map that somebody has made has no jobs, pickups or tapes of its own.
+  int cityJobs() const { return city == NEW_YORK ? JobKeys::NY_N : city == MELBOURNE ? JobKeys::MEL_N : 0; }
+  const char *foreign(const Edit &e) const {
+    if (city == OWN_MAP) return e.ofCity() || e.kind == ED_HIDE_PICK || e.kind == ED_HIDE_TAPE ? "only New York and Melbourne have that" : nullptr;
+    return e.ofCity() && JobKeys::melbourne(e.what, e.kind == ED_PLACE) != (city == MELBOURNE) ? "that job is in the other city" : nullptr;
+  }
   // Whether e belongs to something that is there and has room for it, besides itself.
   const char *belongs(const Edit &e) const {
     if (e.kind == ED_CALL && e.what >= OWN) {
@@ -239,11 +246,11 @@ struct Level {
   }
   // Whether e fits in beside the others, one of which it may replace.
   const char *room(const Edit &e) const {
-    if (e.ofCity() && JobKeys::melbourne(e.what, e.kind == ED_PLACE) != (city != 0)) return "that job is in the other city";
+    if (const char *no = foreign(e)) return no;
     if (const char *no = belongs(e)) return no;
     if (const Edit *old = find(e.id); old && (old->kind != e.kind || (e.made() && old->of != e.of) || (e.kind == ED_STAGE && old->what != e.what)))
       return "it is something else";
-    if (e.kind == ED_MADE && e.needs >> (city ? JobKeys::MEL_N : JobKeys::NY_N)) return "it needs a job that does not exist";
+    if (e.kind == ED_MADE && e.needs >> cityJobs()) return "it needs a job that does not exist";
     int all = 0, near = 0, same = 0;
     for (const Edit &q : list) {
       if (q.id == e.id) continue;
@@ -274,7 +281,7 @@ struct Level {
   }
 
   // ---- the file ----
-  static const char *cityKey(int c) { return c ? "melbourne" : "newyork"; }
+  std::string cityKey() const { return city == OWN_MAP ? fmt("%016llx", (unsigned long long)map) : city == MELBOURNE ? "melbourne" : "newyork"; }
   static std::string line(const Edit &e) {
     const std::string at = fmt(" %.3f %.3f %.3f", e.p.x, e.p.y, e.p.z);
     switch (e.kind) {
@@ -335,7 +342,7 @@ struct Level {
     return "";
   }
   std::string text() const {
-    std::string o = fmt("gridlock-level 1\nid %016llx\n", (unsigned long long)id) + "name " + name + "\ncity " + cityKey(city) + fmt("\nnext %d\n", next);
+    std::string o = fmt("gridlock-level 1\nid %016llx\n", (unsigned long long)id) + "name " + name + "\ncity " + cityKey() + fmt("\nnext %d\n", next);
     for (const Edit &e : list) o += line(e) + "\n";
     for (const std::string &l : other) o += l + "\n";
     return o + "end\n";
@@ -620,8 +627,9 @@ struct Level {
         named = !l.name.empty();
       } else if (k == "city") {
         const std::string c = w.word();
-        if (c != cityKey(0) && c != cityKey(1)) return bad("there is no such city");
-        l.city = c == cityKey(1);
+        l.city = c == "newyork" ? NEW_YORK : c == "melbourne" ? MELBOURNE : OWN_MAP;
+        l.map = l.city == OWN_MAP && c.size() == 16 && c.find_first_not_of("0123456789abcdef") == std::string::npos ? strtoull(c.c_str(), nullptr, 16) : 0;
+        if (l.city == OWN_MAP && !l.map) return bad("there is no such city");
         placed = true;
       } else if (k == "next") {
         l.next = w.whole();
@@ -645,17 +653,16 @@ struct Level {
     if (!end) return why = "its end is missing", false;
     if (!l.id || !named || !placed || !numbered) return why = "its id, name, city or next number is missing", false;
     std::vector<std::pair<int, int>> changed;
-    for (const Edit &e : l.list)
-      if (e.jobs()) {
-        if (e.ofCity() && JobKeys::melbourne(e.what, e.kind == ED_PLACE) != (l.city != 0)) return why = fmt("%d changes a job of the other city", e.id), false;
-        changed.push_back({e.kind, e.what});
-      }
+    for (const Edit &e : l.list) {
+      if (const char *no = l.foreign(e)) return why = fmt("%d: %s", e.id, no), false;
+      if (e.jobs()) changed.push_back({e.kind, e.what});
+    }
     int jobs = 0;
     std::unordered_map<int, int> parts;
     for (const Edit &e : l.list) {
       const char *no = nullptr;
       if (e.kind == ED_MADE) {
-        if (e.needs >> (l.city ? JobKeys::MEL_N : JobKeys::NY_N)) no = "it needs a job that does not exist";
+        if (e.needs >> l.cityJobs()) no = "it needs a job that does not exist";
         if (++jobs > JOBS_MOST) no = "there are too many new jobs";
       }
       const Edit *j = e.kind == ED_STAGE || e.kind == ED_STOP ? l.find(e.of) : e.kind == ED_CALL && e.what >= OWN ? l.find(e.what) : &e;

@@ -490,6 +490,21 @@ The page for choosing and creating maps, the packing, and `pack.py` writing map 
 
 **Done when** `play`, `drive`, `chase` and `party` of the harness run on an empty map for a minute each, a copy of Melbourne plays like Melbourne, and Mini-Melbourne converted to a file does too.
 
+**Built.** `MapFiles`, and starting with a level on a map, are in `src/22b_levels.inc`, the rows of the page LEVELS in `src/23_front.inc`, and the converter in `tools/minecraft/mapfile.py`. The scene is `harness own`; the last word `fresh` plays any other scene on a new map. `play`, `drive`, `chase` and `party` run on one for a minute each, and so do a taxi and a police shift. A copy of Melbourne has the same people and traffic around the driver in `drive 7 60` as Melbourne.
+
+- A level says `city <16 hex digits>` for its map. What a level cannot do there: change jobs, pickups and tapes of the two cities, because there are none.
+- When the map is missing or damaged, the game begins in the normal city and says why.
+- A map begins with the name of the level that is begun with it. Nothing changes the name of a map later, or deletes a map.
+- A copy is made from the file, so it has only what was saved.
+- A map that says nothing about flights gets two for the title, around home.
+- A fare on a small map goes to one of its farther streets: nothing there is as far away as fares go in the cities.
+
+Open:
+
+- **Mini-Melbourne has not been converted to a file.** Its world is not in the repository. A small generated world went through all rules and was played. Signals follow the rule of the editor there, tram lines, districts and marks are missing, and materials have to be those of `blocks.toml`.
+- With eight players on a fresh map (`hunted 5 30 8 fresh`) the police do not get to everybody: cars appear only where nobody looks, and there is hardly such a place. It has to be looked at before step 16.
+- The program itself was not started with a window for this, only its parts in the harness.
+
 ### 13. Shaping land
 
 **Done when** 1000 random strokes of the brush, while a player drives across them, leave no gap between tiles, nobody under the ground, and no complaint from `tsan`; and undo gives back the same cells.

@@ -201,16 +201,17 @@ struct Saves {
   std::atomic<bool> busy{false};
   std::atomic<int> result{0};
   int writes = 0;
+  static inline City base = NEW_YORK;  // the city of the program that he is in, or where a map that somebody has made leads back to
   ~Saves() {
     if (pen.joinable()) pen.join();
   }  // result: 1 written, 2 not
 
   // Every city has a game of its own, and so has every level: what somebody finds or earns in one stays there.
-  static std::string file() { return gLevel.on ? fmt("levels/%016llx.save.txt", (unsigned long long)gLevel.id) : normal(); }
+  static std::string file() { return gLevel.on ? fmt("levels/%016llx.save.txt", (unsigned long long)gLevel.id) : cityDef().save + std::string(".txt"); }
   static std::string damaged() {
     return gLevel.on ? fmt("levels/%016llx.save.bad.txt", (unsigned long long)gLevel.id) : cityDef().save + std::string(".bad.txt");
   }
-  static std::string normal() { return cityDef().save + std::string(".txt"); }
+  static std::string normal() { return (gCity == OWN_MAP ? CITIES[base] : cityDef()).save + std::string(".txt"); }  // the game without a level
   static std::string folder() { return disk::games(); }
   static std::string text(SaveData d) {
     SaveOut o;
@@ -398,6 +399,7 @@ struct Saves {
         fclose(f);
       }
     if (s.compare(0, 9, "melbourne") == 0) gCity = MELBOURNE;
+    base = gCity;
   }
 
   // ---- what the player sees of it ----

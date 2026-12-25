@@ -8,11 +8,15 @@
 //        id <16 hex digits>
 //        name MY TOWN
 //        ...
+//        base <bytes unpacked> <bytes packed>    only if somebody has drawn roads
 //        cells <bytes unpacked> <bytes packed>
-//        <raw deflate; what is in it: CellMap::unpack>
+//        <raw deflate of the cells; what is in it: CellMap::unpack>
+//        <the same for base: CellMap::unpackBase>
 //
 //      The lines in between are in MapFile::text, in the order in which they are
 //      written. A name always comes last and goes on to the end of its line.
+//      Roads, houses and trails that were made in the editor are called
+//      drawn-road, drawn-house and drawn-trail: they follow the ground.
 // ============================================================================
 #define GRIDLOCK_MAPS 1  // for a harness that has to fit older versions as well
 
@@ -43,6 +47,7 @@ struct MapFile {
     word(id), end();
     word("name"), end(m.name);
     if (!q.slogan.empty()) word("slogan"), end(q.slogan);
+    if (m.made) word("made"), end();
     word("drive"), end(q.left ? "left" : "right");
     word("look"), end(LOOKS[q.look]);
     word("cabs"), put({q.cabs}), end();
@@ -61,7 +66,7 @@ struct MapFile {
     for (const Zone &z : q.zone) word("zone"), whole({z.kind, z.where}), area(z.in), end();
     for (const Trades &t : q.trades) word("trades"), area(t.in), end(std::string(t.wide) + " " + t.narrow);
     for (const Trail &t : q.trail) {
-      word("trail"), whole({t.square}), put({t.h}), whole({(int)t.p.size()});
+      word(t.made ? "drawn-trail" : "trail"), whole({t.square}), put({t.h}), whole({(int)t.p.size()});
       for (vec2 p : t.p) put({p.x, p.y});
       end();
     }
@@ -75,7 +80,7 @@ struct MapFile {
     word("next"), whole({m.next}), end();
     for (const MapNode &n : m.node) word("node"), whole({n.id}), put({n.x, n.y, n.z}), whole({n.lights}), end();
     for (const MapRoad &r : m.road) {
-      word("road"), whole({r.id, r.a, r.b, r.kind, r.tram}), put({r.hw}), whole({(int)r.p.size()});
+      word(r.made ? "drawn-road" : "road"), whole({r.id, r.a, r.b, r.kind, r.tram}), put({r.hw}), whole({(int)r.p.size()});
       for (vec3 p : r.p) put({p.x, p.y, p.z});
       end(r.name);
     }
@@ -85,7 +90,7 @@ struct MapFile {
       word("tram"), end(s);
     }
     for (const MapHouse &h : m.house) {
-      word("house"), whole({h.id}), put({h.y, h.h}), whole({h.glass, h.tint, (int)h.wall, h.b, (int)h.corner.size()});
+      word(h.made ? "drawn-house" : "house"), whole({h.id}), put({h.y, h.h}), whole({h.glass, h.tint, (int)h.wall, h.b, (int)h.corner.size()});
       for (const MapCorner &c : h.corner) put({c.x, c.z}), whole({c.face});
       end();
     }
@@ -99,43 +104,82 @@ struct MapFile {
   }
   static std::string write(const CellMap &m) {
     const std::vector<uint8_t> raw = m.pack(), zip = Deflate(raw.data(), raw.size()).out;
-    std::string o = text(m) + "cells " + std::to_string(raw.size()) + " " + std::to_string(zip.size()) + "\n";
+    std::string o = text(m);
+    std::vector<uint8_t> base;
+    if (!m.base.empty()) {
+      const std::vector<uint8_t> b = m.packBase();
+      base = Deflate(b.data(), b.size()).out;
+      o += "base " + std::to_string(b.size()) + " " + std::to_string(base.size()) + "\n";
+    }
+    o += "cells " + std::to_string(raw.size()) + " " + std::to_string(zip.size()) + "\n";
     o.append((const char *)zip.data(), zip.size());
+    o.append((const char *)base.data(), base.size());
     return sealed(o);
   }
 
   // ---- reading ----
-  // Puts the map of a file into to. When it fails, why says what is wrong, and to is as it was.
-  static bool read(const std::string &s, CellMap &to, std::string &why) {
-    auto no = [&](const std::string &t) { return why = t, false; };
-    size_t at = s.find('\n');
+  // Whether the file is whole, by its first line only; at: where that ends.
+  static bool intact(const std::string &s, size_t &at, std::string &why) {
+    auto no = [&](const char *t) { return why = t, false; };
+    at = s.find('\n');
     if (s.size() > (size_t)SIZE) return no("the file is too large");
     if (s.compare(0, 13, "gridlock-map ") || at == std::string::npos || at > 64) return no("this is not a map");
     if (atoi(s.c_str() + 13) != VERSION) return no("another version of the game has made this map");
     char sum[16];
     snprintf(sum, sizeof sum, " %08x", (unsigned)crc32((const uint8_t *)s.data() + at + 1, s.size() - at - 1));
     if (s.compare(0, at, "gridlock-map " + std::to_string(VERSION) + sum)) return no("the file is damaged");
+    return true;
+  }
+  // For a list of maps: only what it is called, which is far quicker than reading all of it.
+  static bool head(const std::string &s, uint64_t &id, std::string &name, std::string &why) {
+    size_t at;
+    if (!intact(s, at, why)) return false;
     CellMap m;
     Reader r(m);
-    size_t raw = 0, zip = 0;
+    for (int i = 0; i < 2; i++) {
+      const size_t from = ++at;
+      at = std::min(s.size(), s.find('\n', from));
+      Words w(s.substr(from, std::min<size_t>(at - from, 100)));
+      const std::string verb = w.word();
+      if (verb != (i ? "name" : "id") || r.line(verb, w)) return why = "its name is damaged", false;
+    }
+    return id = m.id, name = m.name, true;
+  }
+  // Puts the map of a file into to. When it fails, why says what is wrong, and to is as it was.
+  static bool read(const std::string &s, CellMap &to, std::string &why) {
+    auto no = [&](const std::string &t) { return why = t, false; };
+    size_t at;
+    if (!intact(s, at, why)) return false;
+    CellMap m;
+    Reader r(m);
+    size_t raw = 0, zip = 0, raw2 = 0, zip2 = 0;
     for (int line = 2; !zip; line++) {
       const size_t from = ++at;
       at = s.find('\n', from);
       if (at == std::string::npos) return no("the end of the file is missing");
       Words w(s.substr(from, at - from));
       const std::string verb = w.word();
-      if (verb == "cells") {
+      if (verb == "base" && !zip2) {
+        raw2 = (size_t)w.whole(1, RAW);
+        zip2 = (size_t)w.whole(1, SIZE);
+        if (!w.done()) return no("line " + std::to_string(line) + ": the size of the land below the roads is damaged");
+      } else if (verb == "cells") {
         raw = (size_t)w.whole(1, RAW);
         zip = (size_t)w.whole(1, SIZE);
         if (!w.done()) return no("line " + std::to_string(line) + ": the size of the land is damaged");
       } else if (const char *what = r.line(verb, w))
         return no("line " + std::to_string(line) + " (" + shown(verb) + "): " + what);
     }
-    if (s.size() - at - 1 != zip) return no("the land is not complete");
+    if (s.size() - at - 1 != zip + zip2) return no("the land is not complete");
     {
       const Inflate i((const uint8_t *)s.data() + at + 1, zip, raw);
       if (!i.ok) return no("the land is damaged");
       if (!m.unpack(i.out, why)) return false;
+    }
+    if (zip2) {
+      const Inflate i((const uint8_t *)s.data() + at + 1 + zip, zip2, raw2);
+      if (!i.ok) return no("the land below the roads is damaged");
+      if (!m.unpackBase(i.out, why)) return false;
     }
     if (const char *what = r.whole()) return no(what);
     to = std::move(m);
@@ -215,7 +259,9 @@ struct MapFile {
     // Returns what is wrong, or nullptr.
     const char *line(const std::string &verb, Words &w) {
       MapPlaces &q = m.place;
+      const bool drawn = verb.compare(0, 6, "drawn-") == 0;
       auto is = [&](const char *s) { return verb == s; };
+      auto is_ = [&](const char *s) { return verb.compare(drawn ? 6 : 0, std::string::npos, s) == 0; };  // or one that was drawn
       if (is("id")) {
         const std::string s = w.word();
         if (s.size() != 16 || s.find_first_not_of("0123456789abcdef") != std::string::npos) return DAMAGED;
@@ -225,6 +271,8 @@ struct MapFile {
         m.name = w.rest(32);
       else if (is("slogan"))
         q.slogan = w.rest(60);
+      else if (is("made"))
+        m.made = true;
       else if (is("drive")) {
         const std::string s = w.word();
         if (s != "left" && s != "right") return DAMAGED;
@@ -280,8 +328,9 @@ struct MapFile {
           if (s->empty() || s->size() > 40 || !std::all_of(s->begin(), s->end(), [](char c) { return c >= 'a' && c <= 'z'; })) return DAMAGED;
         if (const char *e = room(q.trades, PLACES)) return e;
         q.trades.push_back({a, kept(wide), kept(narrow)});
-      } else if (is("trail")) {
+      } else if (is_("trail")) {
         Trail t;
+        t.made = drawn;
         t.square = w.whole(0, 1);
         t.h = w.num(CellMap::LOW, CellMap::HIGH);
         for (int n = w.whole(2, 100); n > 0 && w.ok; n--) {
@@ -335,8 +384,8 @@ struct MapFile {
         if (!m.node.empty() && w.ok && n.id <= m.node.back().id) return "the numbers are not in order";
         if (const char *e = room(m.node, NODES)) return e;
         m.node.push_back(n);
-      } else if (is("road"))
-        return road(w);
+      } else if (is_("road"))
+        return road(w, drawn);
       else if (is("tram")) {
         const std::string l = w.at < w.l.size() ? w.l.substr(w.at) : "";
         w.at = w.l.size() + 1;
@@ -350,8 +399,8 @@ struct MapFile {
         }
         if (const char *e = room(q.tram, 20)) return e;
         q.tram.push_back(std::move(t));
-      } else if (is("house"))
-        return house(w);
+      } else if (is_("house"))
+        return house(w, drawn);
       else if (is("grid")) {
         // no further than the squares that lanes are sorted into, and tiles
         m.X0 = w.whole((int)MAP_X0, (int)MAP_X0 + RoadMap::BX * (int)RoadMap::BIN);
@@ -362,8 +411,9 @@ struct MapFile {
         return "nobody knows what this is";
       return w.done() ? nullptr : DAMAGED;
     }
-    const char *road(Words &w) {
+    const char *road(Words &w, bool made) {
       MapRoad r{};
+      r.made = made;
       r.id = w.whole(0, 999999999);
       r.a = w.whole(0, 999999999);
       r.b = w.whole(0, 999999999);
@@ -388,8 +438,9 @@ struct MapFile {
       m.road.push_back(std::move(r));
       return nullptr;
     }
-    const char *house(Words &w) {
+    const char *house(Words &w, bool made) {
       MapHouse h{};
+      h.made = made;
       h.id = w.whole(0, 999999999);
       h.y = w.num(CellMap::LOW, CellMap::HIGH);
       h.h = w.num(1, 400);
@@ -459,6 +510,12 @@ static MapPlaces placesOf(const CityDef &d) {
   list(o.mark, d.mark), list(o.stand, d.stand), list(o.flight, d.flight);
   return o;
 }
+// Melbourne as a map, whichever city is loaded. Without its quests, pickups and tapes, which are not part of a map.
+static inline CellMap copyOfMelbourne() {
+  CellMap m = melbourneCells();
+  m.place = placesOf(CITIES[MELBOURNE]);
+  return m;
+}
 // The city that is loaded as a map that can be changed or written: only for one that is made of cells. Give it an id and a name before writing it.
 static inline CellMap copyOfMap() {
   CellMap m = cellMap();
@@ -469,7 +526,17 @@ static struct MapInUse {
   std::unique_ptr<CellMap> cells;
   CityDef def;
   std::string caps;
+  Flight flight[2];
 } gMapInUse;
+// What is behind the title when a map does not say it: around the place where the game begins, by day and in the evening.
+static void flightsAround(const CellMap &m, vec3 home, Flight (&f)[2]) {
+  auto at = [&](float x, float z, float up) {
+    x = clampf(home.x + x, (float)m.X0 + 2, (float)(m.X0 + m.GX) - 2), z = clampf(home.z + z, (float)m.Z0 + 2, (float)(m.Z0 + m.GZ) - 2);
+    return vec3{x, std::max(m.land(x, z), home.y) + up, z};
+  };
+  f[0] = {at(-150, 130, 55), at(110, 120, 38), at(-20, 0, 4), at(20, -20, 4), .92f, 17.6f, 13};
+  f[1] = {at(120, -110, 30), at(-60, -120, 46), at(0, 0, 4), at(0, 30, 4), .95f, 19.3f, 13};
+}
 // To be called whenever the places or the name of the map in use have changed: cityDef() has only pointers to them.
 static void mapChanged() {
   MapInUse &u = gMapInUse;
@@ -493,7 +560,12 @@ static void mapChanged() {
   d.chart = q.chart, d.river = q.river, d.garden = q.garden, d.district = q.district.data();
   d.hospital = q.hospital, d.police = q.police, d.paint = q.paint, d.stall = q.stall, d.flat = q.flat;
   d.zone = q.zone, d.trades = q.trades, d.trail = q.trail, d.tram = q.tram, d.mark = q.mark, d.stand = q.stand;
-  if (!q.flight.empty()) d.flight = q.flight;
+  if (!q.flight.empty())
+    d.flight = q.flight;
+  else {
+    flightsAround(m, q.home, u.flight);
+    d.flight = u.flight;
+  }
   u.def = d;
   gMapDef = &u.def;
 }

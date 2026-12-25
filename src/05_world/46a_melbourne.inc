@@ -878,7 +878,7 @@
           if (fabsf(t.x - p.x) < 1.2f && fabsf(t.z - p.z) < 1.2f) return false;
         return true;
       };
-      Rng r((int)id * 131 + 7);
+      Rng r(rd.id * 131 + 7);
       int n = 0;
       for (float s = s0 + 5; s < s1 - 3; s += 13, n++) {
         const float q = r.f(), turn = r.f();

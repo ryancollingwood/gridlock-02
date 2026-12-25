@@ -175,6 +175,14 @@ void Job::taxi(float dt) {
         break;
       }
       if (!l) mark[0] = gMap.node[r.i((int)gMap.node.size())].p;
+      if (!l && gCity == OWN_MAP) {  // a small map has nothing so far away, and he may stand on that very junction: rather one of its farther streets
+        float most = 0;
+        std::vector<vec3> all;
+        for (const Lane &q : gMap.lane)
+          if (!q.link && q.len >= 40) all.push_back(q.p[q.p.size() / 2]), most = std::max(most, len(flat(all.back() - gSeat->hero.p)));
+        all.erase(std::remove_if(all.begin(), all.end(), [&](vec3 p) { return len(flat(p - gSeat->hero.p)) < most * .6f; }), all.end());
+        if (!all.empty()) mark[0] = all[(size_t)r.i((int)all.size())];
+      }
       mark[0].y += .5f;
       where = std::string(gMap.nameAt(mark[0])) + ", " + districtName(districtAt(mark[0]));
       const float d = len(flat(mark[0] - gSeat->hero.p));
@@ -458,7 +466,7 @@ void Job::tricks(float dt) {
 
 // Lorraine takes any car that is on her list, whenever it rolls into the yellow bay.
 void Missions::yard() {
-  if (melbourne() || len2(flat(gSeat->hero.p - NJ_YARD)) > 100 * 100) return;
+  if (!cityDef().jobs || len2(flat(gSeat->hero.p - NJ_YARD)) > 100 * 100) return;
   if (!(done >> 2 & 1)) return;
   if (wanted.empty())
     for (int i = 0; i < LIST_N; i++) wanted.push_back(LIST[i].kind);
