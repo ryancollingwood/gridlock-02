@@ -1,27 +1,4 @@
 // ---- what a level has put in the way -----------------------------------------
-// Do two boxes on the map touch? Middle, heading, half length and width of each.
-static bool boxesMeet(vec3 p, vec3 f, float hx, float hz, vec3 q, vec3 g, float kx, float kz) {
-  const vec3 d = q - p;
-  const float c = fabsf(dot(f, g)), s = fabsf(f.x * g.z - f.z * g.x);
-  return fabsf(dot(d, f)) < hx + kx * c + kz * s && fabsf(-d.x * f.z + d.z * f.x) < hz + kx * s + kz * c && fabsf(dot(d, g)) < kx + hx * c + hz * s &&
-         fabsf(-d.x * g.z + d.z * g.x) < kz + hx * s + hz * c;
-}
-// The nearest point to p on a way of straight pieces, looked for within R; s: how far along it that is.
-static bool nearWay(const std::vector<vec3> &way, vec3 p, float R, vec3 &at, float *s = nullptr) {
-  bool found = false;
-  float L = 0;
-  for (size_t i = 1; i < way.size(); i++) {
-    const vec3 a = way[i - 1], e = flat(way[i] - a);
-    const float k = dot(e, e) > 0 ? sat(dot(flat(p - a), e) / dot(e, e)) : 0;
-    const vec3 q = lerp(a, way[i], k);
-    if (const float d = len(flat(p - q)); d < R) {
-      R = d, at = q, found = true;
-      if (s) *s = L + len(q - a);
-    }
-    L += len(way[i] - a);
-  }
-  return found;
-}
 // Lists what is close enough to a lane or a track to matter, after every change of the level. What a bus fits under and what a wheel rolls over is left out.
 inline void Traffic::placed() {
   if (fixedAt != gLevel.version) {

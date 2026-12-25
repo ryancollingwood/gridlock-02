@@ -15,6 +15,7 @@ struct Tile {
   // built aside as `next` and exchanged for this one.
   std::vector<Edit> plan, made;
   int want = 0, got = 0, farGot = 0;
+  std::vector<int> hid;  // those of made that have found what they are to hide
   std::unique_ptr<Tile> next;
   std::vector<Emitter> emit;
   vec4 fountain{0, 0, 0, 0};

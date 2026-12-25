@@ -12,6 +12,7 @@ struct Kit : CityPlan {
   std::vector<Emitter> emit;
   std::vector<Light> lights;
   std::vector<Prop> props;
+  std::vector<int> hid;  // edits of the level that have taken a prop away here
   vec3 fountain{-17, 0, 18.5f};
   float fountainR = 3.7f, fountainY = .42f;
 

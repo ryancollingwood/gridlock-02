@@ -205,7 +205,9 @@ struct Saves {
 
   // Every city has a game of its own, and so has every level: what somebody finds or earns in one stays there.
   static std::string file() { return gLevel.on ? fmt("levels/%016llx.save.txt", (unsigned long long)gLevel.id) : normal(); }
-  static std::string damaged() { return gLevel.on ? fmt("levels/%016llx.save.bad.txt", (unsigned long long)gLevel.id) : melbourne() ? "melbourne.bad.txt" : "save.bad.txt"; }
+  static std::string damaged() {
+    return gLevel.on ? fmt("levels/%016llx.save.bad.txt", (unsigned long long)gLevel.id) : melbourne() ? "melbourne.bad.txt" : "save.bad.txt";
+  }
   static std::string normal() { return melbourne() ? "melbourne.txt" : "save.txt"; }
   static std::string folder() { return disk::games(); }
   static std::string text(SaveData d) {

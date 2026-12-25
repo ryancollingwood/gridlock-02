@@ -202,6 +202,7 @@ static void testBuild(int seed) {
             if (const Prop &c = W.props[t->prop0 + r.i(t->nprop)]; *PROP_KEY[c.kind] && !c.broken) q = &c;
         if (q) e.kind = ED_HIDE, e.what = q->kind, e.p = q->p, hidden++;
       }
+      while (e.solid() && worries(e) & WO_TRACK) e.p.x += 5, e.p.z += 3;  // not on tram tracks: that is forbidden
       const int id = workshop.set(e);
       check(id, std::string("it can be placed: ") + (workshop.why ? workshop.why : ""));
       if (id) mine.push_back(id);
@@ -456,4 +457,251 @@ static void testPlaced(int seed, float seconds, bool empty) {
   check(!hits, fmt("no car or tram drives into anything (%d ticks, %d at once)", hits, worst));
   snd.stop();
   W.shut();
+}
+// ---- the editor, with the keys of a player --------------------------------------
+struct EditTest {
+  GLuint fb = 0;
+  std::string shots;  // a folder for pictures, for somebody who wants to see it: LOOK=folder
+  View v;
+  std::string dir;
+  void frames(int n) {
+    for (int i = 0; i < n; i++) {
+      v = game.advance(1 / 60.f);
+      if (i % 20 == 0) game.draw(v, 1 / 60.f, fb, PW, PH, 1);
+    }
+  }
+  void tap(Key k) {
+    gSeat->in.hit[k] = gSeat->in.down[k] = true;
+    frames(1);
+    gSeat->in.down[k] = false;
+    frames(1);
+  }
+  void hold(Key k, int n) {
+    gSeat->in.hit[k] = gSeat->in.down[k] = true;
+    frames(n);
+    gSeat->in.down[k] = false;
+  }
+  void swap() {
+    game.swap = true;
+    frames(2);
+  }
+  // Puts the eye where it sees p from the side, and the cross on it.
+  void aim(vec3 p, vec3 from = {-7, 5, 0}) {
+    editor.eye = p + from;
+    const vec3 d = norm(p - editor.eye);
+    editor.yaw = atan2f(d.z, d.x);
+    editor.pitch = -asinf(d.y);
+    frames(2);
+  }
+  void look(const char *name) {
+    if (shots.empty()) return;
+    frames(30);
+    std::vector<uint8_t> px((size_t)PW * PH * 4), row(PW * 3);
+    game.draw(v, 1 / 60.f, fb, PW, PH, 1);
+    glBindFramebuffer(GL_FRAMEBUFFER, fb);
+    glReadPixels(0, 0, PW, PH, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+    FILE *f = fopen((shots + "/" + name + ".ppm").c_str(), "wb");
+    if (!f) return check(false, "the picture can be written");
+    fprintf(f, "P6 %d %d 255\n", PW, PH);
+    for (int y = PH; y-- > 0;) {
+      for (int x = 0; x < PW; x++)
+        for (int c = 0; c < 3; c++) row[(size_t)(x * 3 + c)] = px[(size_t)((y * PW + x) * 4 + c)];
+      fwrite(row.data(), 1, row.size(), f);
+    }
+    fclose(f);
+  }
+};
+static std::string testFolder() {
+#ifdef _WIN32
+  std::string d = std::string(getenv("TEMP")) + "/gridlock-test-" + std::to_string(disk::self());
+  for (char &c : d)
+    if (c == '\\') c = '/';
+  disk::folder(d);
+  return d;
+#else
+  char t[] = "/tmp/gridlock-test-XXXXXX";
+  return mkdtemp(t) ? t : "";
+#endif
+}
+static void testEditor(int seed) {
+  EditTest T;
+  if (const char *l = getenv("LOOK")) T.shots = l;
+  T.dir = testFolder();
+  check(!T.dir.empty(), "a temporary folder can be made");
+  // The level is a file, as when somebody opens it.
+  Level first;
+  first.id = 0x51ed, first.name = "TEST SPOT", first.city = melbourne();
+  check(LevelFiles::folder().empty() && LevelFiles::create("no", 0).empty(), "a test cannot write into the folder of a player");
+  const std::string path = T.dir + "/levels/spot.txt";
+  std::string why;
+  check(LevelFiles::write(path, first.text()) && levelFiles.open(path, why), "the level can be opened: " + why);
+  if (!openGL(T.fb)) return check(false, "there is a picture");
+  srand((unsigned)seed);
+  R.budget = 1e9f;
+  saves.open(T.dir);
+  game.init();
+  front.leave();
+  game.mode = Game::PLAY;
+  gSeat->in = Input();
+  T.frames(30);
+  check(!Editor::no(), "he may build here");
+  const long cash = gSeat->hero.cash;
+
+  T.swap();
+  check(game.mode == Game::EDIT && editor.used, "Y begins to build");
+  const vec3 body = gSeat->hero.p;
+  vec3 spot = homePoint() + vec3{4, 0, 3};
+  spot.y = W.ground(spot.x, spot.z, spot.y + 1).y;
+  T.aim(spot);
+  check(editor.hit && len(editor.at - spot) < .4f, fmt("the cross points to the ground (%.2f away)", len(editor.at - spot)));
+  T.look("1-empty");
+  T.tap(K_1);
+  check(editor.full && editor.hand.kind == ED_PIECE && editor.hand.what == PC_KICKER, "1 takes a launch ramp");
+  const float w0 = editor.hand.size.x, y0 = editor.hand.yaw;
+  T.tap(K_IMP), T.tap(K_IMP);
+  check(fabsf(editor.hand.size.x - w0 - .2f) < .002f, "O makes it longer");
+  T.hold(K_IMP, 600);
+  check(fabsf(editor.hand.size.x - PIECES[PC_KICKER].hi.x) < .002f, "but not longer than it may be");
+  T.hold(K_TRE, 600);
+  check(fabsf(editor.hand.size.x - PIECES[PC_KICKER].lo.x) < .002f, "or shorter");
+  T.hold(K_IMP, 90);
+  editor.wheel = 1;
+  T.frames(1);
+  check(fabsf(editor.hand.yaw - y0 - PI / 12) < .002f, "the wheel turns it");
+  T.look("2-in-hand");
+  T.tap(K_FIRE);
+  check(gLevel.list.size() == 1 && editor.full && !editor.hand.id, "a click puts it down, and he has another one");
+  T.tap(K_FIRE);
+  check(editor.worry & WO_OTHER, "a second one in the same place is a warning");
+  T.tap(K_T);
+  check(gLevel.list.size() == 1 && !editor.full, "T takes the second one back");
+  T.tap(K_X), T.frames(60);
+  check(gLevel.list.empty(), "X takes the first one away");
+  T.tap(K_T), T.frames(60);
+  check(gLevel.list.size() == 1 && workshop.dirty, "and T brings it back");
+  T.look("3-put-down");
+
+  // It is moved, and is not in its own way.
+  const Edit ramp = gLevel.list[0];
+  T.aim(ramp.p + vec3{0, .1f, 0});
+  check(editor.under.on && editor.under.e.id == ramp.id, "the cross finds it");
+  T.tap(K_FIRE);
+  check(editor.full && editor.hand.id == ramp.id, "a click takes it");
+  T.frames(2);
+  check(fabsf(editor.at.y - ramp.p.y) < .1f, fmt("where it stands counts as ground, not its top (%.2f)", editor.at.y - ramp.p.y));
+  T.aim(ramp.p + vec3{0, 0, 3});
+  T.tap(K_FIRE);
+  check(gLevel.list.size() == 1 && gLevel.list[0].id == ramp.id && len(gLevel.list[0].p - ramp.p) > 2 && !editor.full, "and another puts it elsewhere");
+
+  // Something of the city is hidden, brought back, and moved.
+  Edit city;
+  float near_ = 140;
+  for (auto &t : W.tile)
+    if (t->state == Tile::LIVE && t->kind != TK_EDIT)
+      for (int i = t->prop0; i < t->prop0 + t->nprop; i++)
+        if (const Prop &q = W.props[i]; !q.broken && *PROP_KEY[q.kind] && q.kind != PR_CONE && len(q.p - spot) < near_)
+          near_ = len(q.p - spot), city.what = q.kind, city.p = q.p, city.yaw = q.yaw;
+  check(near_ < 140, "there is street furniture");
+  auto stands = [&](vec3 p) {
+    for (auto &t : W.tile)
+      if (t->state == Tile::LIVE)
+        for (int i = t->prop0; i < t->prop0 + t->nprop; i++)
+          if (W.props[i].kind == city.what && !W.props[i].broken && len(W.props[i].p - p) < .05f) return true;
+    return false;
+  };
+  const vec3 mid = city.p + vec3{0, PROPS[city.what].h * .6f, 0};
+  vec3 from{0, 3, 0};
+  for (int i = 0; i < 16; i++)
+    if (const vec3 o{cosf(i * TAU / 16) * 3, 2, sinf(i * TAU / 16) * 3}; W.clear(mid + o, mid + norm(o) * .8f)) from = o;
+  T.aim(mid, from);
+  check(editor.under.on && editor.under.city && editor.under.e.what == city.what, "the cross finds a thing of the city");
+  T.tap(K_X);
+  T.aim(mid, from);
+  W.stream(editor.eye, {0, 0, 0}, true);
+  check(gLevel.list.size() == 2 && !stands(city.p), "X hides it");
+  T.frames(2);
+  check(editor.under.on && editor.under.hidden && !Editor::lost(), "the place where it was can still be found");
+  T.look("4-hidden");
+  T.tap(K_X);
+  W.stream(editor.eye, {0, 0, 0}, true);
+  check(gLevel.list.size() == 1 && stands(city.p), "and X brings it back");
+  T.frames(2);
+  T.tap(K_FIRE);
+  check(editor.full && editor.city, "it can be taken");
+  T.aim(spot + vec3{-3, 0, -2});
+  const vec3 to = editor.hand.p;
+  T.tap(K_FIRE);
+  W.stream(city.p, {0, 0, 0}, true);
+  check(gLevel.list.size() == 3 && !stands(city.p) && stands(Level::neat(to)), "and put somewhere else");
+  T.tap(K_T);
+  W.stream(city.p, {0, 0, 0}, true);
+  check(gLevel.list.size() == 1 && stands(city.p) && !stands(Level::neat(to)), "which is one step to undo");
+  T.tap(K_RESET);
+  Edit none;  // a file from a version of the game that had something there
+  none.kind = ED_HIDE, none.what = PR_BENCH, none.p = Level::neat(spot + vec3{0, 9, 0});
+  workshop.set(none);
+  W.stream(editor.eye, {0, 0, 0}, true);
+  check(Editor::lost() == 1, "what is hidden in vain is counted");
+  T.tap(K_T);
+
+  // Rules.
+  for (int i = 0; i < (int)gMap.lane.size(); i++) {
+    const Lane &l = gMap.lane[(size_t)i];
+    if (l.link || l.len < 60) continue;
+    Edit e;
+    e.what = PC_BLOCK, e.size = {1, 1, 1}, e.p = gMap.at(i, l.len * .5f);
+    check(worries(e) & WO_ROAD, "a box on a lane is on the road");
+    e.size = {1, 1, 16}, e.yaw = atan2f((gMap.at(i, l.len * .5f + 1) - e.p).z, (gMap.at(i, l.len * .5f + 1) - e.p).x);
+    if (l.left < 0 && l.right < 0) check(worries(e) & WO_BLOCKS, "a wall across the only lane blocks the street");
+    if (i > 300) break;
+  }
+  if (melbourne()) {
+    const TramRun &r = tramLines()[0].run[0];
+    Edit e;
+    e.what = PC_BLOCK, e.size = {1, 1, 1}, e.p = r.p[r.p.size() / 2];
+    check(!workshop.set(e) && workshop.why, "nothing is put on tram tracks");
+  }
+
+  // Trying it, and what counts afterwards.
+  check(len(gSeat->hero.p - body) < .3f, "his body has stood still");
+  T.aim(spot + vec3{2, 0, 6});
+  T.swap();
+  check(game.mode == Game::PLAY && len(gSeat->hero.p - editor.at) < 4 && gSeat->hero.mode == PM_FOOT, "Y puts him where he was looking");
+  check(!workshop.dirty, "and has saved the level");
+  T.look("5-playing");
+  gSeat->hero.cash += 500;
+  places.my().tape.add(3);
+  T.frames(200);
+  T.swap();
+  game.pause();
+  check(game.mode == Game::PAUSE && game.back == Game::EDIT, "the menu can be opened while he builds");
+  T.look("6-menu");
+  gSeat->in.hit[K_PAUSE] = true;
+  T.frames(2);
+  check(game.mode == Game::EDIT, "and leads back to it");
+  front.levels = LevelFiles::all();
+  check(front.levels.size() == 1 && front.levels[0].name == "TEST SPOT" && front.levels[0].why.empty(), "the menu lists the level");
+  game.pause();
+  front.go(Front::LEVELS);
+  T.look("7-levels");
+  front.opt = 0;
+  front.type(" two", false);
+  gSeat->in.hit[K_PAUSE] = true;
+  T.frames(2);
+  check(gLevel.name == "TEST SPOT TWO" && !workshop.dirty, "it can be given another name");
+  game.pause();
+  saves.quit();
+  SaveData kept;
+  std::string s;
+  check(Saves::read(T.dir + "/" + Saves::file(), s) && Saves::parse(s, kept) && kept.cash == cash && !kept.tapes, "what he earns while he builds does not count");
+  check(!Saves::read(T.dir + "/" + Saves::normal(), s), "and there is no normal game that anything could have got into");
+  const std::string text = gLevel.text();
+  check(levelFiles.open(path, why) && gLevel.text() == text && gLevel.list.size() == 3, "the next day all of it is there: " + why);
+  const std::string f1 = LevelFiles::create("test spot", (int)gCity);
+  check(f1 != path && !f1.empty() && LevelFiles::all().size() == 2, "a new level gets a file of its own");
+  snd.stop();
+  W.shut();
+  for (const std::string &f : {f1, path, T.dir + "/" + Saves::file(), T.dir + "/" + Saves::damaged()}) disk::drop(f);
+  remove((T.dir + "/levels").c_str());
+  remove(T.dir.c_str());
 }

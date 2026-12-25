@@ -127,7 +127,9 @@ static void buildNear(const Tile &t, Kit &k) {
   if (!t.made.empty())
     k.props.erase(std::remove_if(k.props.begin(), k.props.end(),
                                  [&](const Prop &q) {
-                                   return std::any_of(t.made.begin(), t.made.end(), [&](const Edit &e) { return e.what == q.kind && len(e.p - q.p) < World::SAME; });
+                                   for (const Edit &e : t.made)
+                                     if (e.what == q.kind && len(e.p - q.p) < World::SAME) return k.hid.push_back(e.id), true;
+                                   return false;
                                  }),
                   k.props.end());
 }
@@ -207,6 +209,7 @@ inline void World::upload(Tile &t) {
 }
 inline void World::commit(Tile &t) {
   Kit &k = *t.art->kit;
+  t.hid = k.hid;
   if (t.kind == TK_EDIT) {
     t.art->far.free();
     if (!t.art->cf.i.empty()) t.art->far.commit(t.art->cf);

@@ -1465,6 +1465,8 @@ int main(int c, char **v) {
     testBuild(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "placed")
     testPlaced(c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : 300, c > 4 && !strcmp(v[4], "empty"));
+  else if (mode == "editor")
+    testEditor(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "eyes")
     testEyes(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "share")

@@ -57,7 +57,7 @@ struct Tally {  // since the game was started
 };
 
 struct Front {
-  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, NET } page = HOME;
+  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, NET, LEVELS } page = HOME;
   int sel = 0, opt = 0, tab = GU_FOOT;
   float t = 0, pageT = 0;
   bool travel = false;  // to the other city: the program starts again there
@@ -72,6 +72,16 @@ struct Front {
     toHost = host_;
     toNote = say;
     quit = travel = true;
+  }
+  // ---- levels ----
+  std::string toLevel;                         // start again with this one
+  bool toEdit = false;                         // and build there
+  std::string fresh = "NEW LEVEL";             // the name of the next new one
+  std::vector<LevelFiles::Entry> levels;       // as they were when the page was opened
+  void open(const std::string &path, int city, bool edit) {
+    toLevel = path;
+    toEdit = edit;
+    again(city, "", "");
   }
   bool quit = false, title = true, direct = false, asked = false;
   Tally tally;  // asked: QUIT in the middle of a game wants a second press. direct: the map was opened from the game and closes back into it
@@ -204,7 +214,7 @@ struct Front {
   }
 
   // ---- handling. Returns what the game should do ----
-  enum Act { NOTHING, RESUME, JOIN };
+  enum Act { NOTHING, RESUME, JOIN, BUILD };
   struct Spot {
     float x, y, w, h;
     int id;
@@ -213,7 +223,7 @@ struct Front {
   std::vector<std::pair<const char *, int>> items() const {
     const char *const TO = melbourne() ? "FLY TO NEW YORK" : "FLY TO MELBOURNE";
     if (!title)
-      return {{"RESUME", 0},   {"MAP", 1},   {"MULTIPLAYER", 9},
+      return {{"RESUME", 0},   {"MAP", 1},   {"MULTIPLAYER", 9}, {"LEVELS", 11},
               {"CONTROLS", 2}, {"STATS", 3}, {"OPTIONS", 4},
               {gGuest       ? asked ? "SAVE AND LEAVE?" : "LEAVE"
                : !asked     ? "QUIT"
@@ -221,8 +231,8 @@ struct Front {
                             : "SAVE AND QUIT?",
                gGuest ? 10 : 5}};
     if (saves.held.begun())
-      return {{"CONTINUE", 6}, {asked ? "START OVER?" : "NEW GAME", 7}, {"MULTIPLAYER", 9}, {"CONTROLS", 2}, {"OPTIONS", 4}, {TO, 8}, {"QUIT", 5}};
-    return {{"PLAY", 0}, {"MULTIPLAYER", 9}, {"CONTROLS", 2}, {"OPTIONS", 4}, {TO, 8}, {"QUIT", 5}};
+      return {{"CONTINUE", 6}, {asked ? "START OVER?" : "NEW GAME", 7}, {"MULTIPLAYER", 9}, {"LEVELS", 11}, {"CONTROLS", 2}, {"OPTIONS", 4}, {TO, 8}, {"QUIT", 5}};
+    return {{"PLAY", 0}, {"MULTIPLAYER", 9}, {"LEVELS", 11}, {"CONTROLS", 2}, {"OPTIONS", 4}, {TO, 8}, {"QUIT", 5}};
   }
   // The small print under an entry of the column.
   std::string note(int id) const {
@@ -233,6 +243,7 @@ struct Front {
     if (id == 10) return "What you have earned here is yours to keep.";
     if (id == 5 && !title)
       return host.on && playing() > 1 ? "The others have to go home when you quit."
+             : gLevel.on && saves.off ? "What you did while building is not kept. The level is."
              : saves.lost          ? "The save file cannot be written on this Mac."
              : missions.jobOf(*gSeat) ? "The job you are on starts over next time."
                                  : "Next time you start at home, with all you have.";
@@ -259,17 +270,129 @@ struct Front {
     return r;
   }
   bool typing() const {  // letters are letters now, and steer nothing
+    if (page == LEVELS) {
+      const auto r = levelRows();
+      return opt < (int)r.size() && r[(size_t)opt].kind <= L_FRESH;
+    }
     if (page != NET || gOnline || guest.state == Guest::CALLING) return false;
     const auto r = rows();
     return opt < (int)r.size() && (r[(size_t)opt].kind == R_NAME || r[(size_t)opt].kind == R_ADDR);
   }
   void type(const std::string &s, bool erase) {
     if (!typing()) return;
+    if (page == LEVELS) {
+      std::string &to = levelRows()[(size_t)opt].kind == L_NAME ? gLevel.name : fresh;
+      const std::string was = to;
+      if (erase && !to.empty()) to.pop_back();
+      for (char c : s)
+        if (to.size() < 32 && (isalnum((unsigned char)c) || (c && strchr(" '-.,!&", c)))) to += (char)toupper((unsigned char)c);
+      if (&to == &gLevel.name && to != was) workshop.dirty = true;
+      return;
+    }
     const bool who = rows()[(size_t)opt].kind == R_NAME;
     std::string &to = who ? name : address;
     if (erase && !to.empty()) to.pop_back();
     for (char c : s)
       if (who ? c >= 32 && c < 127 && to.size() < 14 : ((c >= '0' && c <= '9') || c == '.' || c == ':') && to.size() < 21) to += c;
+  }
+  // ---- the page for levels ----
+  enum { L_NAME, L_FRESH, L_NEW, L_BUILD, L_LEAVE, L_FILE };
+  std::vector<Row_> levelRows() const {
+    if (gOnline) return {};
+    std::vector<Row_> r;
+    if (gLevel.on) r = {{L_NAME, 0, "The name of this level", gLevel.name}, {L_BUILD, 0, "Build here (Y in the street)", "BUILD"}, {L_LEAVE, 0, "Back to the city as it was", "LEAVE"}};
+    r.push_back({L_FRESH, 0, "The name of a new one", fresh});
+    r.push_back({L_NEW, 0, melbourne() ? "Begin it in Melbourne" : "Begin it in New York", "BEGIN"});
+    for (int i = 0; i < (int)levels.size(); i++) {
+      const LevelFiles::Entry &e = levels[(size_t)i];
+      const bool here = gLevel.on && e.path == levelFiles.path;
+      r.push_back({L_FILE, i, e.name + (e.why.empty() ? fmt(",  %s,  %d things", e.city ? "Melbourne" : "New York", e.size) : ""),
+                   !e.why.empty() ? "DAMAGED" : here ? "YOU ARE HERE" : "PLAY"});
+    }
+    return r;
+  }
+  void levelName() {  // when he has finished typing
+    gLevel.name = Level::plain(gLevel.name);
+    if (gLevel.name.empty()) gLevel.name = "NEW LEVEL";
+    if (gLevel.on && workshop.dirty && !levelFiles.save()) notice = "The level cannot be written to the disk.";
+  }
+  Act levelSteer(int dy, bool ok, bool esc, bool mv, bool ck, int at) {
+    const auto r = levelRows();
+    const int n = (int)r.size();
+    if (esc || (ck && at == 99)) {
+      if (gLevel.on) levelName();
+      go(HOME);
+      tick_(1.3f);
+      return NOTHING;
+    }
+    if (!n) return NOTHING;
+    opt = std::min(opt, n - 1);
+    if (dy) {
+      opt = (opt + dy + n) % n;
+      tick_();
+    }
+    if (at >= 300 && at < 300 + n && (mv || ck)) opt = at - 300;
+    if (ck) ok = at >= 300 && at < 300 + n && r[(size_t)opt].kind > L_FRESH;  // a click into a field is for typing
+    if (!ok) return NOTHING;
+    snd.play(SX_TAPE, .35f, 0, 1.5f);
+    notice.clear();
+    const Row_ &q = r[(size_t)opt];
+    switch (q.kind) {
+      case L_NAME:
+        levelName();
+        break;
+      case L_FRESH:
+        opt++;
+        break;
+      case L_NEW: {
+        const std::string f = LevelFiles::create(fresh, (int)gCity);
+        if (f.empty())
+          notice = "The level cannot be written to the disk.";
+        else
+          open(f, (int)gCity, true);
+      } break;
+      case L_BUILD:
+        levelName();
+        if (title) {
+          open(levelFiles.path, (int)gCity, true);
+          break;
+        }
+        return BUILD;
+      case L_LEAVE:
+        levelName();
+        again((int)gCity, "", "");
+        break;
+      case L_FILE: {
+        const LevelFiles::Entry &e = levels[(size_t)q.i];
+        if (!e.why.empty())
+          notice = "It cannot be opened: " + e.why + ".";
+        else if (!gLevel.on || e.path != levelFiles.path)
+          open(e.path, e.city, false);
+      }
+    }
+    return NOTHING;
+  }
+  static const int L_SHOWN = 8;  // so many rows fit; the others come when he goes there
+  void levelPage(float x, float y, float w) {
+    const auto r = levelRows();
+    ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "CITIES OF YOUR OWN");
+    ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
+    const float vw = 260, vx = x + w - vw - 30;
+    const int n = (int)r.size(), first = std::max(0, std::min(opt - L_SHOWN / 2, n - L_SHOWN));
+    float yy = y + 92;
+    for (int i = first; i < n && i < first + L_SHOWN; i++, yy += 42) {
+      const Row_ &q = r[(size_t)i];
+      const bool on = i == opt, field = q.kind <= L_FRESH;
+      if (on) ink.box(x + 18, yy - 19, w - 36, 38, 8, C(0x34313b));
+      ink.fit(FN_BODY, 20, x + 30, yy, C(Ink::PAPER), q.label, vx - x - 44);
+      ink.box(vx, yy - 14, vw, 28, 6, C(on && !field ? Ink::CAB : field ? 0xf4efe2 : 0x24222a));
+      ink.fit(FN_CAPS, 16, vx + vw * .5f, yy + .5f, C((on || field) ? Ink::NIGHT : Ink::PAPER), q.value + (on && field && fmodf(t, 1) < .55f ? "|" : ""), vw - 16, 0);
+      spots.push_back({x + 18, yy - 21, w - 36, 42, 300 + i});
+    }
+    const std::string say = !notice.empty() ? notice
+                            : gOnline       ? "Levels are for one player for now. Close the city to others first."
+                                            : "Every level has a saved game of its own. The game starts again to load one.";
+    ink.fit(FN_BODY, 17, x + 30, yy + 4, C(notice.empty() ? Ink::PAPER : Ink::CAB), say, w - 60);
   }
   void netFile(bool write) {
     if (saves.dir.empty()) return;
@@ -295,6 +418,10 @@ struct Front {
     notice.clear();
     name = plainName(name);
     netFile(true);
+    if (gLevel.on) {  // he leaves the level behind: his things in the normal game are another matter
+      again((int)gCity, a.text() + fmt(":%d", a.port()), "");
+      return NOTHING;
+    }
     return JOIN;
   }
   Act netSteer(int dy, bool ok, bool esc, bool mv, bool ck, int at) {
@@ -335,6 +462,10 @@ struct Front {
       case R_OPEN:
         name = plainName(name);
         netFile(true);
+        if (gLevel.on) {
+          notice = "A level can only be played alone for now.";
+          break;
+        }
         if (!host.open(name)) {
           notice = "The network cannot be used. Is another GRIDLOCK '02 open on this Mac?";
           break;
@@ -416,6 +547,10 @@ struct Front {
       netFile(false);
       notice.clear();
     }
+    if (p == LEVELS) {
+      notice.clear();
+      levels = LevelFiles::all();
+    }
     page = p;
     pageT = 0;
     opt = 0;
@@ -457,6 +592,7 @@ struct Front {
       if (in.hit[K_OK] || !typing()) return netSteer(dy, ok, in.hit[K_PAUSE], mv, ck, at);
       return netSteer(dy, false, in.hit[K_PAUSE], mv, ck, at);
     }
+    if (page == LEVELS) return levelSteer(dy, in.hit[K_OK] || (!typing() && ok), in.hit[K_PAUSE] || (!typing() && esc), mv, ck, at);
     if (in.hit[K_MUSIC]) option(0, 1);
     if (page == CHART) {
       if (esc || in.hit[K_METHOD] || in.hit[K_HELP]) {
@@ -528,6 +664,10 @@ struct Front {
           case 9:
             go(NET);
             if (!gOnline) opt = 1;
+            break;
+          case 11:
+            go(LEVELS);
+            if (gLevel.on) opt = 1;
             break;
           case 10:
             if (asked) again((int)gCity, "", "");
@@ -630,7 +770,7 @@ struct Front {
         ink.fit(FN_BODY, 17, xx, yy + 38, C(Ink::PAPER, .92f), small, ink.W - x - 20, -1, Hud::ol(2));
         yy += 26;
       }
-      yy += title ? 46 : 50;
+      yy += title ? it.size() > 6 ? 40 : 46 : 50;
     }
   }
   void header(const char *s, float x, float y) {
@@ -657,6 +797,7 @@ struct Front {
     const float bx = 392, bw = std::min(W_ - bx - 44, 900.f), by = title ? 262 : 160,
                 bh = std::min(H - by - 74, page == OPTIONS ? 98 + OPT_N * 48 - 14.f
                                            : page == STATS ? 404.f
+                                           : page == LEVELS ? 92 + std::min(L_SHOWN, (int)levelRows().size()) * 42 + 30.f
                                            : page == NET ? 98 + rows().size() * 48 + 40 + (gOnline ? (playing() + 1) / 2 * 34 + (gGuest ? 34 : 0) : 0) + 4.f
                                                            : 999.f);
     if (title) {
@@ -674,7 +815,7 @@ struct Front {
         logo(66, 104, z * .72f, 9);
       column(74, page == HOME ? 336 : 300, 1);
     } else {
-      header(page == HOME ? "PAUSED" : page == KEYS ? "CONTROLS" : page == STATS ? "STATS" : page == NET ? "MULTIPLAYER" : "OPTIONS", 66, 88);
+      header(page == HOME ? "PAUSED" : page == KEYS ? "CONTROLS" : page == STATS ? "STATS" : page == NET ? "MULTIPLAYER" : page == LEVELS ? "LEVELS" : "OPTIONS", 66, 88);
       column(74, 200, 1);
     }
     if (page == HOME) {
@@ -694,13 +835,14 @@ struct Front {
     if (page == OPTIONS) options(bx, by, bw);
     if (page == STATS) stats(bx, by, bw);
     if (page == NET) net(bx, by, bw);
+    if (page == LEVELS) levelPage(bx, by, bw);
     const float ex = bx + bw - 96;
     ink.text(FN_BODY, 15, ex + 40, by + 24, C(Ink::PAPER, .8f), "Back");
     ink.key(ex, by + 24, "ESC", 11.5f);
     spots.push_back({ex - 8, by + 6, 84, 36, 99});
     if (page == KEYS)
       foot({{"A D", "Other vehicles"}, {"ESC", "Back"}});
-    else if (page == NET)
+    else if (page == NET || page == LEVELS)
       foot({{"^ v", "Choose"}, {"ENTER", "Select"}, {"ESC", "Back"}});
     else if (page == OPTIONS)
       foot({{"W S", "Choose"}, {"A D", "Change"}, {"ESC", "Back"}});

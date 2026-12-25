@@ -7,7 +7,8 @@
 struct LevelFiles {
   std::string path, last;  // where the loaded level is kept, and what is there as far as we know
 
-  static std::string folder() { return Saves::folder() + "/levels"; }
+  // Beside the saved games that are open. Empty if there are none, as in tests: those must never get into the folder of a player.
+  static std::string folder() { return saves.dir.empty() ? "" : saves.dir + "/levels"; }
   static bool read(const std::string &f, std::string &s) {
     bool plain = false;
     long long size = 0;
@@ -43,28 +44,50 @@ struct LevelFiles {
     workshop.dirty = false;
     return true;
   }
-  // A new level for this city, with a file of its own that nothing else has. It is not written yet.
-  void begin(const std::string &name, int city) {
-    gLevel = Level();
-    gLevel.on = true;
-    arc4random_buf(&gLevel.id, sizeof gLevel.id);
-    if (!gLevel.id) gLevel.id = 1;
-    gLevel.name = Level::plain(name);
-    if (gLevel.name.empty()) gLevel.name = "NEW LEVEL";
-    gLevel.city = city;
+  // Every level in the folder, by name.
+  struct Entry {
+    std::string path, name, why;  // why: what is wrong with it, or empty
+    int city = 0, size = 0;
+  };
+  static std::vector<Entry> all() {
+    std::vector<Entry> o;
+    if (folder().empty()) return o;
+    for (const std::string &f : disk::list(folder())) {
+      if (f.size() < 5 || f.compare(f.size() - 4, 4, ".txt") || f.find(".save.") != std::string::npos || f[0] == '.') continue;
+      Entry e;
+      Level l;
+      e.path = folder() + "/" + f;
+      e.name = f;
+      if (std::string s; !read(e.path, s))
+        e.why = "the file cannot be read";
+      else if (Level::parse(s, l, e.why))
+        e.name = l.name, e.city = l.city, e.size = (int)l.list.size();
+      o.push_back(e);
+    }
+    std::sort(o.begin(), o.end(), [](const Entry &a, const Entry &b) { return a.name != b.name ? a.name < b.name : a.path < b.path; });
+    return o;
+  }
+  // Writes an empty level into a file of its own that nothing else has, and answers where that is; empty if it cannot be written.
+  static std::string create(const std::string &name, int city) {
+    if (folder().empty()) return "";
+    Level l;
+    arc4random_buf(&l.id, sizeof l.id);
+    if (!l.id) l.id = 1;
+    l.name = Level::plain(name);
+    if (l.name.empty()) l.name = "NEW LEVEL";
+    l.city = city;
     std::string slug;
-    for (char c : gLevel.name)
+    for (char c : l.name)
       if (isalnum((unsigned char)c))
         slug += (char)tolower((unsigned char)c);
       else if (!slug.empty() && slug.back() != '-')
         slug += '-';
     if (slug.empty()) slug = "level";
-    last.clear();
     bool plain;
     long long size;
     for (int i = 1;; i++) {
-      path = folder() + "/" + slug + (i > 1 ? "-" + std::to_string(i) : "") + ".txt";
-      if (!disk::find(path, plain, size)) break;
+      const std::string f = folder() + "/" + slug + (i > 1 ? "-" + std::to_string(i) : "") + ".txt";
+      if (!disk::find(f, plain, size)) return write(f, l.text()) ? f : "";
     }
   }
 };
