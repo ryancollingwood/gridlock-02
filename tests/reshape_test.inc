@@ -11,7 +11,9 @@ struct ReshapeTest {
     if (told > 10) return;
     auto low = [&](vec3 p, float room, const std::string &who) {
       const float g = floorY(p.x, p.z, p.y);
-      if (p.y < g - room) told++, check(false, fmt("%s: %s is %.2f m under the ground at %.1f %.2f %.1f, %.2f s, step %d", when, who.c_str(), g - p.y, p.x, p.y, p.z, gTime, mapRoom.version));
+      if (p.y < g - room)
+        told++, check(false, fmt("%s: %s is %.2f m under the ground at %.1f %.2f %.1f, %.2f s, step %d", when, who.c_str(), g - p.y, p.x, p.y, p.z, gTime,
+                                 mapRoom.version));
     };
     low(gSeat->hero.p, .4f, fmt("the player (%d)", (int)gSeat->hero.mode));
     for (const auto &n : life.npc)  // on a steep new slope it takes them a moment to climb up from the straight line of their walk
@@ -113,7 +115,8 @@ static void testReshape(int seed) {
   T::sound("afterwards");
   soundWorld("afterwards");
   const Edit *e = gLevel.find(id);
-  check(e && fabsf(e->p.y - floorY(e->p.x, e->p.z, e->p.y) - over) < .02f, fmt("what stood on the land still does: %.2f", e ? e->p.y - floorY(e->p.x, e->p.z, e->p.y) - over : 0));
+  check(e && fabsf(e->p.y - floorY(e->p.x, e->p.z, e->p.y) - over) < .02f,
+        fmt("what stood on the land still does: %.2f", e ? e->p.y - floorY(e->p.x, e->p.z, e->p.y) - over : 0));
   printf("%d steps done, the slowest %.0f ms, the longest wait %d pictures; %d roads, %d houses\n", done, mapRoom.worst, longest, (int)T::map().road.size(),
          (int)T::map().house.size());
   for (auto &q : no) printf("  %4d %s\n", q.second, q.first.c_str());

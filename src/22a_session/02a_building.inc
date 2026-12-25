@@ -19,7 +19,8 @@ static void pass(IO &io, ChangeS &c) {
   io.whole(c.saw, 4);
   io.text(c.line, Level::LINE);
 }
-// What somebody wants. HOLD: nobody else may change that thing until he lets go. ARRIVE: he has done with building and wants to stand there. TRY: a new job. MAP: land, roads or houses. LAND: all of the map, his own is another.
+// What somebody wants. HOLD: nobody else may change that thing until he lets go. ARRIVE: he has done with building and wants to stand there. TRY: a new job.
+// MAP: land, roads or houses. LAND: all of the map, his own is another.
 enum Want { WANT_CHANGE, WANT_UNDO, WANT_REDO, WANT_HOLD, WANT_FREE, WANT_ARRIVE, WANT_TRY, WANT_MAP, WANT_LAND, WANT_N };
 struct AskS {
   static const int MOST = 32;

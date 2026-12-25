@@ -16,6 +16,16 @@ static void ownFiles(const std::string &dir) {
   check(all.size() == 3 && all[0].id == b && all[0].name == "A SECOND ONE" && all[1].id == m && all[2].id == a, "all of them are in the list, by name");
   CellMap one, two;
   check(MapFiles::open(MapFiles::folder(), a, one, why) && MapFiles::open(MapFiles::folder(), b, two, why), "they can be opened: " + why);
+  {  // a guest keeps a copy of the map of his host, and starts again with the one that he was sent
+    CellMap copy, sent;
+    const uint64_t c = MapFiles::another(one);
+    check(c && c != a && MapFiles::open(MapFiles::folder(), c, copy, why) && copy.y == one.y && copy.road.size() == one.road.size(), "a guest can keep a copy: " + why);
+    const std::string to = MapFiles::visit(MapFile::write(one));
+    std::string file;
+    check(!to.empty() && readFile(to, MapFile::SIZE, file) && MapFile::read(file, sent, why) && sent.id == a && MapFiles::all().size() == 4,
+          "the one he was sent does not lie among his own: " + why);
+    remove((MapFiles::folder() + "/" + MapFiles::name(c)).c_str());
+  }
   one.id = two.id, one.name = two.name;
   check(MapFile::write(one) == MapFile::write(two), "a copy has all that the first one has");
 

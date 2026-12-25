@@ -909,7 +909,8 @@ struct Editor {
       walls(under.e, 2, Ink::C(under.e.use == CityPlan::US_EMPTY ? 0xff5a4a : under.city ? Ink::PAPER : Ink::CAB, .95f));
     else if (under.on && !full)
       frame(l, under.e, 2, Ink::C(under.hidden ? 0xff5a4a : under.city ? Ink::PAPER : Ink::CAB, .95f));
-    if (mapping()) map.lines(hit, at, [&](vec3 a, vec3 b, bool faint) { edge(l, a, b, faint ? 1.2f : 2, Ink::C(faint ? Ink::PAPER : 0x7dff9a, faint ? .5f : .95f)); });
+    if (mapping())
+      map.lines(hit, at, [&](vec3 a, vec3 b, bool faint) { edge(l, a, b, faint ? 1.2f : 2, Ink::C(faint ? Ink::PAPER : 0x7dff9a, faint ? .5f : .95f)); });
     const bool bad = worry & WO_TRACK;
     if (aims() && !house) {
       if (hand.kind == ED_JUMP) flight(l, hand, 3, Ink::C(0x7dff9a, .95f));
@@ -947,7 +948,8 @@ struct Editor {
     ink.fit(FN_STEN, 25, 40, 43, Ink::C(Ink::CAB), gLevel.name, 298);
     const int gone = lost();
     ink.fit(FN_BODY, 15, 40, 67, Ink::C(gone ? 0xffc27a : Ink::PAPER),
-            fmt("%d of %d things,  %d tapes%s", (int)gLevel.list.size(), (int)Level::MOST, finds.tapes(true), workshop.dirty || mapRoom.dirty ? ",  not saved yet" : "") +
+            fmt("%d of %d things,  %d tapes%s", (int)gLevel.list.size(), (int)Level::MOST, finds.tapes(true),
+                workshop.dirty || mapRoom.dirty ? ",  not saved yet" : "") +
                 (gone ? fmt(",  %d in vain", gone) : ""),
             298);
     if (!troubles.empty()) {
@@ -1009,7 +1011,9 @@ struct Editor {
       ink.plate(px, 22, 244, n * h + 18, .72f);
       for (int i = 0; i < n; i++) {
         const float y = 42 + i * h;
-        const KeyRow &q = land ? M[i] : i >= 6 && i < 9 + (group == HOUSES) ? shapeKeys(full ? hand.kind == ED_PICK : group == 2, group == HOUSES)[i - 6] : K[i];
+        const KeyRow &q = land                                  ? M[i]
+                          : i >= 6 && i < 9 + (group == HOUSES) ? shapeKeys(full ? hand.kind == ED_PICK : group == 2, group == HOUSES)[i - 6]
+                                                                : K[i];
         ink.keys(px + 10, y, q.k, 10.5f);
         ink.fit(FN_BODY, 14.5f, px + 98, y, Ink::C(Ink::PAPER), q.d, 140);
       }

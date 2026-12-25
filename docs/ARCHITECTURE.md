@@ -127,7 +127,7 @@ In Melbourne the origin is the crossing of Swanston and Collins Streets, and the
 
 ## The second city
 
-`gCity` is `NEW_YORK` or `MELBOURNE`, chosen by `Saves::city` from `--city` or `city.txt`. `OWN_MAP` is for a map from a file; nothing in the game offers one yet.
+`gCity` is `NEW_YORK` or `MELBOURNE`, chosen by `Saves::city` from `--city` or `city.txt`. `OWN_MAP` is for a map from a file: see [LEVEL_EDITOR_PLAN.md](LEVEL_EDITOR_PLAN.md), steps 11 to 16.
 
 What is true of one city only is in its `CityDef` (`city/00_city_def.inc`): the side of the road, how it looks, its name and texts, and tables of its places. `cityDef()` is that of the city that is loaded. Ask it, or `keepLeft()` and `cellLand()`, and not for the name of the city; only the jobs and quests do that. The two cities of the program are in `city/01a_cities.inc`.
 
@@ -136,7 +136,7 @@ There are two kinds of land:
 - **New York follows rules** that are code: `RoadMap::build`, `terrainY`, `blockAt`, and most of `05_world`. No other city can use them.
 - **Everything else is a `CellMap`** (`city/00b_cell_map.inc`): a grid of one-metre cells with nodes, roads, houses and places. It owns all it holds. Each node, road and house has a number that is never given to another. `cellMap()` is the one that is loaded.
 
-`MapFile` (`city/05c_map_file.inc`) writes a `CellMap` to a file and reads it; the format is described there. `useMap` takes one into use. It has to be called on the main thread before the city is built, because everybody reads the cells without a lock.
+`MapFile` (`city/05c_map_file.inc`) writes a `CellMap` to a file and reads it; the format is described there. `useMap` takes one into use. It has to be called on the main thread before the city is built, because everybody reads the cells without a lock. While the game runs only `MapRoom` (`21b_map_room.inc`) changes them: it waits until no thread is building a tile, applies one `MapStep`, and has everything laid out again that depends on it (`relay` in traffic, trams, people, signals and the chart). Whatever keeps the number of a lane, a walk or a parked car has to be part of that.
 
 `MapFiles` (`22b_levels.inc`) keeps them in the folder `maps`, and a level names the one it lies on by its number: `LevelFiles::begin` loads both when the program starts. `Level::city` and `gCity` are then `OWN_MAP`. `cityWork()` says how many jobs the city itself has, which is none there, so do not take everything that is not Melbourne for New York. `Front::here()` is the city of the program to go back to.
 

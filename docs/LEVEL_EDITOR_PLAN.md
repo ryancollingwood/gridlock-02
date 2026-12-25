@@ -1,6 +1,6 @@
 # Level and map editor: the plan
 
-Written on 2026-12-24, extended on 2026-12-25 with jobs, a saved game for each level, and new maps. Brought up to date with the work on several players as of `e80a274`; the times were measured before that, at `b57b721`. **Steps 1 to 6 are built, but nobody has played with the editor in a real window yet:** see [Steps](#steps). Read [ARCHITECTURE.md](ARCHITECTURE.md) first, and [MULTIPLAYER.md](MULTIPLAYER.md) before step 8.
+Written on 2026-12-24, extended on 2026-12-25 with jobs, a saved game for each level, and new maps. Brought up to date with the work on several players as of `e80a274`; the times were measured before that, at `b57b721`. **All steps are built, but nobody has played with the editor in a real window yet, and what only people can check is open:** see [Steps](#steps). Read [ARCHITECTURE.md](ARCHITECTURE.md) first, and [MULTIPLAYER.md](MULTIPLAYER.md) before step 8.
 
 **The goal:** create and change levels inside the game, together with other players at the same time. Pickups, collectables and jobs can be placed and changed, not only scenery.
 
@@ -339,7 +339,12 @@ One small change per commit. Each step leaves a working game, and without a leve
 
 Steps 1 and 2 can run side by side. So can 3 and 4, once 2 is done, and 8 beside 6 and 7: an edit to a job travels like any other. Step 11 can begin at once, but touches many files: do it when few other branches are open.
 
-**Built:** steps 1 to 5, apart from what each of them lists as open. Steps 1 to 5 are the first thing worth playing with. Steps 11 to 14, with 4, are the least that makes a new map.
+**Built:** all steps, apart from what each of them lists as open. **Only people can finish these:**
+
+- **Step 4:** the owner builds a skate spot, plays it, and loads it again the next day, in the Cocoa and the SDL build.
+- **Step 7:** the owner makes a job of five stages.
+- **Steps 8 and 16:** two people build a level, and a small map, on two computers.
+- **Step 12:** Mini-Melbourne is converted to a file. That needs its Minecraft world.
 
 ### 1. Permanent IDs
 
@@ -532,12 +537,21 @@ The page for choosing and creating maps, the packing, and `pack.py` writing map 
 Open:
 
 - **Mini-Melbourne has not been converted to a file.** Its world is not in the repository. A small generated world went through all rules and was played. Signals follow the rule of the editor there, tram lines, districts and marks are missing, and materials have to be those of `blocks.toml`.
-- With eight players on a fresh map (`hunted 5 30 8 fresh`) the police do not get to everybody: cars appear only where nobody looks, and there is hardly such a place. It has to be looked at before step 16.
+- With eight players on a fresh map (`hunted 5 30 8 fresh`) the police do not get to everybody in time: cars appear only where nobody looks, and there is hardly such a place. This is still so after step 16.
 - The program itself was not started with a window for this, only its parts in the harness.
 
 ### 13. Shaping land
 
 **Done when** 1000 random strokes of the brush, while a player drives across them, leave no gap between tiles, nobody under the ground, and no complaint from `tsan`; and undo gives back the same cells.
+
+**Built.** What a stroke does to the cells is in `src/city/05d_shaping.inc`, changing the map while the game runs in `src/21b_map_room.inc`, the tools of the editor in `src/22e_map_tool.inc`. The scenes are `harness shaping` (the cells alone), `harness reshape` (1000 strokes while a player rides across them) and `harness shapekeys` (the keys). In the editor, 6 has the map, if the level lies on one of its own.
+
+- A map is made of the land that the brush left, and roads on top of it. The cells of the game are worked out from both. So a road stays a road whatever the land below does, and leaves no trace when it goes.
+- A step waits until no other thread reads the cells. In the scene the slowest took about 30 ms, and the longest wait was under three seconds.
+- Whoever stands, drives or lies on the ground is lifted with it, and so are the things of the level.
+- After a change of roads everybody in traffic is gone for a moment and the streets fill again.
+- Undo takes back changes of the map and of the level in the order in which they were made.
+- For a moment after a change, half a street can be missing in the picture, until its tile is built again.
 
 ### 14. Drawing roads and footpaths
 
@@ -545,15 +559,28 @@ Level roads first, then slopes, then bridges.
 
 **Done when** the harness draws 50 random networks of roads, traffic runs on each for a minute without cars that overlap or stand still for good, walkers cross at the crossings, and a road can be removed while somebody drives on it.
 
+**Built,** in the same files. There are four kinds of road and a footpath. A line is drawn click by click; roads that cross get a junction, and those that end get a turning circle. A road that is too steep, too tight or too close to another is refused with the reason. More than 3 m of air under it, or water, makes a bridge. The scene is `harness networks`: in 50 networks, a minute each, cars drove 1027 km, ten pairs of cars met, and nobody stood for good. Melbourne, measured in the same way, had 11 pairs in 1889 km.
+
 ### 15. Filling blocks
 
 **Done when** the blocks of 50 random networks are filled, with no house on a road or in another house, a door on a street for each, and the same result from the same seed.
+
+**Built,** in the same files; `harness shaping` checks it. A click in a block that is closed by roads fills it with one of four characters, another click takes the houses away again. Houses of a map belong to the map: the page for buildings (step 10) works only in the two cities.
 
 ### 16. Making a map together
 
 The host's order holds, as in step 8. A stroke of the brush is sent as a stroke, not as cells. Roads and land are locked by area, not by object. Whoever joins gets the map, then the level.
 
 **Done when** a network test with three editors ends with the same cells, roads and `worldSum` for all, and two people have made a small map on two computers.
+
+**Built,** except the last point. The scene is `harness town` in `tests/net.sh`: a host and two guests change land, roads, houses and things at the same time, one of them comes in the middle, one has his land spoilt on purpose, and five packets in a hundred are lost.
+
+- **Who has no copy of the map** is sent its file when he joins. His program then starts again with it. The file lies in `visit`, not among his own maps, and the next visit replaces it.
+- **A change is sent as a step,** and everybody does the same steps in the same order. When it has been quiet for a moment, the host says what the map has to add up to. Whoever has something else asks for all of it.
+- **Where somebody has just worked,** nobody else can for four seconds.
+- **When somebody joins, nobody can take back earlier changes of the map.** The newcomer does not know them. Things of the level can still be taken back.
+- A map of more than 6 MB cannot be opened to others.
+- A guest can save a copy: the level, with the map as it is then.
 
 ## Risks
 

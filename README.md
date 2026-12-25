@@ -62,7 +62,7 @@ Everybody brings and keeps their own money, weapons, tapes and stunt jumps. Pick
 
 Every level has a saved game of its own: money, weapons and tapes from it do not count in the normal game, and the other way round. What you find or earn while you build is not kept. Levels are text files in `levels`, beside `save.txt`, and can be passed on. `./gridlock --level <file>` starts with one, and `--edit <file>` starts building it. Others can play in a level and build in it with you, if you allow it on the page for playing together: 0 changes between playing and building.
 
-A level can also lie on a **map** of its own: a new one with a few streets on grass, or a copy of Melbourne. The page begins both. Maps are files in `maps`, beside `levels`; whoever gets a level from you needs its map as well. On such a map there are only the jobs, pickups and tapes that the level brings, and it cannot be opened to others yet. More is planned: see [the plan](docs/LEVEL_EDITOR_PLAN.md).
+A level can also lie on a **map** of its own: a new one with a few streets on grass, or a copy of Melbourne. The page begins both. There **6** has the tools to shape land, paint it, draw roads and footpaths, and fill blocks with houses, while the game goes on. Maps are files in `maps`, beside `levels`; whoever gets a level from you needs its map as well. On such a map there are only the jobs, pickups and tapes that the level brings. It can be opened to others like a city: they get the map when they join. More about all of this is in [the plan](docs/LEVEL_EDITOR_PLAN.md).
 
 ## Melbourne
 

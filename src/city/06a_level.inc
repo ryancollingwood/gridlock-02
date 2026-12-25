@@ -240,7 +240,8 @@ struct Level {
   // belong to the map.
   int cityJobs() const { return city == NEW_YORK ? JobKeys::NY_N : city == MELBOURNE ? JobKeys::MEL_N : 0; }
   const char *foreign(const Edit &e) const {
-    if (city == OWN_MAP) return e.ofCity() || e.kind == ED_HIDE_PICK || e.kind == ED_HIDE_TAPE || e.kind == ED_HOUSE ? "only New York and Melbourne have that" : nullptr;
+    if (city == OWN_MAP)
+      return e.ofCity() || e.kind == ED_HIDE_PICK || e.kind == ED_HIDE_TAPE || e.kind == ED_HOUSE ? "only New York and Melbourne have that" : nullptr;
     return e.ofCity() && JobKeys::melbourne(e.what, e.kind == ED_PLACE) != (city == MELBOURNE) ? "that job is in the other city" : nullptr;
   }
   static const char *checkHouse(Edit &e) {
