@@ -181,7 +181,8 @@ struct Building {
         if (!seat || !gSeats[seat].viewer.builds) return no_("he does not build");
         held[seat] = 0;
         const Turn turn(gSeats[seat]);
-        const vec3 p{clampf(q.p.x, -2030, 2000), clampf(q.p.y, -20, 390), clampf(q.p.z, -1450, 1210)};
+        const Area in = cityEdge();
+        const vec3 p{clampf(q.p.x, in.x0, in.x1), clampf(q.p.y, -20, 390), clampf(q.p.z, in.z0, in.z1)};
         gSeat->viewer.builds = false;
         arrive(p, q.yaw);
         a.id = 1;

@@ -237,4 +237,11 @@ static const CityDef CITIES[] = {
 };
 static const CityDef *gMapDef = nullptr;  // of a map from a file, or none
 static const CityDef &cityDef() { return gMapDef ? *gMapDef : CITIES[gCity]; }
+// Where somebody can be: on a map made of cells inside the walls that turn him back, in New York as far as levels and messages reach.
+static Area cityEdge() {
+  if (!cellLand()) return {-2030, 2000, -1450, 1210};
+  const CellMap &m = cellMap();
+  const float e = CellMap::EDGE + 1;
+  return {(float)m.X0 + e, (float)(m.X0 + m.GX) - e, (float)m.Z0 + e, (float)(m.Z0 + m.GZ) - e};
+}
 static const char *cityName(int c) { return c >= 0 && c < GRIDLOCK_CITIES ? CITIES[c].name : "another city"; }
