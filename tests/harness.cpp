@@ -3,6 +3,7 @@
 //   harness saves                     save format: round trip, corrupted input, recovery on disk
 //   harness looks [write]             New York's ordinary buildings are as looks_new_york.txt has them; write: make that file anew
 //   harness looks 1 1 melbourne       Melbourne's have nothing that belongs to New York alone
+//   harness looks 1 1 copy            nor have the houses of a map of one's own, and their shops have signs that there are
 //   harness play  [seed] [seconds]    random key presses, with a jump to a random place every 15 s
 //   harness drive [seed] [seconds]    the game's own driver steers the player round town, in every kind of vehicle
 //   harness chase [seed] [seconds]    the same with the police after him, one star more every 12 s
@@ -53,7 +54,7 @@
 // always writes the same file, so two versions of the game can be compared exactly: see tests/compare.sh. Not for `audio`, whose threads keep no order.
 //
 // A last argument `fresh` plays on a new, nearly empty map instead (SIZE=metres in the environment, 512 without it), and MAP=small on a very small one.
-// MAP=file.map plays on the map in that file.
+// MAP=file.map plays on the map in that file. A last argument `copy` plays on a copy of Melbourne, as somebody makes it for a level.
 //
 // With MAP=1, Melbourne is written to a map file and read again before the scene begins. Everything has to be the same as without.
 #include <map>
@@ -1521,11 +1522,31 @@ static void testLooks(bool write) {
     if (melbourne())
       for (const Houses::House &h : Houses::in(0)) look(h.lot);
     else
-      for (const MapHouse &h : cellMap().house) look(CityPlan::melLot(h));
+      for (const MapHouse &h : cellMap().house) {  // as melHouses does it
+        CityPlan::Lot l = CityPlan::melLot(h);
+        CityPlan::dealAlone(l, h.b);
+        look(l);
+        shopsOf(l, h.b, fmt("house %d", h.id));
+        for (size_t e = 0; e < l.p.size(); e++)
+          for (const CityPlan::Module &m : CityPlan::modules(l, e, h.b)) york += m.kind == CityPlan::MD_OLD;
+      }
     printf("%d buildings, %d with parts of Melbourne alone\n", count, mel);
-    check(count > 0, "there are buildings");
+    check(count > 0 || cellMap().house.empty(), "there are buildings");
     check(!york, fmt("%d buildings have parts that belong to New York", york));
-    check(mel > 0 || !melbourne(), "Melbourne has parts of its own");
+    check(mel > 0 || (!melbourne() && count < 100), "Melbourne has parts of its own, and so has a map that looks like it");
+    if (!melbourne() && count) {  // and all of it can be drawn
+      if (Kit::tDates.empty()) Kit::tDates.assign(9, {0, 0, .5f, .5f});
+      for (bool far : {false, true}) {
+        Kit k;
+        k.farView = far;
+        k.melHouses(-1e5f, 1e5f, -1e5f, 1e5f);
+        const long tri = (long)(k.mesh.i.size() + k.glass.i.size()) / 3;
+        printf("%ld triangles %s\n", tri, far ? "from afar" : "near by");
+        check(tri > count * 8L, "every house has walls");
+        const auto fine = [](const Vtx &v) { return std::isfinite(v.p.x + v.p.y + v.p.z + v.uv.x + v.uv.y); };
+        check(std::all_of(k.mesh.v.begin(), k.mesh.v.end(), fine) && std::all_of(k.glass.v.begin(), k.glass.v.end(), fine), "and no corner that is nowhere");
+      }
+    }
     return;
   }
   struct Line {
@@ -1606,6 +1627,8 @@ int main(int c, char **v) {
 #ifdef GRIDLOCK_LEVEL_MAPS
   else if ((c > 4 && !strcmp(v[c - 1], "fresh")) || (m && !strcmp(m, "fresh")))  // a map as the menu begins it, by way of its file
     freshFromFile();
+  else if (c > 4 && !strcmp(v[c - 1], "copy"))
+    copyFromFile();
   else if (m && strstr(m, ".map")) {  // any map file, for instance one that tools/minecraft/convert.py has written
     auto o = std::make_unique<CellMap>();
     std::string s, why;

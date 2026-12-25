@@ -56,6 +56,15 @@ static void freshFromFile() {
   check(MapFile::read(MapFile::write(freshMap(0x5e1f, "NEW TOWN", size ? atoi(size) : 512)), *o, why), "a fresh map can be read: " + why);
   useMap(OWN_MAP, std::move(o));
 }
+// A copy of Melbourne, as the menu makes it, by way of its file.
+static void copyFromFile() {
+  CellMap m = copyOfMelbourne();
+  m.id = 0xc0b1, m.name = "A COPY";
+  auto o = std::make_unique<CellMap>();
+  std::string why;
+  check(MapFile::read(MapFile::write(m), *o, why), "a copy of Melbourne can be read: " + why);
+  useMap(OWN_MAP, std::move(o));
+}
 #endif
 // 128 x 128 m around a crossing, with something of every kind: small, so that it can be damaged thousands of times.
 static CellMap smallMap(const CellMap &a) {
