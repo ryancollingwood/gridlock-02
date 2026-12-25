@@ -61,6 +61,7 @@ struct Game {
   // is first drawn with it, and nobody should meet that pause in the street.
   void warm(GLuint fb, int pw, int ph, float scale, const std::function<void(float)> &show = [](float) {}) {
     const Env sky = gEnv;
+    const bool lite = R.lite;
     const Puddle at = gPuddles.empty() ? Puddle{homePoint().x, homePoint().z, 1, 1} : gPuddles[0];
     View v;
     v.eye = {at.x - 5, 1.6f, at.z};
@@ -112,7 +113,7 @@ struct Game {
     R.gpuMs = 0;
     R.calm = 0;
     R.scale = 1;
-    R.lite = false;  // as if nothing had happened
+    R.lite = lite;  // as if nothing had happened
   }
   // A number that is none spreads to everything it touches. A car or a passer-by who has caught one is gone; the player is put back where he was well a moment
   // ago.
