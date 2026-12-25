@@ -98,6 +98,7 @@ static int worries(const Edit &e) {
 struct Workshop {
   struct Step {
     std::vector<std::pair<Edit, bool>> was, now;  // each edit it touched, before and after; false: it was not there
+    long at = 0;                                  // Workshop::steps when it was done or taken back: steps of the map have their place between these
   };
   static const size_t KEEP = 500;
   struct Change {
@@ -109,6 +110,7 @@ struct Workshop {
     std::vector<Step> done, undone;
   };
   std::unordered_map<int, Past> past;  // and of the others, by seat: everybody takes back only what he has done himself
+  inline static long steps = 0;
   int who = 0;
   bool open = false;                       // others see the level too:
   std::vector<std::pair<int, int>> news;  // which numbers have changed, and by whom, since they were told
@@ -122,6 +124,17 @@ struct Workshop {
     who = seat;
     done = std::move(past[seat].done), undone = std::move(past[seat].undone);
     past.erase(seat);
+  }
+  // All that is remembered, of everybody: for what lies on ground that has moved.
+  template <class F>
+  void eachPast(F f) {
+    auto all = [&](std::vector<Step> &v) {
+      for (Step &s : v)
+        for (auto *l : {&s.was, &s.now})
+          for (auto &q : *l) f(q.first);
+    };
+    all(done), all(undone);
+    for (auto &q : past) all(q.second.done), all(q.second.undone);
   }
   void now(int id, const std::pair<Edit, bool> &to) {
     put(id, to);
@@ -143,6 +156,7 @@ struct Workshop {
       group->now.insert(group->now.end(), s.now.begin(), s.now.end());
       return;
     }
+    s.at = ++steps;
     done.push_back(std::move(s));
     if (done.size() > KEEP) done.erase(done.begin());
     undone.clear();
@@ -229,6 +243,7 @@ struct Workshop {
         for (auto &k : s.now) now(k.first.id, k);
       return why = "somebody has built on it since", false;
     }
+    s.at = ++steps;
     to.push_back(std::move(s));
     return dirty = true;
   }

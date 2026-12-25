@@ -21,6 +21,7 @@ struct MapRoom {
     int seat;
     MapStep step;
     Then then;
+    std::function<void()> also;  // something else that has to wait for its turn, instead of a step
   };
   // What a step has changed: the cells before and after, and all the rest if it was more than cells.
   struct Past {
@@ -30,6 +31,7 @@ struct MapRoom {
     std::vector<uint8_t> c0, c1;
     std::shared_ptr<const Shaping::Net> n0, n1;
     long at0 = 0, at1 = 0;  // MapRoom::net before and after
+    long at = 0;            // as Workshop::Step::at
   };
   static const size_t KEEP = 60;
   static constexpr float LINGER = .8f;  // seconds without a stroke before the walks are laid out on the new land
@@ -40,9 +42,14 @@ struct MapRoom {
   float walkT = 0;
   bool dirty = false;      // something is not in the file yet
   double worst = 0;        // milliseconds that a step took, for tests
+  std::function<void(int seat, const MapStep &)> told;  // called after every step that was done: the host passes it on
 
   static bool can() { return gCity == OWN_MAP && gMapInUse.cells; }
-  void ask(int seat, MapStep s, Then t = nullptr) { todo.push_back({seat, std::move(s), std::move(t)}); }
+  void ask(int seat, MapStep s, Then t = nullptr) { todo.push_back({seat, std::move(s), std::move(t), nullptr}); }
+  void after(std::function<void()> f) { todo.push_back({0, {}, nullptr, std::move(f)}); }
+  bool waiting(int seat) const {
+    return std::any_of(todo.begin(), todo.end(), [&](const Wish &w) { return w.seat == seat && !w.also; });
+  }
   void forget() {
     for (int i = 0; i < SEATS; i++) done[i].clear(), undone[i].clear();
   }
@@ -56,10 +63,15 @@ struct MapRoom {
     while (!todo.empty()) {
       Wish w = std::move(todo.front());
       todo.pop_front();
+      if (w.also) {
+        w.also();
+        continue;
+      }
       std::string why;
       const auto t = std::chrono::steady_clock::now();
       const bool ok = apply(w.seat, w.step, why);
       worst = std::max(worst, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count());
+      if (ok && told) told(w.seat, w.step);
       if (w.then) w.then(ok, why);
     }
     W.hush = false;
@@ -79,7 +91,8 @@ struct MapRoom {
       float h, *floor;
     };
     std::vector<Body> body;
-    std::vector<std::pair<int, float>> edit;
+    std::vector<std::pair<int, float>> edit;    // things of the level, by number
+    std::vector<std::pair<Edit *, float>> old;  // and as they are remembered by undo, which goes on working like this
   };
   static Stands stands() {
     const CellMap &m = cellMap();
@@ -95,7 +108,9 @@ struct MapRoom {
       if (c.on) add(c.p);
     for (auto &n : life.npc)
       if (n.on) add(n.p, &n.gy);
+    if (gGuest) return o;  // the host says where they are
     for (const Edit &e : gLevel.list) o.edit.push_back({e.id, m.level(e.p.x, e.p.z, e.p.y)});
+    workshop.eachPast([&](Edit &e) { o.old.push_back({&e, m.level(e.p.x, e.p.z, e.p.y)}); });
     return o;
   }
   static void lift(const Stands &o, const CellRect &r) {
@@ -107,15 +122,19 @@ struct MapRoom {
         q.p->y += d;
         if (q.floor) *q.floor += d;
       }
-    for (const auto &q : o.edit) {
-      const Edit *old = gLevel.find(q.first);
-      if (!old || !in(old->p)) continue;
-      const float d = m.level(old->p.x, old->p.z, q.second) - q.second;
-      if (fabsf(d) < 1e-4f) continue;
-      Edit e = *old;
-      e.p.y += d;
-      if (!Level::check(e)) Workshop::put(e.id, {e, true});
-    }
+    auto moved = [&](Edit &e, float h) {
+      const float d = m.level(e.p.x, e.p.z, h) - h;
+      if (!in(e.p) || fabsf(d) < 1e-4f) return false;
+      Edit k = e;
+      k.p.y += d;
+      if (Level::check(k)) return false;
+      e = k;
+      return true;
+    };
+    for (const auto &q : o.edit)
+      if (const Edit *old = gLevel.find(q.first))
+        if (Edit e = *old; moved(e, q.second)) workshop.now(e.id, {e, true}), workshop.dirty = true;
+    for (const auto &q : o.old) moved(*q.first, q.second);
   }
   static CellRect reach(const CellMap &m, const MapStep &s) {  // the cells of the land without roads that it can change
     CellRect r;
@@ -155,7 +174,7 @@ struct MapRoom {
       if (!run(k, s)) return why = k.why, false;
       p.y1 = cut(m.base, m.GX, p.r), p.c1 = cut(m.under, m.GX, p.r);
       if (!cells) p.n1 = std::make_shared<const Shaping::Net>(k.net()), net = ++nets;
-      p.at1 = net;
+      p.at1 = net, p.at = ++Workshop::steps;
       auto &v = done[seat];
       if (p.pull && !v.empty() && v.back().pull == p.pull)
         merge(v.back(), p);
@@ -197,7 +216,7 @@ struct MapRoom {
   }
   static void merge(Past &a, const Past &b) {  // b came right after a, by the same hand
     Past o;
-    o.pull = a.pull, o.at0 = a.at0, o.at1 = b.at1;
+    o.pull = a.pull, o.at0 = a.at0, o.at1 = b.at1, o.at = b.at;
     o.r = a.r, o.r.add(b.r);
     const int w = o.r.i1 - o.r.i0 + 1, aw = a.r.i1 - a.r.i0 + 1, bw = b.r.i1 - b.r.i0 + 1;
     o.y0.resize(o.r.cells()), o.y1.resize(o.r.cells()), o.c0.assign(o.r.cells(), 255), o.c1.assign(o.r.cells(), 255);  // 255: neither has touched it
@@ -239,6 +258,7 @@ struct MapRoom {
     }
     k.derive(p.r);
     k.followAll();
+    p.at = ++Workshop::steps;
     to.push_back(std::move(p));
     return true;
   }

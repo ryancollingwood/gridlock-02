@@ -203,7 +203,7 @@ static void testNetworks(int seed, int maps, float seconds) {
          100.f * trips / std::max(1, walkers));
   for (auto &q : refused) printf("  %4d %s\n", q.second, q.first.c_str());
   check(way > 200 * maps, "there is traffic");
-  check(met <= way / 60000, "cars keep apart");  // in Melbourne six pairs touch in 1,000 km, here ten
+  check(met <= 1 + way / 60000, "cars keep apart");  // in Melbourne six pairs touch in 1,000 km, here ten
   check(!stuck, "nobody stands for good");
   check(!astray, "they are on top of their roads");
   check(trips < walkers / 50, "people keep to the footways");

@@ -200,10 +200,16 @@ struct Host {
     Reader r(b.data(), b.size());
     pass(r, q);
     if (r.bad || r.left()) return;
-    AnswerS a = building.decide(p.seat, q);
+    AnswerS a = building.decide(p.seat, q, [this, key = p.key, no = q.no](int id, const std::string &why) {
+      AnswerS a;
+      a.no = no, a.id = id, a.why = why;
+      spread();
+      for (auto &k : peers)  // if he is still here
+        if (k->seat && k->key == key) k->line.say(MSG_ANSWER, packed(a));
+    });
     if (q.what == WANT_ARRIVE && a.id) p.stays = true;
     spread();
-    p.line.say(MSG_ANSWER, packed(a));
+    if (!a.later) p.line.say(MSG_ANSWER, packed(a));
   }
   void spread() {  // what has changed in the level
     while (!workshop.news.empty()) {

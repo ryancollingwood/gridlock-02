@@ -8,7 +8,7 @@
 
 struct Editor {
   enum Act { NOTHING, PLAY, PAUSE };
-  static const int SHELVES = 6, JOBS = 3, NEWJOB = 4, HOUSES = 5;
+  static const int SHELVES = 6, JOBS = 3, NEWJOB = 4, HOUSES = 5;  // the last: buildings of a city, or everything about a map that somebody has made
   struct Ware {
     EditKind kind;
     int what;
@@ -16,7 +16,7 @@ struct Editor {
   };
   static const char *shelfName(int i) {
     static const char *const N[SHELVES] = {"TO SKATE", "STREET", "TO FIND", "JOBS", "NEW", "HOUSES"};
-    return N[i];
+    return i == HOUSES && MapRoom::can() ? "MAP" : N[i];
   }
   static const std::vector<Ware> &shelf(int i) {
     static const std::vector<std::vector<Ware>> all = [] {
@@ -35,7 +35,10 @@ struct Editor {
       o[NEWJOB].push_back({ED_MADE, 0, "A new job"});
       for (int k = 0; k < SG_N; k++) o[NEWJOB].push_back({ED_STAGE, k, STAGES[k].name});
       o[NEWJOB].push_back({ED_STOP, 0, "Another place"});
-      for (int u : HouseTool::uses()) o[HOUSES].push_back({ED_HOUSE, u, HouseTool::name(u)});
+      if (MapRoom::can())
+        for (const MapTool::Tool &t : MapTool::tools()) o[HOUSES].push_back({ED_HOUSE, 0, t.name});
+      else
+        for (int u : HouseTool::uses()) o[HOUSES].push_back({ED_HOUSE, u, HouseTool::name(u)});
       return o;
     }();
     return all[i];
@@ -66,6 +69,7 @@ struct Editor {
   } under;
   JobSheet sheet;
   HouseTool houses;
+  MapTool map;
   bool own = false;  // something of the level stands at the building in his hand
   int myJob = 0, myStage = 0;  // of the new jobs: the ones he is working on
   int tryJob = 0, tryFrom = 0;  // PLAY: which one he wants to try, and from which stage
@@ -91,8 +95,13 @@ struct Editor {
   }
   void tell(const std::string &s, unsigned c = Ink::PAPER) { say = s, sayT = 3.5f, sayC = c; }
   bool save() {
-    if (gGuest || !workshop.dirty) return true;  // the host keeps it
-    if (levelFiles.save()) return true;
+    if (gGuest) return true;  // the host keeps it
+    if (mapRoom.dirty) {      // first the land, then what stands on it
+      mapRoom.flush();
+      if (!MapFiles::save(*gMapInUse.cells)) return tell("The map cannot be written to the disk.", 0xff8a4a), false;
+      mapRoom.dirty = false;
+    }
+    if (!workshop.dirty || levelFiles.save()) return true;
     tell("The level cannot be written to the disk.", 0xff8a4a);
     return false;
   }
@@ -189,6 +198,7 @@ struct Editor {
     return fabsf(dot(q, f)) < b.hx + pad && fabsf(-q.x * f.z + q.z * f.x) < b.hz + pad && p.y > b.y0 - pad && p.y < b.y1 + pad;
   }
   static constexpr float FAR_ = 140;
+  bool mapping() const { return group == HOUSES && MapRoom::can(); }
   void point() {
     const vec3 d = dir();
     const Edit *mine = full && hand.id ? gLevel.find(hand.id) : nullptr;  // what is being moved is not in its own way
@@ -216,6 +226,7 @@ struct Editor {
     at = o + d * t;
     if (group == HOUSES) {  // buildings alone
       under = Under();
+      if (mapping()) return;
       under.on = hit && houses.at(at + flat(d) * .15f, under.e);
       under.city = !under.e.id;
       return;
@@ -352,6 +363,7 @@ struct Editor {
     building.want(WANT_HOLD, holding);
   }
   void take() {  // from the shelf
+    if (mapping()) return drop();
     if (group == HOUSES) return drop(), tell("Point to a building and click. Then Z and C change what it is.");
     const Ware &w = chosen();
     if (holding) building.want(WANT_FREE), holding = 0;
@@ -485,6 +497,47 @@ struct Editor {
       tell(back ? "It is back." : "Gone. T brings it back.");
     });
   }
+  // Something about the map: the host does it as soon as nobody is reading the land. quiet: a brush, which says nothing as long as it works.
+  void shapeMap(const MapStep &s, bool quiet) {
+    AskS q;
+    q.what = WANT_MAP, q.step = s;
+    if (quiet && gGuest) return building.ask(std::move(q));  // he sees what comes of it
+    building.ask(std::move(q), [this, quiet, line = s.what == MapStep::ROAD || s.what == MapStep::PATH](int id, const std::string &why) {
+      if (!id) return refuse(why);
+      if (quiet) return;
+      snd.play(SX_LAND, .5f);
+      sayT = 0;
+      if (line) map.p.clear();
+    });
+  }
+  void mapKeys(Input &in, float dt) {
+    auto ask = [this](const MapStep &s) { shapeMap(s, s.what == MapStep::STROKES && s.dab.size() && s.dab[0].tool != Stroke::RAMP); };
+    auto hit_ = [&](Key k) {
+      const bool h = in.hit[k];
+      in.hit[k] = false;
+      return h;
+    };
+    const int wide = in.down[K_IMP] - in.down[K_TRE] + 4 * ((wheel > 0) - (wheel < 0)), strong = in.down[K_HARD] - in.down[K_HEEL];
+    wheel = 0;
+    map.shape(0, wide * dt * 14), map.shape(1, strong * dt * 14);
+    if (const int d = hit_(K_SHOVE) - hit_(K_KICK)) map.seed = 1 + (map.seed - 1 + d + 999) % 999;
+    map.brush(in.down[K_FIRE], hit, at, dt, ask);
+    const char *no = nullptr;
+    if (hit_(K_FIRE) && (map.line() || map.now().kind == MapTool::BLOCK))
+      no = hit ? map.click(at, ask) : "Point to the ground.";
+    if (hit_(K_ENTER)) no = map.finish(ask);
+    if (hit_(K_AIM) && !map.p.empty()) map.p.pop_back();
+    if (hit_(K_X)) {
+      MapStep s;
+      if (!map.p.empty())
+        map.p.clear();
+      else if (hit && map.rub(at, s))
+        shapeMap(s, false);
+      else
+        no = map.now().kind == MapTool::LINE ? "There is no road here that can go." : "T takes back what you did to the land.";
+    }
+    if (no) tell(no);
+  }
   void again(bool redo) {
     full = false;
     holding = 0;
@@ -589,7 +642,8 @@ struct Editor {
     const vec3 go = f * (float)(in.down[K_UP] - in.down[K_DOWN]) + side * (float)(in.down[K_RIGHT] - in.down[K_LEFT]) +
                     vec3{0, (float)(in.down[K_ACT] - in.down[K_Q]), 0};
     eye += go * ((quick ? 45.f : 13.f) * dt);
-    eye.x = clampf(eye.x, -2030, 2000), eye.z = clampf(eye.z, -1450, 1210);
+    const Area all = cityEdge();
+    eye.x = clampf(eye.x, all.x0, all.x1), eye.z = clampf(eye.z, all.z0, all.z1);
     eye.y = clampf(eye.y, floorY(eye.x, eye.z, eye.y) + .4f, 390);
 
     for (int i = 0; i < SHELVES; i++)
@@ -603,7 +657,9 @@ struct Editor {
       }
     if (const int d = hit_(K_CAM) - hit_(K_REPLAY)) {
       const int n = (int)shelf(group).size();
-      if (group == HOUSES && full)
+      if (mapping())
+        map.choose(d), ware[HOUSES] = map.tool;
+      else if (group == HOUSES && full)
         HouseTool::kind(hand, d);
       else if (full && ((!hand.id && !city) || group == JOBS)) {  // the first press only takes what was there last
         do
@@ -612,6 +668,10 @@ struct Editor {
       }
       if (group != HOUSES || !full) take();
       snd.play(SX_CLICK, .3f, 0, 1.6f);
+    }
+    if (mapping()) {
+      point();
+      mapKeys(in, dt);
     }
     int turn = hit_(K_SHOVE) - hit_(K_KICK);
     turn += (wheel > 0) - (wheel < 0);
@@ -810,6 +870,7 @@ struct Editor {
       walls(under.e, 2, Ink::C(under.e.use == CityPlan::US_EMPTY ? 0xff5a4a : under.city ? Ink::PAPER : Ink::CAB, .95f));
     else if (under.on && !full)
       frame(l, under.e, 2, Ink::C(under.hidden ? 0xff5a4a : under.city ? Ink::PAPER : Ink::CAB, .95f));
+    if (mapping()) map.lines(hit, at, [&](vec3 a, vec3 b, bool faint) { edge(l, a, b, faint ? 1.2f : 2, Ink::C(faint ? Ink::PAPER : 0x7dff9a, faint ? .5f : .95f)); });
     const bool bad = worry & WO_TRACK;
     if (full && hit && !house) {
       if (hand.id)
@@ -827,7 +888,9 @@ struct Editor {
     // What the cross has, or the hand.
     std::string a, b;
     unsigned c = Ink::PAPER;
-    if (full) {
+    if (mapping()) {
+      a = map.about();
+    } else if (full) {
       a = nameOf(hand) + sizes(hand);
       if (house && own) b = "Something of this level stands here.", c = 0xffc27a;
       if (lift != 0 && !house) a += fmt(",  %.1f above the ground", lift);
@@ -844,7 +907,7 @@ struct Editor {
     ink.fit(FN_STEN, 25, 40, 43, Ink::C(Ink::CAB), gLevel.name, 298);
     const int gone = lost();
     ink.fit(FN_BODY, 15, 40, 67, Ink::C(gone ? 0xffc27a : Ink::PAPER),
-            fmt("%d of %d things,  %d tapes%s", (int)gLevel.list.size(), (int)Level::MOST, finds.tapes(true), workshop.dirty ? ",  not saved yet" : "") +
+            fmt("%d of %d things,  %d tapes%s", (int)gLevel.list.size(), (int)Level::MOST, finds.tapes(true), workshop.dirty || mapRoom.dirty ? ",  not saved yet" : "") +
                 (gone ? fmt(",  %d in vain", gone) : ""),
             298);
     if (!troubles.empty()) {
@@ -884,12 +947,29 @@ struct Editor {
                           {gOnline ? "0" : "Y", "Play here"},
                           {"ESC", "Menu"},
                           {"TAB", "Hide this"}};
-      const int n = sizeof K / sizeof *K;
+      static const KeyRow M[] = {{"W A S D", "Fly"},
+                                 {"E Q", "Up, down"},
+                                 {"SHIFT", "Faster"},
+                                 {"Z C", "Another tool"},
+                                 {"CLICK", "Hold to shape; set a point"},
+                                 {"U O", "Smaller, larger (or wheel)"},
+                                 {"K I", "Weaker, stronger"},
+                                 {"RIGHT", "Take back a point"},
+                                 {"F", "Build the road"},
+                                 {"J L", "Other houses"},
+                                 {"X", "Road or houses away"},
+                                 {"T R", "Undo, redo"},
+                                 {"ENTER", "Save"},
+                                 {gOnline ? "0" : "Y", "Play here"},
+                                 {"ESC", "Menu"},
+                                 {"TAB", "Hide this"}};
+      const bool land = mapping();
+      const int n = land ? sizeof M / sizeof *M : sizeof K / sizeof *K;
       const float px = ink.W - 268, h = 22;
       ink.plate(px, 22, 244, n * h + 18, .72f);
       for (int i = 0; i < n; i++) {
         const float y = 42 + i * h;
-        const KeyRow &q = i >= 6 && i < 9 + (group == HOUSES) ? shapeKeys(full ? hand.kind == ED_PICK : group == 2, group == HOUSES)[i - 6] : K[i];
+        const KeyRow &q = land ? M[i] : i >= 6 && i < 9 + (group == HOUSES) ? shapeKeys(full ? hand.kind == ED_PICK : group == 2, group == HOUSES)[i - 6] : K[i];
         ink.keys(px + 10, y, q.k, 10.5f);
         ink.fit(FN_BODY, 14.5f, px + 98, y, Ink::C(Ink::PAPER), q.d, 140);
       }

@@ -19,15 +19,39 @@ static void pass(IO &io, ChangeS &c) {
   io.whole(c.saw, 4);
   io.text(c.line, Level::LINE);
 }
-// What somebody wants. HOLD: nobody else may change that thing until he lets go. ARRIVE: he has done with building and wants to stand there. TRY: a new job.
-enum Want { WANT_CHANGE, WANT_UNDO, WANT_REDO, WANT_HOLD, WANT_FREE, WANT_ARRIVE, WANT_TRY, WANT_N };
+// What somebody wants. HOLD: nobody else may change that thing until he lets go. ARRIVE: he has done with building and wants to stand there. TRY: a new job. MAP: land, roads or houses.
+enum Want { WANT_CHANGE, WANT_UNDO, WANT_REDO, WANT_HOLD, WANT_FREE, WANT_ARRIVE, WANT_TRY, WANT_MAP, WANT_N };
 struct AskS {
   static const int MOST = 32;
   int no = 0, what = WANT_CHANGE, id = 0, from = 0;
   vec3 p;
   float yaw = 0;
   std::vector<ChangeS> change;
+  MapStep step;
 };
+template <class IO>
+static void pass(IO &io, Stroke &s) {
+  io.whole(s.tool, 1, 0, Stroke::TOOLS - 1);
+  place(io, s.p);
+  place(io, s.q);
+  io.real(s.R);  // Shaping::sane knows the limits
+  io.real(s.amount);
+  io.whole(s.cover, 1, 0, MC_COUNT - 1);
+}
+template <class IO>
+static void pass(IO &io, vec2 &p) {
+  io.real(p.x);
+  io.real(p.y);
+  if (!(fabsf(p.x) < 4000 && fabsf(p.y) < 4000)) p = {0, 0};
+}
+template <class IO>
+static void pass(IO &io, MapStep &s) {
+  io.whole(s.what, 1, 0, MapStep::WHATS - 1);
+  io.whole(s.id, 4, 0, 1 << 30);
+  io.whole(s.type, 1, 0, 15);
+  list(io, s.dab, MapStep::DABS, 28);
+  list(io, s.p, MapStep::POINTS, 8);
+}
 template <class IO>
 static void pass(IO &io, AskS &q) {
   io.whole(q.no, 4, 0, 1 << 30);
@@ -37,10 +61,12 @@ static void pass(IO &io, AskS &q) {
   place(io, q.p);
   angle(io, q.yaw);
   list(io, q.change, AskS::MOST, 11);
+  if (q.what == WANT_MAP) pass(io, q.step);
 }
 struct AnswerS {
   int no = 0, id = 0;  // id: of the last thing, or 0: it was refused
   std::string why;
+  bool later = false;  // not sent: the answer comes when the step of the map has been done
 };
 template <class IO>
 static void pass(IO &io, AnswerS &q) {
@@ -95,6 +121,26 @@ struct Building {
   double asked = 0;
   Then then;
   bool whole = false;  // a guest: all of the level has arrived
+  // The land is held by area: where somebody has just been at work nobody else is, for a moment.
+  static constexpr double FRESH = 4;
+  struct Plot {
+    vec2 lo{0, 0}, hi{0, 0};
+    double at = -99;
+    bool meets(const Plot &o) const { return lo.x < o.hi.x && hi.x > o.lo.x && lo.y < o.hi.y && hi.y > o.lo.y; }
+    void add(vec2 p, float R) {
+      if (hi.x <= lo.x) lo = hi = p;
+      lo = {std::min(lo.x, p.x - R), std::min(lo.y, p.y - R)}, hi = {std::max(hi.x, p.x + R), std::max(hi.y, p.y + R)};
+    }
+  } plot[SEATS];
+  static Plot plotOf(const MapStep &s) {
+    Plot o;
+    for (const Stroke &q : s.dab) {
+      o.add({q.p.x, q.p.z}, q.R);
+      if (q.tool == Stroke::RAMP) o.add({q.q.x, q.q.z}, q.R);
+    }
+    for (vec2 q : s.p) o.add(q, 12);
+    return o;
+  }
 
   static std::string nameOf(int seat) {
     const std::string &s = gGuest ? gMen.name[seat] : gSeats[seat].name;
@@ -124,8 +170,28 @@ struct Building {
     return "";
   }
   // Everything is checked anew: what a guest sends can be anything.
-  AnswerS decide(int seat, const AskS &q) {
-    AnswerS a{q.no, 0, ""};
+  // later: called with the answer when that has to wait for the map; only then.
+  AnswerS decide(int seat, const AskS &q, Then later = nullptr) {
+    AnswerS a;
+    a.no = q.no;
+    auto map = [&](const MapStep &q) {
+      Writer w;  // as it arrives at the others, rounded: everybody has to do exactly the same
+      MapStep s = q;
+      pass(w, s);
+      Reader r(w.b.data(), w.b.size());
+      s = MapStep();
+      pass(r, s);
+      mapRoom.ask(seat, std::move(s), [later, seat](bool ok, const std::string &why) {
+        if (ok) {
+          workshop.as(seat);
+          workshop.undone.clear();
+          workshop.as(0);
+        }
+        if (later) later(ok, why);
+      });
+      a.later = true;
+      return a;
+    };
     auto no_ = [&](const std::string &why) { return a.why = why, a; };
     if (!gLevel.on) return no_("there is no level here");
     if (q.what == WANT_FREE) return held[seat] = 0, a.id = 1, a;
@@ -159,13 +225,36 @@ struct Building {
         a.id = workshop.set(c);
         a.why = a.id || !workshop.why ? "" : workshop.why;
         workshop.as(0);
-        if (a.id) held[seat] = 0;
+        if (a.id) held[seat] = 0, mapRoom.undone[seat].clear();
         return a;
+      }
+      case WANT_MAP: {
+        if (!MapRoom::can()) return no_("only a map that somebody has made can be shaped");
+        if (q.step.what >= MapStep::BACK) return no_("that is not possible");
+        Plot p = plotOf(q.step);
+        p.at = now;
+        for (int i = 0; i < SEATS; i++)
+          if (i != seat && now - plot[i].at < FRESH && plot[i].meets(p)) return no_(nameOf(i) + " is at work there");
+        plot[seat] = p;
+        return map(q.step);
       }
       case WANT_UNDO:
       case WANT_REDO: {
         workshop.as(seat);
         const auto &from = q.what == WANT_UNDO ? workshop.done : workshop.undone;
+        if (MapRoom::can()) {  // whichever he did last: something of the level, or of the map
+          const auto &v = q.what == WANT_UNDO ? mapRoom.done[seat] : mapRoom.undone[seat];
+          if (mapRoom.waiting(seat) || (!v.empty() && (from.empty() || v.back().at > from.back().at))) {
+            workshop.as(0);
+            MapStep s;
+            s.what = q.what == WANT_UNDO ? MapStep::BACK : MapStep::AGAIN;
+            mapRoom.ask(seat, s, [later](bool ok, const std::string &why) {
+              if (later) later(ok, why);
+            });
+            a.later = true;
+            return a;
+          }
+        }
         std::string w;
         if (!from.empty())
           for (const auto &s : from.back().was)
@@ -211,6 +300,8 @@ struct Building {
   }
   void left(int seat) {
     held[seat] = 0;
+    plot[seat] = Plot();
+    mapRoom.done[seat].clear(), mapRoom.undone[seat].clear();
     workshop.past.erase(seat);
   }
   SharedS shared() const {
@@ -245,8 +336,8 @@ struct Building {
   }
   void ask(AskS q, Then t = nullptr) {
     if (!gGuest) {
-      const AnswerS a = decide(0, q);
-      if (t) t(a.id, a.why);
+      const AnswerS a = decide(0, q, t);
+      if (t && !a.later) t(a.id, a.why);
       return;
     }
     if (t && busy()) return t(0, "the host has not answered yet");

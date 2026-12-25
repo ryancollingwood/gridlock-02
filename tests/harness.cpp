@@ -20,6 +20,9 @@
 //   harness around [seed] [seconds] [players]  wreckage and pigeons around players who are far apart, and together
 //   harness hunted [seed] [seconds] [players]  the same, and all but one are wanted by the police
 //   harness levels [seed]                       level files: round trip, damaged ones, limits, undo
+//   harness reshape [seed]                      a map is changed a thousand times while somebody rides across it, and all of it taken back
+//   harness networks [seed] [maps] [seconds]    traffic and people on roads drawn at random
+//   harness shapekeys [seed]                    land, roads and houses with the keys of the editor
 //   harness maps [seed] [times]                map files: Melbourne written and read again, and so many damaged ones
 //   harness build [seed]                        a level changes round a player, who rides on what is taken away
 //   harness placed [seed] [seconds] [empty]     cars and trams with a ramp and boxes in their way, or for comparison without
@@ -1482,6 +1485,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #endif
 #include "shaping_test.inc"
 #include "reshape_test.inc"
+#include "shape_keys_test.inc"
 #include "houses_test.inc"
 int main(int c, char **v) {
 #ifdef _WIN32
@@ -1551,6 +1555,8 @@ int main(int c, char **v) {
     testReshape(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "networks")
     testNetworks(c > 2 ? atoi(v[2]) : 1, c > 3 ? atoi(v[3]) : 10, c > 4 ? (float)atof(v[4]) : 60);
+  else if (mode == "shapekeys")
+    testShapeKeys(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "building")
     testBuilding(c > 2 ? atoi(v[2]) : 1);
 #ifdef GRIDLOCK_LEVEL_MAPS
