@@ -140,7 +140,7 @@ void Job::start(int m, uint32_t who) {
 // Where tricks count in the jobs that are about them, for everybody in the job.
 bool Job::trickSpot(vec3 &p, float &R) const {
   if (cur == 0) {
-    p = {0, 0, 0}, R = 170;
+    p = DEF[0].at - CITY_DEF[0].at, R = 170;  // the block, or as much of the city around Mina if a level has moved her
     return true;
   }
   if (cur != QUEST || quest != Q_SKATE || st < 2) return false;

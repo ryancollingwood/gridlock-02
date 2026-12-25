@@ -7,6 +7,7 @@
 #include "18_missions/05_race_running.inc"  // inside struct Job: gates, rivals, standings
 #include "18_missions/06_scenes.inc"  // struct Job ends: talking scenes
 #include "18_missions/06a_missions.inc"  // struct Missions: what belongs to the city
+#include "18_missions/06c_level_jobs.inc"  // what a level changes about the jobs, and whether they can still be done
 #include "18_missions/06b_job_life.inc"  // Job: begin, pass, fail
 #include "18_missions/07_job_scripts.inc"  // Job::script: the twelve jobs, one switch
 #include "18_missions/08_side_work.inc"  // Job: cab fares, police work, races, laps, tricks. Missions: export list

@@ -203,7 +203,7 @@ struct Editor {
       under.on = true, under.city = ofCity, under.hidden = hidden, under.e = e, under.no = no;
     };
     for (const Edit &e : gLevel.list)
-      if (e.kind < ED_HIDE) look(e, false, false, -1);
+      if (!e.hides() && !e.jobs()) look(e, false, false, -1);
     for (const Pick &q : finds.pick)
       if (q.id < Finds::OWN) look(ofPick(q), true, false, q.id);
     for (const Reel &q : finds.tape)
@@ -223,7 +223,7 @@ struct Editor {
     }
     if (!under.on)  // what is there comes before what was there
       for (const Edit &e : gLevel.list)
-        if (e.kind >= ED_HIDE) look(shown(e), false, true, -1);
+        if (e.hides()) look(shown(e), false, true, -1);
   }
   static Edit ofPick(const Pick &q) {
     Edit e;
@@ -510,7 +510,7 @@ struct Editor {
     const Lens l(v);
     const vec4 night = Ink::C(Ink::NIGHT, .7f);
     for (const Edit &e : gLevel.list)
-      if (e.kind >= ED_HIDE)
+      if (e.hides())
         if (const Edit o = shown(e); len2(o.p - eye) < 60 * 60) frame(l, o, 1.2f, Ink::C(0xff5a4a, .55f));
     if (under.on && !full) frame(l, under.e, 2, Ink::C(under.hidden ? 0xff5a4a : under.city ? Ink::PAPER : Ink::CAB, .95f));
     const bool bad = worry & WO_TRACK;

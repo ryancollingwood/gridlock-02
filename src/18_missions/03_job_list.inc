@@ -9,7 +9,7 @@ struct Def {
   const char *call;
 };
 // ---- the jobs: who gives them, where he stands, what must be done before ----
-static const Def DEF[] = {
+static const Def CITY_DEF[] = {
     {"BLOCK PARTY", C_MINA, {-38, 1, 8.4f}, -PI / 2, {-1, -1, -1}, 100, true, nullptr},
     {"MURRAY'S BIG YELLOW HEART",
      C_MURRAY,
@@ -100,7 +100,10 @@ static const Def DEF[] = {
      false,
      "Dex, it's Mina. Lott has papers. Bulldozers on Monday: our block is a nine-floor garage. Everyone is here. Come home."},
 };
-static const int DEF_N = sizeof DEF / sizeof *DEF;
+static const int DEF_N = sizeof CITY_DEF / sizeof *CITY_DEF;
+static_assert(DEF_N == JobKeys::NY_N, "every job needs a name in level files");
+static Def DEF[DEF_N];  // as they are now: a level may have changed them (Missions::follow)
+[[maybe_unused]] static const bool DEF_READY = (std::copy(std::begin(CITY_DEF), std::end(CITY_DEF), DEF), true);
 static const float DROP_T[] = {145, 110, 85, 150, 135};
 // What Murray sells, one thing at a time. It waits at the barricade outside home, and there is another one whenever he comes back without it.
 static const struct {

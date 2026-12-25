@@ -114,6 +114,8 @@ struct Missions : JobTools {
   void init() {
     places.init();
     if (melbourne()) questPosts();
+    made = -1;
+    follow();
   }
   void phone(int who, const char *s, float in = 0) {  // to everybody
     for (const Seat &p : seats()) worker[p.no()].call.push_back({in, who, s});
@@ -156,16 +158,44 @@ struct Missions : JobTools {
     }
     gift = Slot();
   }
+  // ---- what a level changes ----
+  int made = -1;  // the version of the level that the tables were made from
+  struct Terms {
+    bool closed = false;
+    int needs = -1;
+  } terms[DEF_N];
+  vec3 cityPost[QUEST_N];
+  float cityYaw[QUEST_N] = {};
+  std::vector<std::pair<int, vec3>> stops;  // of quests, that a level has fixed: q * JobKeys::STOPS + i
+  const vec3 *stop(int q, size_t i) const {
+    for (const auto &s : stops)
+      if (s.first == q * JobKeys::STOPS + (int)i) return &s.second;
+    return nullptr;
+  }
+  void follow();
+  struct Trouble {
+    int job;
+    std::string why;
+  };
+  std::vector<Trouble> troubles() const;  // jobs that the level has spoilt, as far as that can be seen
+  // Whether what a level asks for instead is done. A job that is closed cannot be waited for.
+  bool met(int needs, uint32_t have) const {
+    for (int n = 0; n < DEF_N; n++)
+      if (needs >> n & 1 && !(have >> n & 1) && !terms[n].closed) return false;
+    return true;
+  }
   bool open(int m) const {
-    if (m && !(done & 1)) return false;
+    if (terms[m].closed) return false;
+    if (terms[m].needs >= 0) return met(terms[m].needs, done);
+    if (m && !(done & 1) && !terms[0].closed) return false;
     for (int n : DEF[m].need)
-      if (n >= 0 && !(done >> n & 1)) return false;
+      if (n >= 0 && !(done >> n & 1) && !terms[n].closed) return false;
     return true;
   }
   // ---- what is on offer while nothing is running ----
   // Alone he does the jobs in the order of the story. Several players find nearly all of them open from the start, and those that are done as well, because one
   // job at a time is too little for them. The story does not count what is done before its turn: it comes back later, for full pay.
-  bool offered(int m) const { return several() ? m < DEF_N - 1 || open(m) : open(m) && !(done >> m & 1); }
+  bool offered(int m) const { return terms[m].closed ? false : several() ? m < DEF_N - 1 || open(m) : open(m) && !(done >> m & 1); }
   bool quarter(int m) const { return !melbourne() && m < DEF_N && (!open(m) || done >> m & 1); }  // of the pay
   bool racesOpen() const { return several() || done & 2; }
   int rival(int m) const;

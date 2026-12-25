@@ -73,3 +73,32 @@ static std::vector<vec3> jobWay(int first) {  // all of a kind, in order: the ga
   const int n = JobPlaces::def(first).n;
   return std::vector<vec3>(gJobPlaces.at + first, gJobPlaces.at + first + n);
 }
+#define GRIDLOCK_LEVEL_JOBS 1  // for a harness that has to fit older versions as well
+// ---- names of jobs and places in a level file ---------------------------------
+// Jobs of Melbourne count from MEL on, and their stops are q * STOPS + i behind that, so that a number means the same in every level.
+struct JobKeys {
+  static const int MEL = 100, STOPS = 16, NY_N = 12, MEL_N = 8, PLACE_MEL = 1000;
+  static inline const char *const NY[NY_N] = {"blockparty", "murray",     "chrome",   "zoomzoom",  "noparking",    "thunder",
+                                              "bumpercrop", "bridgeclub", "quarters", "crosstown", "waterlanding", "thelot"};
+  static inline const char *const IN_MEL[MEL_N] = {"flatwhite", "lostproperty", "rosa", "ute", "hookturn", "council", "thief", "lasttram"};
+  static inline const int STOP_N[MEL_N] = {5, 6, 3, 1, 8, 1, 7, 5};  // the most that a round can have; one that has fewer leaves out the last ones
+  static bool job(int m) { return (m >= 0 && m < NY_N) || (m >= MEL && m < MEL + MEL_N); }
+  static bool place(int p) {
+    if (p < PLACE_MEL) return p >= 0 && p < JP_N && !JobPlaces::def(p).fixed;
+    const int q = (p - PLACE_MEL) / STOPS;
+    return q < MEL_N && (p - PLACE_MEL) % STOPS < STOP_N[q];
+  }
+  static bool melbourne(int what, bool isPlace) { return what >= (isPlace ? PLACE_MEL : MEL); }
+  static int jobOf(int p) { return p < PLACE_MEL ? JobPlaces::def(p).job : MEL + (p - PLACE_MEL) / STOPS; }
+  static const char *key(int m) { return m < MEL ? NY[m] : IN_MEL[m - MEL]; }
+  static int find(const std::string &s) {
+    for (int m = 0; m < MEL + MEL_N; m++)
+      if (job(m) && s == key(m)) return m;
+    return -1;
+  }
+  static std::string placeKey(int p) {
+    if (p >= PLACE_MEL) return std::string(IN_MEL[(p - PLACE_MEL) / STOPS]) + fmt(" %d", (p - PLACE_MEL) % STOPS + 1);
+    const JobPlaceDef &d = JobPlaces::def(p);
+    return d.n > 1 ? d.key + fmt(" %d", p - d.first + 1) : std::string(d.key);
+  }
+};

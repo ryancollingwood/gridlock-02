@@ -182,7 +182,7 @@ void Missions::idle(float dt) {
     if (!alone) raceOffers(), personalForAll(dt);
     return;
   }
-  if (alone && !melbourne() && gStory && awake > 2.2f && !(done & 1) && !(told & 1)) {
+  if (alone && !melbourne() && gStory && awake > 2.2f && !(done & 1) && !(told & 1) && open(0)) {
     told |= 1;
     job.begin(0, false);
     return;
@@ -231,6 +231,7 @@ void Missions::idle(float dt) {
 }
 
 void Missions::before(float dt) {
+  follow();
   beacons.list.clear();
   if (awake >= 0) awake += dt;
   for (const Seat &s : seats()) worker[s.no()].restT = std::max(0.f, worker[s.no()].restT - dt);

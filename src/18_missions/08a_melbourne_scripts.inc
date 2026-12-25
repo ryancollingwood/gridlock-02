@@ -3,20 +3,20 @@ uint32_t Missions::questSeed(int q, int round) const { return seed * 7919u + (ui
 // On the pavement nearest to where the table puts him, looking at the road.
 void Missions::questPosts() {
   for (int q = 0; q < QUEST_N; q++) {
-    const vec3 want{QUESTS[q].x, 0, QUESTS[q].z};
+    const vec3 want{CITY_QUESTS[q].x, 0, CITY_QUESTS[q].z};
     float best = 1e9f;
     for (auto &l : life.net.link) {
       if (l.kind != WalkNet::SIDE || l.len < 4) continue;
       const vec3 p = l.p + l.d * clampf(dot(flat(want - l.p), l.d), 1.5f, l.len - 1.5f);
       if (const float d = len2(flat(p - want)); d < best) {
         best = d;
-        post[q] = p + vec3{0, .5f, 0};
+        cityPost[q] = p + vec3{0, .5f, 0};
       }
     }
     float s;
-    const int l = gMap.nearest(post[q], &s);
-    const vec3 w = l < 0 ? vec3{1, 0, 0} : gMap.at(l, s) - post[q];
-    postYaw[q] = atan2f(w.z, w.x);
+    const int l = gMap.nearest(cityPost[q], &s);
+    const vec3 w = l < 0 ? vec3{1, 0, 0} : gMap.at(l, s) - cityPost[q];
+    cityYaw[q] = atan2f(w.z, w.x);
   }
 }
 // The kerb lane beside a place on the pavement: where a car can stop for it.
@@ -81,7 +81,12 @@ QuestPlan Missions::questPlan(int q, int round) const {
   };
   const vec3 at0 = post[q];
   vec3 last = at0;
+  auto fixed = [&](vec3 p) {  // a level may say where the next stop is
+    const vec3 *s = stop(q, o.at.size());
+    return s ? *s : p;
+  };
   auto leg = [&](vec3 p, float speed, float extra, bool walk = false) {
+    if (q != Q_BUS || o.at.size() < 5) p = fixed(p);
     const float D = len(flat(p - last));
     o.time.push_back((walk ? D * 1.4f : clampf(metres(last, p), D * 1.3f, D * 2 + 60)) / speed + extra);
     o.at.push_back(p);
@@ -104,7 +109,7 @@ QuestPlan Missions::questPlan(int q, int round) const {
       break;
     case Q_RACE: {
       last = kerbSide(at0);
-      o.at.push_back(spot(last, last, 15, 110, 0, true));
+      o.at.push_back(fixed(spot(last, last, 15, 110, 0, true)));
       last = o.at[0];
       for (int n = 5 + d.i(3); n > 0; n--) {
         vec3 best = last;
@@ -113,20 +118,23 @@ QuestPlan Missions::questPlan(int q, int round) const {
           const vec3 p = spot(last, last, 130, 300, 90, true);
           if (const float s = metres(last, p) / std::max(1.f, len(flat(p - last))); s < bs) bs = s, best = p;
         }
-        o.at.push_back(best);
-        last = best;
+        o.at.push_back(fixed(best));
+        last = o.at.back();
       }
       break;
     }
     case Q_SKATE:
       o.pick = d.i(SPOTS.n());
+      if (const vec3 *s = stop(q, 0))  // the nearest of the places to skate
+        for (int i = 0; i < SPOTS.n(); i++)
+          if (len2(flat(SPOTS[i].p - *s)) < len2(flat(SPOTS[o.pick].p - *s))) o.pick = i;
       o.score = 2000 + 500 * d.i(5) + 500 * std::min(round, 8);
       o.at.push_back(SPOTS[o.pick].p);
       o.time.push_back(70 + 5 * d.i(5));
       break;
     case Q_THIEF:
       leg(spot(last, at0, 160, 380, 0, true), 6, 60);
-      for (int n = 0; n < 6; n++) o.at.push_back(spot(o.at.back(), o.at.back(), 200, 420, 60, true));
+      for (int n = 0; n < 6; n++) o.at.push_back(fixed(spot(o.at.back(), o.at.back(), 200, 420, 60, true)));
       static const unsigned coat[] = {0xe8e4d8, 0x7ac8d8, 0xd86a8a, 0xc8d84a};
       o.col = coat[d.i(4)];
       break;
@@ -137,12 +145,20 @@ QuestPlan Missions::questPlan(int q, int round) const {
   }
   return o;
 }
-bool Missions::questOpen(int q) const { return (several() && q != Q_BUS) || questTurn(q); }  // several players need not wait for the first coffee
+bool Missions::questOpen(int q) const {
+  return !terms[q].closed && ((several() && q != Q_BUS) || questTurn(q));  // several players need not wait for the first coffee
+}
 bool Missions::questTurn(int q) const {
+  if (terms[q].closed) return false;
+  if (terms[q].needs >= 0) {
+    uint32_t have = 0;
+    for (int i = 0; i < QUEST_N; i++) have |= (uint32_t)(quests[i] > 0) << i;
+    return met(terms[q].needs, have);
+  }
   if (q == Q_COFFEE) return true;
-  if (q != Q_BUS) return quests[Q_COFFEE] > 0;
+  if (q != Q_BUS) return quests[Q_COFFEE] > 0 || terms[Q_COFFEE].closed;
   for (int i = 0; i < Q_BUS; i++)
-    if (!quests[i]) return false;
+    if (!quests[i] && !terms[i].closed) return false;
   return true;
 }
 void Job::questBegin(int q, bool again) {

@@ -72,6 +72,25 @@ static void testLevels(int seed) {
   refused(good.substr(0, good.size() / 2), "half a file");
   refused(good.substr(0, good.size() - 5), "a file without its end");
   refused(with("put 1001 kicker nan 2 3"), "a place that is no number");
+  Level again;
+  const std::string jobs = with("giver 1001 murray 1 2 3 yaw 0.500\nplace 1002 drop 3 4 5 6\nplace 1003 pound 4 5 6\n"
+                                "change 1004 chrome closed pay 450 needs blockparty,murray name HOT CHROME\nchange 1005 thelot needs nothing\n"
+                                "call 1006 murray Kid, 100% of %s is mine.");
+  check(Level::parse(jobs, back, why) && back.text().find("call 1006 murray Kid, 100% of %s is mine.\nend\n") != std::string::npos && Level::parse(back.text(), again, why) && again.list == back.list,
+        "changes to jobs come back word for word: " + why);
+  check(back.list.size() == 6 && back.list[3].closed && back.list[3].pay == 450 && back.list[3].needs == 3 && back.list[4].needs == 0, "and mean the same");
+  refused(with("giver 1001 nobody 1 2 3"), "a job that nobody knows");
+  refused(with("giver 1001 rosa 1 2 3"), "a job of the other city");
+  refused(with("place 1001 deckend 1 2 3"), "a place that is fixed");
+  refused(with("place 1001 drop 6 1 2 3"), "a sixth envelope");
+  refused(with("place 1001 drop 0 1 2 3"), "envelope 0");
+  refused(with("change 1001 murray needs murray"), "a job that needs itself");
+  refused(with("change 1001 murray needs rosa"), "a need from the other city");
+  refused(with("change 1001 murray pay -3"), "pay below nothing");
+  refused(with("change 1001 murray pay 1e8"), "far too much pay");
+  refused(with("call 1001 murray"), "a call without words");
+  refused(with("giver 1001 murray 1 2 3\ngiver 1002 murray 4 5 6"), "two places for one giver");
+  refused(with("put 1001 kicker nan 2 3"), "a place that is no number");
   refused(with("put 1001 kicker 1e30 2 3"), "a place outside the city");
   refused(with("put 1001 kicker 1 2 3 size 900 1 1"), "a ramp of 900 m");
   refused(with("put 1001 castle 1 2 3"), "a piece that nobody knows");
@@ -836,3 +855,136 @@ static void testFinds(int seed) {
   remove((dir + "/levels").c_str());
   remove(dir.c_str());
 }
+// ---- the jobs of the city, moved ------------------------------------------------
+#ifdef GRIDLOCK_LEVEL_JOBS
+// A place of the same kind some way off: on the pavement, or in a street.
+static vec3 elsewhere(vec3 p, float r0, float r1, bool road, const std::vector<vec3> &apart = {}) {
+  vec3 best = p;
+  float bd = 1e9f;
+  auto look = [&](vec3 q) {
+    const float D = len(flat(q - p));
+    if (D < r0 || D > r1 || D > bd || fabsf(q.y - p.y) > 6) return;
+    for (vec3 a : apart)
+      if (len2(a - q) < 12 * 12) return;
+    Edit e;
+    e.kind = ED_GIVER, e.p = q;
+    if (worries(e)) return;
+    bd = D, best = q;
+  };
+  if (road) {
+    for (const Lane &l : gMap.lane)
+      if (!l.link && l.len > 45) look(gMap.at((int)(&l - gMap.lane.data()), l.len * .5f));
+  } else
+    for (const auto &l : life.net.link)
+      if (l.kind == WalkNet::SIDE && l.len > 6)
+        for (float s = 3; s < l.len - 3; s += 5) look(l.p + l.d * s);
+  return best;
+}
+static std::vector<vec3> gWent;  // where each job was sent
+static void moveJobs(int seed) {
+  gLevel = Level();
+  gLevel.on = true, gLevel.id = 0x70b5 + seed, gLevel.name = "MOVED", gLevel.city = melbourne();
+  auto put = [&](EditKind kind, int what, vec3 p, vec3 was) {
+    check(len(flat(p - was)) > 3, fmt("there is another place for %d", what));
+    Edit e;
+    e.kind = kind, e.what = what, e.p = p;
+    if (kind == ED_GIVER) {
+      float s;
+      if (const int l = gMap.nearest(p, &s); l >= 0) e.yaw = atan2f((gMap.at(l, s) - p).z, (gMap.at(l, s) - p).x);
+    }
+    check(workshop.set(e), std::string("a job can be moved: ") + (workshop.why ? workshop.why : ""));
+  };
+  const int N = melbourne() ? (int)QUEST_N : DEF_N;
+  std::vector<vec3> all;  // where they stand, before and after
+  for (int m = 0; m < N; m++) all.push_back(melbourne() ? missions.post[m] : DEF[m].at);
+  for (int m = 0; m < N; m++) {
+    const vec3 p = all[(size_t)m];
+    vec3 q = elsewhere(p, 13, 160, false, all);
+    if (len(q - p) < 1) q = elsewhere(p, 13, 160, true, all);  // no pavement in New Jersey
+    put(ED_GIVER, melbourne() ? JobKeys::MEL + m : m, q, p);
+    all.push_back(q);
+  }
+  missions.follow();
+  if (melbourne()) {
+    for (int q = 0; q < N; q++) {
+      const QuestPlan plan = missions.questPlan(q, 0);
+      const vec3 p = plan.at[0];
+      const vec3 to = q == Q_SKATE ? SPOTS[(plan.pick + 1) % SPOTS.n()].p : elsewhere(p, 30, 200, q != Q_COFFEE && q != Q_LOST && q != Q_ROSA);
+      put(ED_PLACE, JobKeys::PLACE_MEL + q * JobKeys::STOPS, to, p);
+    }
+  } else
+    for (const int p : {(int)JP_RAIL, (int)JP_POUND, (int)JP_MURRAY, (int)JP_GT, JP_DROP + 1, JP_BIKES + 3, JP_FLEET + 2, (int)JP_FAY, (int)JP_OFFICE, (int)JP_COINS,
+                        JP_CARS + 4, (int)JP_LIMO})
+      put(ED_PLACE, p, p == JP_RAIL ? jobAt(p) + vec3{5, -1, 0} : elsewhere(jobAt(p), 15, 220, true), jobAt(p));
+  if (!melbourne()) {  // these two begin in front of a ramp, and have to stay there
+    put(ED_PLACE, JP_STUNT_BIKE, jobAt(JP_STUNT_BIKE) + vec3{6, -1, 0}, jobAt(JP_STUNT_BIKE));
+    put(ED_PLACE, JP_DECK_CAR, jobAt(JP_DECK_CAR) + vec3{5, -1, 0}, jobAt(JP_DECK_CAR));
+  }
+  Edit e;
+  e.kind = ED_JOB, e.what = melbourne() ? JobKeys::MEL + 1 : 1, e.pay = 1234, e.text = "SOMETHING ELSE";
+  check(workshop.set(e), "terms can be changed");
+  check(!workshop.set(e), "but only once");
+  missions.follow();
+  for (int m = 0; m < N; m++) gWent.push_back(melbourne() ? missions.post[m] : DEF[m].at);
+  for (const auto &t : missions.troubles()) check(false, "nothing is wrong with them: " + t.why);
+}
+static void movedJobs() {
+  const int N = melbourne() ? (int)QUEST_N : DEF_N;
+  for (int m = 0; m < N; m++) check(len(gWent[m] - (melbourne() ? missions.post[m] : DEF[m].at)) == 0, "they stayed where the level put them");
+  check(std::string(missions.nameOf(1)) == "SOMETHING ELSE" && (melbourne() ? QUESTS[1].pay : DEF[1].pay) == 1234, "with another name and other pay");
+  // Closed, and waiting for each other.
+  const uint32_t done = missions.done;
+  const std::vector<int> quests(missions.quests, missions.quests + QUEST_N);
+  missions.done = 0;
+  for (int &q : missions.quests) q = 0;
+  auto offers = [&](int m) { return melbourne() ? missions.questOpen(m) : missions.offered(m); };
+  const int first = melbourne() ? JobKeys::MEL : 0;
+  check(offers(0) && !offers(2), "at the beginning there is only the first job");
+  Edit e;
+  e.kind = ED_JOB, e.what = first + 2, e.needs = 0;
+  const int two = workshop.set(e);
+  missions.follow();
+  check(two && offers(2), "one that needs nothing is there at once");
+  e.id = two, e.closed = true;
+  workshop.set(e);
+  missions.follow();
+  check(!offers(2), "one that is closed is not");
+  e.closed = false, e.needs = 1 << 3;
+  workshop.set(e);
+  Edit f;
+  f.kind = ED_JOB, f.what = first + 3, f.needs = 1 << 2;
+  workshop.set(f);
+  missions.follow();
+  int stuck = 0;
+  for (const auto &t : missions.troubles()) stuck += (t.job == 2 || t.job == 3) && t.why.find("waits") != std::string::npos;
+  check(stuck == 2, "two that wait for each other are reported");
+  workshop.undo(), workshop.undo(), workshop.undo(), workshop.undo();
+  Edit g;
+  g.kind = ED_GIVER, g.what = first + 5, g.p = gWent[6] + vec3{2, 0, 0};
+  for (const Edit &q : gLevel.list)
+    if (q.kind == g.kind && q.what == g.what) g.id = q.id;
+  check(workshop.set(g), "somebody can stand beside another one");
+  missions.follow();
+  int close = 0;
+  for (const auto &t : missions.troubles()) close += t.why.find("too close") != std::string::npos;
+  check(close == 1, "but that is a warning");
+  // A wall.
+  while (workshop.undo()) {
+  }
+  missions.follow();
+  check(gLevel.list.empty() && missions.troubles().empty(), "without the changes everything is as in the city");
+  for (int m = 0; m < N; m++)
+    check(std::string(missions.nameOf(m)) == (m == 4 && melbourne() ? CITY_QUESTS[m].name : melbourne() ? CITY_QUESTS[m].name : CITY_DEF[m].name), "with its name");
+  const vec3 a = melbourne() ? missions.post[Q_ROSA] : DEF[1].at, b = melbourne() ? a + vec3{1, 0, 0} : jobAt(JP_MURRAY);
+  Edit w;
+  w.what = PC_WALL, w.size = {12, 3, 1.5f}, w.p = (a + b) * .5f + vec3{0, -.8f, 0}, w.yaw = atan2f((b - a).z, (b - a).x);
+  check(workshop.set(w), std::string("a wall can be built: ") + (workshop.why ? workshop.why : ""));
+  bool named[DEF_N] = {};
+  int all = 0;
+  for (const auto &t : missions.troubles()) named[t.job] = true, all++;
+  check(melbourne() ? named[Q_ROSA] : named[1] && named[8], "a wall across the yard names the jobs that it spoils");
+  check(all < 6, fmt("and not everything (%d)", all));
+  missions.done = done;
+  std::copy(quests.begin(), quests.end(), missions.quests);
+}
+#endif

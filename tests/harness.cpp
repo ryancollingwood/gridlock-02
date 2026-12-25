@@ -1186,7 +1186,12 @@ struct ShopTest {
 #include "early_test.inc"
 #include "shifts_test.inc"
 #include "around_test.inc"
-static void testGame(const std::string &mode, int seed, float seconds, int players = 1) {
+#ifdef GRIDLOCK_LEVEL_JOBS
+static void moveJobs(int seed);  // in level_test.inc
+static void movedJobs();
+#endif
+static void testGame(const std::string &mode, int seed, float seconds, int players = 1, bool moved = false) {
+  (void)moved;
   GLuint fb = 0;
   if (!openGL(fb)) {
     check(false, "OpenGL 4.1 is available");
@@ -1213,6 +1218,9 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
   game.mode = Game::PLAY;
   gSeat->in = Input();
 
+#ifdef GRIDLOCK_LEVEL_JOBS
+  if (moved) moveJobs(seed);
+#endif
   const bool quests = mode == "jobs" && CITY_TWO, jobs = mode == "jobs" && !quests, audio = mode == "audio", chase = mode == "chase", drive = mode == "drive" || chase;
   Chauffeur chauffeur;
   JobBot bot;
@@ -1223,7 +1231,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #ifdef GRIDLOCK_CITIES
   QuestBot qbot;
   if (quests) {
-    testPlans();
+    if (!moved) testPlans();  // they are not drawn alone if a level fixes a stop
     missions.seed = 3000 + seed;
   }
 #endif
@@ -1400,6 +1408,9 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
       printf("job %2d  %-26s stages seen %d, skipped %d, %s\n", m, DEF[m].name, __builtin_popcount(bot.seen[m]), __builtin_popcount(bot.skipped[m]),
              missions.done >> m & 1 ? "finished" : "not finished");
     }
+#ifdef GRIDLOCK_LEVEL_JOBS
+  if (moved) movedJobs();
+#endif
 #ifdef GRIDLOCK_CITIES
   if (quests)
     for (int q = 0; q < QUEST_N; q++) {
@@ -1459,6 +1470,8 @@ int main(int c, char **v) {
     testSaves();
   else if (mode == "crew" || mode == "race" || mode == "shops" || mode == "dips" || mode == "solo" || mode == "early" || mode == "shifts" || mode == "around" || mode == "hunted" || mode == "play" || mode == "drive" || mode == "chase" || mode == "jobs" || mode == "audio" || mode == "party")
     testGame(mode, c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : mode == "jobs" ? 90 : 60, c > 4 && atoi(v[4]) ? std::min(SEATS, atoi(v[4])) : mode == "jobs" ? 1 : SEATS);
+  else if (mode == "moved")  // the jobs of the city in a level that has moved them
+    testGame("jobs", c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : 90, 1, true);
   else if (mode == "levels")
     testLevels(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "build")

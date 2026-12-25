@@ -28,7 +28,7 @@ runs=("saves" "play 1 60" "play 2 60" "drive 3 90" "chase 4 90" "jobs 5 90" "aud
   "eyes 1" "eyes 2 0 0 melbourne" "share 1" "share 2 0 0 melbourne" "shifts 1 120" "shifts 2 120 6 melbourne"
   "around 1 230 2" "around 2 230 6 melbourne" "crew 1 110" "crew 2 110 6 melbourne" "jobs 5 90 4" "jobs 5 200 4 melbourne"
   "race 1 2100" "race 5 1700 6 melbourne" "levels 1" "build 1" "build 2 0 0 melbourne" "placed 1 300" "placed 2 300 0 melbourne"
-  "editor 1" "editor 2 0 0 melbourne" "finds 1" "finds 2 0 0 melbourne")
+  "editor 1" "editor 2 0 0 melbourne" "finds 1" "finds 2 0 0 melbourne" "moved 5 90" "moved 5 200 1 melbourne")
 [ "$kind" = tsan ] && runs=("play 3 20" "chase 4 20" "audio 8 30" "party 3 20 8" "hunted 5 25 8" "crew 1 110" "race 1 230" "shops 1 30" "dips 1 16" "solo 1 45"
   "early 1 45" "eyes 1" "share 1" "shifts 1 120"
   "around 1 230 2" "build 1" "build 2 0 0 melbourne" "editor 1" "finds 2 0 0 melbourne")
