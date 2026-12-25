@@ -10,11 +10,13 @@ struct Tile {
   std::atomic<int> state{EMPTY};  // a, b: which block, street or cell of its kind
   std::unique_ptr<TileArt> art;  // how it looks
   int sol0 = 0, nsol = 0, rail0 = 0, nrail = 0, prop0 = 0, nprop = 0;
-  // What a level changes here. For TK_EDIT, a square of Level::TILE metres, all that it adds; for other tiles the props that are to be left out. Only the main
+  // What a level changes here. For TK_EDIT, a square of Level::TILE metres, all that it adds; for other tiles the props that are to be left out, and changed
+  // buildings. Only the main
   // thread touches plan; made is what the tile is built from, and stays as it is meanwhile. want and got count their changes: when they differ, a new one is
   // built aside as `next` and exchanged for this one.
   std::vector<Edit> plan, made;
   int want = 0, got = 0, farGot = 0;
+  int houses = 0, housesGot = 0, housesFar = 0;  // the same count for changed buildings alone, which can be seen from afar: a new distant look for them as well
   std::vector<int> hid;  // those of made that have found what they are to hide
   std::unique_ptr<Tile> next;
   std::vector<Emitter> emit;
@@ -344,6 +346,7 @@ struct World {
   void renew(Tile &t);     // starts to build the tile again, aside
   void exchange(Tile &t);  // the new one is ready
   void refar(Tile &t);     // its distant look, on this thread
+  static bool dim(const Tile &t) { return t.kind == TK_EDIT ? t.farGot != t.want : t.houses != t.housesFar; }  // it looks different from afar by now
   bool stale(const Tile &t) const { return t.want != t.got || t.next; }
   void relist();
   void addTile(TileKind k, int a, int b, float x0, float x1, float z0, float z1);

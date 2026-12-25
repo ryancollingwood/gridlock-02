@@ -17,10 +17,12 @@ enum EditKind {
   ED_MADE,
   ED_STAGE,
   ED_STOP,
+  ED_HOUSE,
   ED_KINDS
 };
 // ED_GIVER to ED_CALL change jobs that the city has: where somebody stands who gives one, where it leads, its terms, and what he says when he calls. ED_MADE to
 // ED_STOP are jobs that the city does not have: the job, a stage of it, and a further place of a stage.
+// ED_HOUSE changes a building that the city has, or takes it away: 06b_houses.inc.
 enum PieceKind { PC_KICKER, PC_QUARTER, PC_BLOCK, PC_RAIL, PC_WALL, PC_DECK, PC_BARRIER, PC_N };
 // What can be built, for +x at yaw 0 like all street furniture. size: length along x, height, width along z, each with its smallest and largest value.
 struct PieceDef {
@@ -39,6 +41,22 @@ static const char *const PROP_KEY[PR_COUNT] = {"lamp",    "",         "hydrant",
 static const int PICK_KINDS = 8;  // as in PickKind of 17_places, which has a check for it; a tape has a line of its own
 static const char *const PICK_KEY[PICK_KINDS] = {"", "food", "armor", "bat", "pistol", "smg", "bribe", "cash"};
 
+// What a building can be made into, in the order of CityPlan::Use, with its name in a file, which must never change, and how many floors it may have above the
+// ground floor; 0: that is not a matter of choice. Without a key nobody can choose it. cities: a bit for each it suits. small: it can stand on a narrow lot.
+struct HouseUse {
+  const char *key, *name;
+  int least, most, cities;
+  bool small;
+};
+static const HouseUse HOUSE_USE[] = {{"tenement", "Tenement", 1, 8, 3, true},     {"brownstone", "Brownstone", 1, 6, 1, true},   {"loft", "Loft building", 1, 24, 3, false},
+                                     {"prewar", "Old apartments", 2, 30, 1, false}, {"postwar", "New apartments", 2, 48, 3, false}, {"hotel", "Hotel", 2, 50, 3, false},
+                                     {"office", "Offices", 2, 60, 3, false},      {"slab", "Glass tower", 2, 60, 3, false},      {"theatre", "Theatre", 1, 5, 1, false},
+                                     {"garage", "Garage", 1, 9, 1, false},        {"bank", "Bank", 1, 6, 1, false},              {"shops", "Shops", 0, 3, 3, true},
+                                     {"", "Building site", 0, 0, 0, false},       {"", "Parking lot", 0, 0, 0, false},           {"park", "Pocket park", 0, 0, 1, false},
+                                     {"workshop", "Workshop", 0, 4, 1, false},    {"fire", "Firehouse", 1, 4, 1, false},         {"empty", "Empty lot", 0, 0, 3, true}};
+static const int HOUSE_USES = sizeof HOUSE_USE / sizeof *HOUSE_USE;
+static_assert(HOUSE_USES == CityPlan::US_EMPTY + 1, "every kind of building needs a line");
+
 struct Edit {
   int id = 0;
   EditKind kind = ED_PIECE;
@@ -54,16 +72,21 @@ struct Edit {
   // ED_STAGE and ED_STOP: whose they are, and in which order. car, who: as in CAR_KEY and CAST_KEY, -1: nobody. time: seconds, 0: as long as he likes
   int after[AFTER] = {}, of = 0, order = 0, car = -1, who = -1, time = 0, amount = 0;
   float radius = 0;
+  // ED_HOUSE: what is its name as in Houses, p where it stands in the city as it was made. use: as in CityPlan::Use, floors: above the ground floor, wall: its
+  // colour; -1: as in the city. in: metres that its front, back, left and right wall are moved inwards, seen from the street; below 0: outwards
+  int use = -1, floors = -1, wall = -1;
+  float in[4] = {};
   bool hides() const { return kind >= ED_HIDE && kind <= ED_HIDE_TAPE; }
   bool jobs() const { return kind >= ED_GIVER && kind <= ED_CALL; }
   bool ofCity() const;  // the same, but not the call for a new job
-  bool made() const { return kind >= ED_MADE; }
+  bool made() const { return kind >= ED_MADE && kind <= ED_STOP; }
   bool solid() const { return kind == ED_PIECE || kind == ED_PROP; }
   bool operator==(const Edit &o) const {
     auto same = [](vec3 a, vec3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
     return id == o.id && kind == o.kind && what == o.what && same(p, o.p) && yaw == o.yaw && same(size, o.size) && price == o.price && back == o.back &&
            sum == o.sum && pay == o.pay && needs == o.needs && closed == o.closed && text == o.text && std::equal(after, after + AFTER, o.after) &&
-           of == o.of && order == o.order && car == o.car && who == o.who && time == o.time && amount == o.amount && radius == o.radius;
+           of == o.of && order == o.order && car == o.car && who == o.who && time == o.time && amount == o.amount && radius == o.radius &&
+           use == o.use && floors == o.floors && wall == o.wall && std::equal(in, in + 4, o.in);
   }
   // Its box: middle on the ground, half length and width, from where to where it reaches. Leaning parts of a prop do not count.
   struct Box {
@@ -166,6 +189,7 @@ struct Level {
       if (e.kind == ED_CALL && e.text.empty()) return "nothing is said";
     }
     if (const char *no = checkStage(e)) return no;
+    if (const char *no = checkHouse(e)) return no;
     if (!place) {
       if (!e.jobs() && (e.what < 0 || e.what >= 64)) return "there is no such find";
       e.p = {};
@@ -202,6 +226,24 @@ struct Level {
     if (!who) e.who = n.who;
     if (e.what == SG_SAY || e.what == SG_CAR) e.time = 0;
     if (e.what == SG_SAY && e.text.empty()) return "nothing is said";
+    return nullptr;
+  }
+  static const char *checkHouse(Edit &e) {
+    if (e.kind != ED_HOUSE) {
+      const Edit n;
+      e.use = n.use, e.floors = n.floors, e.wall = n.wall;
+      std::fill(e.in, e.in + 4, 0.f);
+      return nullptr;
+    }
+    if (e.what < 0 || e.what >= 1000000) return "there is no such building";
+    if (e.use < -1 || e.use >= HOUSE_USES || (e.use >= 0 && !*HOUSE_USE[e.use].key)) return "there is no such kind of building";
+    if (e.floors < -1 || e.floors > 99 || e.wall < -1 || e.wall > 0xffffff) return "its numbers are out of range";
+    for (float &v : e.in) {
+      if (!(fabsf(v) <= 100)) return "its numbers are out of range";
+      v = neat(v);
+    }
+    if (e.use >= 0 && !HOUSE_USE[e.use].most) e.floors = e.wall = -1;
+    if (e.use == CityPlan::US_EMPTY) std::fill(e.in, e.in + 4, 0.f);
     return nullptr;
   }
   // Whether e belongs to something that is there and has room for it, besides itself.
@@ -247,7 +289,7 @@ struct Level {
     int all = 0, near = 0, same = 0;
     for (const Edit &q : list) {
       if (q.id == e.id) continue;
-      if (e.jobs() && q.kind == e.kind && q.what == e.what) return "the level changes that already";
+      if ((e.jobs() || e.kind == ED_HOUSE) && q.kind == e.kind && q.what == e.what) return "the level changes that already";
       all++;
       same += q.kind == e.kind;
       near += q.solid() && e.solid() && cell(q.p) == cell(e.p);
@@ -327,6 +369,13 @@ struct Level {
         if (e.time) o += fmt(" time %d", e.time);
         return e.text.empty() ? o : o + " text " + e.text;
       }
+      case ED_HOUSE: {
+        std::string o = fmt("house %d %d", e.id, e.what) + at;
+        if (e.use >= 0) o += std::string(" kind ") + HOUSE_USE[e.use].key;
+        if (e.floors >= 0) o += fmt(" floors %d", e.floors);
+        if (e.in[0] != 0 || e.in[1] != 0 || e.in[2] != 0 || e.in[3] != 0) o += fmt(" in %.3f %.3f %.3f %.3f", e.in[0], e.in[1], e.in[2], e.in[3]);
+        return e.wall < 0 ? o : o + fmt(" wall %06x", e.wall);
+      }
       case ED_STOP:
         return fmt("stop %d of %d at %d", e.id, e.of, e.order) + at;
       default:
@@ -384,7 +433,7 @@ struct Level {
     return -1;
   }
   static bool verb(const std::string &k) {  // whether a line that begins like this is an edit
-    static const char *const V[] = {"put", "pick", "tape", "hide", "giver", "place", "change", "call", "job", "stage", "stop"};
+    static const char *const V[] = {"put", "pick", "tape", "hide", "giver", "place", "change", "call", "job", "stage", "stop", "house"};
     return std::any_of(std::begin(V), std::end(V), [&](const char *v) { return k == v; });
   }
   // One line alone, as other players send it. Whether it fits into the level is another question: see room.
@@ -437,6 +486,33 @@ struct Level {
         else if (f == "text")
           e.text = w.rest();
         else
+          return false;
+      }
+      return w.ok;
+    }
+    if (verb == "house") {
+      Words one(k);
+      e.kind = ED_HOUSE;
+      e.what = one.whole();
+      e.p = w.place();
+      if (!one.ok) return false;
+      while (w.ok && w.more()) {
+        const std::string f = w.word();
+        if (f == "kind") {
+          const std::string u = w.word();
+          e.use = -1;
+          for (int i = 0; i < HOUSE_USES; i++)
+            if (!u.empty() && u == HOUSE_USE[i].key) e.use = i;
+          if (e.use < 0) return false;
+        } else if (f == "floors") {
+          if ((e.floors = w.whole()) < 0) return false;
+        } else if (f == "in")
+          for (float &v : e.in) v = (float)w.number();
+        else if (f == "wall") {
+          const std::string h = w.word();
+          if (h.size() != 6 || h.find_first_not_of("0123456789abcdef") != std::string::npos) return false;
+          e.wall = (int)strtoul(h.c_str(), nullptr, 16);
+        } else
           return false;
       }
       return w.ok;
@@ -649,7 +725,8 @@ struct Level {
       if (e.jobs()) {
         if (e.ofCity() && JobKeys::melbourne(e.what, e.kind == ED_PLACE) != (l.city != 0)) return why = fmt("%d changes a job of the other city", e.id), false;
         changed.push_back({e.kind, e.what});
-      }
+      } else if (e.kind == ED_HOUSE)
+        changed.push_back({e.kind, e.what});
     int jobs = 0;
     std::unordered_map<int, int> parts;
     for (const Edit &e : l.list) {

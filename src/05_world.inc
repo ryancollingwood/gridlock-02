@@ -14,6 +14,7 @@
 #include "05_world/16_sidewalks_and_roads.inc"  // inside struct Kit: pavement, roadway, what stands on it
 #include "05_world/17_old_street_surroundings.inc"  // inside struct Kit: lots and walls round the old street, near and far
 #include "05_world/18_city_blocks_and_map_edge.inc"  // inside struct Kit: prop prototypes, whole blocks near and far, map edge
+#include "05_world/18a_changed_houses.inc"  // inside struct Kit: what goes with a building that a level has changed
 #include "05_world/19_west_side_toolkit.inc"  // inside struct Kit: west side walls, masses, signs, marquees, masonry, kerbs
 #include "05_world/20_west_side_art.inc"  // inside struct Kit: painted billboards, theatre boards and names
 #include "05_world/21_times_square.inc"  // inside struct Kit: its lots, theatres, ticker tower, islands, live screens

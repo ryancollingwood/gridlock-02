@@ -124,8 +124,9 @@
     m.crown(p + vec3{0, 5.4f, 0}, {1.75f, 2.0f, 1.75f}, rgb(leaf), p.x + p.z);
   }
   // Posts, props and people magnets along the kerbs of a block; from afar only the trees.
-  void sidewalkLife(const Block &b, const std::vector<Lot> &lots) {
+  void sidewalkLife(const Block &b, const std::vector<Lot> &lots, const std::vector<Houses::Change> &ch = {}) {
     Street st = furnish(b, lots);
+    refit(st, b, lots, ch);
     static const unsigned lf[] = {0xb7a52a, 0xd99a1e, 0xc8761c};
     if (farView) {
       for (auto &i : st.item)
@@ -170,20 +171,24 @@
   }
   void cityBlock(const Block &b) {
     roads(avX(b.i), avX(b.i + 1), stZ(b.n + 1), stZ(b.n));
-    auto lots = plan(b);
+    const auto lots = plan(b);
+    const auto ch = changes(b.id);
     if (farView)
       for (auto &p : b.pad) pavement(p, {}, 0, false);
-    sidewalkLife(b, lots);
-    for (auto &l : lots) {
+    sidewalkLife(b, lots, ch);
+    for (size_t i = 0; i < lots.size(); i++) {
+      const Houses::Change *c = changed(ch, i);
+      if (c) cleared(*c);
+      const Lot &l = c ? c->lot : lots[i];
       if (l.tier.empty())
         openGround(l, b.id);
       else
         raise(l, b.id);
     }
-    if (!farView) yards(b, lots);
+    if (!farView) yards(b, lots, ch);
   }
   // Courtyards between the rows: board fences, a tree, laundry lines.
-  void yards(const Block &b, const std::vector<Lot> &lots) {
+  void yards(const Block &b, const std::vector<Lot> &lots, const std::vector<Houses::Change> &ch) {
     Rng r(b.id + 7);
     for (auto &p : b.pad) {
       Poly in = insetPoly(p, [](vec2 n) { return walkDepth(n) + .5f; });
@@ -199,6 +204,7 @@
           for (auto &o : lots)
             if (inside(o.p, q) || inside(o.p, a + n * 3.f)) hit = true;
           if (hit || fabsf(d.x) < .9f) continue;
+          const Mark before = mark();  // chance goes on as if nothing had changed
           MB m = mb();
           m.st = S(0x6a5a46, M_WOOD, .9f);
           vec3 A{a.x, CURB, a.y}, B{q.x, CURB, q.y};
@@ -216,6 +222,9 @@
             vec2 f = e - d * .5f, g = f + n * 7.f;
             laundry({f.x, 9, f.y}, {g.x, 9.2f, g.y}, r.i(99));
           }
+          const size_t own = (size_t)(&l - lots.data());
+          const vec2 half = (a + e) * .5f;
+          if (inYardOf(ch, own, a + n * .3f, q) || inYardOf(ch, own, half + n * .3f, half + n * 7.f)) back(before);
         }
   }
   void blockNear(const Block &b) {

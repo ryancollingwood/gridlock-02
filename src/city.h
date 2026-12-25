@@ -32,6 +32,7 @@
 #include "city/05a_job_places.inc"  // JOB_PLACES, jobAt: where the jobs of New York lead
 #include "city/05b_made_jobs.inc"  // the kinds of stages that a new job can have
 #include "city/06a_level.inc"  // struct Level gLevel: what somebody has added to the city, its limits and its file
+#include "city/06b_houses.inc"  // struct Houses: the buildings that a level can change, what an edit makes of one
 #include "city/07_world.inc"  // tiles, World: queries, props, what loading offers
 #include "city/08_tram_lines.inc"  // tramLines(): tracks, stops and junctions of the trams of Melbourne
 #include "city/09_level_edits.inc"  // struct Workshop: changing the level, with undo

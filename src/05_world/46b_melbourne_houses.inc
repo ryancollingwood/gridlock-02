@@ -137,9 +137,11 @@
     for (size_t i = p0; i < props.size(); i++) props[i].p.y += up;
   }
   void melHouses(float x0, float x1, float z0, float z1) {
-    for (const MelHouse &h : MEL_HOUSE) {
-      vec2 c{0, 0};
-      for (int i = 0; i < h.n; i++) c = c + vec2{MEL_CORNER[h.corner + i].x, MEL_CORNER[h.corner + i].z} * (1.f / h.n);
-      if (c.x >= x0 && c.x < x1 && c.y >= z0 && c.y < z1) melHouse(melLot(h), h.b, h.y);
+    const auto ch = changes(0);
+    for (const Houses::House &h : Houses::in(0)) {
+      if (!(h.at.x >= x0 && h.at.x < x1 && h.at.z >= z0 && h.at.z < z1)) continue;
+      const Houses::Change *c = changed(ch, (size_t)h.no);
+      if (c) melCleared(*c);
+      if (!c || !c->lot.tier.empty()) melHouse(c ? c->lot : h.lot, h.salt, h.at.y);
     }
   }

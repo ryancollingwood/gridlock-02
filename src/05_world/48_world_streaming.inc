@@ -4,7 +4,7 @@ static void paintPlaces();
 struct TileArt {
   GpuMesh mesh, glass, far;
   Kit *kit = nullptr;
-  Cooked cm, cg, cf;  // cf: the new far look of a TK_EDIT tile
+  Cooked cm, cg, cf;  // cf: the new far look, if there is one
   std::vector<Light> lights;
   ~TileArt() { delete kit; }
 };
@@ -90,6 +90,7 @@ inline void World::listTiles() {
   addTile(TK_WATER, 0, 0, MAP_X0 - 1500, MAP_X1 + 1500, MAP_Z0 - 1500, MAP_Z1 + 1500);
 }
 static void buildNear(const Tile &t, Kit &k) {
+  k.level = &t.made;
   switch (t.kind) {
     case TK_BLOCK:
       k.blockNear(gMap.block[t.a]);
@@ -128,12 +129,13 @@ static void buildNear(const Tile &t, Kit &k) {
     k.props.erase(std::remove_if(k.props.begin(), k.props.end(),
                                  [&](const Prop &q) {
                                    for (const Edit &e : t.made)
-                                     if (e.what == q.kind && len(e.p - q.p) < World::SAME) return k.hid.push_back(e.id), true;
+                                     if (e.kind == ED_HIDE && e.what == q.kind && len(e.p - q.p) < World::SAME) return k.hid.push_back(e.id), true;
                                    return false;
                                  }),
                   k.props.end());
 }
 static void buildFar(const Tile &t, Kit &k) {
+  k.level = &t.made;
   switch (t.kind) {
     case TK_BLOCK:
       k.blockFar(gMap.block[t.a]);
@@ -190,7 +192,7 @@ inline void World::prepare(Tile &t) const {
   Kit *k = assemble(t);
   t.art->cm = cook(k->mesh, 16);
   t.art->cg = cook(k->glass, 32);
-  if (t.kind == TK_EDIT) {
+  if (t.kind == TK_EDIT || t.housesGot != t.housesFar) {
     Kit f;
     buildFar(t, f);
     t.art->cf = cook(f.mesh, 128);
@@ -210,11 +212,12 @@ inline void World::upload(Tile &t) {
 inline void World::commit(Tile &t) {
   Kit &k = *t.art->kit;
   t.hid = k.hid;
-  if (t.kind == TK_EDIT) {
+  if (t.kind == TK_EDIT || t.housesGot != t.housesFar) {
     t.art->far.free();
     if (!t.art->cf.i.empty()) t.art->far.commit(t.art->cf);
     t.art->cf = Cooked();
     t.farGot = t.got;
+    t.housesFar = t.housesGot;
   }
   t.nsol = (int)k.sol.size();
   t.sol0 = sSol.take(t.nsol);
@@ -311,6 +314,17 @@ inline void World::change(const Edit *was, const Edit *now) {
     addTile(TK_EDIT, i, j, -2060 + S * i, -2060 + S * (i + 1), -1480 + S * j, -1480 + S * (j + 1));
     return tile.back().get();
   };
+  if ((was && was->kind == ED_HOUSE) || (now && now->kind == ED_HOUSE)) {  // the same building before and after
+    const Houses::House *h = Houses::find(was ? *was : *now);
+    for (auto &t : tile)
+      if (h && (melbourne() ? t->kind == TK_MEL && h->at.x >= t->x0 && h->at.x < t->x1 && h->at.z >= t->z0 && h->at.z < t->z1
+                            : t->kind == TK_BLOCK && t->a == h->name / Houses::EACH)) {
+        put(*t, was, now);
+        t->houses++;
+        break;
+      }
+    return;
+  }
   Tile *a = place(was), *b = place(now);
   if (a && a == b)
     put(*a, was, now);
@@ -334,6 +348,7 @@ inline void World::renew(Tile &t) {
   n.x0 = t.x0, n.x1 = t.x1, n.z0 = t.z0, n.z1 = t.z1;
   n.made = t.plan;
   n.got = t.want;
+  n.housesGot = t.houses, n.housesFar = t.housesFar;
   n.state = Tile::QUEUED;
 }
 inline void World::exchange(Tile &t) {
@@ -349,6 +364,7 @@ inline void World::exchange(Tile &t) {
   std::swap(t.art->cf, n.art->cf);
   t.made = std::move(n.made);
   t.got = n.got;
+  t.housesGot = n.housesGot;
   t.next.reset();
   commit(t);
   for (const Prop &q : down)  // what lay about still does
@@ -361,6 +377,7 @@ inline void World::exchange(Tile &t) {
 inline void World::refar(Tile &t) {
   t.made = t.plan;
   t.got = t.farGot = t.want;
+  t.housesGot = t.housesFar = t.houses;
   Kit k;
   buildFar(t, k);
   t.art->far.free();
@@ -398,6 +415,7 @@ inline void World::init(const std::function<void(float)> &show) {
   for (auto &t : tile) {
     t->made = t->plan;
     t->got = t->farGot = t->want;
+    t->housesGot = t->housesFar = t->houses;
   }
   const int n = (int)tile.size(), PART = 90;  // a part at a time, so that the next one finds the memory of the last
   for (int a = 0; a < n; a += PART) {
@@ -449,7 +467,7 @@ inline void World::stream(vec3 p, vec3 v, bool block) {
         }
       }
       if (t->want != t->got && !t->next && t->state == Tile::LIVE) want.push_back(t.get());
-      if (t->state == Tile::EMPTY && t->kind == TK_EDIT && t->farGot != t->want && t->d >= NEAR_R && !far) {
+      if (t->state == Tile::EMPTY && dim(*t) && t->d >= NEAR_R && !far) {
         refar(*t);
         far = true;  // one at a time
       }
@@ -466,6 +484,7 @@ inline void World::stream(vec3 p, vec3 v, bool block) {
         } else {
           t->made = t->plan;
           t->got = t->want;
+          t->housesGot = t->houses;
           t->state = Tile::QUEUED;
           jobs.push_back(t);
         }
