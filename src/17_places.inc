@@ -33,6 +33,8 @@ struct Pick {
   int kind;
   vec3 p;
   long price;
+  int id = 0;      // its permanent number: see Finds
+  float back = 0;  // seconds until it is there again
 };  // price 0: free, comes back after a while. p.y: highest ground
 // Two lists of places, one for each city; the one of the city he is in is used like an array.
 template <class T>
@@ -119,8 +121,6 @@ static const Pick PICKS_MEL[] = {
     {PU_ARMOR, {32.5f, 8.2f, 84.7f}, 250},
 };
 static const Both<Pick> PICKS(PICKS_NY, PICKS_MEL);
-static const int PICK_N = sizeof PICKS_NY / sizeof *PICKS_NY;
-static_assert(PICK_N == sizeof PICKS_MEL / sizeof *PICKS_MEL, "both cities have the same number of things lying about");
 
 struct Booth {
   const char *name;
@@ -268,8 +268,7 @@ static const vec3 TAPES_MEL[] = {
     {-52.5f, 10.8f, 593.5f},
 };
 static const Both<vec3> TAPES(TAPES_NY, TAPES_MEL);
-static const int TAPE_N = sizeof TAPES_NY / sizeof *TAPES_NY;
-static_assert(TAPE_N == sizeof TAPES_MEL / sizeof *TAPES_MEL, "both cities have the same number of tapes");
+static_assert(sizeof TAPES_NY / sizeof *TAPES_NY <= 64 && sizeof TAPES_MEL / sizeof *TAPES_MEL <= 64, "saves and messages keep them as a bit each");
 
 // Plywood ramps somebody left where the ground ends, all of one size: p on the ground under the middle, yaw the way up.
 static const vec3 RAMP_SIZE{5.5f, 2.3f, 3};  // half length, height at the lip, half width
@@ -289,6 +288,7 @@ struct Jump {
   vec3 p;
   float r, yaw, d;
   bool wet;
+  int id = 0;
 };
 static const Jump JUMPS_NY[] = {
     {"34TH ST GAP", {-352, 9, 961}, 14, PI, 40, false},
@@ -319,8 +319,53 @@ static const Jump JUMPS_MEL[] = {
     {"ST KILDA OR BUST", {51.5f, 8, 763}, 8, -PI / 2, 13, false}, {"BIRRARUNG BIG AIR", {133, 7, 405.5f}, 8, PI, 13, false},
 };
 static const Both<Jump> JUMPS(JUMPS_NY, JUMPS_MEL);
-static const int JUMP_N = sizeof JUMPS_NY / sizeof *JUMPS_NY;  // the most that a city has
-static_assert(JUMP_N >= (int)(sizeof JUMPS_MEL / sizeof *JUMPS_MEL), "a jump has no place to be remembered");
+static_assert(sizeof JUMPS_NY / sizeof *JUMPS_NY <= 32 && sizeof JUMPS_MEL / sizeof *JUMPS_MEL <= 32, "saves and messages keep them as a bit each");
+
+// What can be found in this city. Each thing has a number that is never given to another one, and saves, players and messages know it by that number only: things
+// may come and go without moving the others. Those of the city have their place in the tables above; what somebody adds starts at OWN.
+struct Reel {
+  vec3 p;
+  int id;
+};
+struct Finds {
+  static const int OWN = 1000;
+  std::vector<Pick> pick;
+  std::vector<Reel> tape;
+  std::vector<Jump> jump;
+  void fill() {
+    pick.assign(PICKS.begin(), PICKS.end());
+    jump.assign(JUMPS.begin(), JUMPS.end());
+    tape.clear();
+    for (const vec3 &p : TAPES) tape.push_back({p, (int)tape.size()});
+    for (size_t i = 0; i < pick.size(); i++) pick[i].id = (int)i;
+    for (size_t i = 0; i < jump.size(); i++) jump[i].id = (int)i;
+  }
+  Pick *pickOf(int id) {
+    for (Pick &q : pick)
+      if (q.id == id) return &q;
+    return nullptr;
+  }
+};
+static Finds finds;
+// Numbers of things that somebody has found, in order.
+struct Found {
+  std::vector<int> id;
+  bool has(int i) const { return std::binary_search(id.begin(), id.end(), i); }
+  void add(int i) {
+    const auto at = std::lower_bound(id.begin(), id.end(), i);
+    if (at == id.end() || *at != i) id.insert(at, i);
+  }
+  uint64_t bits() const {  // those of the city
+    uint64_t k = 0;
+    for (int i : id)
+      if (i < 64) k |= 1ull << i;
+    return k;
+  }
+  void add(uint64_t bits, int n) {
+    for (int i = 0; i < n; i++)
+      if (bits >> i & 1) add(i);
+  }
+};
 
 // What the places know about one player. The tapes and jumps he has found are his own: he brings them along and takes them home.
 struct Visitor {
@@ -328,10 +373,7 @@ struct Visitor {
   float dipT = -1;
   std::function<void()> dipDo;  // done in his turn when it is darkest
   const void *dipBy = nullptr;  // the job whose next step that is
-  bool tape[TAPE_N] = {};
-  int tapes = 0;
-  bool jump[JUMP_N] = {};
-  int jumps = 0;
+  Found tape, jump;
   uint32_t beaten = 0;  // the skate spots he has cleared, a bit for each
   // the spray shop at work
   int spray = -1;
@@ -353,26 +395,21 @@ struct Visitor {
   int rage = 0;
   long rageSum = 0;
 
-  uint64_t tapeBits() const {
-    uint64_t k = 0;
-    for (int i = 0; i < TAPE_N; i++) k |= (uint64_t)tape[i] << i;
-    return k;
+  // How many he has of those that are there to be found. own: of what somebody has added, or else of the city's
+  int tapes(bool own = false) const {
+    return (int)std::count_if(finds.tape.begin(), finds.tape.end(), [&](const Reel &q) { return (q.id >= Finds::OWN) == own && tape.has(q.id); });
   }
-  uint64_t jumpBits() const {
-    uint64_t k = 0;
-    for (int i = 0; i < JUMP_N; i++) k |= (uint64_t)jump[i] << i;
-    return k;
+  int jumps() const {
+    return (int)std::count_if(finds.jump.begin(), finds.jump.end(), [&](const Jump &q) { return jump.has(q.id); });
   }
-  void found(uint64_t t, uint64_t j) {  // these and no others
-    tapes = jumps = 0;
-    for (int i = 0; i < TAPE_N; i++) tapes += tape[i] = t >> i & 1;
-    for (int i = 0; i < JUMP_N; i++) jumps += jump[i] = j >> i & 1;
+  void found(uint64_t t, uint64_t j) {  // these as well
+    tape.add(t, TAPES.n());
+    jump.add(j, JUMPS.n());
   }
 };
 struct Places {
   static const int COINS = 60;
-  // for everybody: what somebody has taken is gone for the others too
-  float back[PICK_N] = {};
+  // for everybody: what somebody has taken is gone for the others too, see Pick::back
   struct Coin {
     vec3 p, v;
     long amt;
@@ -393,6 +430,7 @@ struct Places {
   }
 
   void init() {
+    finds.fill();
     for (auto &s : SPRAY) {
       quat q = qaxis({0, 1, 0}, -s.yaw);
       auto wall = [&](vec3 c, vec3 h) { solid(s.p + qrot(q, c), h, s.yaw); };
@@ -622,7 +660,7 @@ struct Places {
     each([&] {
       if (my().spray >= 0) shut[my().spray] = shutter();
     });
-    for (float &b : back) b = std::max(0.f, b - dt);
+    for (Pick &q : finds.pick) q.back = std::max(0.f, q.back - dt);
     each([&] { find(); });
     coinStep(dt);
     each([&] {
@@ -644,48 +682,46 @@ struct Places {
   void find() {
     const bool up = Places::up();
     const float reach = Places::reach();
-    int buy = -1;
-    for (int i = 0; i < PICK_N; i++)
-      if (PICKS[i].price && near2(onLand(PICKS[i].p), gSeat->hero.p, reach, 2.4f) &&
-          (buy < 0 || len2(PICKS[i].p - gSeat->hero.p) < len2(PICKS[buy].p - gSeat->hero.p)))
-        buy = i;  // of the goods on a table only the nearest is offered
-    for (int i = 0; i < PICK_N; i++) {
-      const Pick &q = PICKS[i];
-      if (back[i] > 0 || len2(flat(q.p - gSeat->hero.p)) > 60 * 60) continue;
+    const Pick *buy = nullptr;
+    for (const Pick &q : finds.pick)
+      if (q.price && near2(onLand(q.p), gSeat->hero.p, reach, 2.4f) && (!buy || len2(q.p - gSeat->hero.p) < len2(buy->p - gSeat->hero.p)))
+        buy = &q;  // of the goods on a table only the nearest is offered
+    for (Pick &q : finds.pick) {
+      if (q.back > 0 || len2(flat(q.p - gSeat->hero.p)) > 60 * 60) continue;
       if (q.kind != PU_BRIBE || gSeat->hero.heat > 0) gSeat->dash.blip(q.p, PICK_COL[q.kind], q.kind >= PU_BAT && q.kind <= PU_SMG ? BI_GUN : BI_DOT);
       if (!up || !near2(onLand(q.p), gSeat->hero.p, reach, 2.4f)) continue;
       if (q.price) {
-        if (i == buy && (gSeat->dash.tipT <= 0 || gSeat->dash.tip.compare(0, 7, "That is")))
+        if (&q == buy && (gSeat->dash.tipT <= 0 || gSeat->dash.tip.compare(0, 7, "That is")))
           gSeat->dash.hint(full(q.kind) ? std::string(label(q.kind)) + (q.kind == PU_FOOD ? ": you are not hungry" : ": you are wearing one")
                                   : fmt("E: %s, $%ld", label(q.kind), q.price),
                      .2f);
-        if (i == buy && gSeat->keys.act && !full(q.kind) && spend(q.price)) {
+        if (&q == buy && gSeat->keys.act && !full(q.kind) && spend(q.price)) {
           gSeat->keys.act = false;
           take(q.kind);
-          back[i] = 4;
+          q.back = 4;
         }
       } else if (!full(q.kind)) {
         take(q.kind);
-        back[i] = q.kind == PU_BRIBE ? 180 : 120;
+        q.back = q.kind == PU_BRIBE ? 180 : 120;
       }
     }
-    for (int i = 0; i < TAPE_N; i++)
-      if (!my().tape[i] && len2(flat(TAPES[i] - gSeat->hero.p)) < 45 * 45) {
-        vec3 p = onLand(TAPES[i]);
+    for (const Reel &q : finds.tape)
+      if (!my().tape.has(q.id) && len2(flat(q.p - gSeat->hero.p)) < 45 * 45) {
+        vec3 p = onLand(q.p);
         if (fabsf(p.y - gSeat->hero.p.y) < 25) gSeat->dash.blip(p, PICK_COL[PU_TAPE], BI_DOT);
         if (up && near2(p, gSeat->hero.p, reach + .2f, 2.6f)) {
-          my().tape[i] = true;
-          my().tapes++;
-          pay(50 + 5 * my().tapes);
+          my().tape.add(q.id);
+          const int n = my().tapes(), all = TAPES.n();
+          pay(50 + 5 * n);
           snd.play(SX_TAPE, .7f, 0, 1.3f);
-          gSeat->dash.say(fmt("TAPE %d OF %d", my().tapes, TAPE_N),
-                    my().tapes == TAPE_N ? "That is the whole video. Mina is crying. In a good way."
-                    : my().tapes == 1    ? "Somebody lost the summer's skate video. All sixty reels of it."
+          gSeat->dash.say(fmt("TAPE %d OF %d", n, all),
+                    n == all ? "That is the whole video. Mina is crying. In a good way."
+                    : n == 1   ? "Somebody lost the summer's skate video. All sixty reels of it."
                                     : "",
                     0xff5fa2, 3);
-          if (my().tapes % 10 == 0) {
-            pay(1000 * (my().tapes / 10), "Ten more tapes back");
-            if (my().tapes == TAPE_N) pay(20000, "The world premiere");
+          if (n % 10 == 0) {
+            pay(1000 * (n / 10), "Ten more tapes back");
+            if (n == all) pay(20000, "The world premiere");
           }
         }
       }
@@ -832,8 +868,8 @@ struct Places {
       m.fly0 = gPast.count;
       vec3 h = flat(gSeat->hero.v);
       if (len(h) > 4.5f)
-        for (int i = 0; i < JUMPS.n(); i++)
-          if (near2(JUMPS[i].p, gSeat->hero.p, JUMPS[i].r, 6) && dot(norm(h), yawDir(JUMPS[i].yaw)) > .72f) m.fly = i;
+        for (int i = 0; i < (int)finds.jump.size(); i++)
+          if (const Jump &j = finds.jump[i]; near2(j.p, gSeat->hero.p, j.r, 6) && dot(norm(h), yawDir(j.yaw)) > .72f) m.fly = i;
     }
     m.wasUp = a;
     if (a) {
@@ -843,13 +879,13 @@ struct Places {
     }
     if (m.landT >= 0) {
       m.landT += dt;
-      bool ok = !gSeat->hero.dead && (JUMPS[m.fly].wet          ? true
+      bool ok = !gSeat->hero.dead && (finds.jump[m.fly].wet          ? true
                                : gSeat->hero.mode == PM_BOARD ? gSeat->sk8->st != SK_BAIL
                                                        : gSeat->hero.riding() && !cars.v[gSeat->hero.veh].wrecked && cars.v[gSeat->hero.veh].up().y > .3f);
       if (!ok) {
         m.landT = -1;
         m.camOn = false;
-        gSeat->dash.say("SO CLOSE", std::string(JUMPS[m.fly].name) + ": land it on your wheels", 0xff8a4a, 2.5f);
+        gSeat->dash.say("SO CLOSE", std::string(finds.jump[m.fly].name) + ": land it on your wheels", 0xff8a4a, 2.5f);
         m.fly = -1;
         return;
       }
@@ -862,7 +898,7 @@ struct Places {
       return;
     }
     if (m.fly < 0) return;
-    const Jump &j = JUMPS[m.fly];
+    const Jump &j = finds.jump[m.fly];
     if (a) {
       if (m.airT > .28f && !m.camOn) {
         m.camOn = true;
@@ -893,7 +929,7 @@ struct Places {
   }
   void land() {
     Visitor &m = my();
-    const Jump &j = JUMPS[m.fly];
+    const Jump &j = finds.jump[m.fly];
     gSeat->sk8->last = TrickRec();
     gSeat->sk8->last.valid = true;
     gSeat->sk8->last.t0 = std::max(gPast.oldest, m.fly0 - 90);
@@ -901,18 +937,18 @@ struct Places {
     gSeat->sk8->last.title = j.name;
     gSeat->sk8->last.pts = (long)(m.flyD * 40);
     gSeat->sk8->last.ev = {{m.fly0, 0}, {gPast.count - 84, 3}};
-    if (!m.jump[m.fly]) {
-      m.jump[m.fly] = true;
-      m.jumps++;
-      long d = 500 + 100 * m.jumps;
+    if (!m.jump.has(j.id)) {
+      m.jump.add(j.id);
+      const int n = m.jumps(), all = (int)finds.jump.size();
+      long d = 500 + 100 * n;
       gSeat->hero.earn(d);
       m.earned += d;
       snd.play(SX_CASH, .7f);
       snd.play(SX_CHEER, .8f);
-      gSeat->dash.say(fmt("%s  %d/%d", j.name, m.jumps, JUMPS.n()), fmt("%.0f ft, %.1f s in the air. $%s.%s", m.flyD * 3.28f, m.airT,
+      gSeat->dash.say(fmt("%s  %d/%d", j.name, n, all), fmt("%.0f ft, %.1f s in the air. $%s.%s", m.flyD * 3.28f, m.airT,
           commas(d).c_str(), gOnline ? "" : " Z: watch it again"),
                 0xffd84a, 4.5f);
-      if (m.jumps == JUMPS.n()) pay(15000, melbourne() ? "Every jump in town" : "Every jump in two states");
+      if (n == all) pay(15000, melbourne() ? "Every jump in town" : "Every jump in two states");
     } else
       gSeat->dash.say(j.name, fmt("%.0f ft, %.1f s", m.flyD * 3.28f, m.airT), 0xffd84a, 2);
   }

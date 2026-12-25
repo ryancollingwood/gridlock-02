@@ -990,8 +990,8 @@ struct ShopTest {
   bool closed = false;
   static int find(int kind, bool sold) {
     int i = 0;
-    while (i < PICK_N && !(PICKS[i].kind == kind && (PICKS[i].price > 0) == sold)) i++;
-    check(i < PICK_N, "there is such a thing");
+    while (i < (int)finds.pick.size() && !(finds.pick[i].kind == kind && (finds.pick[i].price > 0) == sold)) i++;
+    check(i < (int)finds.pick.size(), "there is such a thing");
     return i;
   }
   static void put(int k, vec3 p) {
@@ -1015,20 +1015,20 @@ struct ShopTest {
         for (Seat &s : seats()) s.hero.cash = 1000, s.hero.armor = 0;
         next();
         item = find(PU_ARMOR, false);
-        put(1, PICKS[item].p);
+        put(1, finds.pick[item].p);
         break;
       case 1:
         if (t < .5f) break;
         check(gSeats[1].hero.armor > .9f && gSeats[2].hero.armor < .1f, "a vest goes to whoever walks into it");
-        check(places.back[item] > 100, "and is gone");
-        put(2, PICKS[item].p);
+        check(finds.pick[item].back > 100, "and is gone");
+        put(2, finds.pick[item].p);
         next();
         break;
       case 2:
         if (t < .5f) break;
         check(gSeats[2].hero.armor < .1f, "also for the next one");
         item = find(PU_PISTOL, true);
-        put(2, PICKS[item].p + vec3{0, 0, .05f});
+        put(2, finds.pick[item].p + vec3{0, 0, .05f});
         next();
         break;
       case 3: {
@@ -1036,7 +1036,7 @@ struct ShopTest {
         if (t > .5f && h.cash == cash[2]) CrewTest::press(2, K_ACT);
         check(t < 3, "he can buy something at the stall");
         if (h.cash == cash[2]) break;
-        check(h.cash == cash[2] - PICKS[item].price && h.has[WP_PISTOL], "he pays and has it");
+        check(h.cash == cash[2] - finds.pick[item].price && h.has[WP_PISTOL], "he pays and has it");
         check(gSeats[0].hero.cash == cash[0] && gSeats[1].hero.cash == cash[1], "nobody else pays");
         put(2, away);
         put(3, TAPES[7]);
@@ -1045,14 +1045,14 @@ struct ShopTest {
       }
       case 4:
         if (t < .5f) break;
-        check(places.visitor[3].tape[7] && places.visitor[3].tapes == 1 && gSeats[3].hero.cash == cash[3] + 55, "a tape is found and paid for");
-        check(!places.visitor[4].tapes, "by him and nobody else");
+        check(places.visitor[3].tape.has(7) && places.visitor[3].tapes() == 1 && gSeats[3].hero.cash == cash[3] + 55, "a tape is found and paid for");
+        check(!places.visitor[4].tapes(), "by him and nobody else");
         put(4, TAPES[7]);
         next();
         break;
       case 5:
         if (t < .5f) break;
-        check(places.visitor[4].tape[7] && places.visitor[4].tapes == 1, "the next one can find the same tape");
+        check(places.visitor[4].tape.has(7) && places.visitor[4].tapes() == 1, "the next one can find the same tape");
         for (int k : {1, 2, 3}) {  // two into different shops, and one who waits outside
           const Booth &s = SPRAY[k == 2];
           const vec3 p = s.p + yawDir(s.yaw) * (k == 3 ? 14.f : -.2f);
@@ -1082,7 +1082,7 @@ struct ShopTest {
           const std::vector<uint8_t> w = packed(a);
           Reader r(w.data(), w.size());
           pass(r, b);
-          check(!r.bad && !r.left() && b.there == a.there && b.tapes == a.tapes && fabsf(b.shut[1] - places.shut[1]) < .01f, "a guest is told all of it");
+          check(!r.bad && !r.left() && b.tapes == a.tapes && fabsf(b.shut[1] - places.shut[1]) < .01f, "a guest is told all of it");
         }
         if (t < 5) break;
         check(closed, "both shutters were down");
@@ -1133,9 +1133,9 @@ struct ShopTest {
           places.land();
           places.my().fly = -1;
         }
-        check(places.visitor[2].jumps == 1 && !places.visitor[0].jumps && !places.visitor[1].jumps, "a jump is his who made it");
+        check(places.visitor[2].jumps() == 1 && !places.visitor[0].jumps() && !places.visitor[1].jumps(), "a jump is his who made it");
         standUp(gSeats[3]);
-        check(!places.visitor[3].tapes, "whoever leaves takes his tapes along");
+        check(!places.visitor[3].tapes(), "whoever leaves takes his tapes along");
         next();
         break;
       }

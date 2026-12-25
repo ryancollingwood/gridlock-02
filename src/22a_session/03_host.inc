@@ -72,6 +72,7 @@ struct Host {
     } bent[VEH_MAX + DEB_N];
     long notes = 0, asked = 0, marked = 0, said = 0, talked = 0;
     size_t gone = 0, spots = 0, labels = 0;
+    std::vector<int> taken;  // what lies about but is gone, as far as he has been told
     float spout = -1e9f;
     std::vector<uint8_t> dash, names;
     std::string tricks;
@@ -395,6 +396,19 @@ struct Host {
     for (; p.spots < spots.size() && sp.size() < 3000; p.spots++)
       if (gTime - spots[p.spots].t < 900) sp.push_back(spots[p.spots]);
     some(p, MSG_SPOTS, sp);
+    std::vector<int> taken;
+    for (const Pick &q : finds.pick)
+      if (q.back > 0) taken.push_back(q.id);
+    std::sort(taken.begin(), taken.end());
+    if (taken != p.taken) {
+      std::vector<TakenS> say;
+      for (int i : taken)
+        if (!std::binary_search(p.taken.begin(), p.taken.end(), i)) say.push_back({i, false});
+      for (int i : p.taken)
+        if (!std::binary_search(taken.begin(), taken.end(), i)) say.push_back({i, true});
+      some(p, MSG_TAKEN, say);
+      p.taken.swap(taken);
+    }
     for (int i = 0; i < NPC_ALL; i++) {  // what people say, when he is near enough to read it
       const auto &n = life.npc[i];
       const char *t = n.on && n.sayT > 0 ? n.say : nullptr;

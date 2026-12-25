@@ -151,6 +151,7 @@ struct Guest {
     fx.live = -1;
     beacons.list.clear();
     places.coins.clear();
+    for (Pick &q : finds.pick) q.back = 0;  // the host tells what is gone
     label.assign(1, "");
     gSeat->dash.blips.clear();
     gSeat->dash.clearJob();
@@ -344,6 +345,10 @@ struct Guest {
       case MSG_SPOTS:
         for (auto &q : many<SpotS>(r))
           if (q.i >= 0 && q.i < (int)traffic.spot.size()) traffic.spot[q.i].gone = q.t;
+        break;
+      case MSG_TAKEN:
+        for (auto &q : many<TakenS>(r))
+          if (Pick *k = finds.pickOf(q.id)) k->back = q.there ? 0 : 1;  // nothing counts down here
         break;
       case MSG_BUBBLE: {
         BubbleS q;

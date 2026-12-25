@@ -42,8 +42,8 @@ struct SaveData {
     v.row("ammo", ammo, WP_N, 0, 999);
     v.num("weapon", weapon, 0, WP_N - 1);
     v.num("armor", armor, 0, 1);
-    v.set("tapes", tapes, TAPE_N);
-    v.set("jumps", jumps, JUMP_N);
+    v.set("tapes", tapes, TAPES.n());
+    v.set("jumps", jumps, JUMPS.n());
     v.set("races", races, RACE_N);
     v.set("spots", spots, SPOT_N);
     v.num("lap", lap, 0, 3600);
@@ -83,7 +83,6 @@ struct SaveData {
     if (pick >= (int)rides.size()) pick = 0;
   }
 };
-static_assert(TAPE_N <= 64 && JUMP_N <= 64, "a set has 64 places");
 
 struct SaveOut {
   std::string s;
@@ -375,7 +374,7 @@ struct Saves {
     while (m < DEF_N && d.jobs >> m & 1) m++;
     const int s = (int)d.secs, n = __builtin_popcountll(d.jobs);
     if (melbourne())
-      return fmt("%d of %d quests,  %d of %d tapes,  $", (int)(QUEST_N - std::count(d.quests, d.quests + QUEST_N, 0)), (int)QUEST_N, __builtin_popcountll(d.tapes), TAPE_N) + commas(d.cash) +
+      return fmt("%d of %d quests,  %d of %d tapes,  $", (int)(QUEST_N - std::count(d.quests, d.quests + QUEST_N, 0)), (int)QUEST_N, __builtin_popcountll(d.tapes), TAPES.n()) + commas(d.cash) +
              (s < 3600 ? fmt(",  %d min", std::max(1, s / 60)) : fmt(",  %d h %d min", s / 3600, s / 60 % 60));
     return (m == DEF_N ? std::string("All jobs done") : fmt("Job %d of %d: ", n + 1, DEF_N) + DEF[m].name) + ",  $" + commas(d.cash) +
            (s < 3600 ? fmt(",  %d min", std::max(1, s / 60)) : fmt(",  %d h %d min", s / 3600, s / 60 % 60));

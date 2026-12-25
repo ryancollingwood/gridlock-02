@@ -369,11 +369,10 @@ struct PlacesArt {
         fx.ps.push_back(g);
       }
     };
-    for (int i = 0; i < PICK_N; i++)
-      if (places.back[i] <= 0 && near_(PICKS[i].p, 110) && (PICKS[i].kind != PU_BRIBE || gSeat->hero.heat > 0 || near_(PICKS[i].p, 40)))
-        item(PICKS[i].kind, onLand(PICKS[i].p), s.t + i, PICKS[i].price > 0);
-    for (int i = 0; i < TAPE_N; i++)
-      if (!places.my().tape[i] && near_(TAPES[i], 110)) item(PU_TAPE, onLand(TAPES[i]), s.t + i, false);
+    for (const Pick &q : finds.pick)
+      if (q.back <= 0 && near_(q.p, 110) && (q.kind != PU_BRIBE || gSeat->hero.heat > 0 || near_(q.p, 40))) item(q.kind, onLand(q.p), s.t + q.id, q.price > 0);
+    for (const Reel &q : finds.tape)
+      if (!places.my().tape.has(q.id) && near_(q.p, 110)) item(PU_TAPE, onLand(q.p), s.t + q.id, false);
     for (auto &c : places.coins)
       if (near_(c.p, 60)) R.inst(&mesh[PU_CASH], mTrans(c.p) * mYaw(c.t * 2));
     drawBeacons(b, v, s.t);

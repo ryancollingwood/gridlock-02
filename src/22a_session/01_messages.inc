@@ -1,11 +1,12 @@
 // ---- messages ----
-static const int NET_VERSION = 5, NET_PORT = 27202;  // the version goes up with every change of what is sent
+static const int NET_VERSION = 6, NET_PORT = 27202;  // the version goes up with every change of what is sent
 static const uint32_t NET_MAGIC = 0x32304447;        // "GD02"
 enum NetMsg : uint8_t {
   MSG_HELLO, MSG_WELCOME, MSG_SORRY, MSG_NAMES, MSG_LOOK, MSG_DENT,
   MSG_SOUNDS, MSG_EFFECTS, MSG_MARKS, MSG_GONE, MSG_SPOUT, MSG_DASH, MSG_BIG, MSG_LINE, MSG_WISH, MSG_LABEL,
   MSG_SPOTS, MSG_TRICKS, MSG_BUBBLE,
-  MSG_SAY, MSG_CHAT  // a guest says something; somebody has said something
+  MSG_SAY, MSG_CHAT,  // a guest says something; somebody has said something
+  MSG_TAKEN           // what lies about has been taken, or is there again
 };
 enum Sorry { SORRY_VERSION, SORRY_CITY, SORRY_FULL, SORRY_BUSY };
 static const int LOOKS = 4096 + 64 + CAST_N;  // clothes by number: the wardrobe of the passers-by, the faces of the police, the cast
@@ -150,6 +151,15 @@ template <class IO>
 static void pass(IO &io, SpotS &g) {
   io.whole(g.i, 3);
   io.real(g.t);
+}
+struct TakenS {  // one of Finds::pick, by its permanent number
+  int id = 0;
+  bool there = false;
+};
+template <class IO>
+static void pass(IO &io, TakenS &g) {
+  io.whole(g.id, 4, 0, 1 << 30);
+  io.flag(g.there);
 }
 struct LabelS {
   int i = 0;

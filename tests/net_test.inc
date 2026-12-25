@@ -132,8 +132,9 @@ static void testHost(int port, double seconds, int want) {
     }
     if (f % 120 == 60)
       for (Seat &s : seats())
-        if (!s.front() && !places.visitor[s.no()].tapes && !s.hero.dead && !s.hero.busted && s.hero.mode != PM_ENTER) {  // a tape, and some money at his feet
+        if (!s.front() && !places.visitor[s.no()].tapes() && !s.hero.dead && !s.hero.busted && s.hero.mode != PM_ENTER) {  // a tape, and some money at his feet
           const Turn turn(s);
+          finds.pickOf(2)->back = 5;  // somebody has just taken it, and soon it is there again
           places.my().beaten |= 1u << s.no() % SPOTS.n();  // and a skate spot, as if he had just cleared it
           const vec3 p = onLand(TAPES[s.no()]);
           q.move(s, [&] {
@@ -207,7 +208,7 @@ static void testGuest(int n, int port, double seconds) {
   const bool left = getenv("NET_GONE");
   Rng r(100 + (uint32_t)n);
   double in = 0;
-  int pictures = 0, coins = 0, items = 0;
+  int pictures = 0, coins = 0, items = 0, taken = 0, again = 0;
   std::unique_ptr<ChatWatch> words;
   q.run(seconds + 90, [&](int f, float dt) {
     if (!gGuest) {
@@ -228,7 +229,11 @@ static void testGuest(int n, int port, double seconds) {
     if (!words && !gMen.name[guest.seat].empty()) words.reset(new ChatWatch(gMen.name[guest.seat]));
     if (words) words->step(true, netNow());
     coins += !places.coins.empty();
-    items = std::max(items, (int)std::count(places.back, places.back + PICK_N, 0.f));
+    if (finds.pickOf(2)->back > 0)
+      taken++;
+    else
+      again += taken > 0;
+    items = std::max(items, (int)std::count_if(finds.pick.begin(), finds.pick.end(), [](const Pick &q) { return q.back <= 0; }));
     check(Game::fine(gSeat->hero.p) && Game::fine(v.eye) && Game::fine(v.at), fmt("picture %d: player and camera are somewhere", f));
     if (q.log && netNow() - in > 4 && f % 6 == 0) {
       q.one('S', guest.seat, game.shown.t, gSeat->hero);
@@ -255,7 +260,8 @@ static void testGuest(int n, int port, double seconds) {
       check(coins > 0, "he has seen money on the ground");
       check(words && words->last["HOST"] > 0 && words->others() >= 2, "he has heard the host and the other guest");
       check(words && words->said > 2 && words->heard[words->me] >= words->said - 2 && words->refused > 0, "and himself, though not as often as he wanted");
-      check(items > PICK_N / 2, fmt("he sees what lies about, %d things", items));
+      check(taken > 0 && again > 0, fmt("and that something was taken and came back: %d and %d pictures", taken, again));
+      check(items > PICKS.n() / 2, fmt("he sees what lies about, %d things", items));
     } else
       printf("he was not there for long enough to see much\n");
   }
@@ -379,6 +385,7 @@ static void testRubbish(int seed, double seconds) {
   many(MSG_GONE, std::vector<GoneS>(9, {gSeat->hero.p, gTime}));
   many(MSG_SPOUT, std::vector<GoneS>(3, {gSeat->hero.p, gTime}));
   many(MSG_SPOTS, std::vector<SpotS>(9, {5, gTime}));
+  many(MSG_TAKEN, std::vector<TakenS>{{3, false}, {3, true}, {12345, false}});
   DashS dash;
   dash.task = "Do something", dash.blips.resize(5), dash.lights.resize(2);
   for (auto &b : dash.blips) b.p = gSeat->hero.p, b.name = 1;

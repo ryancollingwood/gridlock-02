@@ -844,8 +844,8 @@ struct Front {
     gap();
     big("STILL OUT THERE");
     auto left = [&](const char *n, int a, int b) { row(n, a >= b ? "all of them!" : fmt("%d of %d", a, b)); };
-    left("Lost tapes", places.my().tapes, TAPE_N);
-    left("Stunt jumps", places.my().jumps, JUMPS.n());
+    left("Lost tapes", places.my().tapes(), TAPES.n());
+    left("Stunt jumps", places.my().jumps(), (int)finds.jump.size());
     left("Skate spots", __builtin_popcount(places.my().beaten), SPOTS.n());
     left("Street races", __builtin_popcount(missions.raced), RACE_N);
     left("Murray's Motors", missions.bought, STOCK_N);
@@ -974,8 +974,8 @@ std::array<long, 10> Saves::marks() const {
           (long)missions.raced,
           (long)(missions.best * 100),
           w,
-          places.my().tapes,
-          places.my().jumps,
+          (long)places.my().tape.id.size(),
+          (long)places.my().jump.id.size(),
           places.my().spent};
 }
 SaveData Saves::take() const {
@@ -1003,8 +1003,8 @@ SaveData Saves::take() const {
   d.races = M.raced;
   d.spots = places.my().beaten;
   d.lap = M.best;
-  d.tapes = places.my().tapeBits();
-  d.jumps = places.my().jumpBits();
+  d.tapes = places.my().tape.bits();
+  d.jumps = places.my().jump.bits();
   d.score = gSeat->sk8->score;
   d.combo = gSeat->sk8->best;
   d.skated = gSeat->sk8->spots;
@@ -1084,7 +1084,7 @@ void Saves::apply(const SaveData &d) {
     v.sprayed = places.my().sprayed;
     places.my() = v;
   }
-  for (float &b : places.back) b = 0;
+  for (Pick &q : finds.pick) q.back = 0;
   places.coins.clear();
   for (float &q : places.shut) q = 0;
   for (Visitor &v : places.visitor) v.dipT = -1, v.dipDo = nullptr;
