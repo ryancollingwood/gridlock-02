@@ -196,6 +196,21 @@ inline void Traffic::settle(const Seat &s) {
     }
   }
 }
+inline void Traffic::relay() {
+  auto needed = [](int k) {  // somebody sits in it, or a job needs it
+    return cars.v[k].mission || std::any_of(seats().begin(), seats().end(), [&](const Seat &s) { return s.hero.veh == k; });
+  };
+  for (auto &a : ag)
+    if (a.on) a.car >= 0 && needed(a.car) ? release(a.car) : drop(a);
+  for (const Spot &o : spot)
+    if (o.car >= 0 && slot[o.car] && cars.v[o.car].on && !needed(o.car)) cars.remove(o.car);
+  std::fill(slot, slot + VEH_MAX, 0u);
+  for (Vehicle &c : cars.v) c.lane = -1;
+  spot.clear(), asks.clear(), stray.clear(), touched.clear(), ord.clear(), act.clear(), narrow.clear(), barred.clear();
+  init();
+  fixedAt = -1;
+  reset();
+}
 // The player has been moved: start again around the new place, with queues at the lights as if it had always been there.
 inline void Traffic::reset() {
   if (gLevel.on) placed();

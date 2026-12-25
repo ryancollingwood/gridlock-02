@@ -16,7 +16,7 @@ struct MapNode {
 struct MapRoad {
   int id;
   const char *name;
-  int a, b;  // numbers of the nodes at its ends
+  int a, b;  // the ids of the nodes at its ends, not their places in the list: see find()
   int kind;  // 0 a wide street, 1 a street, 2 a lane, which goes one way only: from a to b
   int tram;
   float hw;  // half its width between the kerbs
@@ -280,7 +280,8 @@ struct CellMap {
     box.clear();
     for (int i = 0; i < nt; i++) {
       tree.push_back({X0 + t[i] * .1f, Z0 + t[nt + i] * .1f, t[2 * nt + i] * .1f, t[3 * nt + i] * .1f});
-      if (t[i] < 0 || t[i] > GX * 10 || t[nt + i] < 0 || t[nt + i] > GZ * 10 || t[2 * nt + i] < 0 || t[2 * nt + i] > 800 || t[3 * nt + i] < 0 || t[3 * nt + i] > 400)
+      if (t[i] < 0 || t[i] > GX * 10 || t[nt + i] < 0 || t[nt + i] > GZ * 10 || t[2 * nt + i] < 0 || t[2 * nt + i] > 800 || t[3 * nt + i] < 0 ||
+          t[3 * nt + i] > 400)
         return no("a tree is outside the land, or too large");
     }
     for (int i = 0; i < nb; i++) {

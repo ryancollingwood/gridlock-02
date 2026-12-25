@@ -27,8 +27,10 @@ struct TramLine {
   std::vector<vec3> mid;  // the middle of the road, every STEP metres
 };
 static const float TRAM_L = 7, TRAM_W = 1.3f;  // half the length and width of a tram
-static const std::vector<TramLine> &tramLines() {
-  static const std::vector<TramLine> all = [] {
+static std::vector<TramLine> gTramLines;
+static const std::vector<TramLine> &tramLines() { return gTramLines; }
+static void layTramLines() {  // after gMap
+  gTramLines = [] {
     std::vector<TramLine> o;
     const CellMap &map = cellMap();
     const auto &road = map.road;
@@ -113,5 +115,4 @@ static const std::vector<TramLine> &tramLines() {
       }
     return o;
   }();
-  return all;
 }

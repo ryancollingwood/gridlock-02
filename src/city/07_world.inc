@@ -19,6 +19,7 @@ struct Tile {
   std::unique_ptr<Tile> next;
   std::vector<Emitter> emit;
   vec4 fountain{0, 0, 0, 0};
+  bool anew = false;  // its distant look is built together with the near one
   float d = 0, show = 0, swap = -9;
   bool bare = false;  // d: metres to the nearest player, show: to the one at this screen; bare: solid, but its picture is not on the graphics chip
   bool going = false;  // swap: when its near and far looks last changed places; going: on the way back to the far one
@@ -288,6 +289,15 @@ struct World {
       for (int a = cx(s.cx - q.x - PAD); a <= cx(s.cx + q.x + PAD); a++) cell[b * GX + a].push_back(i);
     return i;
   }
+  void remove(int i) {  // one that add() has put there
+    const vec2 q = sol[i].reach();
+    for (int b = cz(sol[i].cz - q.y - PAD); b <= cz(sol[i].cz + q.y + PAD); b++)
+      for (int a = cx(sol[i].cx - q.x - PAD); a <= cx(sol[i].cx + q.x + PAD); a++) {
+        auto &c = cell[b * GX + a];
+        c.erase(std::remove(c.begin(), c.end(), i), c.end());
+      }
+    sSol.give(i, 1);
+  }
   // Moves a solid that add() has put there.
   void shift(int i, const Solid &s) {
     struct Span {
@@ -344,6 +354,12 @@ struct World {
   void renew(Tile &t);     // starts to build the tile again, aside
   void exchange(Tile &t);  // the new one is ready
   void refar(Tile &t);     // its distant look, on this thread
+  // The land is only changed while no worker reads it: hush is set, the tiles that are being built are waited for, and then still() says so.
+  bool hush = false;  // no new tiles for the workers just now
+  bool still() const {
+    return std::none_of(tile.begin(), tile.end(), [](const auto &t) { return t->state == Tile::QUEUED || (t->next && t->next->state == Tile::QUEUED); });
+  }
+  void reland(float x0, float x1, float z0, float z1);  // the map has changed there
   bool stale(const Tile &t) const { return t.want != t.got || t.next; }
   void relist();
   void addTile(TileKind k, int a, int b, float x0, float x1, float z0, float z1);

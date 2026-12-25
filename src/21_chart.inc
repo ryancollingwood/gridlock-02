@@ -440,6 +440,10 @@ struct Chart {
     glBufferData(GL_ARRAY_BUFFER, vb.size() * sizeof(V), vb.data(), GL_STATIC_DRAW);
     arrays(rao, rbo);
     std::vector<V>().swap(vb);
+    marks();
+  }
+  void marks() {  // hospitals and police stations
+    fixed.clear();
     for (int law = 0; law < 2; law++) {
       std::vector<const void *> seen;
       for (auto &j : gMap.node) {
@@ -450,6 +454,24 @@ struct Chart {
       }
     }
     if (!cellLand()) fixed.push_back({{-33, 0, -1}, 0x62d884, BI_SKATE, false, "THE SKATE BLOCK"});
+  }
+
+  void settle() {  // nobody reads the roads any more
+    if (job.valid()) job.wait();
+  }
+  // The map has changed.
+  void relay() {
+    settle();
+    job = {};
+    way.clear(), rn = 0, wayT = 9, wayTo = wayAsk = {1e9f, 0, 0};
+    part.clear(), vb.clear();
+    build();
+    cut({0, 0}, 1e9f);
+    n = (GLsizei)vb.size();
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glBufferData(GL_ARRAY_BUFFER, vb.size() * sizeof(V), vb.data(), GL_STATIC_DRAW);
+    std::vector<V>().swap(vb);
+    marks();
   }
 
   // ---- views ----

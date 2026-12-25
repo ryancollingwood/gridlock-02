@@ -72,7 +72,7 @@ struct Shaping {
   static bool sane(const Stroke &s) {
     auto fine = [](vec3 p) { return fabsf(p.x) < 4000 && fabsf(p.z) < 4000 && p.y >= CellMap::LOW && p.y <= CellMap::HIGH; };
     return s.tool >= 0 && s.tool < Stroke::TOOLS && fine(s.p) && fine(s.q) && s.R >= Stroke::LEAST && s.R <= Stroke::MOST && fabsf(s.amount) <= 5 &&
-           s.cover > MC_NONE && s.cover < MC_COUNT && (s.tool != Stroke::RAMP || (len(flat(s.q - s.p)) >= 2 && len(flat(s.q - s.p)) <= Stroke::FAR));
+           (s.cover == MC_GRASS || s.cover == MC_DIRT || s.cover == MC_WET || s.cover == MC_PLAZA || s.cover == MC_STONE) && (s.tool != Stroke::RAMP || (len(flat(s.q - s.p)) >= 2 && len(flat(s.q - s.p)) <= Stroke::FAR));
   }
   static CellRect reach(const CellMap &m, const Stroke &s) {
     CellRect r;
@@ -99,6 +99,7 @@ struct Shaping {
     const float L = len(way);
     for (int j = r.j0; j <= r.j1; j++)
       for (int i = r.i0; i <= r.i1; i++) {
+        if (const int was_ = m.under[j * m.GX + i] & 15; was_ == MC_ROAD || was_ == MC_WALK || was_ == MC_TRACK) continue;  // a street of the city
         if (!bare(i, j) || (s.tool == Stroke::PAINT && s.cover == MC_WET && needed(mid(i), mid(j, true)))) continue;
         const int c = j * m.GX + i;
         const vec3 at{mid(i) - s.p.x, 0, mid(j, true) - s.p.z};
@@ -306,7 +307,9 @@ struct Shaping {
     for (MapHouse &h : m.house)
       if (h.made) {
         const vec2 f = front(h);
-        if (in(f.x, f.y)) h.y = m.land(f.x, f.y);
+        if (!in(f.x, f.y) || h.y == m.land(f.x, f.y)) continue;
+        h.y = m.land(f.x, f.y);
+        for (const MapCorner &c : h.corner) changed.add(m.cx(c.x), m.cz(c.z));
       }
     if (!m.made) return;
     auto put = [&](vec3 &p) {
@@ -674,12 +677,32 @@ struct Shaping {
     if (i < 0) return no("it is gone");
     if (m.made && loops(id) < 1) return no("a map needs a road that goes round and never ends");
     own();
+    if (!m.road[(size_t)i].made) dig(m.road[(size_t)i]);
     const CellRect r = box(m.road[(size_t)i], REACH + m.road[(size_t)i].hw);
     m.road.erase(m.road.begin() + i);
     m.node.erase(std::remove_if(m.node.begin(), m.node.end(), [&](const MapNode &n) { return !ways(n.id); }), m.node.end());
     lights();
     derive(r);
     return true;
+  }
+  void dig(const MapRoad &r) {  // a street of the city leaves a bare strip of ground behind
+    const float edge = r.hw + 5;
+    const CellRect b = box(r, edge);
+    auto far = [&](const MapRoad &q, vec2 p) {
+      float d = 1e9f;
+      for (size_t k = 1; k < q.p.size(); k++) d = std::min(d, apart(p, {q.p[k - 1].x, q.p[k - 1].z}, {q.p[k].x, q.p[k].z}));
+      return d;
+    };
+    std::vector<const MapRoad *> near;
+    for (const MapRoad &q : m.road)
+      if (const CellRect o = box(q, edge); !q.made && q.id != r.id && o.i0 <= b.i1 && o.i1 >= b.i0 && o.j0 <= b.j1 && o.j1 >= b.j0) near.push_back(&q);
+    for (int j = b.j0; j <= b.j1; j++)
+      for (int i = b.i0; i <= b.i1; i++) {
+        uint8_t &u = m.under[(size_t)j * m.GX + i];
+        const vec2 p{mid(i), mid(j, true)};
+        if (((u & 15) != MC_ROAD && (u & 15) != MC_WALK && (u & 15) != MC_TRACK) || far(r, p) > edge) continue;
+        if (std::none_of(near.begin(), near.end(), [&](const MapRoad *q) { return far(*q, p) < q->hw + 5; })) u = (uint8_t)((u & ~15) | MC_PLAZA);
+      }
   }
   int loops(int without = -1) const {  // roads that could go before the network falls apart
     std::unordered_map<int, int> up;
@@ -710,6 +733,14 @@ struct Shaping {
     CellRect r;
     for (vec2 q : t.p) r.add(m.cx(q.x), m.cz(q.y));
     return r.wider(3).on(m);
+  }
+  size_t pathAt(vec2 p, float R) const {  // which of those that somebody has made is within R, or one too many
+    size_t o = m.place.trail.size();
+    for (size_t i = 0; i < m.place.trail.size(); i++)
+      if (const Trail &t = m.place.trail[i]; t.made)
+        for (size_t k = 1; k < t.p.size(); k++)
+          if (const float d = apart(p, t.p[k - 1], t.p[k]); d < R) R = d, o = i;
+    return o;
   }
   bool erasePath(size_t i) {
     if (i >= m.place.trail.size() || !m.place.trail[i].made) return no("it is gone");
@@ -941,6 +972,28 @@ struct Shaping {
   void restore(const Net &n) {
     m.node = n.node, m.road = n.road, m.house = n.house, m.tree = n.tree, m.place = n.place, m.next = n.next;
   }
+  void differ(const Net &was) {  // after restore(): the land where something else was before
+    auto line = [](const std::vector<vec3> &a, const std::vector<vec3> &b) {
+      return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](vec3 p, vec3 q) { return p.x == q.x && p.y == q.y && p.z == q.z; });
+    };
+    auto way = [](const Trail &a, const Trail &b) {
+      return a.made == b.made && a.p.size() == b.p.size() && std::equal(a.p.begin(), a.p.end(), b.p.begin(), [](vec2 p, vec2 q) { return p.x == q.x && p.y == q.y; });
+    };
+    std::vector<CellRect> r;
+    auto gone = [&](const Net &a, const Net &b) {
+      for (const MapRoad &q : a.road)
+        if (const int i = CellMap::find(b.road, q.id); i < 0 || !line(q.p, b.road[(size_t)i].p)) r.push_back(box(q, REACH + q.hw));
+      for (const Trail &t : a.place.trail)
+        if (std::none_of(b.place.trail.begin(), b.place.trail.end(), [&](const Trail &o) { return way(t, o); })) r.push_back(along(t));
+      for (const MapHouse &h : a.house)
+        if (CellMap::find(b.house, h.id) < 0)
+          for (const MapCorner &c : h.corner) changed.add(m.cx(c.x), m.cz(c.z));
+    };
+    const Net now = net();
+    gone(now, was), gone(was, now);
+    for (const CellRect &q : r) derive(q);
+  }
+  void followAll() { follow({0, 0, m.GX - 1, m.GZ - 1}); }
 };
 
 // The least that a map needs: level grass with a ring of streets and a cross in it, a home, a hospital, a police station and a paint shop.

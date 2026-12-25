@@ -212,7 +212,8 @@ static void testMaps(int seed, int times) {
   offer(swap("drive left", "drive up"), true, "a third side of the road");
   offer(swap("name SMALL TOWN", "name %s%n"), true, "a name with marks of a printer");
   const std::string home = "home" + MapFile::number(other.place.home.x) + " ";
-  for (const char *v : {"nan", "-nan", "inf", "-inf", "1e39", "1e9", "", "-", "0x", "--5"}) offer(swap(home, std::string("home ") + v + " "), true, std::string("a home at '") + v + "'");
+  for (const char *v : {"nan", "-nan", "inf", "-inf", "1e39", "1e9", "", "-", "0x", "--5"})
+    offer(swap(home, std::string("home ") + v + " "), true, std::string("a home at '") + v + "'");
   for (const char *v : {"4294967295", "2147483647", "-1", "999999999999999999999", "0", "501"})
     offer(swap("road 5 3 4 0 1 8.5 3", std::string("road 5 3 4 0 1 8.5 ") + v), true, std::string("a road with ") + v + " points");
   const size_t cells = good.find("\ncells ") + 1, start = good.find('\n', cells) + 1;
@@ -234,7 +235,8 @@ static void testMaps(int seed, int times) {
     }
   // damage at random
   auto any = [&](size_t n) { return (size_t)r.i((int)n); };
-  static const char *const BAD[] = {"nan", "inf", "-1", "0", "1", "99999999999", "1e30", "-1e30", "", "2147483647", "4294967295", ".0001", "3 3", "x", "250", "-3999"};
+  static const char *const BAD[] = {"nan", "inf", "-1", "0", "1", "99999999999", "1e30", "-1e30", "", "2147483647", "4294967295", ".0001", "3 3",
+                                    "x", "250", "-3999"};
   for (int k = 0; k < times; k++) {
     std::string s = good, what;
     bool must = false;

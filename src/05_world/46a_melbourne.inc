@@ -802,7 +802,7 @@
       vec3 d0, d1;
       at(0, &d0);
       at(L, &d1);
-      const float s0 = rim(rd.a, d0) + 3.4f, s1 = L - rim(rd.b, d1) - 3.4f;
+      const float s0 = rim(g.n0, d0) + 3.4f, s1 = L - rim(g.n1, d1) - 3.4f;
       if (s1 - s0 > 6) {
         for (float s = s0; s + 2 < s1; s += rd.tram ? 2.f : 6.f) {
           vec3 d, e;
@@ -823,15 +823,15 @@
           }
       }
       for (int e = 0; e < 2; e++) {  // where people cross, and where traffic waits
-        const Junction &j = gMap.node[e ? rd.b : rd.a];
+        const Junction &j = gMap.node[e ? g.n1 : g.n0];
         if (!j.signal || L < 20) continue;
         vec3 d;
-        const float s = e ? L - rim(rd.b, d1) : rim(rd.a, d0), k = e ? -1.f : 1.f;
+        const float s = e ? L - rim(g.n1, d1) : rim(g.n0, d0), k = e ? -1.f : 1.f;
         const vec3 a = at(s + k * .7f, &d), r{-d.z, 0, d.x};
         if (!in(a)) continue;
         for (float o : {0.f, 2.5f})
           for (float x = -rd.hw + .3f; x < rd.hw - .4f; x += 1.f) lay(a + d * (k * o) + r * x, a + d * (k * o) + r * std::min(x + 1, rd.hw - .3f), .14f, white);
-        const float side = e ? -1.f : 1.f;  // those coming to this end keep left
+        const float side = (e != 0) == keepLeft() ? -1.f : 1.f;  // on the side of those coming to this end
         const float c = rd.tram ? 3.3f : rd.kind == 2 ? -rd.hw + .4f : .1f;
         if (rd.kind != 2 || e)
           for (float x = c; x < rd.hw - .4f; x += 1.f) lay(a + d * (k * 3.4f) + r * (side * x), a + d * (k * 3.4f) + r * (side * std::min(x + 1, rd.hw - .3f)), .32f, white);

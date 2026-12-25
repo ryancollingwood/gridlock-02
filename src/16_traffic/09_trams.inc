@@ -1,6 +1,7 @@
 // ---- trams on the move ---------------------------------------------------------
 inline void Trams::init() {
   ready = true;
+  for (const Tram &q : t) W.remove(q.sol);
   t.clear();
   const auto &all = tramLines();
   if (all.empty()) return;

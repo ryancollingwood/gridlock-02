@@ -159,6 +159,7 @@ struct Traffic {
 
   void init();
   void step(float dt);  // around all players
+  void relay();  // the roads are others now: everybody who was on them has gone, and the streets fill anew
   void restart() { round[0].last.x += 1e6f; }  // the streets are laid out anew
   // For the police and the missions: take a car out of traffic for good (it keeps its driver and becomes VM_SIM), or give a VM_SIM car with a driver back to
   // it. The second returns false when it does not stand on a lane.

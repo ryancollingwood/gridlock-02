@@ -191,7 +191,7 @@ inline void World::prepare(Tile &t) const {
   Kit *k = assemble(t);
   t.art->cm = cook(k->mesh, 16);
   t.art->cg = cook(k->glass, 32);
-  if (t.kind == TK_EDIT) {
+  if (t.kind == TK_EDIT || t.anew) {
     Kit f;
     buildFar(t, f);
     t.art->cf = cook(f.mesh, 128);
@@ -211,7 +211,7 @@ inline void World::upload(Tile &t) {
 inline void World::commit(Tile &t) {
   Kit &k = *t.art->kit;
   t.hid = k.hid;
-  if (t.kind == TK_EDIT) {
+  if (t.kind == TK_EDIT || t.anew) {
     t.art->far.free();
     if (!t.art->cf.i.empty()) t.art->far.commit(t.art->cf);
     t.art->cf = Cooked();
@@ -335,7 +335,12 @@ inline void World::renew(Tile &t) {
   n.x0 = t.x0, n.x1 = t.x1, n.z0 = t.z0, n.z1 = t.z1;
   n.made = t.plan;
   n.got = t.want;
+  n.anew = t.anew = t.kind == TK_MEL;
   n.state = Tile::QUEUED;
+}
+inline void World::reland(float x0, float x1, float z0, float z1) {
+  for (auto &t : tile)
+    if (t->kind == TK_MEL && t->x0 <= x1 && t->x1 >= x0 && t->z0 <= z1 && t->z1 >= z0) t->want++;
 }
 inline void World::exchange(Tile &t) {
   if (leaving) leaving(t);
@@ -370,6 +375,7 @@ inline void World::refar(Tile &t) {
 
 inline void World::init(const std::function<void(float)> &show) {
   gMap.build();
+  layTramLines();
   gAtlas.begin();
   {
     Kit k;
@@ -450,7 +456,7 @@ inline void World::stream(vec3 p, vec3 v, bool block) {
         }
       }
       if (t->want != t->got && !t->next && t->state == Tile::LIVE) want.push_back(t.get());
-      if (t->state == Tile::EMPTY && t->kind == TK_EDIT && t->farGot != t->want && t->d >= NEAR_R && !far) {
+      if (t->state == Tile::EMPTY && (t->kind == TK_EDIT || t->kind == TK_MEL) && t->farGot != t->want && t->d >= NEAR_R && !far) {
         refar(*t);
         far = true;  // one at a time
       }
@@ -460,13 +466,14 @@ inline void World::stream(vec3 p, vec3 v, bool block) {
     {
       std::lock_guard<std::mutex> l(mx);
       for (Tile *t : want) {
-        if (!block && busy >= workers + 1) break;
+        if (!block && (hush || busy >= workers + 1)) break;
         if (t->state == Tile::LIVE) {
           renew(*t);
           jobs.push_back(t->next.get());
         } else {
           t->made = t->plan;
           t->got = t->want;
+          t->anew = t->kind == TK_MEL && t->farGot != t->want;
           t->state = Tile::QUEUED;
           jobs.push_back(t);
         }

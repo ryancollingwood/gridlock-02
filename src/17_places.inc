@@ -442,13 +442,19 @@ struct Places {
   Visitor &my() { return visitor[gSeat->no()]; }  // of the player whose turn it is
   const Visitor &my() const { return visitor[gSeat->no()]; }
 
-  static void solid(vec3 c, vec3 h, float yaw, bool ramp = false) {
-    W.add(ramp ? makeSolid(SOL_WEDGE, c, h, yaw, c.y - 1.5f, c.y, c.y + h.y, SF_WOOD)
-               : makeSolid(SOL_BOX, c, h, yaw, c.y - h.y, c.y + h.y, c.y + h.y, SF_CONCRETE));
+  void solid(vec3 c, vec3 h, float yaw, bool ramp = false) {
+    own.push_back(W.add(ramp ? makeSolid(SOL_WEDGE, c, h, yaw, c.y - 1.5f, c.y, c.y + h.y, SF_WOOD)
+                          : makeSolid(SOL_BOX, c, h, yaw, c.y - h.y, c.y + h.y, c.y + h.y, SF_CONCRETE)));
   }
 
+  std::vector<int> own;  // solids that belong to no tile
   void init() {
     finds.fill();
+    stand();
+  }
+  void stand() {  // also when the ground under them has moved
+    for (int i : own) W.remove(i);
+    own.clear();
     for (auto &s : SPRAY) {
       quat q = qaxis({0, 1, 0}, -s.yaw);
       auto wall = [&](vec3 c, vec3 h) { solid(s.p + qrot(q, c), h, s.yaw); };

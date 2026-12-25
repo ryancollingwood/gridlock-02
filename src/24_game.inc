@@ -532,6 +532,7 @@ struct Game {
     if (mode == REPLAY || mode == PAUSE) memset(gSeat->in.hit, 0, sizeof gSeat->in.hit);
     gSeat->in.any = false;
     gSeat->in.mx = gSeat->in.my = 0;
+    mapRoom.step(dt);
     if (mode != REPLAY)
       W.stream(mode == TITLE ? front.focus : mode == EDIT || (mode == PAUSE && back == EDIT) ? editor.eye : gSeat->hero.p, gSeat->hero.v);
     return v;
@@ -613,6 +614,7 @@ struct Game {
       v.at = gSeat->hero.p + vec3{0, 1.2f, 0};
       v.eye = v.at + vec3{-3, 1, 0};
     }
+    mapRoom.step(dt);
     W.stream(build ? editor.eye : gSeat->hero.p, gSeat->hero.v);
     fx.live = std::min(fx.live, shown.t);
     fx.step(shown, dt);

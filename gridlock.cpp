@@ -149,6 +149,7 @@ using std::min;
 #include "src/20_hud.inc"
 #include "src/20a_chat.inc"
 #include "src/21_chart.inc"
+#include "src/21b_map_room.inc"
 #include "src/22_saves.inc"
 #include "src/22a_session.inc"
 #include "src/22b_levels.inc"

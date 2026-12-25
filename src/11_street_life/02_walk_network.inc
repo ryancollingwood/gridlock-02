@@ -315,8 +315,20 @@ struct WalkNet {
       const vec3 c = gMap.node[n].p;
       auto put = [&](vec3 q) { return add(onto(q.x, q.z, c.y)); };
       if (v.size() == 1) {
-        v[0].right = put(c + side(v[0].d) * v[0].off + v[0].d * 1.f);
-        v[0].left = put(c - side(v[0].d) * v[0].off + v[0].d * 1.f);
+        const bool round = cellMap().road[(size_t)v[0].road].made;  // cars turn there, and the footway goes round behind them
+        const float R = std::max(Shaping::ROUND + IN, v[0].off), on = round ? sqrtf(R * R - v[0].off * v[0].off) : 1;
+        v[0].right = put(c + side(v[0].d) * v[0].off + v[0].d * on);
+        v[0].left = put(c - side(v[0].d) * v[0].off + v[0].d * on);
+        if (round) {
+          const float a = atan2f(v[0].off, on);
+          int last = v[0].right;
+          for (int k = 1; k <= 8; k++) {
+            const float t = a + (TAU - 2 * a) * k / 8;
+            const int next = k == 8 ? v[0].left : put(c + v[0].d * (cosf(t) * R) + side(v[0].d) * (sinf(t) * R));
+            lane(last, next, SIDE, -1);
+            last = next;
+          }
+        }
       } else
         for (size_t i = 0; i < v.size(); i++) {  // angles grow to the right, so the right side of one meets the left side of the next
           End &a = v[i], &b = v[(i + 1) % v.size()];
@@ -381,6 +393,17 @@ struct WalkNet {
       for (size_t i = 0; i < w.size(); i += 4) attach(w[i], 16, PATH);
     for (auto &w : all)
       if (!w.empty()) attach(w.back(), 16, PATH), attach(w[0], 22, WalkNet::DRIVE);
+  }
+  // The ground has moved between these points: the walks go up and down with it. Whether they can still be walked, build() finds out.
+  void follow(float x0, float x1, float z0, float z1) {
+    auto in = [&](vec3 p) { return p.x >= x0 && p.x <= x1 && p.z >= z0 && p.z <= z1; };
+    for (Node &n : node)
+      if (in(n.p)) n.p = onto(n.p.x, n.p.z, n.p.y);
+    for (Link &l : link) {
+      const vec3 a = node[(size_t)l.a].p, e = node[(size_t)l.b].p - a;
+      if (!in(a) && !in(a + e)) continue;
+      l.p = a, l.len = len(e), l.d = e / l.len;
+    }
   }
   void build() {
     if (cellLand()) {
