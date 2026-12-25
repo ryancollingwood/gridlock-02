@@ -40,6 +40,7 @@ struct Edit {
     float hx, hz, y0, y1;
   };
   Box box() const {
+    if (kind == ED_PICK || kind == ED_TAPE) return {p, .4f, .4f, p.y, p.y + 1.3f};  // it floats there
     if (kind != ED_PIECE) {
       const PropDef &d = PROPS[kind == ED_PROP || kind == ED_HIDE ? what : PR_CONE];
       return {p, d.r, d.r, p.y, p.y + d.h};

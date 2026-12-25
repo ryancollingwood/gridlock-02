@@ -8,14 +8,14 @@
 
 struct Editor {
   enum Act { NOTHING, PLAY, PAUSE };
-  static const int SHELVES = 2;
+  static const int SHELVES = 3;
   struct Ware {
     EditKind kind;
     int what;
     const char *name;
   };
   static const char *shelfName(int i) {
-    static const char *const N[SHELVES] = {"TO SKATE", "STREET"};
+    static const char *const N[SHELVES] = {"TO SKATE", "STREET", "TO FIND"};
     return N[i];
   }
   static const std::vector<Ware> &shelf(int i) {
@@ -24,6 +24,9 @@ struct Editor {
       for (int k = 0; k < PC_N; k++) o[0].push_back({ED_PIECE, k, PIECES[k].name});
       for (int k = 0; k < PR_COUNT; k++)
         if (*PROP_KEY[k]) o[1].push_back({ED_PROP, k, PROPS[k].name});
+      o[2].push_back({ED_TAPE, 0, "Tape"});
+      for (int k = 0; k < PICK_KINDS; k++)
+        if (*PICK_KEY[k]) o[2].push_back({ED_PICK, k, Places::label(k)});
       return o;
     }();
     return all[i];
@@ -35,7 +38,8 @@ struct Editor {
   bool hit = false, used = false, help = true, grid = false;  // hit: it points to something; used: this program has been building, so nothing he earns counts
   int group = 0, ware[SHELVES] = {};
   bool full = false, city = false;  // full: something is in his hand; city: it stood in the city before
-  Edit hand, from;                  // hand has a number if it is in the level already; from: the thing of the city that it was
+  Edit hand;                        // has a number if it is in the level already
+  Edit hide;                        // what takes the thing of the city away that it was
   float lift = 0;                   // how far above the ground it is to be
   vec3 size[PC_N];                  // as he had each piece last
   int worry = 0;
@@ -47,7 +51,8 @@ struct Editor {
   Found tape, jump;  // what he had found before he began to build
   struct Under {     // the thing under the cross
     bool on = false, city = false, hidden = false;
-    Edit e;
+    Edit e;       // as if it were in the level. Of a hidden one what is missing, but with the number of the edit that hides it
+    int no = -1;  // of the pickups and tapes of the city: which one
   } under;
   GpuMesh ghost;
   Edit cast;  // what ghost shows
@@ -99,6 +104,7 @@ struct Editor {
     eye = gSeat->hero.p + vec3{0, 5, 0} - yawDir(yaw) * 6.f;
     full = false;
     wheel = 0;
+    places.showAll = true;
   }
   // Back into the street, where he was looking: at once, to try a ramp.
   void leave() {
@@ -112,6 +118,7 @@ struct Editor {
     him.board = true;
     him.well = gSeat->hero.p;
     gSeat->viewer.turnAll(yaw);
+    places.showAll = false;
     places.my().tape = tape;  // what he finds while he tries things does not count
     places.my().jump = jump;
     for (Pick &q : finds.pick) q.back = 0;
@@ -187,23 +194,68 @@ struct Editor {
     // The nearest thing that can be taken: of the level, of the city, or the place where something was.
     under = Under();
     float best = gone + t + .3f;
-    for (const Edit &e : gLevel.list) {
-      if ((!e.solid() && e.kind != ED_HIDE) || len2(e.p - eye) > FAR_ * FAR_) continue;
-      if (const float k = ray(e, eye, d, best); k < best) best = k, under.on = true, under.city = false, under.hidden = e.kind == ED_HIDE, under.e = e;
-    }
+    auto look = [&](const Edit &e, bool ofCity, bool hidden, int no) {
+      if (len2(e.p - eye) > FAR_ * FAR_) return;
+      const float k = ray(e, eye, d, best);
+      if (k >= best) return;
+      best = k;
+      under.on = true, under.city = ofCity, under.hidden = hidden, under.e = e, under.no = no;
+    };
+    for (const Edit &e : gLevel.list)
+      if (e.kind < ED_HIDE) look(e, false, false, -1);
+    for (const Pick &q : finds.pick)
+      if (q.id < Finds::OWN) look(ofPick(q), true, false, q.id);
+    for (const Reel &q : finds.tape)
+      if (q.id < Finds::OWN) look(ofTape(q.p), true, false, q.id);
     for (const auto &q : W.tile) {
       if (q->state != Tile::LIVE || q->kind == TK_EDIT || q->dist(eye) > FAR_) continue;
       for (int i = q->prop0; i < q->prop0 + q->nprop; i++) {
         const Prop &k = W.props[i];
-        if (k.broken || !*PROP_KEY[k.kind] || len2(k.p - eye) > FAR_ * FAR_) continue;
+        if (k.broken || !*PROP_KEY[k.kind]) continue;
         Edit e;
         e.kind = ED_PROP;
         e.what = k.kind;
         e.p = k.p;
         e.yaw = k.yaw;
-        if (const float r = ray(e, eye, d, best); r < best) best = r, under.on = true, under.city = true, under.hidden = false, under.e = e;
+        look(e, true, false, -1);
       }
     }
+    if (!under.on)  // what is there comes before what was there
+      for (const Edit &e : gLevel.list)
+        if (e.kind >= ED_HIDE) look(shown(e), false, true, -1);
+  }
+  static Edit ofPick(const Pick &q) {
+    Edit e;
+    e.kind = ED_PICK;
+    e.what = q.kind;
+    e.p = onLand(q.p);
+    e.price = (int)q.price;
+    e.sum = (int)q.sum;
+    e.back = q.away > 0 ? (int)q.away : q.price ? 5 : q.kind == PU_BRIBE ? 180 : 120;
+    return e;
+  }
+  static Edit ofTape(vec3 p) {
+    Edit e;
+    e.kind = ED_TAPE;
+    e.p = onLand(p);
+    return e;
+  }
+  // An edit as something that has a place: of one that hides, what it hides.
+  static Edit shown(const Edit &e) {
+    Edit o = e;
+    if (e.kind == ED_HIDE) o.kind = ED_PROP;
+    if (e.kind == ED_HIDE_PICK && e.what < PICKS.n()) o = ofPick(PICKS[e.what]);
+    if (e.kind == ED_HIDE_TAPE && e.what < TAPES.n()) o = ofTape(TAPES[e.what]);
+    o.id = e.id;
+    return o;
+  }
+  // The edit that hides the thing of the city under the cross.
+  Edit hides() const {
+    Edit h;
+    h.kind = under.e.kind == ED_PICK ? ED_HIDE_PICK : under.e.kind == ED_TAPE ? ED_HIDE_TAPE : ED_HIDE;
+    h.what = under.no >= 0 ? under.no : under.e.what;
+    if (h.kind == ED_HIDE) h.p = under.e.p;
+    return h;
   }
   // Hidden things of the city that are not there any more, in the part of it that is loaded: the file comes from another version of the game.
   static int lost() {
@@ -232,6 +284,7 @@ struct Editor {
     hand.what = w.what;
     hand.yaw = y;
     if (w.kind == ED_PIECE) hand.size = size[w.what];
+    if (w.kind == ED_PICK && w.what == PU_CASH) hand.sum = 100;
     full = true;
     city = false;
   }
@@ -240,7 +293,7 @@ struct Editor {
     hand = under.e;
     if (hand.kind == ED_PIECE) size[hand.what] = hand.size;
     city = under.city && !copy;
-    from = under.e;
+    if (city) hide = hides();
     if (copy) hand.id = 0;
     lift = 0;
     full = true;
@@ -250,13 +303,9 @@ struct Editor {
     if (!hit) return tell("Point to the ground or to something that stands on it.");
     const bool moved = hand.id || city;
     int id;
-    if (city) {
-      Edit h;
-      h.kind = ED_HIDE;
-      h.what = from.what;
-      h.p = from.p;
-      id = workshop.set(h, hand);
-    } else
+    if (city)
+      id = workshop.set(hide, hand);
+    else
       id = workshop.set(hand);
     if (!id) {
       snd.play(SX_CLICK, .6f, 0, .7f);
@@ -272,13 +321,9 @@ struct Editor {
     }
     if (!under.on) return tell("There is nothing here to take away.");
     bool ok;
-    if (under.city) {
-      Edit h;
-      h.kind = ED_HIDE;
-      h.what = under.e.what;
-      h.p = under.e.p;
-      ok = workshop.set(h);
-    } else
+    if (under.city)
+      ok = workshop.set(hides());
+    else
       ok = workshop.take(under.e.id);
     if (!ok) return tell(std::string("That does not work: ") + workshop.why + ".", 0xff8a4a);
     snd.play(SX_CLICK, .5f, 0, .8f);
@@ -300,6 +345,12 @@ struct Editor {
       if (i == 3) {
         lift = clampf(lift + step, -3, 30);
         continue;
+      }
+      if (hand.kind == ED_PICK) {  // the same keys: what it costs, how long it stays away, what cash is worth
+        const int s = (held > 2 ? 100 : 10) * (h ? h : d);
+        if (i == 0) hand.price = std::max(0, std::min(100000, hand.price + s));
+        if (i == 1) hand.back = std::max(10, std::min(86400, hand.back + s));
+        if (i == 2 && hand.what == PU_CASH) hand.sum = std::max(10, std::min(100000, hand.sum + s));
       }
       if (hand.kind != ED_PIECE) continue;
       const PieceDef &p = PIECES[hand.what];
@@ -381,6 +432,13 @@ struct Editor {
     return out ? PAUSE : NOTHING;
   }
 
+  // The keys for sizes, for whatever he holds.
+  static const KeyRow *shapeKeys(bool find) {
+    static const KeyRow A[3] = {{"U O", "Shorter, longer"}, {"K I", "Lower, higher"}, {"N M", "Narrower, wider"}},
+                        B[3] = {{"U O", "Cheaper, dearer"}, {"K I", "Back sooner, later"}, {"N M", "Less, more cash"}};
+    return find ? B : A;
+  }
+
   // ---- how it looks ----
   // What is in his hand, half transparent. To be called before the picture is made.
   void show() {
@@ -390,6 +448,9 @@ struct Editor {
       const mat4 X = mAt(hand.p, hand.yaw);
       if (propArt.mesh[hand.what].n) R.inst(&propArt.mesh[hand.what], X);
       if (propArt.glass[hand.what].n) R.inst(&propArt.glass[hand.what], X);
+    } else if (hand.kind == ED_TAPE || hand.kind == ED_PICK) {  // weapons show their outline only
+      const GpuMesh &m = placesArt.mesh[hand.kind == ED_TAPE ? (int)PU_TAPE : hand.what];
+      if (m.n) R.inst(&m, mTrans(hand.p + vec3{0, .85f, 0}) * mScale(1.3f));
     } else if (hand.kind == ED_PIECE) {
       if (!ready || !(cast == hand)) {
         Kit k;
@@ -435,16 +496,21 @@ struct Editor {
     }
   }
   static std::string nameOf(const Edit &e) {
-    return e.kind == ED_PIECE ? PIECES[e.what].name : PROPS[e.what].name;
+    return e.kind == ED_PIECE ? PIECES[e.what].name : e.kind == ED_TAPE ? "Tape" : e.kind == ED_PICK ? Places::label(e.what) : PROPS[e.what].name;
   }
-  static std::string sizes(const Edit &e) { return fmt("%.1f long, %.1f high, %.1f wide", e.size.x, e.size.y, e.size.z); }
+  static std::string sizes(const Edit &e) {
+    if (e.kind == ED_PIECE) return fmt(",  %.1f long, %.1f high, %.1f wide", e.size.x, e.size.y, e.size.z);
+    if (e.kind != ED_PICK) return "";
+    return (e.what == PU_CASH ? fmt(" of $%d", e.sum) : "") + (e.price ? fmt(",  costs $%d", e.price) : ",  free") + fmt(",  back after %d s", e.back);
+  }
   void paint(const View &v, float, GLuint fb, int pw, int ph) {
     ink.begin(fb, pw, ph);
     const float X = ink.W * .5f, Y = ink.H * .5f;
     const Lens l(v);
     const vec4 night = Ink::C(Ink::NIGHT, .7f);
     for (const Edit &e : gLevel.list)
-      if (e.kind == ED_HIDE && len2(e.p - eye) < 60 * 60) frame(l, e, 1.2f, Ink::C(0xff5a4a, .55f));
+      if (e.kind >= ED_HIDE)
+        if (const Edit o = shown(e); len2(o.p - eye) < 60 * 60) frame(l, o, 1.2f, Ink::C(0xff5a4a, .55f));
     if (under.on && !full) frame(l, under.e, 2, Ink::C(under.hidden ? 0xff5a4a : under.city ? Ink::PAPER : Ink::CAB, .95f));
     const bool bad = worry & WO_TRACK;
     if (full && hit) {
@@ -464,13 +530,12 @@ struct Editor {
     std::string a, b;
     unsigned c = Ink::PAPER;
     if (full) {
-      a = nameOf(hand);
-      if (hand.kind == ED_PIECE) a += ",  " + sizes(hand);
+      a = nameOf(hand) + sizes(hand);
       if (lift != 0) a += fmt(",  %.1f above the ground", lift);
       if (hit && worry) b = std::string(worryText(worry)) + ".", c = bad ? 0xff8a7a : 0xffc27a;
     } else if (under.on) {
       a = nameOf(under.e) + (under.hidden ? ", hidden" : under.city ? ", of the city" : "");
-      if (under.e.kind == ED_PIECE) a += ",  " + sizes(under.e);
+      if (!under.hidden) a += sizes(under.e);
     }
     if (!a.empty()) ink.text(FN_BODY, 18, X, Y + 46, Ink::C(Ink::PAPER), a, 0, Hud::ol(2));
     if (!b.empty()) ink.text(FN_BODY, 18, X, Y + 70, Ink::C(c), b, 0, Hud::ol(2));
@@ -480,7 +545,7 @@ struct Editor {
     ink.fit(FN_STEN, 25, 40, 43, Ink::C(Ink::CAB), gLevel.name, 298);
     const int gone = lost();
     ink.fit(FN_BODY, 15, 40, 67, Ink::C(gone ? 0xffc27a : Ink::PAPER),
-            fmt("%d of %d things%s", (int)gLevel.list.size(), (int)Level::MOST, workshop.dirty ? ",  not saved yet" : "") +
+            fmt("%d of %d things,  %d tapes%s", (int)gLevel.list.size(), (int)Level::MOST, finds.tapes(true), workshop.dirty ? ",  not saved yet" : "") +
                 (gone ? fmt(",  %d hidden in vain", gone) : ""),
             298);
     const auto &w = shelf(group);
@@ -505,8 +570,9 @@ struct Editor {
       ink.plate(px, 22, 244, n * h + 18, .72f);
       for (int i = 0; i < n; i++) {
         const float y = 42 + i * h;
-        ink.keys(px + 10, y, K[i].k, 10.5f);
-        ink.fit(FN_BODY, 14.5f, px + 98, y, Ink::C(Ink::PAPER), K[i].d, 140);
+        const KeyRow &q = i >= 6 && i < 9 ? shapeKeys(full ? hand.kind == ED_PICK : group == 2)[i - 6] : K[i];
+        ink.keys(px + 10, y, q.k, 10.5f);
+        ink.fit(FN_BODY, 14.5f, px + 98, y, Ink::C(Ink::PAPER), q.d, 140);
       }
     }
     ink.flush();

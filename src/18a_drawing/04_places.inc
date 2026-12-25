@@ -345,10 +345,12 @@ struct PlacesArt {
     clearBeacons();
     if (gSeat->viewer.replaying) return;
     if (!gunArt.gun[WP_BAT].n) gunArt.make();
-    auto item = [&](int kind, vec3 p, float t, bool lying) {
+    finds.follow();
+    const bool all = places.showAll;
+    auto item = [&](int kind, vec3 p, float t, bool lying, bool own = false) {
       float h = lying ? 1.02f : .85f + .07f * sinf(t * 2.2f);
       mat4 X = mTrans(p + vec3{0, h, 0}) * mYaw(lying ? 0 : t * 1.9f);
-      vec3 c = rgb(PICK_COL[kind]);
+      vec3 c = rgb(own ? OWN_TAPE_COL : PICK_COL[kind]);
       if (kind >= PU_BAT && kind <= PU_SMG) {
         int w = kind - PU_BAT + WP_BAT;
         mat4 G = w == WP_BAT ? mTrans({-.28f, 0, 0}) * mQuat(qaxis({0, 1, 0}, PI / 2)) : mTrans({-.09f, -.08f, 0}) * mQuat(qaxis({1, 0, 0}, -PI / 2));
@@ -370,9 +372,10 @@ struct PlacesArt {
       }
     };
     for (const Pick &q : finds.pick)
-      if (q.back <= 0 && near_(q.p, 110) && (q.kind != PU_BRIBE || gSeat->hero.heat > 0 || near_(q.p, 40))) item(q.kind, onLand(q.p), s.t + q.id, q.price > 0);
+      if ((q.back <= 0 || all) && near_(q.p, 110) && (all || q.kind != PU_BRIBE || gSeat->hero.heat > 0 || near_(q.p, 40)))
+        item(q.kind, onLand(q.p), s.t + q.id, q.price > 0);
     for (const Reel &q : finds.tape)
-      if (!places.my().tape.has(q.id) && near_(q.p, 110)) item(PU_TAPE, onLand(q.p), s.t + q.id, false);
+      if ((all || !places.my().tape.has(q.id)) && near_(q.p, 110)) item(PU_TAPE, onLand(q.p), s.t + q.id, false, q.id >= Finds::OWN);
     for (auto &c : places.coins)
       if (near_(c.p, 60)) R.inst(&mesh[PU_CASH], mTrans(c.p) * mYaw(c.t * 2));
     drawBeacons(b, v, s.t);

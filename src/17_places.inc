@@ -29,12 +29,15 @@ static Beacons beacons;
 // ---- what lies about ----
 enum PickKind { PU_TAPE, PU_FOOD, PU_ARMOR, PU_BAT, PU_PISTOL, PU_SMG, PU_BRIBE, PU_CASH, PU_N };
 static const unsigned PICK_COL[PU_N] = {0xff5fa2, 0x5fe07a, 0x4aa8ff, 0xffa24a, 0xffa24a, 0xff6a3a, 0xffd84a, 0x7af08a};
+static const unsigned OWN_TAPE_COL = 0x4ae0f0;  // of the tapes that a level has added
 struct Pick {
   int kind;
   vec3 p;
   long price;
   int id = 0;      // its permanent number: see Finds
   float back = 0;  // seconds until it is there again
+  float away = 0;  // how long it stays away; 0: as usual for its kind
+  long sum = 0;    // what cash is worth
 };  // price 0: free, comes back after a while. p.y: highest ground
 // Two lists of places, one for each city; the one of the city he is in is used like an array.
 template <class T>
@@ -328,17 +331,37 @@ struct Reel {
   int id;
 };
 struct Finds {
-  static const int OWN = 1000;
+  static const int OWN = Level::OWN;
   std::vector<Pick> pick;
   std::vector<Reel> tape;
   std::vector<Jump> jump;
+  int at = -1;  // the version of the level that these lists were made from
+  // Things of a level come and go while somebody builds; what has been taken stays away as long as it would have.
+  void follow() {
+    if (at == gLevel.version) return;
+    const std::vector<Pick> was = pick;
+    fill();
+    for (Pick &q : pick)
+      for (const Pick &o : was)
+        if (o.id == q.id) q.back = o.back;
+  }
   void fill() {
+    at = gLevel.version;
     pick.assign(PICKS.begin(), PICKS.end());
     jump.assign(JUMPS.begin(), JUMPS.end());
     tape.clear();
     for (const vec3 &p : TAPES) tape.push_back({p, (int)tape.size()});
     for (size_t i = 0; i < pick.size(); i++) pick[i].id = (int)i;
     for (size_t i = 0; i < jump.size(); i++) jump[i].id = (int)i;
+    for (const Edit &e : gLevel.list) {
+      if (e.kind == ED_HIDE_PICK) pick.erase(std::remove_if(pick.begin(), pick.end(), [&](const Pick &q) { return q.id == e.what; }), pick.end());
+      if (e.kind == ED_HIDE_TAPE) tape.erase(std::remove_if(tape.begin(), tape.end(), [&](const Reel &q) { return q.id == e.what; }), tape.end());
+      if (e.kind == ED_PICK) pick.push_back({e.what, e.p, e.price, e.id, 0, (float)e.back, e.sum});
+      if (e.kind == ED_TAPE) tape.push_back({e.p, e.id});
+    }
+  }
+  int tapes(bool own) const {  // how many there are: of what somebody has added, or else of the city's
+    return (int)std::count_if(tape.begin(), tape.end(), [&](const Reel &q) { return (q.id >= OWN) == own; });
   }
   Pick *pickOf(int id) {
     for (Pick &q : pick)
@@ -417,6 +440,7 @@ struct Places {
     int slot;  // 0 .. COINS-1, a different one for each
   };
   std::vector<Coin> coins;
+  bool showAll = false;      // while somebody builds: also what has been taken or found
   float shut[SPRAY_N] = {};  // the shutter of each spray shop, 1: closed
   Rng r{1977};
   uint32_t freebie = 0;  // whose next paint is paid for, a bit for each seat
@@ -623,8 +647,11 @@ struct Places {
   float shutter() const { return my().spray < 0 ? 0 : smooth(0, .7f, my().sprayT) - smooth(2.6f, 3.1f, my().sprayT); }
 
   // ---- everything that is walked into ----
-  void take(int kind) {
+  void take(int kind, long sum = 0) {
     switch (kind) {
+      case PU_CASH:
+        pay(sum, "Somebody left it here");
+        break;
       case PU_FOOD:
         gSeat->hero.heal(.4f);
         snd.play(SX_CATCH, .6f, 0, 1.3f);
@@ -654,6 +681,7 @@ struct Places {
   bool full(int kind) const { return kind == PU_FOOD ? gSeat->hero.hp > .99f : kind == PU_ARMOR ? gSeat->hero.armor > .99f
       : kind == PU_BRIBE ? gSeat->hero.heat <= 0 : false; }
   void step(float dt) {
+    finds.follow();
     each([&] { dipStep(dt); });
     each([&] { sprayStep(dt); });
     for (float &q : shut) q = 0;
@@ -697,21 +725,30 @@ struct Places {
                      .2f);
         if (&q == buy && gSeat->keys.act && !full(q.kind) && spend(q.price)) {
           gSeat->keys.act = false;
-          take(q.kind);
-          q.back = 4;
+          take(q.kind, q.sum);
+          q.back = q.away > 0 ? q.away : 4;
         }
       } else if (!full(q.kind)) {
-        take(q.kind);
-        q.back = q.kind == PU_BRIBE ? 180 : 120;
+        take(q.kind, q.sum);
+        q.back = q.away > 0 ? q.away : q.kind == PU_BRIBE ? 180 : 120;
       }
     }
     for (const Reel &q : finds.tape)
       if (!my().tape.has(q.id) && len2(flat(q.p - gSeat->hero.p)) < 45 * 45) {
         vec3 p = onLand(q.p);
-        if (fabsf(p.y - gSeat->hero.p.y) < 25) gSeat->dash.blip(p, PICK_COL[PU_TAPE], BI_DOT);
+        const bool own = q.id >= Finds::OWN;
+        if (fabsf(p.y - gSeat->hero.p.y) < 25) gSeat->dash.blip(p, own ? OWN_TAPE_COL : PICK_COL[PU_TAPE], BI_DOT);
         if (up && near2(p, gSeat->hero.p, reach + .2f, 2.6f)) {
           my().tape.add(q.id);
-          const int n = my().tapes(), all = TAPES.n();
+          if (own) {  // those of a level count by themselves
+            const int n = my().tapes(true), all = finds.tapes(true);
+            pay(100);
+            snd.play(SX_TAPE, .7f, 0, 1.3f);
+            gSeat->dash.say(fmt("%d OF %d", n, all), n == all ? "That is every tape of " + gLevel.name + "." : "A tape of " + gLevel.name, OWN_TAPE_COL, 3);
+            if (n == all) pay(1000, "Every tape of this level");
+            continue;
+          }
+          const int n = my().tapes(), all = finds.tapes(false);
           pay(50 + 5 * n);
           snd.play(SX_TAPE, .7f, 0, 1.3f);
           gSeat->dash.say(fmt("TAPE %d OF %d", n, all),

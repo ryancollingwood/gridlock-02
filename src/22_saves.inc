@@ -400,9 +400,15 @@ struct Saves {
 
   // ---- what the player sees of it ----
   static std::string line(const SaveData &d) {
+    const int s = (int)d.secs, n = __builtin_popcountll(d.jobs);
+    if (gLevel.on) {
+      const int mine =
+          (int)std::count_if(finds.tape.begin(), finds.tape.end(), [&](const Reel &q) { return std::binary_search(d.own.begin(), d.own.end(), q.id); });
+      return gLevel.name + fmt(",  %d of %d tapes,  $", mine, finds.tapes(true)) + commas(d.cash) +
+             (s < 3600 ? fmt(",  %d min", std::max(1, s / 60)) : fmt(",  %d h %d min", s / 3600, s / 60 % 60));
+    }
     int m = 0;
     while (m < DEF_N && d.jobs >> m & 1) m++;
-    const int s = (int)d.secs, n = __builtin_popcountll(d.jobs);
     if (melbourne())
       return fmt("%d of %d quests,  %d of %d tapes,  $", (int)(QUEST_N - std::count(d.quests, d.quests + QUEST_N, 0)), (int)QUEST_N, __builtin_popcountll(d.tapes), TAPES.n()) + commas(d.cash) +
              (s < 3600 ? fmt(",  %d min", std::max(1, s / 60)) : fmt(",  %d h %d min", s / 3600, s / 60 % 60));

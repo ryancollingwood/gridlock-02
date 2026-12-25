@@ -21,6 +21,7 @@ static Edit anyEdit(Rng &r, vec3 around, float R) {
 static void testLevels(int seed) {
   static_assert(PICK_KINDS == PU_N && PU_CASH == 7 && PU_FOOD == 1, "names of pickups in a level file");
   Rng r(seed);
+  gMap.build();  // the rules of an edit ask where the streets are
   gLevel = Level();
   gLevel.on = true;
   gLevel.id = 0x6f1c09a2b7e4d385ull;
@@ -523,6 +524,7 @@ static std::string testFolder() {
   return mkdtemp(t) ? t : "";
 #endif
 }
+static int shelf_() { return editor.hand.kind == ED_PICK ? editor.hand.what : -1; }
 static void testEditor(int seed) {
   EditTest T;
   if (const char *l = getenv("LOOK")) T.shots = l;
@@ -644,6 +646,40 @@ static void testEditor(int seed) {
   check(Editor::lost() == 1, "what is hidden in vain is counted");
   T.tap(K_T);
 
+  // Things to find: from the shelf, and those of the city.
+  const size_t had = gLevel.list.size();
+  T.aim(spot + vec3{1, 0, 5});
+  T.tap(K_3);
+  check(editor.hand.kind == ED_TAPE, "3 takes a tape");
+  T.tap(K_FIRE);
+  check(gLevel.list.size() == had + 1 && finds.tapes(true) == 1 && finds.tapes(false) == TAPES.n(), "which is one of the level");
+  T.tap(K_X);
+  check(!editor.full && finds.tapes(true) == 1, "X puts away the next one, which he has in his hand");
+  T.aim(gLevel.list.back().p + vec3{0, .8f, 0});
+  check(editor.under.on && !editor.under.city && editor.under.e.kind == ED_TAPE, "and can be found again by the cross");
+  T.tap(K_X);
+  check(!finds.tapes(true), "and taken away");
+  while (shelf_() != PU_CASH) T.tap(K_CAM);
+  T.aim(spot + vec3{1, 0, 5});
+  T.tap(K_IMP), T.tap(K_HARD), T.tap(K_METHOD);
+  check(editor.hand.price == 10 && editor.hand.back == 130 && editor.hand.sum == 110, "price, time and sum can be changed");
+  T.look("8-cash");
+  T.tap(K_FIRE);
+  check(finds.pick.back().id >= Finds::OWN && finds.pick.back().sum == 110 && finds.pick.back().away == 130, "they are in the list of pickups");
+  T.tap(K_T);
+  const vec3 reel = onLand(TAPES[0]);
+  W.stream(reel, {0, 0, 0}, true);
+  T.aim(onLand(TAPES[0]) + vec3{0, .8f, 0}, {0, 4, .5f});
+  check(editor.under.on && editor.under.city && editor.under.no == 0 && editor.under.e.kind == ED_TAPE, "the cross finds a tape of the city");
+  T.look("9-tape");
+  T.tap(K_X);
+  check(finds.tapes(false) == TAPES.n() - 1, "it can be hidden");
+  T.frames(2);
+  check(editor.under.hidden, "its place can be found");
+  T.tap(K_X);
+  check(finds.tapes(false) == TAPES.n() && gLevel.list.size() == had, "and it comes back");
+  W.stream(spot, {0, 0, 0}, true);
+
   // Rules.
   for (int i = 0; i < (int)gMap.lane.size(); i++) {
     const Lane &l = gMap.lane[(size_t)i];
@@ -693,7 +729,8 @@ static void testEditor(int seed) {
   saves.quit();
   SaveData kept;
   std::string s;
-  check(Saves::read(T.dir + "/" + Saves::file(), s) && Saves::parse(s, kept) && kept.cash == cash && !kept.tapes, "what he earns while he builds does not count");
+  check(Saves::read(T.dir + "/" + Saves::file(), s) && Saves::parse(s, kept) && kept.cash == cash && !kept.tapes,
+        "what he earns while he builds does not count");
   check(!Saves::read(T.dir + "/" + Saves::normal(), s), "and there is no normal game that anything could have got into");
   const std::string text = gLevel.text();
   check(levelFiles.open(path, why) && gLevel.text() == text && gLevel.list.size() == 3, "the next day all of it is there: " + why);
@@ -704,4 +741,97 @@ static void testEditor(int seed) {
   for (const std::string &f : {f1, path, T.dir + "/" + Saves::file(), T.dir + "/" + Saves::damaged()}) disk::drop(f);
   remove((T.dir + "/levels").c_str());
   remove(T.dir.c_str());
+}
+// ---- what can be found in a level, and what stays of it ---------------------------
+static void testFinds(int seed) {
+  const std::string dir = testFolder(), path = dir + "/levels/finds.txt";
+  check(!dir.empty(), "a temporary folder can be made");
+  SaveData usual;  // the normal game of this player
+  usual.jobs = 3, usual.secs = 5000, usual.cash = 4321, usual.tapes = 0x15, usual.gain = 3;
+  const std::string normal = Saves::text(usual), file = dir + "/" + Saves::normal();
+  check(Saves::write(dir, Saves::normal(), normal), "the normal game can be written");
+  Level first;
+  first.id = 0xf1d5, first.name = "THREE TAPES", first.city = melbourne();
+  std::string why;
+  check(LevelFiles::write(path, first.text()) && levelFiles.open(path, why), "the level can be opened: " + why);
+  srand((unsigned)seed);
+  if (!readyCity()) return;
+  saves.open(dir);
+  check(!saves.held.begun(), "it begins like a new game");
+  saves.anew();
+  const vec3 home = gSeat->hero.p;
+  std::vector<int> tape;
+  auto add = [&](EditKind kind, int what, vec3 at) {
+    Edit e;
+    e.kind = kind, e.what = what, e.p = Player::freeNear(home + at, home.y + 1);
+    if (what == PU_CASH && kind == ED_PICK) e.sum = 250, e.back = 20;
+    const int id = workshop.set(e);
+    check(id, "it can be put there");
+    return id;
+  };
+  for (int i = 0; i < 3; i++) tape.push_back(add(ED_TAPE, 0, {4.f + 5 * i, 0, 4}));
+  const int gun = add(ED_PICK, PU_PISTOL, {4, 0, -5}), cash = add(ED_PICK, PU_CASH, {10, 0, -5});
+  check(levelFiles.save(), "the level is saved");
+  playOn(2);
+  check(finds.tapes(true) == 3 && finds.tapes(false) == TAPES.n(), "three tapes, and those of the city");
+  auto told = [&](const char *a) {
+    return std::any_of(gSeat->dash.big.begin(), gSeat->dash.big.end(), [&](const auto &b) { return b.a == a; });
+  };
+  auto go = [&](int id) {
+    gSeat->dash.big.clear();
+    gSeat->player->toFoot(gLevel.find(id)->p, 0);
+    playOn(4);
+    for (int i = 0; i < 60; i++) saves.step(1 / 60.f);  // the window does this once a picture
+  };
+  const Visitor &me = places.my();
+  front.tally.secs = 90;  // the harness does not count the time
+  go(tape[0]);
+  check(me.tapes(true) == 1 && !me.tapes() && told("1 OF 3"), fmt("the first is counted by itself: %d", me.tapes(true)));
+  go(tape[1]);
+  check(me.tapes(true) == 2 && told("2 OF 3"), "and the second");
+  go(gun);
+  check(gSeat->hero.has[WP_PISTOL], "the pistol is his");
+  const long had = gSeat->hero.cash;
+  go(cash);
+  check(gSeat->hero.cash == had + 250, "so is the money");
+  check(finds.pickOf(cash)->back > 15 && finds.pickOf(cash)->back <= 20, "which stays away as long as the level says");
+  const long rich = gSeat->hero.cash;
+  saves.quit();
+  check(slurp(file) == normal, "the normal game is the same byte for byte");
+
+  // One of the two he has is deleted, and the game starts again.
+  check(workshop.take(tape[0]) && levelFiles.save(), "a tape is deleted");
+  gLevel = Level(), workshop = Workshop();
+  places.my() = Visitor();
+  gSeat->hero.has[WP_PISTOL] = false;
+  check(levelFiles.open(path, why), "the level is there the next day: " + why);
+  saves.open(dir);
+  check(saves.held.begun(), "so is his game in it");
+  saves.resume();
+  game.mode = Game::PLAY;
+  playOn(2);
+  check(me.tapes(true) == 1 && finds.tapes(true) == 2, fmt("he has %d of %d", me.tapes(true), finds.tapes(true)));
+  check(Saves::line(saves.held).find("1 of 2 tapes") != std::string::npos, "the menu says so: " + Saves::line(saves.held));
+  check(finds.tapes(false) == TAPES.n() && TAPES.n() == 60 && !me.tapes(), "the 60 of the city have not changed");
+  check(gSeat->hero.cash == rich && gSeat->hero.has[WP_PISTOL], "money and pistol are still his here");
+  go(tape[2]);
+  check(me.tapes(true) == 2 && told("2 OF 2"), "the last one makes two of two");
+  saves.quit();
+
+  // Without the level.
+  const std::string inLevel = dir + "/" + Saves::file();
+  gLevel = Level();
+  finds.follow();
+  check(finds.tapes(true) == 0 && finds.pick.size() == (size_t)PICKS.n(), "nothing of it is left in the lists");
+  check(slurp(file) == normal, "the normal game is still the same");
+  saves.open(dir);
+  saves.resume();
+  check(gSeat->hero.cash == 4321 && !gSeat->hero.has[WP_PISTOL] && places.my().tapes() == 3 && !places.my().tapes(true),
+        "and has nothing from the level in it");
+  saves.off = true;
+  snd.stop();
+  W.shut();
+  for (const std::string &f : {file, path, inLevel, dir + "/levels/000000000000f1d5.save.bad.txt"}) disk::drop(f);
+  remove((dir + "/levels").c_str());
+  remove(dir.c_str());
 }

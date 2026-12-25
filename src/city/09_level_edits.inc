@@ -34,7 +34,14 @@ static const char *worryText(int w) {  // the worst of them
 }
 // Only what can be seen from the plan and the loaded city: whether a player can get there, nobody knows. A tile that is not loaded has no walls.
 static int worries(const Edit &e) {
-  if (!e.solid()) return waterY(e.p.x, e.p.z) > e.p.y + .3f ? WO_WATER : 0;
+  if (!e.solid()) {
+    bool in = false;
+    W.near(e.p.x, e.p.z, .1f, [&](int, const Solid &s) {
+      float u, v;
+      return in |= s.y0 < e.p.y + .9f && s.local(e.p.x, e.p.z, u, v) && s.top(u) > e.p.y + .3f;
+    });
+    return (in ? WO_WALL : 0) | (waterY(e.p.x, e.p.z) > e.p.y + .3f ? WO_WATER : 0);
+  }
   static const float UNDER = 3.6f, OVER = .13f, TRACK = TRAM_W + .1f;  // what everybody fits under, what a wheel rolls over
   const Edit::Box b = e.box();
   const vec3 f = yawDir(e.yaw), rt{-f.z, 0, f.x};

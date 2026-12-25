@@ -986,7 +986,8 @@ struct Front {
     gap();
     big("STILL OUT THERE");
     auto left = [&](const char *n, int a, int b) { row(n, a >= b ? "all of them!" : fmt("%d of %d", a, b)); };
-    left("Lost tapes", places.my().tapes(), TAPES.n());
+    left("Lost tapes", places.my().tapes(), finds.tapes(false));
+    if (gLevel.on && finds.tapes(true)) left("Tapes of this level", places.my().tapes(true), finds.tapes(true));
     left("Stunt jumps", places.my().jumps(), (int)finds.jump.size());
     left("Skate spots", __builtin_popcount(places.my().beaten), SPOTS.n());
     left("Street races", __builtin_popcount(missions.raced), RACE_N);
