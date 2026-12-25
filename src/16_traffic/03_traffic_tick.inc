@@ -49,9 +49,15 @@ inline void Traffic::obstacles() {
     }
   ob.clear();
   for (int i = 0; i < AG; i++)
-    if (const Agent &a = ag[i]; a.on && a.st == T_DRIVE) {
+    if (const Agent &a = ag[i]; a.on && (a.st == T_DRIVE || a.st == T_LEAVE)) {
       const VehSpec &s = VEH[a.kind];
       ob.push_back({a.p, a.dir, a.dir * a.v, s.half.x, s.half.z, i, -1});
+      // somebody has turned round and cannot get into the lane for all who drive by
+      vec3 p, d;
+      if (float s_; a.st == T_LEAVE && a.turnTo >= 0 && a.turnTo != a.plan[0] && a.tm > 10 && nearWay(gMap.lane[a.turnTo].p, a.F, 8, p, &s_)) {
+        eval(a.turnTo, s_, p, d);
+        if (dot(a.dir, d) > .6f) asks.push_back({a.turnTo, i, s_ - rearOf(a) - 3});
+      }
     }
   for (auto &c : cars.v)
     if (c.on && c.mode != VM_RAIL) ob.push_back({c.p, norm(flat(c.fwd())), c.v, c.s().half.x, c.s().half.z, 1000 + c.id, -1});
@@ -70,6 +76,8 @@ inline void Traffic::obstacles() {
   }
   for (const Seat &s : seats())
     if (!s.hero.riding() && s.hero.mode != PM_SWIM) ob.push_back({s.hero.p, yawDir(s.hero.yaw), s.hero.v, .32f, .32f, WALKER + s.no(), -1});
+  for (const Thing &q : fixed)
+    if (!q.down) ob.push_back(q.o);
   std::fill(cell.begin(), cell.end(), -1);
   for (int i = 0; i < (int)ob.size(); i++) {
     int k = ((int)floorf(ob[i].p.x / 20) & 31) * 32 + ((int)floorf(ob[i].p.z / 20) & 31);
@@ -79,6 +87,7 @@ inline void Traffic::obstacles() {
 }
 inline void Traffic::step(float dt) {
   if (!ready) init();
+  if (gLevel.on || !fixed.empty()) placed();
   tick++;
   clock_ = gTime;
   actT -= dt;
@@ -103,7 +112,7 @@ inline void Traffic::step(float dt) {
       a.on = false;
       continue;
     }
-    if (a.st == T_DRIVE && v.mode != VM_RAIL) {
+    if ((a.st == T_DRIVE || a.st == T_LEAVE) && v.mode != VM_RAIL) {
       a.st = T_HIT;
       a.tm = 0;
       a.wait = 0;
@@ -114,6 +123,10 @@ inline void Traffic::step(float dt) {
   for (int i = 0; i < AG; i++) {
     Agent &a = ag[i];
     if (!a.on) continue;
+    if (a.st == T_LEAVE) {
+      leaving(i, dt);
+      continue;
+    }
     if (a.st != T_DRIVE) {
       crashed(i, dt);
       continue;
@@ -121,10 +134,12 @@ inline void Traffic::step(float dt) {
     const int ph = (int)((tick + i) & 3);
     if (a.car >= 0) {
       if (ph & 1) think(i);
+      if (gMap.shut && (ph & 1) && trapped(a) && leave(i)) continue;
       move(i, dt);
       sync(i, dt);
     } else if (!ph) {
       think(i);
+      if (gMap.shut && trapped(a) && leave(i)) continue;
       move(i, (tick - a.at) * dt);
     }
     a.at = a.car >= 0 || !ph ? tick : a.at;

@@ -29,7 +29,7 @@
     UpperLook o;
     if (l.p.empty() || l.mat != M_FACADE || l.use == US_GARAGE || l.use == US_FIRE || l.use == US_THEATRE || l.use == US_SITE) return o;
     const vec2 at = l.p[0];
-    if (!melbourne() && fabsf(at.x) < 88 && fabsf(at.y) < 62) return o;  // the old street: its near version is modelled by hand
+    if (!cellLand() && fabsf(at.x) < 88 && fabsf(at.y) < 62) return o;  // the old street: its near version is modelled by hand
     Rng r((int)((unsigned)lroundf(at.x * 4) * 7919u + (unsigned)lroundf(at.y * 4) * 104729u + (unsigned)l.seed * 31u) & 0x3fffffff);
     const float a = r.f(), b = r.f(), t = r.f(), p = r.f();
     const CityStyle &c = cityStyle();

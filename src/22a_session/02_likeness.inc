@@ -102,7 +102,6 @@ struct SelfS {
   float health = 1, hitT = 9;
   bool wrecked = false, siren = false;
   // Places
-  uint32_t there = 0;  // what lies about and has not been taken, a bit for each of PICKS
   uint64_t tapes = 0, jumps = 0;
   uint32_t beaten = 0;
   float shut[SPRAY_N] = {}, dip = -1;
@@ -129,9 +128,7 @@ struct SelfS {
       v = c.v, health = c.health, hitT = c.hitT, wrecked = c.wrecked, siren = c.siren;
     }
     const Visitor &m = places.my();
-    there = 0;
-    for (int i = 0; i < PICK_N; i++) there |= (uint32_t)(places.back[i] <= 0) << i;
-    tapes = m.tapeBits(), jumps = m.jumpBits(), beaten = m.beaten;
+    tapes = m.tape.bits(), jumps = m.jump.bits(), beaten = m.beaten;
     std::copy(places.shut, places.shut + SPRAY_N, shut);
     dip = m.dipT;
     filmed = m.camOn, film = m.camOn ? m.camAt : him.p;
@@ -150,8 +147,7 @@ struct SelfS {
     k.fade = fade, k.shake = shake, k.bal = bal, k.mBal = mBal, k.crouch = crouch, k.bannerT = bannerT, k.cb.base = base, k.cb.timer = timer;
     k.pos = him.p, k.vel = him.v, k.yaw = him.yaw;
     Visitor &m = places.my();
-    for (int i = 0; i < PICK_N; i++) places.back[i] = there >> i & 1 ? 0 : 1;
-    if ((tapes & ~m.tapeBits()) || (jumps & ~m.jumpBits())) m.found(tapes | m.tapeBits(), jumps | m.jumpBits());  // what he has found nobody can take away
+    if ((tapes & ~m.tape.bits()) || (jumps & ~m.jump.bits())) m.found(tapes, jumps);  // what he has found nobody can take away
     m.beaten |= beaten;
     std::copy(shut, shut + SPRAY_N, places.shut);
     m.dipT = dip;
@@ -194,7 +190,6 @@ static void pass(IO &io, SelfS &q) {
   arrow(io, q.v, 200);
   io.num(q.health, 0, 1);
   io.num(q.hitT, 0, 16);
-  io.whole(q.there, 4);
   io.whole(q.tapes, 8);
   io.whole(q.jumps, 4);
   io.whole(q.beaten, 1, 0, (1 << SPOTS.n()) - 1);
@@ -222,7 +217,7 @@ struct CoinS {
   vec3 p;
   float t = 0;
 };
-static_assert(Places::COINS == 60 && PICK_N <= 32 && TAPE_N <= 64 && JUMP_N <= 32, "make room for them in SlotMap and SelfS");
+static_assert(Places::COINS == 60, "make room for them in SlotMap");
 template <class IO>
 static void pass(IO &io, CoinS &q) {
   place(io, q.p);

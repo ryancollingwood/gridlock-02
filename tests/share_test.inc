@@ -399,7 +399,7 @@ static void testShare(int seed) {
     play("Zoom Zoom", [] {
       Job &j = ShareTest::begin(3, 0b1110);
       ShareTest::ready(j);
-      ShareTest::relay(j, {std::begin(DROPS), std::end(DROPS)}, "Zoom Zoom");
+      ShareTest::relay(j, jobWay(JP_DROP), "Zoom Zoom");
       ShareTest::single(3, "Zoom Zoom");
     });
   }

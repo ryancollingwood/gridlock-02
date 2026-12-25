@@ -269,9 +269,9 @@
     vec3 f = yawDir(yaw), c{x, .93f, z};
     rail({c - f * 1.3f, c + f * 1.3f}, SF_WOOD, "Police Barricade");
   }
-  void jersey(float x, float z, float yaw, float L, unsigned col, int tag) {
+  void jersey(float x, float z, float yaw, float L, unsigned col, int tag, float by = 0) {
     MB m = mb();
-    m.X = mAt({x, 0, z}, yaw);
+    m.X = mAt({x, by, z}, yaw);
     m.st = S(col, M_STONE, .85f, 0, 1);
     float h = L * .5f;
     vec2 pr[] = {{.3f, 0}, {.3f, .08f}, {.12f, .33f}, {.08f, .8f}};
@@ -287,8 +287,8 @@
     if (tag >= 0)
       for (float s : {-1.f, 1.f})
         sign(xform(m.X, {-.8f * s, .34f, .123f * s}), xdir(m.X, {1.6f * s, 0, 0}), xdir(m.X, {0, .44f, -.037f * s}), tTags[(tag + (s > 0)) & 7]);
-    solid(SOL_BOX, {x, 0, z}, {h, 0, .14f}, yaw, 0, .8f, .8f, SF_CONCRETE, true);
-    vec3 f = yawDir(yaw), c{x, .8f, z};
+    solid(SOL_BOX, {x, 0, z}, {h, 0, .14f}, yaw, by, by + .8f, by + .8f, SF_CONCRETE, true);
+    vec3 f = yawDir(yaw), c{x, by + .8f, z};
     rail({c - f * h, c + f * h}, SF_CONCRETE, "Jersey Barrier");
   }
   void kicker(float x, float z, float yaw, float L, float w, float h, float by = 0) {  // plywood launch ramp on cinder blocks, rises along +x

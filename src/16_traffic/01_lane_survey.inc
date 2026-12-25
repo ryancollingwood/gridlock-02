@@ -212,7 +212,7 @@ inline void Traffic::survey() {
 }
 // Melbourne has no blocks to ask for its kerbs. Cars stand along every street that has a lane's width to spare and nothing built on it.
 inline void Traffic::melKerbs() {
-  const MelLand &land = melLand();
+  const CellMap &land = cellMap();
   for (const Road &q : gMap.road) {
     if (q.hw < 4.9f || q.fwd.empty() || q.back.empty() || carFree(q)) continue;
     const float outer = fabsf(q.fwd.back()), off = q.hw - 1.08f;
@@ -257,8 +257,8 @@ inline void Traffic::melKerbs() {
     eval((int)i, at, p, d);
     spot.erase(std::remove_if(spot.begin(), spot.end(), [&](const Spot &o) {
       const vec3 q = o.p - p;
-      const float x = dot(q, d), z = dot(q, vec3{-d.z, 0, d.x});
-      return x > -24 && x < 16 && z < 0 && z > -6.5f && fabsf(q.y) < 3;
+      const float x = dot(q, d), k = toKerb(dot(q, vec3{-d.z, 0, d.x}));
+      return x > -24 && x < 16 && k > 0 && k < 6.5f && fabsf(q.y) < 3;
     }), spot.end());
   }
 }
@@ -365,7 +365,7 @@ inline void Traffic::init() {
           spot.push_back(o);
         }
   }
-  if (melbourne()) melKerbs();
+  if (cellLand()) melKerbs();
   Rng keep = cars.r;
   cars.r = Rng(5150);
   for (auto &o : spot)

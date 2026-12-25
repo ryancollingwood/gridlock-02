@@ -21,12 +21,29 @@
 //   harness shifts [seed] [seconds]              the same, and what each does by himself: skate spots, a cab, police work
 //   harness around [seed] [seconds] [players]  wreckage and pigeons around players who are far apart, and together
 //   harness hunted [seed] [seconds] [players]  the same, and all but one are wanted by the police
+//   harness levels [seed]                       level files: round trip, damaged ones, limits, undo
+//   harness reshape [seed]                      a map is changed a thousand times while somebody rides across it, and all of it taken back
+//   harness networks [seed] [maps] [seconds]    traffic and people on roads drawn at random
+//   harness shapekeys [seed]                    land, roads and houses with the keys of the editor
+//   harness town [0 to 3] [port]                a host, two guests and somebody from another city make a map together, in real time
+//   harness maps [seed] [times]                map files: Melbourne written and read again, and so many damaged ones
+//   harness build [seed]                        a level changes round a player, who rides on what is taken away
+//   harness placed [seed] [seconds] [empty]     cars and trams with a ramp and boxes in their way, or for comparison without
+//   harness houses [seed]                       a level changes buildings: rules, collision, near and far, the keys of the editor
+//   harness closed [seed]                       a wall across a street empties it, and it fills again without
+//   harness leaps [seed]                        a stunt jump is made, taken into the level in the editor, and made again
 //   harness host [port] [seconds] [guests]     runs a city for others, in real time: see tests/net.sh
 //   harness menu [port]                        every way through the page for playing with others
 //   harness chat [port]                        the line that players write to each other with, and its limits
 //   harness rubbish [seed] [seconds]           damaged messages are given to host and guest
 //   harness guest [number] [port] [seconds]    joins it and presses random keys
 //   harness together 0|1|2 [port] [seconds]    a host and two guests: one has his car painted, then all do a job and run a race
+//   harness shaping [seed]                      land, roads and blocks of houses of 50 random maps, without the game
+//   harness reshape [seed]                      a thousand changes to the map around a player who rides across it, and all of them taken back
+//   harness networks [seed] [maps] [seconds]    traffic and walkers on roads drawn at random
+//   harness building [seed]                     several people change one level: who may, who holds what, undo for each
+//   harness own [seed]                          a level on a map that somebody has made: its files, the menu, starting, shifts
+//   harness builders 0|1|2 [port]               the same over a network, a host and two guests: 500 changes, and the second guest comes in the middle
 //
 // A last argument `melbourne` plays there instead of in New York; `jobs` are then the eight quests, twice each.
 //
@@ -34,6 +51,11 @@
 //
 // With TRACE=file in the environment, a fingerprint of the world, the sound and the picture is written twice a second. The same program with the same seed
 // always writes the same file, so two versions of the game can be compared exactly: see tests/compare.sh. Not for `audio`, whose threads keep no order.
+//
+// A last argument `fresh` plays on a new, nearly empty map instead (SIZE=metres in the environment, 512 without it), and MAP=small on a very small one.
+// MAP=file.map plays on the map in that file.
+//
+// With MAP=1, Melbourne is written to a map file and read again before the scene begins. Everything has to be the same as without.
 #include <map>
 #include <set>
 #define GAME_TEST
@@ -61,6 +83,39 @@ static std::string slurp(const std::string &path) {
   }
   return s;
 }
+#ifdef GRIDLOCK_LEVELS
+// A level has a saved game of its own: nothing gets from there into the normal one, or the other way, apart from the options the first time.
+static void testLevelSave(const std::string &dir, SaveData game) {
+  game.gain = 4, game.shake = false;
+  const std::string normal = Saves::text(game), usual = dir + "/" + Saves::file();
+  check(Saves::write(dir, Saves::file(), normal), "the normal game can be written");
+  gLevel.on = true, gLevel.id = 0xabc;
+  const std::string file = dir + "/" + Saves::file();
+  check(file == dir + "/levels/0000000000000abc.save.txt", "it is named after the level: " + file);
+  Saves s;
+  s.open(dir);
+  check(s.held.cash == SaveData().cash && !s.held.begun(), "a level begins like a new game");
+  check(s.held.gain == 4 && !s.held.shake, "with the options he has");
+  SaveData q = s.held;
+  q.jobs = 1, q.cash = 777, q.guns = 7, q.gain = 1, q.own = {1003, 1017};
+  check(Saves::write(dir, Saves::file(), Saves::text(q)), "the game in a level can be written");
+  Saves again;
+  again.open(dir);
+  check(again.held.cash == 777 && again.held.own == q.own && again.held.gain == 1, "and goes on where it was");
+  SaveData odd;
+  check(Saves::parse("jobs 0\ncash 5\nseconds 9\nlevel_tapes 1017 3 1003 1017 -5 1e30 1004.5 x\nend\n", odd) && odd.own == std::vector<int>({1003, 1017}),
+        "numbers that no tape can have are left out");
+  gLevel.on = false;
+  check(slurp(usual) == normal, "the normal game is the same byte for byte");
+  check(Saves::text(q).find("level_tapes") == std::string::npos, "and knows nothing of a level");
+  Saves back;
+  back.open(dir);
+  check(back.held.cash == game.cash && slurp(usual) == normal, "also after it has been opened again");
+  gLevel = Level();
+  disk::drop(file);
+  remove((dir + "/levels").c_str());
+}
+#endif
 static void testSaves() {
   SaveData game;
   game.cash = 1234;
@@ -113,9 +168,9 @@ static void testSaves() {
     return;
   }
 #ifdef GRIDLOCK_CITIES
-  const char *const name = Saves::file(), *const aside = Saves::damaged();
+  const std::string name = Saves::file(), aside = Saves::damaged();
 #else
-  const char *const name = "save.txt", *const aside = "save.bad.txt";
+  const std::string name = "save.txt", aside = "save.bad.txt";
 #endif
   const std::string dir = tmp, file = dir + "/" + name, bad = dir + "/" + aside;
   auto load = [&](const std::string &text) {
@@ -130,6 +185,9 @@ static void testSaves() {
   check(load(half).cash == 1234 && slurp(bad) == half, "a truncated save keeps what it can and is backed up");
   check(load("garbage").cash == SaveData().cash && slurp(bad) == "garbage" && slurp(file).empty(), "garbage is put aside");
   check(!Saves::write(nowhere, "save.txt", good), "an impossible folder is reported");
+#ifdef GRIDLOCK_LEVELS
+  testLevelSave(dir, game);
+#endif
   disk::drop(file);
   disk::drop(bad);
 #ifdef _WIN32
@@ -323,7 +381,7 @@ static void testPlans() {
       vec3 last = missions.post[q];
       for (vec3 p : a.at) {
         check(q == Q_SKATE || gMap.route(last, p).size() > 1, at + " can be driven");
-        check(len2(flat(p)) < 1000 * 1000 && melLand().water(p.x, p.z) < p.y, at + " stays in town and dry");
+        check(len2(flat(p)) < 1000 * 1000 && waterY(p.x, p.z) < p.y, at + " stays in town and dry");
         last = p;
       }
     }
@@ -999,8 +1057,8 @@ struct ShopTest {
   bool closed = false;
   static int find(int kind, bool sold) {
     int i = 0;
-    while (i < PICK_N && !(PICKS[i].kind == kind && (PICKS[i].price > 0) == sold)) i++;
-    check(i < PICK_N, "there is such a thing");
+    while (i < (int)finds.pick.size() && !(finds.pick[i].kind == kind && (finds.pick[i].price > 0) == sold)) i++;
+    check(i < (int)finds.pick.size(), "there is such a thing");
     return i;
   }
   static void put(int k, vec3 p) {
@@ -1024,20 +1082,20 @@ struct ShopTest {
         for (Seat &s : seats()) s.hero.cash = 1000, s.hero.armor = 0;
         next();
         item = find(PU_ARMOR, false);
-        put(1, PICKS[item].p);
+        put(1, finds.pick[item].p);
         break;
       case 1:
         if (t < .5f) break;
         check(gSeats[1].hero.armor > .9f && gSeats[2].hero.armor < .1f, "a vest goes to whoever walks into it");
-        check(places.back[item] > 100, "and is gone");
-        put(2, PICKS[item].p);
+        check(finds.pick[item].back > 100, "and is gone");
+        put(2, finds.pick[item].p);
         next();
         break;
       case 2:
         if (t < .5f) break;
         check(gSeats[2].hero.armor < .1f, "also for the next one");
         item = find(PU_PISTOL, true);
-        put(2, PICKS[item].p + vec3{0, 0, .05f});
+        put(2, finds.pick[item].p + vec3{0, 0, .05f});
         next();
         break;
       case 3: {
@@ -1045,7 +1103,7 @@ struct ShopTest {
         if (t > .5f && h.cash == cash[2]) CrewTest::press(2, K_ACT);
         check(t < 3, "he can buy something at the stall");
         if (h.cash == cash[2]) break;
-        check(h.cash == cash[2] - PICKS[item].price && h.has[WP_PISTOL], "he pays and has it");
+        check(h.cash == cash[2] - finds.pick[item].price && h.has[WP_PISTOL], "he pays and has it");
         check(gSeats[0].hero.cash == cash[0] && gSeats[1].hero.cash == cash[1], "nobody else pays");
         put(2, away);
         put(3, TAPES[7]);
@@ -1054,14 +1112,14 @@ struct ShopTest {
       }
       case 4:
         if (t < .5f) break;
-        check(places.visitor[3].tape[7] && places.visitor[3].tapes == 1 && gSeats[3].hero.cash == cash[3] + 55, "a tape is found and paid for");
-        check(!places.visitor[4].tapes, "by him and nobody else");
+        check(places.visitor[3].tape.has(7) && places.visitor[3].tapes() == 1 && gSeats[3].hero.cash == cash[3] + 55, "a tape is found and paid for");
+        check(!places.visitor[4].tapes(), "by him and nobody else");
         put(4, TAPES[7]);
         next();
         break;
       case 5:
         if (t < .5f) break;
-        check(places.visitor[4].tape[7] && places.visitor[4].tapes == 1, "the next one can find the same tape");
+        check(places.visitor[4].tape.has(7) && places.visitor[4].tapes() == 1, "the next one can find the same tape");
         for (int k : {1, 2, 3}) {  // two into different shops, and one who waits outside
           const Booth &s = SPRAY[k == 2];
           const vec3 p = s.p + yawDir(s.yaw) * (k == 3 ? 14.f : -.2f);
@@ -1091,7 +1149,7 @@ struct ShopTest {
           const std::vector<uint8_t> w = packed(a);
           Reader r(w.data(), w.size());
           pass(r, b);
-          check(!r.bad && !r.left() && b.there == a.there && b.tapes == a.tapes && fabsf(b.shut[1] - places.shut[1]) < .01f, "a guest is told all of it");
+          check(!r.bad && !r.left() && b.tapes == a.tapes && fabsf(b.shut[1] - places.shut[1]) < .01f, "a guest is told all of it");
         }
         if (t < 5) break;
         check(closed, "both shutters were down");
@@ -1142,9 +1200,9 @@ struct ShopTest {
           places.land();
           places.my().fly = -1;
         }
-        check(places.visitor[2].jumps == 1 && !places.visitor[0].jumps && !places.visitor[1].jumps, "a jump is his who made it");
+        check(places.visitor[2].jumps() == 1 && !places.visitor[0].jumps() && !places.visitor[1].jumps(), "a jump is his who made it");
         standUp(gSeats[3]);
-        check(!places.visitor[3].tapes, "whoever leaves takes his tapes along");
+        check(!places.visitor[3].tapes(), "whoever leaves takes his tapes along");
         next();
         break;
       }
@@ -1156,7 +1214,12 @@ struct ShopTest {
 #include "early_test.inc"
 #include "shifts_test.inc"
 #include "around_test.inc"
-static void testGame(const std::string &mode, int seed, float seconds, int players = 1) {
+#ifdef GRIDLOCK_LEVEL_JOBS
+static void moveJobs(int seed);  // in level_test.inc
+static void movedJobs();
+#endif
+static void testGame(const std::string &mode, int seed, float seconds, int players = 1, bool moved = false) {
+  (void)moved;
   GLuint fb = 0;
   if (!openGL(fb)) {
     check(false, "OpenGL 4.1 is available");
@@ -1165,6 +1228,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
   game.init();
   game.warm(fb, PW, PH, 1);
   check(glGetError() == GL_NO_ERROR, "start-up leaves no OpenGL error");
+  printf("the sum of this world is %08x\n", (unsigned)worldSum());
   R.budget = 1e9f;  // the game draws coarser when the graphics chip is busy; here every picture is drawn in full
   while (!snd.settled()) std::this_thread::sleep_for(std::chrono::milliseconds(2));  // or which sounds are ready would depend on the day
   FILE *trace = nullptr;
@@ -1183,6 +1247,9 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
   game.mode = Game::PLAY;
   gSeat->in = Input();
 
+#ifdef GRIDLOCK_LEVEL_JOBS
+  if (moved) moveJobs(seed);
+#endif
   const bool quests = mode == "jobs" && CITY_TWO, jobs = mode == "jobs" && !quests, audio = mode == "audio", chase = mode == "chase", drive = mode == "drive" || chase;
   Chauffeur chauffeur;
   JobBot bot;
@@ -1193,7 +1260,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #ifdef GRIDLOCK_CITIES
   QuestBot qbot;
   if (quests) {
-    testPlans();
+    if (!moved) testPlans();  // they are not drawn alone if a level fixes a stop
     missions.seed = 3000 + seed;
   }
 #endif
@@ -1311,6 +1378,10 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #ifdef GRIDLOCK_CITIES
       if (melbourne())
         jumpTo({r.r(-560, 290), 0, r.r(-450, 900)}, 60);
+#ifdef GRIDLOCK_LEVEL_MAPS
+      else if (const Area e = cityEdge(); gCity == OWN_MAP)
+        jumpTo({r.r(e.x0, e.x1), 0, r.r(e.z0, e.z1)}, 60);
+#endif
       else
 #endif
         jumpTo({r.r(-1700, 1800), 0, r.r(-1300, 1000)}, 60);
@@ -1370,6 +1441,9 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
       printf("job %2d  %-26s stages seen %d, skipped %d, %s\n", m, DEF[m].name, __builtin_popcount(bot.seen[m]), __builtin_popcount(bot.skipped[m]),
              missions.done >> m & 1 ? "finished" : "not finished");
     }
+#ifdef GRIDLOCK_LEVEL_JOBS
+  if (moved) movedJobs();
+#endif
 #ifdef GRIDLOCK_CITIES
   if (quests)
     for (int q = 0; q < QUEST_N; q++) {
@@ -1413,8 +1487,22 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 
 #include "eyes_test.inc"
 #include "share_test.inc"
+#include "level_test.inc"
 #include "net_test.inc"
+#include "building_test.inc"
 #include "together_test.inc"
+#include "made_test.inc"
+#include "own_test.inc"
+#ifdef GRIDLOCK_MAPS
+#include "map_test.inc"
+#endif
+#include "shaping_test.inc"
+#include "reshape_test.inc"
+#include "shape_keys_test.inc"
+#include "town_test.inc"
+#include "houses_test.inc"
+#include "closed_test.inc"
+#include "leaps_test.inc"
 // ---- looks -------------------------------------------------------------------
 // The cities share the code of their buildings, so work on one can change the other unnoticed. A line per block: triangles near and far, then sums over
 // the corners of where they are, of their colours and of what they are made of. Built without a picture: the shaders are not part of it.
@@ -1429,11 +1517,15 @@ static void testLooks(bool write) {
     york += o.edge == Kit::RE_MANSARD || o.edge == Kit::RE_BRACKETS || Kit::hasEscape(l, 8) || l.use == CityPlan::US_BROWNSTONE;
     mel += o.win >= Kit::UW_ROUND || o.edge == Kit::RE_BALUSTRADE || o.edge == Kit::RE_DATED || l.skin;
   };
-  if (melbourne()) {
-    for (auto &l : Kit::melLots()) look(l);
+  if (cellLand()) {  // Melbourne, or a map of one's own that looks like it
+    if (melbourne())
+      for (const Houses::House &h : Houses::in(0)) look(h.lot);
+    else
+      for (const MapHouse &h : cellMap().house) look(CityPlan::melLot(h));
     printf("%d buildings, %d with parts of Melbourne alone\n", count, mel);
-    check(!york, fmt("%d buildings in Melbourne have parts that belong to New York", york));
-    check(mel > 0, "Melbourne has parts of its own");
+    check(count > 0, "there are buildings");
+    check(!york, fmt("%d buildings have parts that belong to New York", york));
+    check(mel > 0 || !melbourne(), "Melbourne has parts of its own");
     return;
   }
   struct Line {
@@ -1503,12 +1595,54 @@ int main(int c, char **v) {
 #ifdef GRIDLOCK_CITIES
   if (c > 4 && !strcmp(v[c - 1], "melbourne")) gCity = MELBOURNE;
 #endif
+#ifdef GRIDLOCK_MAPS
+  if (mode == "maps") {
+    testMaps(c > 2 ? atoi(v[2]) : 1, c > 3 ? atoi(v[3]) : 4000);
+    printf("%s: %s\n", mode.c_str(), failures ? fmt("%d checks FAILED", failures).c_str() : "ok");
+    return failures ? 1 : 0;
+  }
+  if (const char *m = getenv("MAP"); m && !strcmp(m, "small"))  // is a map of one's own fit to play on? For step 12 of the plan
+    useMap(OWN_MAP, std::make_unique<CellMap>(smallMap(cellMap())));
+#ifdef GRIDLOCK_LEVEL_MAPS
+  else if ((c > 4 && !strcmp(v[c - 1], "fresh")) || (m && !strcmp(m, "fresh")))  // a map as the menu begins it, by way of its file
+    freshFromFile();
+  else if (m && strstr(m, ".map")) {  // any map file, for instance one that tools/minecraft/convert.py has written
+    auto o = std::make_unique<CellMap>();
+    std::string s, why;
+    if (!readFile(m, MapFile::SIZE, s) || !MapFile::read(s, *o, why)) return fprintf(stderr, "%s cannot be read: %s\n", m, why.c_str()), 1;
+    useMap(OWN_MAP, std::move(o));
+    printf("on the map %s\n", cityDef().name);
+  }
+#endif
+  else if (gCity == MELBOURNE && m)
+    useMap(MELBOURNE, writtenAndRead()), printf("Melbourne comes from a file\n");
+#endif
   if (mode == "saves")
     testSaves();
   else if (mode == "looks")
     testLooks(c > 2 && !strcmp(v[2], "write"));
   else if (mode == "crew" || mode == "race" || mode == "shops" || mode == "dips" || mode == "solo" || mode == "early" || mode == "shifts" || mode == "around" || mode == "hunted" || mode == "play" || mode == "drive" || mode == "chase" || mode == "jobs" || mode == "audio" || mode == "party")
     testGame(mode, c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : mode == "jobs" ? 90 : 60, c > 4 && atoi(v[4]) ? std::min(SEATS, atoi(v[4])) : mode == "jobs" ? 1 : SEATS);
+  else if (mode == "moved")  // the jobs of the city in a level that has moved them
+    testGame("jobs", c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : 90, 1, true);
+  else if (mode == "made")  // jobs that a level adds
+    testMade(c > 2 ? atoi(v[2]) : 1, c > 3 ? std::max(1, std::min(SEATS, atoi(v[3]))) : 1);
+  else if (mode == "levels")
+    testLevels(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "build")
+    testBuild(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "placed")
+    testPlaced(c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : 300, c > 4 && !strcmp(v[4], "empty"));
+  else if (mode == "houses")  // buildings that a level changes
+    testHouses(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "closed")
+    testClosed(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "leaps")
+    testLeaps(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "editor")
+    testEditor(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "finds")
+    testFinds(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "eyes")
     testEyes(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "share")
@@ -1519,6 +1653,24 @@ int main(int c, char **v) {
     testTogetherHost(atoi(v[3]), c > 4 ? atof(v[4]) : 90);
   else if (mode == "together" && c > 3)
     testTogetherGuest(atoi(v[2]), atoi(v[3]), c > 4 ? atof(v[4]) : 90);
+  else if (mode == "shaping")
+    testShaping(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "reshape")
+    testReshape(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "networks")
+    testNetworks(c > 2 ? atoi(v[2]) : 1, c > 3 ? atoi(v[3]) : 10, c > 4 ? (float)atof(v[4]) : 60);
+  else if (mode == "shapekeys")
+    testShapeKeys(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "building")
+    testBuilding(c > 2 ? atoi(v[2]) : 1);
+#ifdef GRIDLOCK_LEVEL_MAPS
+  else if (mode == "own")
+    testOwn(c > 2 ? atoi(v[2]) : 1);
+#endif
+  else if (mode == "town" && c > 3)
+    testTown(atoi(v[2]), atoi(v[3]));
+  else if (mode == "builders" && c > 3)
+    testBuilders(atoi(v[2]), atoi(v[3]));
   else if (mode == "menu")
     testMenu(c > 2 ? atoi(v[2]) : 27700);
   else if (mode == "chat")
@@ -1528,7 +1680,7 @@ int main(int c, char **v) {
   else if (mode == "guest")
     testGuest(c > 2 ? atoi(v[2]) : 1, c > 3 ? atoi(v[3]) : NET_PORT, c > 4 ? atof(v[4]) : 40);
   else {
-    fprintf(stderr, "usage: harness saves | looks | play|drive|chase|jobs|audio|party|hunted|crew|race|shops|dips|solo|shifts|around [seed] [seconds] [players] [melbourne]\n");
+    fprintf(stderr, "usage: harness saves | looks | levels|build|placed|closed|houses|own|... | play|drive|chase|jobs|audio|party|hunted|crew|race|shops|dips|solo|shifts|around [seed] [seconds] [players] [melbourne]\n");
     return 2;
   }
   printf("%s: %s\n", mode.c_str(), failures ? fmt("%d checks FAILED", failures).c_str() : "ok");

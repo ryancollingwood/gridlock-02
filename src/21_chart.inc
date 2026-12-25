@@ -34,12 +34,6 @@ struct Chart {
   std::vector<Part> part;
   std::vector<GLint> from;
   std::vector<GLsizei> many;
-  struct Mark {
-    const char *name;
-    vec2 p;
-    int tier;
-  };
-  std::vector<Mark> marks;
   std::vector<Blip> fixed;  // names on the big map; places that are always on it
 
   // ---- drawing it ----
@@ -113,7 +107,7 @@ struct Chart {
 
   // Melbourne, drawn from its cells two metres at a time: equal ones side by side become one rectangle.
   void buildMelbourne() {
-    const MelLand &l = melLand();
+    const CellMap &l = cellMap();
     const int S = 2, NX = l.GX / S, NZ = l.GZ / S, BLK = 64;
     enum { OUT, WALK_, ROAD_, GRASS, WET, B0, B1, B2, PLAZA, KINDS };
     const vec4 col[KINDS] = {Ink::C(0x3f3d44), Ink::C(WALK),     Ink::C(ROAD),     Ink::C(GREEN),  Ink::C(WATER),
@@ -123,7 +117,7 @@ struct Chart {
       for (int i = 0; i < NX; i++) {
         const int a = i * S, b = j * S, c = b * l.GX + a;
         float top = 0;
-        for (uint32_t n = l.stand.first[c]; n < l.stand.first[c + 1]; n++) top = std::max(top, MEL_Y0 + l.stand.run[n].b * .5f - l.y[c]);
+        for (uint32_t n = l.stand.first[c]; n < l.stand.first[c + 1]; n++) top = std::max(top, l.Y0 + l.stand.run[n].b * .5f - l.y[c]);
         const int v = l.coverAt(a, b);
         k[j * NX + i] = (uint8_t)(l.deckAt(a, b)                            ? (l.deckCover(a, b) == MC_ROAD || l.deckCover(a, b) == MC_TRACK ? ROAD_ : WALK_)
                                   : v == MC_WET                             ? WET
@@ -134,20 +128,20 @@ struct Chart {
                                   : v == MC_PLAZA                           ? PLAZA
                                                                             : WALK_);
       }
-    for (const MelHouse &h : MEL_HOUSE) {
+    for (const MapHouse &h : l.house) {
       Poly p;
       vec2 lo{1e9f, 1e9f}, hi{-1e9f, -1e9f};
-      for (int i = 0; i < h.n; i++) {
-        const MelCorner &c = MEL_CORNER[h.corner + i];
+      for (const MapCorner &c : h.corner) {
         p.push_back({c.x, c.z});
         lo = {std::min(lo.x, c.x), std::min(lo.y, c.z)};
         hi = {std::max(hi.x, c.x), std::max(hi.y, c.z)};
       }
-      for (int j = (int)(lo.y - MEL_Z0) / S; j <= (int)(hi.y - MEL_Z0) / S; j++)
-        for (int i = (int)(lo.x - MEL_X0) / S; i <= (int)(hi.x - MEL_X0) / S; i++)
-          if (i >= 0 && j >= 0 && i < NX && j < NZ && CityPlan::inside(p, {MEL_X0 + (i + .5f) * S, MEL_Z0 + (j + .5f) * S})) k[j * NX + i] = (uint8_t)(h.h > 70 ? B2 : h.h > 28 ? B1 : B0);
+      for (int j = (int)(lo.y - l.Z0) / S; j <= (int)(hi.y - l.Z0) / S; j++)
+        for (int i = (int)(lo.x - l.X0) / S; i <= (int)(hi.x - l.X0) / S; i++)
+          if (i >= 0 && j >= 0 && i < NX && j < NZ && CityPlan::inside(p, {l.X0 + (i + .5f) * S, l.Z0 + (j + .5f) * S}))
+            k[j * NX + i] = (uint8_t)(h.h > 70 ? B2 : h.h > 28 ? B1 : B0);
     }
-    const float FAR = 4200, X0 = (float)MEL_X0, Z0 = (float)MEL_Z0, X1 = X0 + NX * S;
+    const float FAR = 4200, X0 = (float)l.X0, Z0 = (float)l.Z0, X1 = X0 + NX * S;
     auto flat_ = [&](float x0, float z0, float x1, float z1, vec4 c) {
       const vec2 q[4] = {{x0, z0}, {x1, z0}, {x1, z1}, {x0, z1}};
       for (int i : {0, 1, 2, 0, 2, 3}) put(q[i], {0, 0}, 0, 0, 0, c);
@@ -191,7 +185,7 @@ struct Chart {
     for (auto &t : tramLines()) band(flatten(t.mid), 1.1f, .5f, Ink::C(0x4f7f63));
   }
   void build() {
-    if (melbourne()) {
+    if (cellLand()) {
       buildMelbourne();
       return;
     }
@@ -446,24 +440,10 @@ struct Chart {
     glBufferData(GL_ARRAY_BUFFER, vb.size() * sizeof(V), vb.data(), GL_STATIC_DRAW);
     arrays(rao, rbo);
     std::vector<V>().swap(vb);
-    auto mid = [](int i, int k) { return vec2{avX(i) + AV_P * .5f, stZ(k) - ST_P * .5f}; };
-    marks = {{"TIMES SQUARE", {bwayX(150), 150}, 0}, {"CENTRAL PARK", {520, -1105}, 0},       {"GRAND TERMINAL", mid(APARK, 42), 0},
-             {"EMPIRE TOWER", mid(A6, 33), 0},       {"THE GARDEN", mid(A8, 33), 0},          {"HUDSON BRIDGE", {-880, BR_Z - 34}, 0},
-             {"MERIDIAN CENTER", mid(A6, 49), 0},    {"CONVENTION CENTER", {-352, 798}, 0},   {"BUS TERMINAL", {176, 456}, 0},
-             {"USS VIGILANCE", {-600, 46}, 0},       {"THE SKATE BLOCK", {0, 0}, 0},          {"COLUMBUS CIRCLE", {264, -912}, 1},
-             {"PUBLIC LIBRARY", {735, 456}, 1},      {"HERALD SQUARE", {bwayX(960), 960}, 1}, {"POST OFFICE", mid(A9, 33), 1},
-             {"CROWN TOWER", mid(ALEX, 42), 1},      {"ST. PATRICK'S", mid(A5, 50), 1},       {"THE CONCERT HALL", mid(A7, 56), 1},
-             {"MODERN ART", mid(A6, 53), 1},         {"GRAND PLAZA", mid(A6, 58), 1},         {"SHIP TERMINAL", {-596, -273}, 1},
-             {"HELIPORT", {-522, 946}, 1},           {"GREEN PIER", {-566, 191}, 1},          {"FERRIES", {-510, 495}, 1},
-             {"QUARRY MOTOCROSS", {-1696, 606}, 0},  {"EXPORT TERMINAL", {-1208, 585}, 0},    {"CLIFF ROAD", {-1352, 110}, 1},
-             {"MARINA", {-1222, -399}, 1},           {"COFFEE WORKS", {-1240, -165}, 1},      {"TANK FARM", {-1291, 830}, 1},
-             {"SLANT TOWER", mid(ALEX, 53), 1}};
-    if (melbourne())
-      marks = {{"FEDERATION SQUARE", {36, 312}, 0}, {"FLINDERS STREET STATION", {-110, 300}, 0}, {"PRINCES BRIDGE", {0, 440}, 0},
-               {"ARTS CENTRE", {-80, 660}, 0},      {"TOWN HALL", {24, -62}, 0},                 {"CITY SQUARE", {24, 66}, 1},
-               {"ST PAUL'S", {46, 165}, 0},         {"SOUTHBANK PROMENADE", {-190, 455}, 1},     {"HAMER HALL", {-66, 525}, 1},
-               {"BIRRARUNG MARR", {150, 408}, 1},   {"ALEXANDRA GARDENS", {120, 560}, 1},        {"KINGS DOMAIN", {110, 740}, 0},
-               {"NATIONAL GALLERY", {-90, 830}, 0}, {"CHINATOWN", {120, -348}, 1},               {"BOURKE STREET MALL", {-110, -232}, 1}};
+    marks();
+  }
+  void marks() {  // hospitals and police stations
+    fixed.clear();
     for (int law = 0; law < 2; law++) {
       std::vector<const void *> seen;
       for (auto &j : gMap.node) {
@@ -473,7 +453,25 @@ struct Chart {
         fixed.push_back({r.p, law ? 0x3d7bffu : 0xf4f1e8u, law ? BI_PRECINCT : BI_HOSPITAL, false, r.name});
       }
     }
-    if (!melbourne()) fixed.push_back({{-33, 0, -1}, 0x62d884, BI_SKATE, false, "THE SKATE BLOCK"});
+    if (!cellLand()) fixed.push_back({{-33, 0, -1}, 0x62d884, BI_SKATE, false, "THE SKATE BLOCK"});
+  }
+
+  void settle() {  // nobody reads the roads any more
+    if (job.valid()) job.wait();
+  }
+  // The map has changed.
+  void relay() {
+    settle();
+    job = {};
+    way.clear(), rn = 0, wayT = 9, wayTo = wayAsk = {1e9f, 0, 0};
+    part.clear(), vb.clear();
+    build();
+    cut({0, 0}, 1e9f);
+    n = (GLsizei)vb.size();
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glBufferData(GL_ARRAY_BUFFER, vb.size() * sizeof(V), vb.data(), GL_STATIC_DRAW);
+    std::vector<V>().swap(vb);
+    marks();
   }
 
   // ---- views ----
@@ -739,12 +737,9 @@ struct Chart {
     if (keep) used.push_back({x, y, w, h});
     return true;
   }
-  struct Land {
-    float x0, x1, z0, z1;
-  };
-  static Land land() { return melbourne() ? Land{-760, 520, -560, 1020} : Land{MAP_X0, MAP_X1, MAP_Z0, MAP_Z1}; }
+  static const Area &land() { return cityDef().chart; }
   float least() const {
-    const Land q = land();
+    const Area q = land();
     return std::max(ink.H / (q.z1 - q.z0 + 60), ink.W / (q.x1 - q.x0 + 260));
   }
   void open(vec3 p) {
@@ -781,7 +776,7 @@ struct Chart {
       if (len(cur - grabAt) > 5) moved = true;
       if (moved) look = grabLook - (cur - grabAt) * (1 / mag);
     }
-    const Land q = land();
+    const Area q = land();
     float hx = ink.W * .5f / mag, hz = ink.H * .5f / mag, x0 = q.x0 - 130, x1 = q.x1 + 130, z0 = q.z0 - 30, z1 = q.z1 + 30;
     look.x = x1 - x0 < 2 * hx ? (x0 + x1) * .5f : clampf(look.x, x0 + hx, x1 - hx);
     look.y = z1 - z0 < 2 * hz ? (z0 + z1) * .5f : clampf(look.y, z0 + hz, z1 - hz);
@@ -880,13 +875,10 @@ struct Chart {
   }
   // The name of a road goes beside its middle, and again when it is long enough.
   void namesMelbourne(float k) {
-    static const struct {
-      const char *n;
-      vec2 p;
-    } ds[] = {{"CHINATOWN", {120, -320}}, {"CITY CENTRE", {-110, -60}}, {"SOUTHBANK", {-330, 600}}, {"DOMAIN GARDENS", {150, 640}}, {"ARTS PRECINCT", {-90, 760}}};
-    for (auto &d : ds) name(FN_MARK, clampf(24 * sqrtf(k / .5f), 17, 38), d.p, Ink::C(0xffffff, .80f), d.n, 0, .06f, 5);
-    name(FN_DIN, 24, {-330, 385}, Ink::C(0x7fb4c9, .9f), "YARRA RIVER", 0, .25f, 4);
-    name(FN_DIN, 24, {170, 505}, Ink::C(0x7fb4c9, .9f), "YARRA RIVER", .3f, .25f, 4);
+    for (auto &m : cityDef().mark)
+      if (m.tier == MapMark::PART) name(FN_MARK, clampf(24 * sqrtf(k / .5f), 17, 38), m.p, Ink::C(0xffffff, .80f), m.name, 0, .06f, 5);
+    for (auto &m : cityDef().mark)
+      if (m.tier == MapMark::RIVER) name(FN_DIN, 24, m.p, Ink::C(0x7fb4c9, .9f), m.name, m.turn, .25f, 4);
     const float fs = clampf(10.5f * sqrtf(k / .45f), 9.6f, 15);
     std::vector<std::pair<const char *, vec2>> had;
     for (auto &r : gMap.road) {
@@ -942,9 +934,9 @@ struct Chart {
     }
     // names: places, then districts, then streets where there is room
     for (int tier = 0; tier < (k > .7f ? 2 : 1); tier++)
-      for (auto &m : marks)
+      for (auto &m : cityDef().mark)
         if (m.tier == tier) name(FN_CAPS, tier ? 11.5f : 13, m.p, Ink::C(tier ? 0xf0dcb4 : 0xffe2a0), m.name, 0, .02f, 4);
-    if (melbourne())
+    if (cellLand())
       namesMelbourne(k);
     else
       namesNewYork(k);
@@ -987,7 +979,7 @@ struct Chart {
     }
     // cursor, and what lies under it
     vec2 w = eye.back(cur);
-    vec3 w3{w.x, melbourne() ? melLand().floor(w.x, w.y, 99) + .5f : w.x < NJ_SHORE ? NJ_Y : 0, w.y};
+    vec3 w3{w.x, cellLand() ? cellMap().floor(w.x, w.y, 99) + .5f : w.x < NJ_SHORE ? NJ_Y : 0, w.y};
     for (int i = 0; i < 4; i++) {
       vec2 d{i == 0 ? 1.f : i == 1 ? -1.f : 0.f, i == 2 ? 1.f : i == 3 ? -1.f : 0.f};
       ink.line(cur + d * 7.f, cur + d * 20.f, 4.4f, Ink::C(Ink::NIGHT, .9f));

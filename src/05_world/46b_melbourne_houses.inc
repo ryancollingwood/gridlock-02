@@ -185,100 +185,9 @@
     }();
     return s;
   }
-  static Lot melLot(const MelHouse &h) {
-    Lot o;
-    Rng r(h.b * 37 + 5);
-    auto pick = [&](std::initializer_list<unsigned> l) { return *(l.begin() + r.i((int)l.size())); };
-    int fronts = 0;
-    o.main = false;
-    vec2 was{0, 0};
-    for (int i = 0; i < h.n; i++) {
-      const MelCorner &c = MEL_CORNER[h.corner + i], &e = MEL_CORNER[h.corner + (i + 1) % h.n];
-      const vec2 d = norm(vec2{e.x - c.x, e.z - c.z});
-      o.p.push_back({c.x, c.z});
-      o.face.push_back(c.face);
-      if (c.face != FC_STREET && c.face != FC_AVENUE) continue;
-      o.main |= c.face == FC_AVENUE;
-      if (!fronts || dot(d, was) < .9f) fronts++;
-      was = d;
-    }
-    o.corner = fronts > 1;
-    o.seed = r.i(60);
-    o.G = 4.3f;
-    o.F = 3.4f;
-    o.mat = M_FACADE;
-    // the model is full of white houses; the city is stone, render and pale brick
-    const unsigned as = h.wall == 0xd6d2c6   ? pick({0xd6d2c6, 0xb8ac94, 0xa8a498, 0xc4a888, 0x9c8c78, 0xb87a5c})
-                        : h.wall == 0xd2c49e ? pick({0xd2c49e, 0xbca67c, 0xa88e6c, 0xb0a48c})
-                                             : h.wall;
-    const vec3 w = rgb(as) * r.r(.86f, 1.06f);
-    auto hex = [](vec3 c) {  // back to what rgb() took apart: neither of them bends the brightness
-      auto b = [](float v) { return (unsigned)clampf(v * 255 + .5f, 0, 255); };
-      return b(c.x) << 16 | b(c.y) << 8 | b(c.z);
-    };
-    o.wall = hex(w);
-    o.trim = pick({0xc8b8a0, 0xa89c88, 0xd8ccb4, 0xb8ac98});
-    const bool brick = w.x > w.z * 1.7f;  // brick and clay colours
-    const float k = r.f();
-    if (h.glass > 24 || (h.h > 42 && h.glass > 9 && k < .7f)) {
-      o.use = US_SLAB;
-      o.mat = M_CURTAIN;
-      o.G = 6;
-      o.F = 3.9f;
-      o.style = h.tint;
-      o.trim = 0xa8a8a4;
-    } else if (h.h > 42) {
-      o.use = k < .7f || !o.main ? US_OFFICE : US_POSTWAR;  // no canopies out to the kerb in the little streets
-      o.style = brick ? 7 : k < .35f ? 3 : k < .7f ? 4 : 2;
-      o.G = 5.4f;
-    } else if (h.h > 21) {
-      o.use = brick || k < .4f ? US_LOFT : k < .55f && o.main ? US_HOTEL : US_OFFICE;
-      o.style = o.use == US_LOFT ? 6 : brick ? 7 : k < .75f ? 1 : 3;
-      o.G = 5;
-    } else if (h.h > 7.5f) {
-      o.use = US_TENEMENT;
-      o.style = k < .5f ? 7 : 0;
-      if (k > .6f) o.trim = pick({0x4a3a34, 0x2f5a4a, 0x6a2a24, 0xd8ccb4});
-    } else {
-      o.use = US_RETAIL;
-      o.style = 5;
-    }
-    // The city of the gold rush: bluestone, red brick with cream courses, and render painted in every colour. The small houses, and part of the larger ones.
-    Rng s(h.b * 53 + 11);
-    const bool small = o.use == US_TENEMENT, large = (o.use == US_LOFT || o.use == US_OFFICE) && h.h <= 42;
-    if (small || large) {
-      const bool dark = !brick && w.x + w.y + w.z < 1.5f;
-      const float q = s.f(), red = small ? .24f : .14f, blue = red + (small ? .1f : .05f), paint = blue + (small ? .38f : .24f);
-      auto choose = [&](std::initializer_list<unsigned> l) { return hex(rgb(*(l.begin() + s.i((int)l.size()))) * s.r(.92f, 1.06f)); };
-      if (brick ? q < .55f : !dark && q < red) {
-        o.skin = q < (brick ? .55f : red * .7f) ? WS_BANDS : WS_USUAL;
-        if (!brick) o.wall = choose({0x8a4634, 0x7c3c2e, 0x94503a, 0xa06a4c});
-        o.trim = choose({0xe0d0a8, 0xd8ccb4, 0xcbb890});
-      } else if (!brick && (dark ? q < .8f : q < blue)) {
-        o.skin = WS_BLUESTONE;
-        o.wall = choose({0x5e6468, 0x686c6e, 0x6e6e6a});
-        o.trim = choose({0xc8b8a0, 0xa8a69c, 0xd8ccb4});
-      } else if (!brick && !dark && q < paint) {
-        o.skin = WS_RENDER;
-        o.wall = choose({0xe2d8c0, 0xd8bf88, 0xc89c78, 0xb4c0ac, 0xd4ada0, 0xa4b2bc, 0xe8e2d4, 0xc4b498});
-        o.trim = choose({0xf0ebe0, 0xe4dac4, 0xf4f0e8});
-      }
-      if (o.use == US_OFFICE && (o.skin || o.wall != hex(w))) o.style = 7;
-    }
-    o.floors = o.use == US_RETAIL ? 0 : std::max(1, (int)roundf((h.h - o.G) / o.F));
-    o.H = o.floors ? o.G + o.floors * o.F + .15f : std::max(h.h, o.G + .6f);
-    Tier t;
-    t.p = o.p;
-    t.face = o.face;
-    t.y0 = 0;
-    t.y1 = o.H;
-    o.tier.push_back(t);
-    melPodium(o, h);
-    return o;
-  }
   // A verandah: a flat roof hung from the wall over the footway, as far as the footway goes, or one with posts and iron lace. level: how high the house stands.
   void melVerandah(MB &m, const Lot &l, vec2 a, vec2 r, float x0, float x1, float level) {
-    const MelLand &g = melLand();
+    const CellMap &g = cellMap();
     const vec2 n{-r.y, r.x};
     float d = 3.2f;
     for (float x = x0 + .5f; x < x1; x += 2)
@@ -318,23 +227,18 @@
     for (int i = 0; i < k; i++) m.box({lerp(x0, x1, (i + .5f) / k), y - .012f, d * .5f}, {.55f, .012f, .07f}, 0);
     hold(m, {x0, y, 0}, {x1, y + .3f, d}, SF_METAL);
   }
-  // All of them, in the order of MEL_HOUSE, with their shops: neighbours must know of each other.
-  static const std::vector<Lot> &melLots() {
-    static const std::vector<Lot> all = [] {
-      std::vector<Lot> o;
-      for (const MelHouse &h : MEL_HOUSE) o.push_back(melLot(h));
-      std::vector<std::pair<Lot *, int>> q;
-      for (size_t i = 0; i < o.size(); i++) q.push_back({&o[i], MEL_HOUSE[i].b});
-      deal(q);
-      return o;
-    }();
-    return all;
-  }
-  void melHouse(const MelHouse &h) {
-    const Lot &l = melLots()[&h - MEL_HOUSE];
+  // no: which one of Houses::in(0) it is or was before a level changed it, -1 on a map of one's own, where houses come and go and nobody has measured the lanes
+  // between them. salt: MapHouse::b. y: of the footway.
+  void melHouse(const Lot &l, int salt, float y, int no) {
     const size_t v0 = mesh.v.size(), g0 = glass.v.size(), s0 = sol.size(), r0 = rails.size(), e0 = emit.size(), l0 = lights.size(), p0 = props.size();
-    raise(l, h.b);
-    melTower(l, &h - MEL_HOUSE);
+    std::vector<LaneWall> lane;
+    if (no >= 0) {
+      const Lot &was = Houses::in(0)[(size_t)no].lot;
+      const bool same = l.face == was.face && std::equal(l.p.begin(), l.p.end(), was.p.begin(), was.p.end(), [](vec2 a, vec2 b) { return a.x == b.x && a.y == b.y; });
+      lane = same ? melLaneWalls()[(size_t)no] : laneWalls(l, no);
+    }
+    raise(l, salt);
+    melTower(l, no, salt, lane);
     melTurret(l);
     for (size_t i = 0; i < l.p.size(); i++) {
       const vec2 a = l.p[i], b = l.p[(i + 1) % l.p.size()], r = norm(b - a);
@@ -345,16 +249,20 @@
       m.st = S(rgb(l.trim) * .5f, M_STONE, .9f, 0, 1);
       flatWall(m, 0, w, -4, .02f);  // down to the ground where the street falls away
       if (l.face[i] < FC_STREET) {
-        if (l.face[i] == FC_REAR) melLane(m, l, h, melLaneWalls()[&h - MEL_HOUSE][i], i, a, r, w);
+        if (l.face[i] != FC_REAR) continue;
+        if (no >= 0)
+          melLane(m, l, salt, y, lane[i], i, a, r, w);
+        else if (!farView && w > 6)  // the lanes are painted from end to end
+          for (float x = .6f; x + 4 < w; x += 5.2f) gateTags(m, x, .3f, 4.2f, 2.8f, .02f, (int)(x * 3) + salt);
         continue;
       }
       if (l.use == US_SLAB || l.use == US_POSTWAR || l.use == US_HOTEL) continue;
       float s = -1, e = 0;
       auto done = [&] {
-        if (s >= 0 && e - s > 3) melVerandah(m, l, a, r, s, e, h.y);
+        if (s >= 0 && e - s > 3) melVerandah(m, l, a, r, s, e, y);
         s = -1;
       };
-      for (const Module &q : modules(l, i, h.b)) {
+      for (const Module &q : modules(l, i, salt)) {
         if (q.kind == MD_SHOP || (q.kind == MD_DOOR && s >= 0)) {
           if (s < 0) s = q.x;
           e = q.x + q.w;
@@ -363,7 +271,7 @@
       }
       done();
     }
-    const float up = h.y - CURB;  // everything above was built for a footway at CURB
+    const float up = y - CURB;  // everything above was built for a footway at CURB
     for (size_t i = v0; i < mesh.v.size(); i++) mesh.v[i].p.y += up;
     for (size_t i = g0; i < glass.v.size(); i++) glass.v[i].p.y += up;
     for (size_t i = s0; i < sol.size(); i++) sol[i].y0 += sol[i].y0 < .5f ? up - 4 : up, sol[i].ya += up, sol[i].yb += up;
@@ -374,9 +282,22 @@
     for (size_t i = p0; i < props.size(); i++) props[i].p.y += up;
   }
   void melHouses(float x0, float x1, float z0, float z1) {
-    for (const MelHouse &h : MEL_HOUSE) {
-      vec2 c{0, 0};
-      for (int i = 0; i < h.n; i++) c = c + vec2{MEL_CORNER[h.corner + i].x, MEL_CORNER[h.corner + i].z} * (1.f / h.n);
-      if (c.x >= x0 && c.x < x1 && c.y >= z0 && c.y < z1) melHouse(h);
+    if (!melbourne()) {  // a map of one's own: its houses are changed in the map itself
+      for (const MapHouse &h : cellMap().house) {
+        vec2 c{0, 0};
+        for (const MapCorner &q : h.corner) c = c + vec2{q.x, q.z} * (1.f / (int)h.corner.size());
+        if (!(c.x >= x0 && c.x < x1 && c.y >= z0 && c.y < z1)) continue;
+        Lot l = melLot(h);
+        dealAlone(l, h.b);
+        melHouse(l, h.b, h.y, -1);
+      }
+      return;
+    }
+    const auto ch = changes(0);
+    for (const Houses::House &h : Houses::in(0)) {
+      if (!(h.at.x >= x0 && h.at.x < x1 && h.at.z >= z0 && h.at.z < z1)) continue;
+      const Houses::Change *c = changed(ch, (size_t)h.no);
+      if (c) melCleared(*c);
+      if (!c || !c->lot.tier.empty()) melHouse(c ? c->lot : h.lot, h.salt, h.at.y, h.no);
     }
   }

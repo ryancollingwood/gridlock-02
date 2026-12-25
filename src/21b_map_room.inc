@@ -1,0 +1,320 @@
+// ============================================================================
+//  21b. THE MAP ROOM
+//      Changes the map while people drive and walk on it. Shaping (in
+//      city/05d_shaping.inc) knows how a map is changed; here is what the
+//      running game has to do about it: wait until no worker reads the map,
+//      build the tiles again, lay out roads and walks anew, and lift whatever
+//      stands on the ground. Everybody who plays together does the same steps
+//      in the same order, so that all have the same map.
+// ============================================================================
+struct MapStep {
+  enum What { STROKES, ROAD, RUB_ROAD, PATH, RUB_PATH, FILL, CLEAR, BACK, AGAIN, FORGET, WHATS };  // FORGET: nobody can take back anything any more
+  static const int DABS = 40, POINTS = 60;
+  int what = STROKES, id = 0, type = 0;  // id: STROKES that belong together, and are taken back together; which road goes; chance for the houses
+  std::vector<Stroke> dab;
+  std::vector<vec2> p;
+};
+
+struct MapRoom {
+  typedef std::function<void(bool, const std::string &why)> Then;
+  struct Wish {
+    int seat;
+    MapStep step;
+    Then then;
+    std::function<void()> also;  // something else that has to wait for its turn, instead of a step
+  };
+  // What a step has changed: the cells before and after, and all the rest if it was more than cells.
+  struct Past {
+    int pull = 0;  // MapStep::id of its strokes, or 0
+    CellRect r;
+    std::vector<float> y0, y1;
+    std::vector<uint8_t> c0, c1;
+    std::shared_ptr<const Shaping::Net> n0, n1;
+    long at0 = 0, at1 = 0;  // MapRoom::net before and after
+    long at = 0;            // as Workshop::Step::at
+  };
+  static const size_t KEEP = 60;
+  static constexpr float LINGER = .8f;  // seconds without a stroke before the walks are laid out on the new land
+  std::deque<Wish> todo;
+  std::vector<Past> done[SEATS], undone[SEATS];
+  long net = 0, nets = 0;  // which state roads, houses and paths are in; taking back leads to an earlier number
+  int version = 0;         // changes with every step
+  float walkT = 0;
+  bool dirty = false;      // something is not in the file yet
+  double worst = 0;        // milliseconds that a step took, for tests
+  std::function<void()> laid;  // called when lanes, links and parked cars have other numbers now
+  std::function<void(int seat, const MapStep &)> told;  // called after every step that was done: the host passes it on
+
+  static bool can() { return gCity == OWN_MAP && gMapInUse.cells; }
+  void ask(int seat, MapStep s, Then t = nullptr) { todo.push_back({seat, std::move(s), std::move(t), nullptr}); }
+  void after(std::function<void()> f) { todo.push_back({0, {}, nullptr, std::move(f)}); }
+  bool waiting(int seat) const {
+    return std::any_of(todo.begin(), todo.end(), [&](const Wish &w) { return w.seat == seat && !w.also; });
+  }
+  void forget() {
+    for (int i = 0; i < SEATS; i++) done[i].clear(), undone[i].clear();
+  }
+  // Once per frame, before the tiles are looked after.
+  void step(float dt) {
+    if (walkT > 0 && todo.empty() && (walkT -= dt) <= 0) life.relay();
+    if (todo.empty()) return;
+    W.hush = true;
+    if (!W.still()) return;
+    chart.settle();
+    while (!todo.empty()) {
+      Wish w = std::move(todo.front());
+      todo.pop_front();
+      if (w.also) {
+        w.also();
+        continue;
+      }
+      std::string why;
+      const auto t = std::chrono::steady_clock::now();
+      const bool ok = apply(w.seat, w.step, why);
+      worst = std::max(worst, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count());
+      if (ok && told) told(w.seat, w.step);
+      if (w.then) w.then(ok, why);
+    }
+    W.hush = false;
+  }
+  void flush() {  // now, however long it takes
+    while (!todo.empty()) {
+      step(0);
+      if (!todo.empty()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+  }
+
+  // The same number on two computers: they have the same land, roads and houses.
+  static uint32_t sum() {
+    const CellMap &m = cellMap();
+    const std::string t = MapFile::text(m);
+    const std::vector<uint8_t> c = m.pack(), b = m.base.empty() ? std::vector<uint8_t>() : m.packBase();
+    return crc32((const uint8_t *)t.data(), t.size()) ^ crc32(c.data(), c.size()) * 3 ^ crc32(b.data(), b.size()) * 5;
+  }
+  // Another state of the map in use, from the host. False if it is not that map.
+  bool replace(CellMap to) {
+    CellMap &m = *gMapInUse.cells;
+    if (!can() || to.id != m.id || to.GX != m.GX || to.GZ != m.GZ || to.X0 != m.X0 || to.Z0 != m.Z0) return false;
+    const Stands old = stands();
+    m = std::move(to);
+    mapChanged();
+    version++, net = ++nets;
+    forget();
+    const CellRect all{0, 0, m.GX - 1, m.GZ - 1};
+    lift(old, all);
+    places.stand();
+    W.reland((float)m.X0, (float)m.X0 + m.GX, (float)m.Z0, (float)m.Z0 + m.GZ);
+    relay();
+    return true;
+  }
+
+  // ---- one step ----
+  // Everything that stands on the ground, and how high that is there.
+  struct Stands {
+    struct Body {
+      vec3 *p;
+      float h, *floor;
+    };
+    std::vector<Body> body;
+    std::vector<std::pair<Ragdoll *, float>> fallen;  // they lie where their joints are
+    std::vector<std::pair<int, float>> edit;    // things of the level, by number
+    std::vector<std::pair<Edit *, float>> old;  // and as they are remembered by undo, which goes on working like this
+  };
+  static Stands stands() {
+    const CellMap &m = cellMap();
+    Stands o;
+    auto add = [&](vec3 &p, float *floor = nullptr) {
+      if (const float h = m.floor(p.x, p.z, p.y + 1); fabsf(p.y - h) < 2) o.body.push_back({&p, h, floor});
+    };
+    for (Seat &s : seats()) {
+      add(s.hero.p);
+      add(s.sk8->pos);
+    }
+    for (Vehicle &c : cars.v)
+      if (c.on) add(c.p);
+    for (auto &n : life.npc)
+      if (n.on) add(n.p, &n.gy);
+    auto lies = [&](Ragdoll &q) {
+      if (const float h = m.floor(q.p[J_PELVIS].x, q.p[J_PELVIS].z, q.p[J_PELVIS].y + 1); q.on && fabsf(q.p[J_PELVIS].y - h) < 2) o.fallen.push_back({&q, h});
+    };
+    for (Seat &s : seats()) lies(s.player->rag);
+    for (Ragdoll &q : life.rag) lies(q);
+    for (Ragdoll &q : police.rag) lies(q);
+    if (gGuest) return o;  // the host says where they are
+    for (const Edit &e : gLevel.list) o.edit.push_back({e.id, m.level(e.p.x, e.p.z, e.p.y)});
+    workshop.eachPast([&](Edit &e) { o.old.push_back({&e, m.level(e.p.x, e.p.z, e.p.y)}); });
+    return o;
+  }
+  static void lift(const Stands &o, const CellRect &r) {
+    const CellMap &m = cellMap();
+    auto in = [&](vec3 p) { return m.cx(p.x) >= r.i0 - 1 && m.cx(p.x) <= r.i1 + 1 && m.cz(p.z) >= r.j0 - 1 && m.cz(p.z) <= r.j1 + 1; };
+    for (const auto &q : o.body)
+      if (in(*q.p)) {
+        const float d = m.level(q.p->x, q.p->z, q.h) - q.h;
+        q.p->y += d;
+        if (q.floor) *q.floor += d;
+      }
+    for (const auto &q : o.fallen)
+      if (Ragdoll &g = *q.first; in(g.p[J_PELVIS])) {
+        const float d = m.level(g.p[J_PELVIS].x, g.p[J_PELVIS].z, q.second) - q.second;
+        for (int i = 0; i < J_N; i++) g.p[i].y += d, g.q[i].y += d, g.lie.j[i].y += d;
+        g.foot.y += d;
+      }
+    auto moved = [&](Edit &e, float h) {
+      const float d = m.level(e.p.x, e.p.z, h) - h;
+      if (!in(e.p) || fabsf(d) < 1e-4f) return false;
+      Edit k = e;
+      k.p.y += d;
+      if (Level::check(k)) return false;
+      e = k;
+      return true;
+    };
+    for (const auto &q : o.edit)
+      if (const Edit *old = gLevel.find(q.first))
+        if (Edit e = *old; moved(e, q.second)) workshop.now(e.id, {e, true}), workshop.dirty = true;
+    for (const auto &q : o.old) moved(*q.first, q.second);
+  }
+  static CellRect reach(const CellMap &m, const MapStep &s) {  // the cells of the land without roads that it can change
+    CellRect r;
+    if (s.what == MapStep::STROKES)
+      for (const Stroke &q : s.dab)
+        if (Shaping::sane(q)) r.add(Shaping::reach(m, q));
+    if (s.what == MapStep::RUB_ROAD)
+      if (const int i = CellMap::find(m.road, s.id); i >= 0 && !m.road[(size_t)i].made) r = Shaping(const_cast<CellMap &>(m)).box(m.road[(size_t)i], m.road[(size_t)i].hw + 6);
+    return r;
+  }
+  template <class T>
+  static std::vector<T> cut(const std::vector<T> &v, int GX, const CellRect &r) {
+    std::vector<T> o;
+    o.reserve(r.cells());
+    for (int j = r.j0; j <= r.j1; j++) o.insert(o.end(), v.begin() + (long)j * GX + r.i0, v.begin() + (long)j * GX + r.i1 + 1);
+    return o;
+  }
+  bool apply(int seat, const MapStep &s, std::string &why) {
+    if (!can()) return why = "this city cannot be changed", false;
+    if (s.what == MapStep::FORGET) return forget(), true;
+    CellMap &m = *gMapInUse.cells;
+    if (s.what < 0 || s.what >= MapStep::WHATS || s.dab.size() > (size_t)MapStep::DABS || s.p.size() > (size_t)MapStep::POINTS) return why = "that is no step", false;
+    for (vec2 q : s.p)
+      if (!(fabsf(q.x) < 4000 && fabsf(q.y) < 4000)) return why = "that is outside the map", false;
+    Shaping k(m);
+    k.own();
+    const Stands old = stands();
+    const bool cells = s.what == MapStep::STROKES;
+    const long was = net;
+    if (s.what == MapStep::BACK || s.what == MapStep::AGAIN) {
+      if (!back(k, seat, s.what == MapStep::AGAIN, why)) return false;
+    } else {
+      Past p;
+      p.r = reach(m, s);
+      p.y0 = cut(m.base, m.GX, p.r), p.c0 = cut(m.under, m.GX, p.r);
+      p.pull = cells ? s.id : 0, p.at0 = net;
+      if (!cells) p.n0 = std::make_shared<const Shaping::Net>(k.net());
+      if (!run(k, s)) return why = k.why, false;
+      p.y1 = cut(m.base, m.GX, p.r), p.c1 = cut(m.under, m.GX, p.r);
+      if (!cells) p.n1 = std::make_shared<const Shaping::Net>(k.net()), net = ++nets;
+      p.at1 = net, p.at = ++Workshop::steps;
+      auto &v = done[seat];
+      if (p.pull && !v.empty() && v.back().pull == p.pull)
+        merge(v.back(), p);
+      else
+        v.push_back(std::move(p));
+      if (v.size() > KEEP) v.erase(v.begin());
+      undone[seat].clear();
+    }
+    mapChanged();
+    version++, dirty = true;
+    lift(old, k.changed);
+    places.stand();
+    const CellRect r = k.changed.wider(2);
+    const float x0 = (float)m.X0 + r.i0, x1 = (float)m.X0 + r.i1 + 1, z0 = (float)m.Z0 + r.j0, z1 = (float)m.Z0 + r.j1 + 1;
+    if (!r.none()) W.reland(x0, x1, z0, z1);
+    if (!r.none() && net == was) life.net.follow(x0, x1, z0, z1);
+    if (net != was)
+      relay();
+    else
+      walkT = LINGER;
+    return true;
+  }
+  static bool run(Shaping &k, const MapStep &s) {
+    auto one = [&] { return !s.p.empty() || k.no("it has no place"); };
+    switch (s.what) {
+      case MapStep::STROKES: {
+        bool any = false;
+        for (const Stroke &q : s.dab) any |= k.stroke(q);
+        return any || k.no("that is outside the map");
+      }
+      case MapStep::ROAD: return k.draw(s.p, s.type);
+      case MapStep::RUB_ROAD: return k.erase(s.id);
+      case MapStep::PATH: return k.path(s.p);
+      case MapStep::RUB_PATH: return one() && k.erasePath(k.pathAt(s.p[0], 3));
+      case MapStep::FILL: return one() && k.fill(s.p[0], s.type, s.id) > 0;
+      case MapStep::CLEAR: return one() && k.clear(s.p[0]) > 0;
+    }
+    return false;
+  }
+  static void merge(Past &a, const Past &b) {  // b came right after a, by the same hand
+    Past o;
+    o.pull = a.pull, o.at0 = a.at0, o.at1 = b.at1, o.at = b.at;
+    o.r = a.r, o.r.add(b.r);
+    const int w = o.r.i1 - o.r.i0 + 1, aw = a.r.i1 - a.r.i0 + 1, bw = b.r.i1 - b.r.i0 + 1;
+    o.y0.resize(o.r.cells()), o.y1.resize(o.r.cells()), o.c0.assign(o.r.cells(), 255), o.c1.assign(o.r.cells(), 255);  // 255: neither has touched it
+    auto put = [&](const Past &q, int qw, bool first) {
+      for (int j = q.r.j0; j <= q.r.j1; j++)
+        for (int i = q.r.i0; i <= q.r.i1; i++) {
+          const size_t c = (size_t)(j - q.r.j0) * qw + (i - q.r.i0), d = (size_t)(j - o.r.j0) * w + (i - o.r.i0);
+          if (q.c0[c] == 255) continue;
+          if (first || o.c0[d] == 255) o.y0[d] = q.y0[c], o.c0[d] = q.c0[c];
+          o.y1[d] = q.y1[c], o.c1[d] = q.c1[c];
+        }
+    };
+    put(a, aw, true), put(b, bw, false);
+    a = std::move(o);
+  }
+  // Takes back his last step. Land that somebody else has shaped since stays as it is; roads, houses and paths go back only as a whole.
+  bool back(Shaping &k, int seat, bool again, std::string &why) {
+    auto &from = again ? undone[seat] : done[seat], &to = again ? done[seat] : undone[seat];
+    if (from.empty()) return why = again ? "there is nothing to do again" : "there is nothing to undo", false;
+    Past p = std::move(from.back());
+    from.pop_back();
+    if (p.n0 && net != (again ? p.at0 : p.at1)) return why = "somebody has changed the roads or houses since", false;
+    CellMap &m = k.m;
+    const auto &y = again ? p.y1 : p.y0, &old = again ? p.y0 : p.y1;
+    const auto &c = again ? p.c1 : p.c0, &had = again ? p.c0 : p.c1;
+    size_t n = 0;
+    for (int j = p.r.j0; j <= p.r.j1; j++)
+      for (int i = p.r.i0; i <= p.r.i1; i++, n++) {
+        const size_t q = (size_t)j * m.GX + i;
+        if (c[n] == 255 || m.base[q] != old[n] || m.under[q] != had[n]) continue;
+        m.base[q] = y[n], m.under[q] = c[n];
+      }
+    if (p.n0) {
+      const Shaping::Net now = k.net();
+      k.restore(again ? *p.n1 : *p.n0);
+      m.next = std::max(m.next, now.next);  // a number is never used twice
+      k.differ(now);
+      net = again ? p.at1 : p.at0;
+    }
+    k.derive(p.r);
+    k.followAll();
+    p.at = ++Workshop::steps;
+    to.push_back(std::move(p));
+    return true;
+  }
+  // Roads, houses or paths are others now.
+  void relay() {
+    gMap = RoadMap();
+    gMap.build();
+    layTramLines();
+    streets = Streets();
+    streets.init();
+    traffic.relay();
+    trams.relay();
+    life.relay();
+    signalArt.relay();
+    chart.relay();
+    if (laid) laid();
+    recd.forget();  // it knows people far away by the walks they are on
+  }
+};
+static MapRoom mapRoom;

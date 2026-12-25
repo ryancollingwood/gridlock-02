@@ -33,6 +33,7 @@ void Missions::offers(float dt) {
     questOffers(dt);
     return;
   }
+  if (!cityDef().jobs) return;
   const uint32_t idle_ = idlers();
   for (int m = 0; m < DEF_N; m++) {
     if (running(m)) {  // whoever has the work is in it now: see Job::act
@@ -178,18 +179,19 @@ void Missions::personalForAll(float dt) {
 void Missions::idle(float dt) {
   const bool alone = gTaken == 1;
   offers(dt);
+  if (!mades.empty() && !(alone && jobOf(*gSeat))) madeOffers(dt);
   if (jobOf(*gSeat)) {  // what follows is for the first player only, apart from the races and what everybody does alone
     if (!alone) raceOffers(), personalForAll(dt);
     return;
   }
-  if (alone && !melbourne() && gStory && awake > 2.2f && !(done & 1) && !(told & 1)) {
+  if (alone && cityDef().jobs && gStory && awake > 2.2f && !(done & 1) && !(told & 1) && open(0)) {
     told |= 1;
     job.begin(0, false);
     return;
   }
   yard();
   Vehicle *c = mine();
-  if ((done & 2) && alone)
+  if ((done & 2) && alone && cityDef().jobs)
     for (int i = 0; i < RACE_N; i++) {
       const RaceDef &d = RACES[i];
       bool ok = c && (c->kind == d.kind || (d.kind == VK_SPORT && c->kind == VK_MUSCLE) || (d.kind == VK_MUSCLE && c->kind == VK_SPORT) ||
@@ -200,7 +202,7 @@ void Missions::idle(float dt) {
         return;
       }
     }
-  if ((done & 2) && bought < STOCK_N) {
+  if ((done & 2) && cityDef().jobs && bought < STOCK_N) {
     const auto &q = STOCK[bought];
     if (!pitched && !bought && gSeat->hero.cash >= q.price && callT <= 0 && my().restT <= 0 && gSeat->dash.line.empty()) {
       pitched = true;
@@ -222,8 +224,8 @@ void Missions::idle(float dt) {
     personalForAll(dt);
     return;
   }
-  if (!melbourne() && spot(LAP_AT, 0xff8a4a, BI_JOB, "THE PIT", best > 0 ? fmt("one lap (best %.2f)", best) : "one lap against the clock", c && c->s().cls != VC_CAR,
-           "bring anything with two wheels", 5)) {
+  if (cityDef().jobs && spot(LAP_AT, 0xff8a4a, BI_JOB, "THE PIT", best > 0 ? fmt("one lap (best %.2f)", best) : "one lap against the clock",
+           c && c->s().cls != VC_CAR, "bring anything with two wheels", 5)) {
     job.sideBegin(CROSS);
     return;
   }
@@ -231,6 +233,7 @@ void Missions::idle(float dt) {
 }
 
 void Missions::before(float dt) {
+  follow();
   beacons.list.clear();
   if (awake >= 0) awake += dt;
   for (const Seat &s : seats()) worker[s.no()].restT = std::max(0.f, worker[s.no()].restT - dt);
@@ -264,7 +267,7 @@ void Missions::pager(float dt) {
 }
 void Missions::home(float dt) {
   // something fast at the barricade, with the keys in it: somebody's at first, later whatever he owns
-  if (!giftGone && !melbourne()) {
+  if (!giftGone && cityDef().jobs) {
     static const vec3 at_{74.5f, 1, -3.4f};
     const float D = len(flat(at_ - gSeat->hero.p));
     Vehicle *g = gift.i >= 0 && cars.v[gift.i].on && cars.v[gift.i].gen == gift.gen ? &cars.v[gift.i] : nullptr;
@@ -323,6 +326,8 @@ void Missions::step(float dt) {
       w.failT = 0;
       if (w.failed == QUEST)
         job.questBegin(w.quest, true);
+      else if (isMade(w.failed))
+        job.madeBegin(w.failed, true, true);
       else
         job.begin(w.failed, true, true);
     }
@@ -341,6 +346,8 @@ void Job::work(float dt) {
   if (cur >= 0) gSeat->dash.clearJob();
   if (cur >= 0 && cur < DEF_N)
     script(dt);
+  else if (cur == MADE)
+    madeStep(dt);
   else if (cur >= TAXI)
     side(dt);
   else

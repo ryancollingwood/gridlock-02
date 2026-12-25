@@ -72,7 +72,7 @@ inline Traffic::Hit Traffic::probe(const Agent &a, float lat, float margin) {
   };  // side: where move() will have brought the car after x metres
   for (int i : cand) {
     const Ob &o = ob[i];
-    const bool walks = o.who >= 2000 && o.who < TRAM;
+    const bool walks = isPerson(o.who);
     const int n = walks ? 2 : std::max(1, std::min(5, (int)(o.hx / o.hz + .6f)));
     const float big = o.hx + hw + fabsf(lat) + 3.5f;
     bool close = false;
@@ -84,7 +84,7 @@ inline Traffic::Hit Traffic::probe(const Agent &a, float lat, float margin) {
     const vec3 rt{-o.f.z, 0, o.f.x};
     for (int k = 0; k < n + (n > 1 ? 4 : 0); k++) {  // a box as a row of circles and its four corners
       const bool tip = k >= n;
-      const float r = tip ? .06f : o.hz, R = r + hw + (walks ? margin + .22f : margin);
+      const float r = tip ? .06f : o.hz, R = r + hw + (walks ? margin + .22f : isFixed(o.who) ? margin + .2f : margin);  // it does not give way at all
       vec3 c = walks    ? o.p + o.v * (k * .8f)
                : tip    ? o.p + o.f * ((k & 1 ? 1.f : -1.f) * (o.hx - r)) + rt * ((k - n < 2 ? 1.f : -1.f) * (o.hz - r))
                : n == 1 ? o.p
@@ -122,7 +122,7 @@ inline bool Traffic::beside(const Agent &a, float lat) {
   return false;
 }
 // Room in front of the bumper (way 1) or behind the car (way -1), straight along the body.
-inline float Traffic::space(const Agent &a, int me, float way, int *who) const {
+inline float Traffic::space(const Agent &a, int me, float way, int *who, float side) const {
   const VehSpec &sp = VEH[a.kind];
   const vec3 f = a.dir * way, rt{-f.z, 0, f.x};
   float room = 20;
@@ -130,7 +130,7 @@ inline float Traffic::space(const Agent &a, int me, float way, int *who) const {
     if (o.who == me || o.who == 1000 + a.car) continue;
     const vec3 d = o.p - a.p;
     const float x = dot(d, f), cx = fabsf(dot(o.f, f)), cz = fabsf(dot(o.f, rt));
-    if (x < 0 || fabsf(d.y) > 3 || fabsf(dot(d, rt)) > sp.half.z + .25f + o.hx * cz + o.hz * cx) continue;
+    if (x < 0 || fabsf(d.y) > 3 || fabsf(dot(d, rt)) > sp.half.z + side + o.hx * cz + o.hz * cx) continue;
     const float free_ = x - sp.half.x - (o.hx * cx + o.hz * cz) + std::min(0.f, dot(o.v, f)) * 1.5f;
     if (free_ < room) {
       room = free_;
@@ -235,7 +235,7 @@ inline float Traffic::junction(Agent &a, float &hold) {
       const Agent &x = ag[ord[i]];
       if (x.s - rearOf(x) > c.b1 || x.gen == a.gen || (x.v < .1f && x.wait > 1.5f && x.foe >= 0 && x.foe < 1000 && &ag[x.foe] == &a)) continue;
       const bool in = x.s + noseOf(x) > c.b0 - .3f;
-      if (!in && gMap.lane[c.o].link && x.v < .1f && x.wait > 1.5f && x.foe >= 2000 && x.foe < TRAM && j.signal && sg == SG_GREEN && gMap.lane[c.o].phase != q.phase)
+      if (!in && gMap.lane[c.o].link && x.v < .1f && x.wait > 1.5f && isPerson(x.foe) && j.signal && sg == SG_GREEN && gMap.lane[c.o].phase != q.phase)
         continue;  // caught by people at the edge of the junction: let him stand, he is in nobody's way yet
       if (c.merge && in) {
         const float gap = base + c.a0 + (x.s - c.b0) * (c.a1 - c.a0) / (c.b1 - c.b0) - rearOf(x) - nose;
@@ -273,7 +273,7 @@ inline float Traffic::junction(Agent &a, float &hold) {
       }
     }
     if (!wait_ && !yield_) continue;
-    if (before && hard < 6 && (wait_ || !j.signal || q.turn != (melbourne() ? 1 : -1))) {
+    if (before && hard < 6 && (wait_ || !j.signal || q.turn != (keepLeft() ? 1 : -1))) {
       stop(false, wait_ ? 'c' : 'y');
       return best;
     }
@@ -287,6 +287,12 @@ inline float Traffic::junction(Agent &a, float &hold) {
     if (v > t && line < (v * v - t * t) / 4.4f) best = std::min(best, -2.2f);
   }  // nobody rushes into a crossing without lights
   return best;
+}
+// Does this driver wait for foe, who waits for somebody else, and so on, until one of them waits for him?
+inline bool Traffic::circle(int i, int foe) const {
+  for (int n = 0; n < 8 && foe >= 0 && foe < 1000 && ag[foe].on && ag[foe].v < .05f; n++, foe = ag[foe].foe)
+    if (foe == i) return true;
+  return false;
 }
 inline void Traffic::think(int i) {
   Agent &a = ag[i];
@@ -352,7 +358,7 @@ inline void Traffic::think(int i) {
   for (const Ask &q : asks)
     if (q.lane == a.plan[0] && q.who != i && v < 6) {
       const float d = q.s - a.s - nose;
-      if (d > -.6f && d < 16) want = std::min(want, follow(d + 1.2f, 0, v, a.A, .8f, 1.4f));
+      if (d > (ag[q.who].st == T_LEAVE ? -3.5f : -.6f) && d < 16) want = std::min(want, follow(d + 1.2f, 0, v, a.A, .8f, 1.4f));
     }  // somebody is stuck and wants in: let him
   for (int id : g.over)
     for (int e = lo[id]; e < hi[id]; e++) {  // another road runs across this one at a flat angle: who is ahead goes first
@@ -366,15 +372,15 @@ inline void Traffic::think(int i) {
   // anything else in the way: people, wrecks, the player, somebody's tail across the lane
   const float slim = clampf(.36f - a.wait * .04f, 0, .2f);
   Hit h = probe(a, a.latT, slim);
-  if (a.halt != H_NONE && a.haltLane == a.plan[0] && a.haltLat != 0 && h.who >= 1000 && h.who < 2000 && fabsf(h.v) < .3f && h.d < a.haltS - a.s + 1) {
-    a.haltLat = a.latT = 0;  // a parked car is in the way to the kerb: he stops in the lane
+  if (a.halt != H_NONE && a.haltLane == a.plan[0] && a.haltLat != 0 && (isCar(h.who) || isFixed(h.who)) && fabsf(h.v) < .3f && h.d < a.haltS - a.s + 1) {
+    a.haltLat = a.latT = 0;  // a parked car, or what a level has put there, is in the way to the kerb: he stops in the lane
     h = probe(a, 0, slim);
   }
   const float need = v * v / 7 + 5;
-  if (h.d < std::min(need + 9, 26.f) && h.who != foe && h.who < TRAM && (h.who >= 1000 || ag[h.who].halt || two || a.wait > 4)) {  // go round it?
+  if (h.d < std::min(need + 9, 26.f) && h.who != foe && !isTram(h.who) && (h.who >= 1000 || ag[h.who].halt || two || a.wait > 4)) {  // go round it?
     const Road &rd = gMap.road[l.road];
     const auto &of = rd.fwd.size() > (size_t)l.idx ? rd.fwd : rd.back;
-    const bool left_ = melbourne();  // which side of the road they keep to
+    const bool left_ = keepLeft();  // which side of the road they keep to
     const int outer = left_ ? l.left : l.right, inner = left_ ? l.right : l.left;
     const float mid_ = l.link || (size_t)l.idx >= of.size() ? 0 : left_ ? -of[l.idx] : of[l.idx], curb = rd.hw - (rd.kind == RK_BRIDGE || l.spd > 16 ? .5f : 2.35f),
                 kerb = outer >= 0 ? 2.1f : std::max(0.f, curb - mid_ - sp.half.z),
@@ -384,12 +390,14 @@ inline void Traffic::think(int i) {
                 right = left_ ? middle : kerb, left = left_ ? kerb : middle;
     float bestD = h.d + 5, bl = a.latT;
     const float wide = std::max(1.75f, sp.half.z + .9f);
-    for (float q : {.55f, -.55f, 1.05f, -1.05f, wide, -wide}) {
+    const bool stands = isFixed(h.who);  // for good: any way round it will do, and the other side of the road only if there is no second lane
+    for (float q : {.55f, -.55f, 1.05f, -1.05f, wide, -wide, 1.4f, -1.4f, 2.3f, -2.3f, 2.9f, -2.9f}) {
+      if (!stands && fabsf(q) != .55f && fabsf(q) != 1.05f && fabsf(q) != wide) continue;
       if (q > right || -q > left || (!two && a.wait < 1.2f && v > 1 && fabsf(q) > 1.3f)) continue;
       Hit e = probe(a, q, a.wait > 8 ? .08f : .16f);
       if (e.d > bestD + fabsf(q) * 2) bestD = e.d, bl = q, h = e;
     }
-    if (!rd.back.empty() && inner < 0 && a.wait > 6 && !l.link && end > 24 && l.phase >= 0) {
+    if (!rd.back.empty() && inner < 0 && !(stands && outer >= 0) && a.wait > 6 && !l.link && end > 24 && l.phase >= 0) {
       const float q = left_ ? 2 * mid_ : -2 * mid_;
       Hit e = probe(a, q, .2f);
       if (e.d > bestD + 14) bestD = e.d, bl = q, h = e;
@@ -401,9 +409,9 @@ inline void Traffic::think(int i) {
   a.shut = fabsf(a.latT - a.lat) > .12f && beside(a, a.latT);
   // (in front of something that will not move, room enough to steer round it is kept)
   if (h.d < INF) {
-    const bool person = h.who >= 2000 && h.who < TRAM;
-    const bool creep = a.wait > 12 && h.who >= 1000 && h.who < 2000 && !a.shut && fabsf(a.latT - a.lat) > .15f;  // out on full lock, bit by bit
-    const float still = creep ? .6f : a.age - a.lastBack < 15 ? swing(a) : 5.2f;
+    const bool person = isPerson(h.who);
+    const bool creep = a.wait > 12 && isCar(h.who) && !a.shut && fabsf(a.latT - a.lat) > .15f;  // out on full lock, bit by bit
+    const float still = creep ? .6f : a.age - a.lastBack < 15 || isFixed(h.who) ? swing(a) : 5.2f;
     const float s0 = h.who >= 1000 ? fabsf(h.v) < .3f && !two ? still : person ? 1.5f : 1.f : a.s0 * .6f;
     float f = follow(h.d, std::max(0.f, h.v), v, a.A, person ? .5f : head * .8f, s0);
     if (f < want) want = f;
@@ -437,7 +445,9 @@ inline void Traffic::think(int i) {
   // standing still: do not creep, and know why
   if (v < .02f && want < .25f) want = std::min(want, 0.f);
   if (v < .05f && gap < a.s0 + .8f && vl < .4f && fabsf(a.latT - a.lat) < .3f) want = std::min(want, 0.f);
-  const bool queue = foe >= 0 && foe < 1000 && gap < 12 && ag[foe].quiet > 0;
+  // Drivers who wait for each other in a circle are no queue: each would keep the next one patient for ever, and the streets behind them fill up.
+  // (Only with a level, though it happens without one too: there traffic has to stay as it is.)
+  const bool queue = foe >= 0 && foe < 1000 && gap < 12 && ag[foe].quiet > 0 && !(gLevel.on && a.v < .05f && circle(i, foe));
   a.quiet = light || queue ? .6f : a.halt != H_NONE && a.haltLane == a.plan[0] && a.haltS - a.s < 1 ? .6f : a.quiet;
   a.foe = gap < 14 ? foe : -1;
   a.want = want;
@@ -463,6 +473,15 @@ inline void Traffic::move(int i, float dt) {
   a.slow = a.v < 1.5f ? a.slow + dt : std::max(0.f, a.slow - dt * (a.v > 5 ? 9 : 2));
   if (a.back_ > 0) {  // a few steps straight back, to get out from behind something
     const float go = std::min(a.back_, 1.3f * dt), k = a.s;
+    if (!fixed.empty() && blocked(a.p - a.dir * go, a.dir, sp.half.x, sp.half.z) && !blocked(a.p, a.dir, sp.half.x, sp.half.z)) {
+      a.back_ = a.v = a.acc = 0;
+      return;
+    }
+    // somebody who turns round has come in the way meanwhile, or he has turned himself and nothing is known of what lies behind this lane
+    if (gMap.shut && ((k < .15f && a.back[0] < 0) || !fits(i, a.p - a.dir * go, a.dir, 0))) {
+      a.back_ = a.v = a.acc = 0;
+      return;
+    }
     a.back_ -= go;
     a.v = a.acc = 0;
     a.F = a.F - a.dir * go;
@@ -486,6 +505,8 @@ inline void Traffic::move(int i, float dt) {
     a.lights = (a.lights & ~VL_BRAKE) | VL_REVERSE;
     return;
   }
+  static Agent old;
+  if (!fixed.empty() || gMap.shut) old = a;
   const float d = a.want - a.acc;
   a.acc += clampf(d, -(a.want < -4 ? 90.f : 26.f) * dt, (a.v < .1f ? 9.f : 14.f) * dt);
   a.v = std::max(0.f, a.v + a.acc * dt);
@@ -524,8 +545,8 @@ inline void Traffic::move(int i, float dt) {
   }
   if (a.halt != H_NONE && a.haltLane == a.plan[0]) {
     if (a.haltS - a.s < 14) a.latT = a.haltLat;
-    const bool there = a.haltS - a.s < 1.2f || (a.foe >= 1000 && a.foe < 2000);  // or as near as something in the way lets him
-    if (a.v < .05f && there && (a.haltT -= dt) <= 0) a.halt = H_NONE, a.haltLane = -1, a.latT = 0, a.sig = melbourne() ? VL_RIGHT : VL_LEFT, a.sigT = 2.5f;
+    const bool there = a.haltS - a.s < 1.2f || isCar(a.foe) || isFixed(a.foe);  // or as near as something in the way lets him
+    if (a.v < .05f && there && (a.haltT -= dt) <= 0) a.halt = H_NONE, a.haltLane = -1, a.latT = 0, a.sig = keepLeft() ? VL_RIGHT : VL_LEFT, a.sigT = 2.5f;
   }
   float to = a.latT;
   if (l->link && !geo[a.plan[0]].line && sp.cls != VC_CAR) to = clampf(to, -.8f, .8f);
@@ -547,9 +568,21 @@ inline void Traffic::move(int i, float dt) {
   const float h = std::max(.1f, len(flat(q))), r_ = wb / sqrtf(1 + (q.y / h) * (q.y / h));
   q = vec3{q.x / h * r_, q.y, q.z / h * r_};
   a.T = {a.F.x - q.x, a.T.y, a.F.z - q.z};
-  const vec3 was = a.dir;
+  const vec3 was = a.dir, from = a.p;
   a.dir = norm(q);
   a.p = a.T - a.dir * sp.axR;
+  if (gMap.shut && bumps(i, from, was)) {  // he waits until the other is round
+    a = old;
+    a.v = a.acc = a.latV = 0;
+    return;
+  }
+  if (!fixed.empty() && blocked(a.p, a.dir, sp.half.x, sp.half.z) && !blocked(from, was, sp.half.x, sp.half.z)) {
+    // a corner would touch: back a little instead
+    a = old;
+    a.v = a.acc = a.latV = 0;
+    if (a.age - a.lastBack > 3) a.back_ = 1.5f, a.lastBack = a.age;
+    return;
+  }
   const float turn = dt > 0 ? -cross(was, a.dir).y / dt : 0,
               aim = clampf(wrapPi(atan2f(t.z, t.x) + (a.v > .3f ? atan2f(a.latV, a.v) : 0) - atan2f(a.dir.z, a.dir.x)), -sp.steer, sp.steer);
   a.steer = damp(a.steer, a.v > .05f ? aim : a.steer, 14, dt);
@@ -566,7 +599,7 @@ inline void Traffic::move(int i, float dt) {
     s |= tn == 0 ? 0 : tn == 1 ? VL_RIGHT : VL_LEFT;
   }
   if (a.halt == H_BUS)
-    s = melbourne() ? VL_LEFT : VL_RIGHT;
+    s = keepLeft() ? VL_LEFT : VL_RIGHT;
   else if (a.halt != H_NONE && a.haltS - a.s < 16 && a.haltLane == a.plan[0])
     s = VL_LEFT | VL_RIGHT;
   if (a.limp) s = VL_LEFT | VL_RIGHT;

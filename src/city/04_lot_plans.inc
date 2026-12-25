@@ -34,7 +34,8 @@
     US_PARKING,
     US_POCKET,
     US_SHED,
-    US_FIRE
+    US_FIRE,
+    US_EMPTY  // nothing at all: only a level makes such a lot
   };
   enum Face { FC_PARTY, FC_REAR, FC_STREET, FC_AVENUE, FC_INNER };  // a wall against a neighbour, over the back yards, on a side street, on an avenue or Broadway, against another part of the same building
   struct Tier {
@@ -134,6 +135,9 @@
     Lot o;
     o.p = wound(tidy(raw));
     o.face = faces(o.p, yard);
+    return dress(o, use, r);
+  }
+  static Lot dress(Lot o, int use, Rng &r) {  // what stands on a lot whose outline and faces are known
     o.use = use;
     o.seed = r.i(60);
     o.style = 0;
@@ -505,12 +509,10 @@
           }
         }
   }
-  // What is sold in Melbourne: wide streets, and the little streets and lanes.
-  static const char *melTrades(vec2 c, bool wide) {
-    if (c.y > -365 && c.y < -230) return wide ? "ryrgcxe" : "rrrgmyr";                      // Chinatown runs along Little Bourke Street
-    if (c.y > -120 && c.y < 0) return wide ? "qqjcqhoyx" : "yyqcrjnh";                       // the smart end of Collins Street, and the lanes behind it
-    if (c.y >= 0 && c.y < 125) return wide ? "yqjcxbo" : "yyrfbfnm";                         // Degraves Street and Flinders Lane
-    return wide ? c.x < -120 ? "ecdohxsve" : "sdyrxcehtvo" : "ybrdnmclv";
+  static const char *zoneTrades(vec2 c, bool wide) {  // what is sold there, on a map made of cells: in wide streets, and in the little streets and lanes
+    for (const Trades &q : cityDef().trades)
+      if (q.in.has(c.x, c.y)) return wide ? q.wide : q.narrow;
+    return "ydrm";
   }
   static bool inside(const Poly &p, vec2 q) {
     for (size_t i = 0; i < p.size(); i++) {
@@ -549,7 +551,7 @@
     bool ave = l.face[e] == FC_AVENUE;
     Rng r(l.seed * 131 + salt * 7 + (int)e * 17 + (int)(a.x * 3 + a.y));
     vec2 mid = (a + c) * .5f;
-    const char *tr = melbourne() ? melTrades(mid, ave) : tradesAt(mid, ave);
+    const char *tr = cellLand() ? zoneTrades(mid, ave) : tradesAt(mid, ave);
     r.i(89);  // not used any more; without it all doors and gates would move
     float x = 0;
     auto put = [&](int k, float mw, int art = 0) {
@@ -577,7 +579,7 @@
       float q = W / n;
       for (int i = 0; i < n; i++) {
         int k = r.i(23);
-        if (!melbourne() && q > 5.4f && q < 9.5f && r.chance(.26f) && strchr(t, OLD_TRADES[k]) && deep(x, x + q))
+        if (cityDef().look == LOOK_NEW_YORK && q > 5.4f && q < 9.5f && r.chance(.26f) && strchr(t, OLD_TRADES[k]) && deep(x, x + q))
           let(MD_OLD, q, k, t);
         else
           let(MD_SHOP, q, 0, t);
@@ -771,6 +773,11 @@
       for (size_t j = i; j < k; j++)
         for (auto &m : all[j].shop) all[j].l->let[all[j].e].push_back(dealShop(m, all[j].at + m.x, row, r));
     }
+  }
+  // One building by itself: it has been changed, or its neighbours may change at any time. What it gets depends on nothing but itself.
+  static void dealAlone(Lot &l, int salt) {
+    l.let.clear();
+    deal({{&l, salt}});
   }
   static void dealAll(std::vector<Lot> &these, int salt) {
     std::vector<std::pair<Lot *, int>> q;

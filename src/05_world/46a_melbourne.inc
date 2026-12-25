@@ -41,13 +41,14 @@
   // One box of the model as a grid: cells of size s metres on the map and h half metres up, 0 empty, otherwise material + 1, with a border of one cell all round.
   struct MelGrid {
     int nx, nz, ny, s, h;
-    float x0, z0;
+    float x0, z0, y0;  // y0: height of the lowest cells
     std::vector<uint8_t> v;
     std::vector<float> low;  // ground beside each column
     uint8_t &at(int x, int z, int y) { return v[(size_t)((z + 1) * (nx + 2) + x + 1) * (ny + 2) + y + 1]; }
     float &floor(int x, int z) { return low[(z + 1) * (nx + 2) + x + 1]; }
-    MelGrid(int i0, int j0, int n, int step, int up) : nx(n / step), nz(n / step), s(step), h(up), x0((float)MEL_X0 + i0), z0((float)MEL_Z0 + j0) {
-      const MelLand &l = melLand();
+    MelGrid(int i0, int j0, int n, int step, int up)
+        : nx(n / step), nz(n / step), s(step), h(up), x0((float)cellMap().X0 + i0), z0((float)cellMap().Z0 + j0), y0(cellMap().Y0) {
+      const CellMap &l = cellMap();
       ny = (l.H2 + h - 1) / h;
       v.assign((size_t)(nx + 2) * (nz + 2) * (ny + 2), 0);
       low.assign((nx + 2) * (nz + 2), 0);
@@ -107,7 +108,7 @@
       return f[((size_t)(z + E) * (nx + 2 * E) + x + E) * ny + std::max(0, y)];
     }
     MelRound(int i0, int j0, const MelGrid &g) : nx(g.nx), nz(g.nz), s((float)g.s), u(.5f * g.h) {
-      const MelLand &l = melLand();
+      const CellMap &l = cellMap();
       auto each = [&](auto &&fn) {
         for (int z = -E; z < nz + E; z++)
           for (int x = -E; x < nx + E; x++) {
@@ -126,7 +127,7 @@
         uint8_t *o = &f[at];
         for (uint32_t k = l.stand.first[c]; k < l.stand.first[c + 1]; k++)
           for (int y = l.stand.run[k].a / g.h; y <= (l.stand.run[k].b - 1) / g.h; y++) o[y] = 1;
-        const int land = std::max(0, std::min(ny - 1, (int)ceilf((l.y[c] - MEL_Y0) / u)));
+        const int land = std::max(0, std::min(ny - 1, (int)ceilf((l.y[c] - l.Y0) / u)));
         std::fill(o, o + land, o[land]);  // walls go on below the ground
       });
       seen.assign((size_t)(nx + 5) * (nz + 5) * (ny + 1), -1);
@@ -316,7 +317,7 @@
           if (!melLantern(g, x, z, y)) continue;
           int b = y;
           while (b + 1 < g.ny && g.at(x, z, b + 1) == MM_LAMP + 1) b++;
-          const float y0 = MEL_Y0 + y * .5f, y1 = MEL_Y0 + (b + 1) * .5f, c = (y0 + y1) * .5f, X = g.x0 + x + .5f, Z = g.z0 + z + .5f;
+          const float y0 = g.y0 + y * .5f, y1 = g.y0 + (b + 1) * .5f, c = (y0 + y1) * .5f, X = g.x0 + x + .5f, Z = g.z0 + z + .5f;
           m.st = S(0x2c2e32, M_METAL, .5f);
           const bool under = y > 0 && g.at(x, z, y - 1), over = b + 1 < g.ny && g.at(x, z, b + 1);
           m.bbox({X - .04f, under || !over ? y0 : c, Z - .04f}, {X + .04f, over ? y1 : c, Z + .04f}, 0);
@@ -360,7 +361,7 @@
     MelRound round(i0, j0, g);
     const float U = .5f * g.h;
     std::vector<uint8_t> mask;
-    auto Y = [&](int y) { return MEL_Y0 + y * U; };
+    auto Y = [&](int y) { return g.y0 + y * U; };
     // face: 0 -x, 1 +x, 2 -z, 3 +z, 4 down, 5 up; a, b run along the face, c is its layer
     for (int face = 0; face < 6; face++) {
       const int ax = face >> 1, sd = face & 1 ? 1 : -1, nc = ax == 0 ? g.nx : ax == 1 ? g.nz : g.ny, na = ax == 0 ? g.nz : g.nx, nb = ax == 2 ? g.nz : g.ny;
@@ -419,7 +420,7 @@
             m.st = melFinish(mat);
             const float s = (float)g.s, a0 = a * s, a1 = (a + w) * s, k = (c + (sd > 0)) * (ax == 2 ? U : s);
             if (ax == 2) {
-              const float y = MEL_Y0 + k, X0 = g.x0 + a0, X1 = g.x0 + a1, Z0 = g.z0 + b * s, Z1 = g.z0 + (b + h) * s;
+              const float y = g.y0 + k, X0 = g.x0 + a0, X1 = g.x0 + a1, Z0 = g.z0 + b * s, Z1 = g.z0 + (b + h) * s;
               if (melGlass(mat) || mat <= MM_SHOP)
                 m.st = S(0x6a7076, M_ROOF, .8f);
               else if (sd > 0 && mat != MM_HEDGE && mat != MM_WOOD && w * h * s * s > 30 && y > g.floor(a, b) + 6)
@@ -452,11 +453,11 @@
   }
   // The land between the middles of the cells, exactly as the wheels feel it. deck: the upper layer instead.
   void melGround(int i0, int j0, int n, int step, bool deck) {
-    const MelLand &l = melLand();
+    const CellMap &l = cellMap();
     MB m = mb();
     auto cls = [&](int i, int j) { return deck ? (l.deckAt(i, j) ? l.deckCover(i, j) : 0) : !l.on(i, j) ? (int)MC_GRASS : l.flag[j * l.GX + i] & 15; };
     auto high = [&](float u, float v) {  // u, v: in cells, .5 is the middle of the first one
-      return deck ? MelLand::tri(l.dy, l.bw, l.bh, u - l.bx - .5f, v - l.bz - .5f) : MelLand::tri(l.y, l.GX, l.GZ, u - .5f, v - .5f);
+      return deck ? CellMap::tri(l.dy, l.bw, l.bh, u - l.bx - .5f, v - l.bz - .5f) : CellMap::tri(l.y, l.GX, l.GZ, u - .5f, v - .5f);
     };
     auto road = [&](int c) { return c == MC_ROAD || c == MC_TRACK; };
     auto put = [&](float u, float v, float d, const Finish &f) {
@@ -464,7 +465,7 @@
       auto V = [&](float a, float b) {
         const float e = .5f, y = high(a, b);
         const vec3 nn{high(a - e, b) - high(a + e, b), 2 * e, high(a, b - e) - high(a, b + e)};
-        return m.vert({MEL_X0 + a, y, MEL_Z0 + b}, nn, {MEL_X0 + a, MEL_Z0 + b});
+        return m.vert({l.X0 + a, y, l.Z0 + b}, nn, {l.X0 + a, l.Z0 + b});
       };
       const uint32_t a = V(u, v), b = V(u + d, v), c = V(u, v + d), e = V(u + d, v + d);
       m.tri(a, e, b);
@@ -477,7 +478,7 @@
       uint32_t k[3];
       for (int i = 0; i < 3; i++) {
         const float e = .5f, a = q[i].x, b = q[i].y;
-        k[i] = m.vert({MEL_X0 + a, high(a, b), MEL_Z0 + b}, {high(a - e, b) - high(a + e, b), 2 * e, high(a, b - e) - high(a, b + e)}, {MEL_X0 + a, MEL_Z0 + b});
+        k[i] = m.vert({l.X0 + a, high(a, b), l.Z0 + b}, {high(a - e, b) - high(a + e, b), 2 * e, high(a, b - e) - high(a, b + e)}, {l.X0 + a, l.Z0 + b});
       }
       m.tri(k[0], k[1], k[2]);
     };
@@ -516,14 +517,14 @@
   }
   // Sides and underside of the deck.
   void melDeckBody(int i0, int j0, int n) {
-    const MelLand &l = melLand();
+    const CellMap &l = cellMap();
     MB m = mb();
     m.st = S(0x7a7872, M_STONE, .9f, 0, .5f);
     const float T = .9f;
     for (int j = j0; j < j0 + n; j++)
       for (int i = i0; i < i0 + n; i++) {
         if (!l.deckAt(i, j)) continue;
-        const float x = (float)MEL_X0 + i, z = (float)MEL_Z0 + j, y = l.deckY(i, j);
+        const float x = (float)l.X0 + i, z = (float)l.Z0 + j, y = l.deckY(i, j);
         m.quad({x, y - T, z}, {x + 1, y - T, z}, {x + 1, y - T, z + 1}, {x, y - T, z + 1});
         if (!l.deckAt(i - 1, j)) m.quad({x, y - T, z}, {x, y - T, z + 1}, {x, y, z + 1}, {x, y, z});
         if (!l.deckAt(i + 1, j)) m.quad({x + 1, y - T, z + 1}, {x + 1, y - T, z}, {x + 1, y, z}, {x + 1, y, z + 1});
@@ -533,9 +534,9 @@
   }
   // Fences, bars and posts, joined to whatever stands beside them.
   void melThin(int i0, int j0, int n) {
-    const MelLand &l = melLand();
+    const CellMap &l = cellMap();
     MB m = mb();
-    auto has = [&](const MelLand::Columns &c, int i, int j, int y0, int y1) {
+    auto has = [&](const CellMap::Columns &c, int i, int j, int y0, int y1) {
       if (!l.on(i, j)) return false;
       const int q = j * l.GX + i;
       for (uint32_t k = c.first[q]; k < c.first[q + 1]; k++)
@@ -548,8 +549,8 @@
         const int q = j * l.GX + i;
         for (uint32_t k = l.thin.first[q]; k < l.thin.first[q + 1]; k++) {
           const auto &r = l.thin.run[k];
-          const float x = MEL_X0 + i + .5f, z = MEL_Z0 + j + .5f, g = l.level(x, z, MEL_Y0 + r.a * .5f);
-          float y0 = MEL_Y0 + r.a * .5f, y1 = MEL_Y0 + r.b * .5f;
+          const float x = l.X0 + i + .5f, z = l.Z0 + j + .5f, g = l.level(x, z, l.Y0 + r.a * .5f);
+          float y0 = l.Y0 + r.a * .5f, y1 = l.Y0 + r.b * .5f;
           if (fabsf(y0 - g) < 1.2f) y0 = g - .1f, y1 = std::max(y1, g + .9f);  // it follows the ground, whatever the model's steps
           const bool low = y1 - g < 1.6f;
           m.st = melFinish(r.m);
@@ -573,7 +574,7 @@
         // what of it can be bumped into: whole runs, collected from their first cell
         for (uint32_t k = l.thin.first[q]; k < l.thin.first[q + 1]; k++) {
           const auto &r = l.thin.run[k];
-          const float x = MEL_X0 + i + .5f, z = MEL_Z0 + j + .5f, y = MEL_Y0 + r.a * .5f, g = l.level(x, z, y);
+          const float x = l.X0 + i + .5f, z = l.Z0 + j + .5f, y = l.Y0 + r.a * .5f, g = l.level(x, z, y);
           if (y > g + 3) continue;
           for (int ax = 0; ax < 2; ax++) {
             const int dx = ax == 0, dz = ax == 1;
@@ -589,7 +590,7 @@
               const float gs = l.level(x + dx * s, z + dz * s, y);
               while (e < len && fabsf(l.level(x + dx * e, z + dz * e, y) - gs) < .25f) e++;
               const bool foot = y - gs < 1.2f;
-              const float top = std::max(MEL_Y0 + r.b * .5f, foot ? gs + .9f : -1e9f);
+              const float top = std::max(l.Y0 + r.b * .5f, foot ? gs + .9f : -1e9f);
               solidBox({x + dx * (s - .5f) - dz * .06f, foot ? gs - 1 : y, z + dz * (s - .5f) - dx * .06f},
                        {x + dx * (e - .5f) + dz * .06f, top, z + dz * (e - .5f) + dx * .06f}, SF_METAL, true);
               if (e - s >= 3 && top - gs < 1.45f)
@@ -602,7 +603,7 @@
   }
   // What the columns stop: boxes over as many cells of about the same height as possible.
   void melSolids(int i0, int j0, int n) {
-    const MelLand &l = melLand();
+    const CellMap &l = cellMap();
     struct Item {
       int a, b;
       bool done, soft;
@@ -614,7 +615,7 @@
         if (!l.on(i0 + i, j0 + j)) continue;
         const int q = (j0 + j) * l.GX + i0 + i;
         g[j * n + i] = l.y[q];
-        const int land = (int)floorf((l.y[q] - MEL_Y0) * 2);
+        const int land = (int)floorf((l.y[q] - l.Y0) * 2);
         for (uint32_t k = l.stand.first[q]; k < l.stand.first[q + 1]; k++) {
           const auto &r = l.stand.run[k];
           auto &c = it[j * n + i];
@@ -630,7 +631,7 @@
       for (int i = 0; i < n; i++)
         for (Item &s : it[j * n + i]) {
           if (s.done) continue;
-          const float base = g[j * n + i], top = MEL_Y0 + s.b * .5f;
+          const float base = g[j * n + i], top = l.Y0 + s.b * .5f;
           const int tol = top > base + 5 ? 3 : 0;
           auto fits = [&](int x, int z) -> Item * {
             for (Item &o : it[z * n + x])
@@ -654,7 +655,8 @@
               if (o != &s) o->done = true;
             }
           s.done = true;
-          const float X0 = (float)MEL_X0 + i0 + i, Z0 = (float)MEL_Z0 + j0 + j, X1 = X0 + w, Z1 = Z0 + h, y1 = MEL_Y0 + b * .5f, y0 = s.a < 0 ? lo - 4 : MEL_Y0 + s.a * .5f;
+          const float X0 = (float)l.X0 + i0 + i, Z0 = (float)l.Z0 + j0 + j, X1 = X0 + w, Z1 = Z0 + h, y1 = l.Y0 + b * .5f,
+                      y0 = s.a < 0 ? lo - 4 : l.Y0 + s.a * .5f;
           solidBox({X0, y0, Z0}, {X1, y1, Z1}, s.soft ? SF_GRASS : SF_CONCRETE, y1 - lo < 1.2f);
           if (s.soft || y1 > base + 1.6f) continue;
           const std::pair<vec3, vec3> e[4] = {{{X0, y1, Z0}, {X1, y1, Z0}}, {{X0, y1, Z1}, {X1, y1, Z1}}, {{X0, y1, Z0}, {X0, y1, Z1}}, {{X1, y1, Z0}, {X1, y1, Z1}}};
@@ -665,7 +667,7 @@
             float out = l.level(mid.x, mid.z, y1);
             if (x >= 0 && z >= 0 && x < n && z < n)
               for (const Item &o : it[z * n + x])
-                if (o.a < s.b + 2) out = std::max(out, MEL_Y0 + o.b * .5f);
+                if (o.a < s.b + 2) out = std::max(out, l.Y0 + o.b * .5f);
             if (y1 - out > .3f && y1 - out < 1.5f) rail({e[k].first, e[k].second}, SF_CONCRETE, "LEDGE");
           }
         }
@@ -749,7 +751,7 @@
   }
   // Markings, tram tracks, lamps and other things along the roads, as far as they lie in the tile.
   void melRoadside(float x0, float z0, float x1, float z1) {
-    const MelLand &l = melLand();
+    const CellMap &l = cellMap();
     auto in = [&](vec3 p) { return p.x >= x0 && p.x < x1 && p.z >= z0 && p.z < z1; };
     MB m = mb();
     const Finish white = S(0xd8d8d0, M_PAINT, .7f), steel = S(0x9aa0a6, M_METAL, .3f, 0, 1);
@@ -776,9 +778,9 @@
         rails(r.p, (size_t)(TramRun::STAND / TramRun::STEP), (size_t)((TramRun::STAND + TramRun::CROSS) / TramRun::STEP), 0);
       }
     }
-    const auto &all = melRoads();
+    const auto &all = cellMap().road;
     for (size_t id = 0; id < all.size(); id++) {
-      const MelRoad &rd = all[id];
+      const MapRoad &rd = all[id];
       const Road &g = gMap.road[id];
       float L = 0;
       for (size_t i = 1; i < rd.p.size(); i++) L += len(rd.p[i] - rd.p[i - 1]);
@@ -800,7 +802,7 @@
       vec3 d0, d1;
       at(0, &d0);
       at(L, &d1);
-      const float s0 = rim(rd.a, d0) + 3.4f, s1 = L - rim(rd.b, d1) - 3.4f;
+      const float s0 = rim(g.n0, d0) + 3.4f, s1 = L - rim(g.n1, d1) - 3.4f;
       if (s1 - s0 > 6) {
         for (float s = s0; s + 2 < s1; s += rd.tram ? 2.f : 6.f) {
           vec3 d, e;
@@ -821,15 +823,15 @@
           }
       }
       for (int e = 0; e < 2; e++) {  // where people cross, and where traffic waits
-        const Junction &j = gMap.node[e ? rd.b : rd.a];
+        const Junction &j = gMap.node[e ? g.n1 : g.n0];
         if (!j.signal || L < 20) continue;
         vec3 d;
-        const float s = e ? L - rim(rd.b, d1) : rim(rd.a, d0), k = e ? -1.f : 1.f;
+        const float s = e ? L - rim(g.n1, d1) : rim(g.n0, d0), k = e ? -1.f : 1.f;
         const vec3 a = at(s + k * .7f, &d), r{-d.z, 0, d.x};
         if (!in(a)) continue;
         for (float o : {0.f, 2.5f})
           for (float x = -rd.hw + .3f; x < rd.hw - .4f; x += 1.f) lay(a + d * (k * o) + r * x, a + d * (k * o) + r * std::min(x + 1, rd.hw - .3f), .14f, white);
-        const float side = e ? -1.f : 1.f;  // those coming to this end keep left
+        const float side = (e != 0) == keepLeft() ? -1.f : 1.f;  // on the side of those coming to this end
         const float c = rd.tram ? 3.3f : rd.kind == 2 ? -rd.hw + .4f : .1f;
         if (rd.kind != 2 || e)
           for (float x = c; x < rd.hw - .4f; x += 1.f) lay(a + d * (k * 3.4f) + r * (side * x), a + d * (k * 3.4f) + r * (side * std::min(x + 1, rd.hw - .3f)), .32f, white);
@@ -870,13 +872,13 @@
             const int c = l.coverAt(a, b), q = b * l.GX + a;
             if (a == i && b == j && !l.deckAt(a, b) && (c == MC_ROAD || c == MC_TRACK || c == MC_WET || c == MC_NONE)) return false;
             for (uint32_t k = l.stand.first[q]; k < l.stand.first[q + 1]; k++)
-              if (MEL_Y0 + l.stand.run[k].b * .5f > p.y + .3f && MEL_Y0 + l.stand.run[k].a * .5f < p.y + up) return false;
+              if (l.Y0 + l.stand.run[k].b * .5f > p.y + .3f && l.Y0 + l.stand.run[k].a * .5f < p.y + up) return false;
           }
         for (auto &t : l.tree)
           if (fabsf(t.x - p.x) < 1.2f && fabsf(t.z - p.z) < 1.2f) return false;
         return true;
       };
-      Rng r((int)id * 131 + 7);
+      Rng r(rd.id * 131 + 7);
       int n = 0;
       for (float s = s0 + 5; s < s1 - 3; s += 13, n++) {
         const float q = r.f(), turn = r.f();
@@ -905,7 +907,7 @@
           if (in(p.p)) prop(PR_SIGPOLE, p.p, atan2f(p.n.z, p.n.x));
   }
   void melNear(int i0, int j0, float x0, float x1, float z0, float z1) {
-    const MelLand &l = melLand();
+    const CellMap &l = cellMap();
     const int n = (int)(x1 - x0);
     MelGrid g(i0, j0, n, 1, 1);
     melWalls(g, true, i0, j0);
@@ -928,7 +930,7 @@
     melRoadside(x0, z0, x1, z1);
   }
   void melFar(int i0, int j0, float x0, float x1, float z0, float z1) {
-    const MelLand &l = melLand();
+    const CellMap &l = cellMap();
     const int n = (int)(x1 - x0);
     MelGrid g(i0, j0, n, 2, 4);
     melWalls(g, false, i0, j0);
@@ -946,12 +948,13 @@
   }
   // The river, the land around the model and the made-up city on it.
   void melSurroundings() {
-    const MelLand &l = melLand();
+    const CellMap &l = cellMap();
     MB m = mb();
-    const float X0 = (float)MEL_X0, X1 = X0 + l.GX, Z0 = (float)MEL_Z0, Z1 = Z0 + l.GZ, R = 2600;
+    const float X0 = (float)l.X0, X1 = X0 + l.GX, Z0 = (float)l.Z0, Z1 = Z0 + l.GZ, R = 2600;
     m.st = S(0x4a4a34, M_RIVER, .05f, 0, .12f);  // the Yarra is brown
+    const Area &river = cityDef().river;
     for (int i = 0; i < 44; i++)
-      for (float z = 180; z < 560; z += 38) {
+      for (float z = river.z0; z < river.z1; z += 38) {
         const float w = (X1 - X0 + 2 * R) / 44, x = X0 - R + i * w;
         m.quad({x, WATER_Y, z + 38}, {x + w, WATER_Y, z + 38}, {x + w, WATER_Y, z}, {x, WATER_Y, z});
       }
@@ -964,7 +967,7 @@
         }
         int e = i;
         while (e < l.GX && (l.flag[j * l.GX + e] & 15) == MC_WET && fabsf(l.y[j * l.GX + e] - l.y[c]) < .02f) e++;
-        const float y = l.y[c] + MelLand::POOL;
+        const float y = l.y[c] + CellMap::POOL;
         m.quad({X0 + i, y, Z0 + j + 1}, {X0 + e, y, Z0 + j + 1}, {X0 + e, y, Z0 + j}, {X0 + i, y, Z0 + j});
         i = e;
       }

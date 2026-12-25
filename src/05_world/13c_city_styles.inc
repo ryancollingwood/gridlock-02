@@ -1,6 +1,6 @@
   // ---- the look of each city: what its ordinary buildings may have, and how often ----
   // The code that decides and draws knows only the table of the city that is loaded. A part whose share is nothing in a table cannot turn up in that
-  // city, so whatever belongs to one of them alone needs no test for melbourne() anywhere else. Melbourne's table is in 46b_melbourne_houses.inc.
+  // city, so whatever belongs to one of them alone needs no test for the city anywhere else. Melbourne's table is in 46b_melbourne_houses.inc.
   struct Share {  // of the choices of an enum, in its order; each number is where the share of that choice ends, the last is 1
     float to[8] = {1, 1, 1, 1, 1, 1, 1, 1};
     Share() {}
@@ -49,4 +49,12 @@
     }();
     return s;
   }
-  static const CityStyle &cityStyle() { return melbourne() ? melbourneStyle() : newYorkStyle(); }
+  // The lanes of a map of one's own are not dressed, so the walls there have their windows down to the ground: see melHouse.
+  static const CityStyle &cityStyle() {
+    static const CityStyle own = [] {
+      CityStyle c = melbourneStyle();
+      c.lanes = false;
+      return c;
+    }();
+    return cityDef().look == LOOK_NEW_YORK ? newYorkStyle() : melbourne() ? melbourneStyle() : own;
+  }

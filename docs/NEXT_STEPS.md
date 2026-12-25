@@ -107,6 +107,8 @@ Multiplayer has begun, and so has a map of Melbourne. Other operating systems fo
 
 ### New or different levels
 
+The plan for making levels and maps inside the game is in [LEVEL_EDITOR_PLAN.md](LEVEL_EDITOR_PLAN.md).
+
 City-specific facts are spread over:
 
 - `src/city/01_map.inc`, `04_lot_plans.inc` and `06_park_paths.inc`: the street grid, coastlines, bridge, park and New Jersey, as constants and formulas

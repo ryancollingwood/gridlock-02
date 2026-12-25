@@ -145,7 +145,7 @@ struct CityPlan {
     }
     return o;
   }
-  // Melbourne: a pole on the left of every way in, and another across the junction. n: the way it faces.
+  // On a map made of cells: a pole on the left of every way in, and another across the junction. n: the way it faces.
   struct MelPole {
     vec3 p, n;
     int phase;
@@ -153,7 +153,7 @@ struct CityPlan {
   static std::vector<MelPole> melPoles(int node) {
     std::vector<MelPole> o;
     const Junction &j = gMap.node[node];
-    const MelLand &g = melLand();
+    const CellMap &g = cellMap();
     std::vector<int> seen;
     for (int id : j.in) {
       const Lane &q = gMap.lane[id];
@@ -161,7 +161,7 @@ struct CityPlan {
       vec3 d;
       gMap.at(id, q.len, &d);
       d = norm(flat(d));
-      const vec3 left{d.z, 0, -d.x};
+      const vec3 left = keepLeft() ? vec3{d.z, 0, -d.x} : vec3{-d.z, 0, d.x};  // or on the right, where they drive on that side
       if (std::find(seen.begin(), seen.end(), q.road) != seen.end()) continue;
       seen.push_back(q.road);
       const float r = fabsf(d.x) > fabsf(d.z) ? j.rx : j.rz;
@@ -176,7 +176,7 @@ struct CityPlan {
   // Lamp housings on the corner posts of a junction. The traffic system lights them.
   static void signalHeads(int node, std::vector<SignalHead> &out) {
     out.clear();
-    if (melbourne()) {
+    if (cellLand()) {
       for (const MelPole &p : melPoles(node)) {
         const vec3 at = p.p + p.n * .2f;
         out.push_back({at + vec3{0, 3.0f, 0}, p.n, p.phase, false, p.p});

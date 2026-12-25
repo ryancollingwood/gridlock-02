@@ -9,7 +9,7 @@ struct QuestDef {
   long pay;
   const char *call, *thanks;
 };
-static const QuestDef QUESTS[QUEST_N] = {
+static const QuestDef CITY_QUESTS[QUEST_N] = {
     {"FLAT WHITE, RUN", C_GIO, -34, 256, 300,
      "Dex! Gio, from the coffee window on Swanston and Flinders. Mina says you are quick. My runner has quit to find himself. Come over.",
      "Still hot! You are wasted on New York, mate."},
@@ -35,6 +35,9 @@ static const QuestDef QUESTS[QUEST_N] = {
      "Norm, tram driver, forty years. Power's out and there isn't a tram moving. All your mates are stranded, son. I have found a bus.",
      "Everybody home. Forty years, and I've never once been early. So that's what it's like."},
 };
+static_assert(QUEST_N == JobKeys::MEL_N, "every quest needs a name in level files");
+static QuestDef QUESTS[QUEST_N];  // as they are now
+[[maybe_unused]] static const bool QUESTS_READY = (std::copy(std::begin(CITY_QUESTS), std::end(CITY_QUESTS), QUESTS), true);
 struct QuestPlan {
   std::vector<vec3> at;     // stops, in order. Q_RACE: the gates. Q_THIEF: where he starts, then where he runs to
   std::vector<float> time;  // seconds allowed for each leg

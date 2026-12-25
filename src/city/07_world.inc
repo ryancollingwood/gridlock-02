@@ -1,6 +1,6 @@
 // ---- the loaded city ---------------------------------------------------------
 struct TileArt;
-enum TileKind { TK_BLOCK, TK_SHORE, TK_EAST, TK_PARK, TK_EDGE_N, TK_EDGE_S, TK_BRIDGE, TK_JERSEY, TK_WATER, TK_MEL };
+enum TileKind { TK_BLOCK, TK_SHORE, TK_EAST, TK_PARK, TK_EDGE_N, TK_EDGE_S, TK_BRIDGE, TK_JERSEY, TK_WATER, TK_MEL, TK_EDIT };
 struct Tile {
   enum State { EMPTY, QUEUED, BUILT, LIVE };
   int id = 0;
@@ -10,6 +10,15 @@ struct Tile {
   std::atomic<int> state{EMPTY};  // a, b: which block, street or cell of its kind
   std::unique_ptr<TileArt> art;  // how it looks
   int sol0 = 0, nsol = 0, rail0 = 0, nrail = 0, prop0 = 0, nprop = 0;
+  // What a level changes here. For TK_EDIT, a square of Level::TILE metres, all that it adds; for other tiles the props that are to be left out, and changed
+  // buildings. Only the main
+  // thread touches plan; made is what the tile is built from, and stays as it is meanwhile. want and got count their changes: when they differ, a new one is
+  // built aside as `next` and exchanged for this one.
+  std::vector<Edit> plan, made;
+  int want = 0, got = 0, farGot = 0;
+  int houses = 0, housesGot = 0, housesFar = 0;  // the same count for changed buildings alone, which can be seen from afar: a new distant look for them as well
+  std::vector<int> hid;  // those of made that have found what they are to hide
+  std::unique_ptr<Tile> next;
   std::vector<Emitter> emit;
   vec4 fountain{0, 0, 0, 0};
   float d = 0, show = 0, swap = -9;
@@ -60,9 +69,9 @@ struct Slots {
 };
 
 struct World {
-  static constexpr float GC = 8, PAD = 1.3f, NEAR_R = 150, DROP_R = 230, SWAP = .7f;
+  static constexpr float GC = 8, PAD = 1.3f, NEAR_R = 150, DROP_R = 230, SWAP = .7f, SAME = .03f;
   static const int GX = 512, GZ = 340;  // collision cells; NEAR_R: tiles closer than this are built in full, and dropped beyond DROP_R; SWAP: seconds in which
-                                        // one look melts into the other
+                                        // one look melts into the other; SAME: things of one kind closer than this are the same one
   std::vector<Solid> sol;
   std::vector<Rail> rails;
   std::vector<Prop> props;
@@ -125,7 +134,7 @@ struct World {
   }
   // The highest surface at (x, z) that is not above yMax; the land itself when nothing stands there.
   Ground ground(float x, float z, float yMax) const {
-    if (melbourne()) return groundMel(x, z, yMax);
+    if (cellLand()) return groundMel(x, z, yMax);
     Ground g{terrainY(x, z), terrainN(x, z), inPark(x, z) ? ParkPlan::surface(x, z) : terrainFlat(x, z) ? SF_ASPHALT : SF_DIRT, -1};
     for (int i : cell[cz(z) * GX + cx(x)]) {
       const Solid &s = sol[i];
@@ -142,7 +151,7 @@ struct World {
     return g;
   }
   Ground groundMel(float x, float z, float yMax) const {  // the same for Melbourne, whose bridge deck is a second layer of land
-    const MelLand &l = melLand();
+    const CellMap &l = cellMap();
     const float d = l.deck(x, z);
     const bool up = d > -100 && d <= yMax;
     auto h = [&](float a, float b) {
@@ -230,8 +239,8 @@ struct World {
     for (float s = 0; s < t; s += std::max(.5f, t / 40)) {
       vec3 p = o + d * s;
       if (p.y < terrainY(p.x, p.z)) return s;
-      if (melbourne())
-        if (const float q = melLand().deck(p.x, p.z); p.y < q && p.y > q - 1) return s;
+      if (cellLand())
+        if (const float q = cellMap().deck(p.x, p.z); p.y < q && p.y > q - 1) return s;
     }
     return t;
   }
@@ -249,11 +258,14 @@ struct World {
   std::vector<Gone> gone;  // everything that has been knocked over, for guests
   // Takes a broken prop out of the world; whoever knocked it down spawns the flying piece.
   void breakProp(int i) {
+    if (props[i].broken) return;
+    if (gone.size() < 100000) gone.push_back({props[i].p, gTime});
+    fell(i, gTime);
+  }
+  void fell(int i, float at) {
     Prop &q = props[i];
-    if (q.broken) return;
     q.broken = true;
-    q.brokenAt = gTime;
-    if (gone.size() < 100000) gone.push_back({q.p, gTime});
+    q.brokenAt = at;
     for (int k = 0; k < q.nsol; k++) {
       Solid &s = sol[q.sol0 + k];
       s.y0 = 1e6f;
@@ -277,6 +289,15 @@ struct World {
     for (int b = cz(s.cz - q.y - PAD); b <= cz(s.cz + q.y + PAD); b++)
       for (int a = cx(s.cx - q.x - PAD); a <= cx(s.cx + q.x + PAD); a++) cell[b * GX + a].push_back(i);
     return i;
+  }
+  void remove(int i) {  // one that add() has put there
+    const vec2 q = sol[i].reach();
+    for (int b = cz(sol[i].cz - q.y - PAD); b <= cz(sol[i].cz + q.y + PAD); b++)
+      for (int a = cx(sol[i].cx - q.x - PAD); a <= cx(sol[i].cx + q.x + PAD); a++) {
+        auto &c = cell[b * GX + a];
+        c.erase(std::remove(c.begin(), c.end(), i), c.end());
+      }
+    sSol.give(i, 1);
   }
   // Moves a solid that add() has put there.
   void shift(int i, const Solid &s) {
@@ -328,6 +349,20 @@ struct World {
   void prepare(Tile &t) const;  // everything a worker can do for a tile without touching the World
   void commit(Tile &t);
   void drop(Tile &t);
+  // ---- levels ----
+  void (*leaving)(const Tile &t) = nullptr;  // told before a tile is exchanged: whoever keeps an index into it has to let go
+  void change(const Edit *was, const Edit *now);  // an edit has come, gone or become another one
+  void renew(Tile &t);     // starts to build the tile again, aside
+  void exchange(Tile &t);  // the new one is ready
+  void refar(Tile &t);     // its distant look, on this thread
+  // The land is only changed while no worker reads it: hush is set, the tiles that are being built are waited for, and then still() says so.
+  bool hush = false;  // no new tiles for the workers just now
+  bool still() const {
+    return std::none_of(tile.begin(), tile.end(), [](const auto &t) { return t->state == Tile::QUEUED || (t->next && t->next->state == Tile::QUEUED); });
+  }
+  void reland(float x0, float x1, float z0, float z1);  // the map has changed there
+  static bool dim(const Tile &t) { return t.kind == TK_EDIT ? t.farGot != t.want : t.houses != t.housesFar; }  // it looks different from afar by now
+  bool stale(const Tile &t) const { return t.want != t.got || t.next; }
   void relist();
   void addTile(TileKind k, int a, int b, float x0, float x1, float z0, float z1);
   void listTiles();

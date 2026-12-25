@@ -197,21 +197,30 @@ struct EyesTest {
       runs++;
       const vec3 post = gSeats[1].hero.p;
       float began = -1;
+      bool hidden = false;  // a tram came between them while he watched: then the car may go, and this place shows nothing
       auto stuck = [&](float from) {  // he looks away after so many seconds
         return [&, from](int f) {
           if (len(gSeats[1].hero.p - post) > .1f) stand(1, post, jam);  // somebody has run into him
           look(1, f / 60.f < from ? jam : post * 2.f - jam);
           if (drv.ghost && began < 0) began = f / 60.f;
+          hidden |= began < 0 && f / 60.f < std::min(from, Driver::PATIENCE) && !sees(1, jam);
           if (began < 0) c.p = jam, c.v = c.w = {0, 0, 0};
         };
       };
       play(1080, stuck(99));
+      if (hidden) {
+        runs--, c.mission = false, cars.remove(i);
+        continue;
+      }
       check(began > 14 && began < 17, fmt("while he watches a stuck car, it waits for 15 s: %.1f s", began));
       drv = Driver();
       c.mode = VM_SIM, c.p = jam, c.v = {0, 0, 0};
       began = -1;
       play(600, stuck(8));
-      check(began > 7.9f && began < 9, fmt("and goes on as soon as he looks away after 8 s: %.1f s", began));
+      if (hidden)
+        runs--;
+      else
+        check(began > 7.9f && began < 9, fmt("and goes on as soon as he looks away after 8 s: %.1f s", began));
       c.mission = false;
       cars.remove(i);
     }

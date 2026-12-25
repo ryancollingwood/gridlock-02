@@ -150,34 +150,37 @@
     float gap = 99;    // metres to the wall across, 99 if there is none
     bool art = false;  // painted from end to end
   };
-  // For each wall of melLots; only those marked FC_REAR are filled in.
-  static const std::vector<std::vector<LaneWall>> &melLaneWalls() {
-    static const std::vector<std::vector<LaneWall>> all = [] {
-      const auto &L = melLots();
-      std::vector<std::vector<LaneWall>> o(L.size());
-      for (size_t h = 0; h < L.size(); h++) {
-        const Lot &l = L[h];
-        o[h].resize(l.p.size());
-        for (size_t i = 0; i < l.p.size(); i++) {
-          const vec2 a = l.p[i], b = l.p[(i + 1) % l.p.size()];
-          if (l.face[i] != FC_REAR || len(b - a) < 1) continue;
-          const vec2 r = norm(b - a), n{-r.y, r.x}, m = (a + b) * .5f;
-          LaneWall &w = o[h][i];
-          for (const Lot &q : L)
-            for (size_t j = 0; j < q.p.size(); j++) {
-              const vec2 c = q.p[j] - m, e = q.p[(j + 1) % q.p.size()] - q.p[j];
-              const float D = n.x * e.y - n.y * e.x;
-              if (fabsf(D) < 1e-5f) continue;
-              const float t = (c.x * e.y - c.y * e.x) / D, u = (c.x * n.y - c.y * n.x) / D;
-              if (t > .05f && t < w.gap && u >= 0 && u <= 1) w.gap = t;
-            }
-          if (w.gap > 12) continue;
-          const vec2 mid = m + n * (w.gap * .5f);  // both sides of a lane come to the same answer, but for the odd wall
-          const bool hosier = mid.x > 60 && mid.x < 230 && mid.y > 0 && mid.y < 180;  // the painted lanes about Flinders Lane, east of Swanston Street
-          Rng r_((int)floorf(mid.x / 28) * 71 + (int)floorf(mid.y / 56) * 1009 + 40000);
-          w.art = r_.chance(hosier ? .8f : .16f);
+  // For each wall of a building; only those marked FC_REAR are filled in. no: which of Houses::in(0) it is. The others count as the city was made, never as a
+  // level has changed them, or changing one building would change its neighbours.
+  static std::vector<LaneWall> laneWalls(const Lot &l, int no) {
+    std::vector<LaneWall> o(l.p.size());
+    for (size_t i = 0; i < l.p.size(); i++) {
+      const vec2 a = l.p[i], b = l.p[(i + 1) % l.p.size()];
+      if (l.face[i] != FC_REAR || len(b - a) < 1) continue;
+      const vec2 r = norm(b - a), n{-r.y, r.x}, m = (a + b) * .5f;
+      LaneWall &w = o[i];
+      for (const Houses::House &h : Houses::in(0)) {
+        const Lot &q = h.no == no ? l : h.lot;
+        for (size_t j = 0; j < q.p.size(); j++) {
+          const vec2 c = q.p[j] - m, e = q.p[(j + 1) % q.p.size()] - q.p[j];
+          const float D = n.x * e.y - n.y * e.x;
+          if (fabsf(D) < 1e-5f) continue;
+          const float t = (c.x * e.y - c.y * e.x) / D, u = (c.x * n.y - c.y * n.x) / D;
+          if (t > .05f && t < w.gap && u >= 0 && u <= 1) w.gap = t;
         }
       }
+      if (w.gap > 12) continue;
+      const vec2 mid = m + n * (w.gap * .5f);  // both sides of a lane come to the same answer, but for the odd wall
+      const bool hosier = mid.x > 60 && mid.x < 230 && mid.y > 0 && mid.y < 180;  // the painted lanes about Flinders Lane, east of Swanston Street
+      Rng r_((int)floorf(mid.x / 28) * 71 + (int)floorf(mid.y / 56) * 1009 + 40000);
+      w.art = r_.chance(hosier ? .8f : .16f);
+    }
+    return o;
+  }
+  static const std::vector<std::vector<LaneWall>> &melLaneWalls() {  // of all, as the city was made
+    static const std::vector<std::vector<LaneWall>> all = [] {
+      std::vector<std::vector<LaneWall>> o;
+      for (const Houses::House &h : Houses::in(0)) o.push_back(laneWalls(h.lot, h.no));
       return o;
     }();
     return all;
@@ -237,15 +240,16 @@
     m.cyl({x + .9f, y - .16f, 1.08f}, {x + .9f, y, 1.08f}, .11f, .11f, 8);
     m.cyl({x + .9f, y - .8f, 1.08f}, {x + .9f, y - .16f, 1.08f}, .014f, .014f, 4, false);
   }
-  // The ground floor of one wall on a lane. m: its facade, with y = 0 at the level of the house; a, r: where it starts and runs on the map.
-  void melLane(MB &m, const Lot &l, const MelHouse &h, const LaneWall &g, size_t side, vec2 a, vec2 r, float w) {
+  // The ground floor of one wall on a lane. m: its facade, with y = 0 at the level of the house; a, r: where it starts and runs on the map;
+  // at: how high the house stands.
+  void melLane(MB &m, const Lot &l, int salt, float at, const LaneWall &g, size_t side, vec2 a, vec2 r, float w) {
     if (g.gap < 2 || w < 2.5f) return;
-    Rng q(h.b * 131 + (int)side * 17 + 3);
+    Rng q(salt * 131 + (int)side * 17 + 3);
     const vec2 n{-r.y, r.x};
     const float out = std::min(1.f, g.gap * .4f);
     auto foot = [&](float x) {
       const vec2 p = a + r * x + n * out;
-      return melLand().floor(p.x, p.y, h.y + 1.5f) - h.y;
+      return cellMap().floor(p.x, p.y, at + 1.5f) - at;
     };
     auto level = [&](float x0, float x1) { return std::min(foot(x0), foot(x1)); };
     auto reach = [&](float y) { return y > -1.6f && y < .7f; };  // the lane is about as high as the house stands: a door makes sense

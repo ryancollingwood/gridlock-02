@@ -18,6 +18,7 @@
 #include "05_world/16_sidewalks_and_roads.inc"  // inside struct Kit: pavement, roadway, what stands on it
 #include "05_world/17_old_street_surroundings.inc"  // inside struct Kit: lots and walls round the old street, near and far
 #include "05_world/18_city_blocks_and_map_edge.inc"  // inside struct Kit: prop prototypes, whole blocks near and far, map edge
+#include "05_world/18a_changed_houses.inc"  // inside struct Kit: what goes with a building that a level has changed
 #include "05_world/19_west_side_toolkit.inc"  // inside struct Kit: west side walls, masses, signs, marquees, masonry, kerbs
 #include "05_world/20_west_side_art.inc"  // inside struct Kit: painted billboards, theatre boards and names
 #include "05_world/21_times_square.inc"  // inside struct Kit: its lots, theatres, ticker tower, islands, live screens
@@ -51,6 +52,7 @@
 #include "05_world/46c_melbourne_lanes.inc"  // inside struct Kit: the backs of those buildings along the lanes: doors, pipes, hoists, murals
 #include "05_world/46d_melbourne_towers.inc"  // inside struct Kit: podiums, fins, panels, sunshades, frames and balconies of its towers
 #include "05_world/46e_melbourne_ironwork.inc"  // inside struct Kit: verandahs with iron lace, towers on street corners
+#include "05_world/46f_level_pieces.inc"  // inside struct Kit: ramps, ledges and rails that a level adds
 #include "05_world/47_jersey_and_river_art.inc"  // inside struct Kit: painted road signs and names; far water; Kit ends
 #include "05_world/48_world_streaming.inc"  // TileArt, PropArt; building, loading and dropping tiles; the global W
 #include "05_world/49_city_drawing.inc"  // drawCity(): the loaded tiles and their props

@@ -31,7 +31,7 @@ static GLuint compileStage(GLenum t, const char *name, const char *src, bool com
 #else
   const char *const head = "#version 410 core\n";
 #endif
-  const char *p[5] = {head, melbourne() ? SHADOW_MAP_GLSL "#define MELB true\n" : SHADOW_MAP_GLSL "#define MELB false\n", defs.c_str(), common ? GLSL_COMMON : "", src};
+  const char *p[5] = {head, cellLand() ? SHADOW_MAP_GLSL "#define MELB true\n" : SHADOW_MAP_GLSL "#define MELB false\n", defs.c_str(), common ? GLSL_COMMON : "", src};
   glShaderSource(s, 5, p, nullptr);
   glCompileShader(s);
   GLint ok;

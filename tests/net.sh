@@ -47,6 +47,8 @@ play() {  # sets failed, and busy if the computer was
     go chat chat $((port + 4))
     go rubbish-1 rubbish 1 15
     go rubbish-2 rubbish 2 15 melbourne
+    for i in 0 1 2; do NET_LOSS=.05 go builders-$i builders $i $((port + 7)); done
+    for i in 0 1 2 3; do NET_LOSS=.05 go town-$i town $i $((port + 9)); done
     go together-host together 0 $((port + 5))
     go together-1 together 1 $((port + 5))
     NET_SHOT=$out/together go together-2 together 2 $((port + 5))
@@ -63,6 +65,16 @@ play() {  # sets failed, and busy if the computer was
       tail -n 30 "$out/${names[$i]}.txt"
     fi
   done
+  if [ "$kind" != tsan ]; then  # all three have the same level in the end, and the same map
+    for t in builders town; do
+      if [ -s "$out/$t-0.log" ] && cmp "$out/$t-0.log" "$out/$t-1.log" && cmp "$out/$t-0.log" "$out/$t-2.log"; then
+        echo "ok    net $t: everybody has the same"
+      else
+        failed=1
+        echo "FAIL  net $t: they do not have the same in the end"
+      fi
+    done
+  fi
   [ "$kind" = release ] || return
   kill $watch
   wait $watch 2>/dev/null

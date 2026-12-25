@@ -88,6 +88,7 @@ struct Recorder {
       low++;  // dented shapes live in a ring of their own
   }
   long oldest() const { return low; }
+  void forget() { low = std::max(low, count - 1); }  // nobody can go back to before now
   long in(long i) const { return std::max(low, std::min(i, count - 1)); }
   const Tick &extra(long i) const { return tick_[in(i) % CAP]; }
   const Snap &head(long i) const { return *(const Snap *)&ring[tick_[in(i) % CAP].head]; }  // the player only: everything before npc[]

@@ -16,7 +16,7 @@ struct Finder {
       Writer w;
       w.put(0, 8);
       w.put(NET_MAGIC, 4);
-      w.b.resize(64);
+      w.b.resize(ASK_SIZE);
       udp.send(Addr(INADDR_BROADCAST, port), w.b);
       udp.send(Addr(INADDR_LOOPBACK, port), w.b);
     }
@@ -52,6 +52,9 @@ struct Guest {
   int seat = 1, wrongCity = -1;
   uint32_t seq = 0;
   double since = 0, heard = 0, sentAt = -9;
+  std::string land;      // the file of a map, as far as it has come
+  int landPart = 0;
+  bool newMap = false;   // it is all here, and he has another one: the program starts again with it
   std::string why;  // it is over, or did not begin, because of this
   WelcomeS welcome;
   Listener ear;
@@ -89,6 +92,7 @@ struct Guest {
     state = OVER;
     why = "This " HERE " could not reach the network.";
     wrongCity = -1;
+    newMap = false, land.clear(), landPart = 0;
     line.shut();
     line.in.clear();
     line.out.clear();
@@ -103,6 +107,10 @@ struct Guest {
     return true;
   }
   void introduce(const std::string &name, const SaveData &d) {
+    HelloS h = about(name, d);
+    line.say(MSG_HELLO, packed(h));
+  }
+  static HelloS about(const std::string &name, const SaveData &d) {
     HelloS h;
     h.version = NET_VERSION;
     h.city = (int)gCity;
@@ -118,7 +126,8 @@ struct Guest {
     h.tapes = (uint64_t)d.tapes;
     h.jumps = (uint64_t)d.jumps;
     h.beaten = (uint32_t)d.spots;
-    line.say(MSG_HELLO, packed(h));
+    if (gCity == OWN_MAP) h.map = cellMap().id;
+    return h;
   }
   void end(const std::string &because) {
     if (state == OVER) return;
@@ -151,11 +160,16 @@ struct Guest {
     fx.live = -1;
     beacons.list.clear();
     places.coins.clear();
+    for (Pick &q : finds.pick) q.back = 0;  // the host tells what is gone
     label.assign(1, "");
     gSeat->dash.blips.clear();
     gSeat->dash.clearJob();
     gSeat->player->look = playerLook(seat);
     gMen.me = seat;
+    mapRoom.laid = [this] {  // whoever is far away was on a walk that has another number now, and nobody is known to have parked
+      for (auto &q : far) q = Hist<FarS>();
+      for (auto &k : traffic.spot) k.gone = -Traffic::INF, k.car = -1;
+    };
     Hero h = gSeat->hero;
     h.p = welcome.p;
     h.v = {0, 0, 0};
@@ -165,8 +179,29 @@ struct Guest {
     state = IN;
   }
 
+  // The host's city has a level. He has it too from now on, and plays with what he has in his own saved game of it.
+  void level() {
+    if (!welcome.level) return;
+    gLevel = Level();
+    gLevel.on = true, gLevel.id = welcome.level, gLevel.city = (int)gCity;
+    if (gCity == OWN_MAP) gLevel.map = cellMap().id;
+    gLevel.name = Level::plain(welcome.name);
+    if (gLevel.name.empty()) gLevel.name = "LEVEL";
+    building = Building();
+    if (!saves.off) saves.open(saves.dir);
+  }
+  void bring() {
+    if (!gLevel.on) return;
+    const SaveData &d = saves.held;
+    MineS m;
+    m.had = about("", d);
+    for (int i : d.own) m.own.push_back({i, true});
+    for (int i : d.leaps) m.own.push_back({i, true});
+    line.say(MSG_MINE, packed(m));
+  }
+
   // ---- what he does ----
-  void press(const Input &in, bool playing_, vec3 eye, vec3 look) {
+  void press(const Input &in, bool playing_, vec3 eye, vec3 look, bool builds = false) {
     static const uint8_t mine[] = {K_REPLAY, K_CAM, K_MUSIC, K_PAUSE, K_FULL, K_HELP};
     for (int i = 0; i < K_COUNT; i++) {
       const bool own = std::find(mine, mine + sizeof mine, i) != mine + sizeof mine;
@@ -175,6 +210,7 @@ struct Guest {
     }
     keys.mouse = playing_ && (in.mx != 0 || in.my != 0);
     keys.eye = eye;
+    keys.builds = builds;
     keys.look = look;
   }
   void say(const std::string &text) {
@@ -182,6 +218,11 @@ struct Guest {
     if (state == IN) line.say(MSG_SAY, packed(q));
   }
   void send(double now) {
+    if (state == IN && !building.out.empty()) {
+      for (AskS &q : building.out) line.say(MSG_EDIT, packed(q));
+      building.out.clear();
+      line.flush();
+    }
     if (state != IN || now - sentAt < 1 / 130.) return;
     sentAt = now;
     Writer w;
@@ -207,11 +248,17 @@ struct Guest {
       heard = now;
       Reader r(b.data(), b.size());
       if (state == CALLING) {
+        if (type == MSG_MAP) {
+          newMap = part(r);
+          continue;
+        }
         if (type == MSG_SORRY) {
           SorryS s;
           pass(r, s);
+          newMap &= s.why == SORRY_MAP;
           if (s.why == SORRY_CITY) wrongCity = s.city;
           end(s.why == SORRY_CITY   ? "They are in the other city."
+              : s.why == SORRY_MAP  ? newMap ? "They are on another map." : "Their map did not arrive in one piece."
               : s.why == SORRY_FULL ? "All eight places are taken."
               : s.why == SORRY_BUSY ? "The host has not started playing yet."
                                     : "The two games are different versions.");
@@ -220,8 +267,10 @@ struct Guest {
         if (type != MSG_WELCOME) continue;
         pass(r, welcome);
         if (r.bad || !fineP(welcome.p)) return end("The host said something that makes no sense.");
+        level();
         welcomed();
         enter();
+        bring();
         continue;
       }
       message(type, r);
@@ -245,6 +294,26 @@ struct Guest {
     else if (now - heard > (state == CALLING ? 6 : gWeather.patience))
       end(state == CALLING ? "Nobody answers there." : "The connection to the host was lost.");
   }
+  // One more part of the file of a map. True when that was the last one.
+  bool part(Reader &r) {
+    MapPartS q;
+    pass(r, q);
+    if (q.part == 0) land.clear(), landPart = 0;
+    if (r.bad || q.part != landPart || q.part >= q.parts || land.size() + q.bytes.size() > (size_t)MapFile::SIZE) return land.clear(), landPart = 0, false;
+    land += q.bytes;
+    if (++landPart < q.parts) return false;
+    landPart = 0;
+    return true;
+  }
+  // The land here is not that of the host.
+  void other(const char *what) {
+    printf("map: %s, asking for all of it\n", what);
+    AskS q;
+    q.what = WANT_LAND;
+    building.ask(q);
+    strays++;
+  }
+  int strays = 0;
   static bool fineP(vec3 p) { return fabsf(p.x) + fabsf(p.y) + fabsf(p.z) < 2e4f; }
   template <class T, class F>
   void hold(Hist<T> &h, float t, const uint8_t *p, size_t size, F &&right) {
@@ -272,7 +341,12 @@ struct Guest {
       case ST_VEH: return hold(veh[i], t, p, n, any);
       case ST_DEB: return hold(deb[i], t, p, n, any);
       case ST_RAG: return hold(rag[i], t, p, n, any);
-      case ST_FAR: return hold(far[i], t, p, n, [](FarS &q) { return q.link < (int)life.net.link.size(); });
+      case ST_FAR:
+        return hold(far[i], t, p, n, [](FarS &q) {
+          const bool there = q.link < (int)life.net.link.size();
+          if (!there && MapRoom::can()) q = FarS();  // the host has other walks already, and the step that lays them out here is still to come
+          return there || MapRoom::can();
+        });
       case ST_LAW: return hold(law, t, p, n, any);
       case ST_TRAM: return hold(tram[i], t, p, n, any);
       case ST_ROAD: return hold(road[i], t, p, n, [](RoadS &q) { return q.on = true; });
@@ -292,6 +366,36 @@ struct Guest {
   void message(int type, Reader &r) {
     Dash &d = gSeat->dash;
     switch (type) {
+      case MSG_MAP: {
+        if (!part(r)) break;
+        auto m = std::make_shared<CellMap>();
+        std::string no;
+        const bool ok = MapFile::read(land, *m, no);
+        land.clear();
+        if (!ok) return end("The map of the host is damaged (" + no + ").");
+        mapRoom.after([this, m] {
+          if (!mapRoom.replace(std::move(*m))) end("The host has changed to another map.");
+        });
+        break;
+      }
+      case MSG_STEP: {
+        StepS q;
+        pass(r, q);
+        if (r.bad || !MapRoom::can()) break;
+        mapRoom.ask(q.seat, q.step, [this](bool ok, const std::string &) {
+          if (!ok) other("a step did not work here");
+        });
+        break;
+      }
+      case MSG_LAND: {
+        LandS q;
+        pass(r, q);
+        if (r.bad || !MapRoom::can()) break;
+        mapRoom.after([this, sum = q.sum] {
+          if (MapRoom::sum() != sum) other("it is not the same as that of the host");
+        });
+        break;
+      }
       case MSG_NAMES: {
         NamesS n;
         pass(r, n);
@@ -345,6 +449,38 @@ struct Guest {
         for (auto &q : many<SpotS>(r))
           if (q.i >= 0 && q.i < (int)traffic.spot.size()) traffic.spot[q.i].gone = q.t;
         break;
+      case MSG_TAKEN:
+        for (auto &q : many<TakenS>(r))
+          if (Pick *k = finds.pickOf(q.id)) k->back = q.there ? 0 : 1;  // nothing counts down here
+        break;
+      case MSG_FOUND:
+        for (auto &q : many<TakenS>(r))
+          if (q.id >= Level::OWN && places.my().tape.id.size() < 1000) places.my().found(q.id);
+        break;
+      case MSG_ANSWER: {
+        AnswerS q;
+        pass(r, q);
+        if (!r.bad) building.answered(q);
+        break;
+      }
+      case MSG_EDITED: {
+        EditedS q;
+        pass(r, q);
+        if (r.bad) break;
+        if (!gLevel.on || !building.heard(q)) r.bad = true;
+        finds.follow();
+        missions.follow();
+        break;
+      }
+      case MSG_SHARED: {
+        SharedS q;
+        pass(r, q);
+        if (r.bad) break;
+        building.may = q.may;
+        std::copy(q.held, q.held + SEATS, building.held);
+        if (const std::string n = Level::plain(q.name); gLevel.on && !n.empty()) gLevel.name = n;
+        break;
+      }
       case MSG_BUBBLE: {
         BubbleS q;
         pass(r, q);
@@ -430,7 +566,7 @@ struct Guest {
     s.t = t;
     gEnv.hour = s.hour;
     me.give();
-    const vec3 eye = me.him.p;
+    const vec3 eye = keys.builds ? keys.eye : me.him.p;
     auto see = [&](int kind, int i, auto &h, auto &o, auto &&where) {
       float &l = lag[slotId(kind, i)];
       const float p = h.n ? Teller::pace(kind, len(flat(where(h.v[h.n - 1]) - eye))) : 0, to = std::max(0.f, (p < 0 ? .09f : p) - .02f);
@@ -443,7 +579,10 @@ struct Guest {
     for (int i = 0; i < VEH_MAX; i++) see(ST_VEH, i, veh[i], s.veh_[i], [](const VehS &q) { return q.p; });
     for (int i = 0; i < DEB_N; i++) see(ST_DEB, i, deb[i], s.deb[i], [](const DebS &q) { return q.p; });
     for (int i = 0; i < RAG_ALL; i++) see(ST_RAG, i, rag[i], s.rag[i], [](const RagS &q) { return q.k.j[0]; });
-    for (int i = 0; i < FAR_N; i++) see(ST_FAR, i, far[i], s.far[i], [&](const FarS &) { return eye; });
+    for (int i = 0; i < FAR_N; i++) {
+      see(ST_FAR, i, far[i], s.far[i], [&](const FarS &) { return eye; });
+      if (s.far[i].link >= (int)life.net.link.size()) s.far[i] = FarS();  // of a map that has changed since
+    }
     see(ST_LAW, 0, law, s.law, [&](const LawS &) { return eye; });
     for (int i = 0; i < TRAM_N; i++) see(ST_TRAM, i, tram[i], s.tram[i], [](const TramS &q) { return q.p; });
     auto &rec = traffic.rec[0];
@@ -516,6 +655,7 @@ struct Guest {
     for (auto &p : gSeat->sk8->pops) p.t += dt;
     auto &pops = gSeat->sk8->pops;
     pops.erase(std::remove_if(pops.begin(), pops.end(), [](const Popup &p) { return p.t > p.life; }), pops.end());
+    if (gLevel.on) traffic.placed();
     traffic.nearby();
   }
   // What was to be heard and seen at a moment that has now come.

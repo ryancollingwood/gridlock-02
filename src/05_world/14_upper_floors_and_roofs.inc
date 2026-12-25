@@ -292,7 +292,7 @@
       roof(l, t, ti + 1 == l.tier.size());
       if (bay >= 0)
         carveBay(t.p, bay, ba, bb, CURB + t.y1);
-      else if (!farView && melbourne()) {
+      else if (!farView && cellLand()) {
         const Poly o = bare(t.p);
         const size_t half = o.size() > 6 ? o.size() / 2 : o.size() - 1;
         solidPoly(Poly(o.begin(), o.begin() + half + 1), by - (ground0 ? CURB : 0), CURB + t.y1, SF_BRICK);

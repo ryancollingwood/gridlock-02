@@ -25,7 +25,10 @@ struct Grid {
   float yaw = 0;
   const char *task = "";
 };
-const char *Missions::nameOf(int m) const { return m >= RACE_M ? raceDef(m).name : melbourne() ? QUESTS[m].name : DEF[m].name; }
+const char *Missions::nameOf(int m) const {
+  if (isMade(m)) return madeJob(m) ? madeJob(m)->name : "";
+  return m >= RACE_M ? raceDef(m).name : melbourne() ? QUESTS[m].name : DEF[m].name;
+}
 Grid Missions::gridFor(int m) const {
   Grid g;
   auto rows = [&](vec3 at_, float yaw, float back, float a, float b) {  // two and two
@@ -59,7 +62,7 @@ Grid Missions::gridFor(int m) const {
     g.yaw = atan2f(f.z, f.x);
   } else {
     const bool bikes = m == 4;
-    g.gate = bikes ? RUN_BIKES : RUN_CARS;
+    g.gate = jobWay(bikes ? JP_BIKES : JP_CARS);
     g.kind = bikes ? VK_SPORTBIKE : VK_SPORT;
     g.top = bikes ? 24 : 22;
     g.purse = DEF[m].pay;
@@ -76,7 +79,7 @@ Grid Missions::gridFor(int m) const {
 vec3 Missions::raceAt(int m) const { return gridFor(m).p[0]; }
 // Street races, for whoever comes to where they start. A car is waiting for each racer, so nobody has to bring one.
 void Missions::raceOffers() {
-  if (melbourne()) return;
+  if (!cityDef().jobs) return;
   for (int m = racesOpen() ? (int)RACE_M : PIT; m <= PIT; m++) {
     if (running(m)) continue;
     const vec3 p = raceDef(m).gate[0];

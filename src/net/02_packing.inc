@@ -174,7 +174,7 @@ static void pass(IO &io, Hero &h) {
 // ---- slots: a number for everything that is sent as a picture of itself ----
 enum SlotKind { ST_SELF, ST_MAN, ST_NPC, ST_BIRD, ST_VEH, ST_DEB, ST_RAG, ST_FAR, ST_LAW, ST_TRAM, ST_ROAD, ST_CAST, ST_COIN, ST_KINDS };
 // ROAD: traffic far away, CAST: people of the story, COIN: money on the ground
-static const int CAST_N = SEATS * 8 + 12;  // eight in each job that can be running, and twelve who have work to give
+static const int CAST_N = SEATS * 8 + 12 + 32;  // eight in each job that can be running, twelve who have work to give, and those of a level
 static const int SLOT_N[ST_KINDS] = {1, SEATS, NPC_ALL, BIRD_N, VEH_MAX, DEB_N, RAG_ALL, FAR_N, 1, TRAM_N, 1000, CAST_N, 60};
 struct SlotMap {
   int from[ST_KINDS + 1] = {};

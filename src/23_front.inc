@@ -57,7 +57,7 @@ struct Tally {  // since the game was started
 };
 
 struct Front {
-  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, NET } page = HOME;
+  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, NET, LEVELS } page = HOME;
   int sel = 0, opt = 0, tab = GU_FOOT;
   float t = 0, pageT = 0;
   bool travel = false;  // to the other city: the program starts again there
@@ -66,12 +66,26 @@ struct Front {
   Addr dest;                                     // whom to call when steer() says JOIN
   int toCity = -1;                               // where to start again: -1 for the other city, which is then remembered
   std::string toHost, toNote;                    // and there: call this address, say this
+  std::string toMap;                             // the file of the map that the host is on
   bool sent = false, netRead = false;            // sent: this program was started to join somebody, and is not sent on once more
   void again(int city, const std::string &host_, const std::string &say) {
     toCity = city;
     toHost = host_;
     toNote = say;
     quit = travel = true;
+  }
+  // The city of the program that he is in. A map that somebody has made leads back to the one that he came from.
+  static City here() { return gCity == OWN_MAP ? Saves::base : gCity; }
+  // ---- levels ----
+  std::string toLevel;                         // start again with this one
+  bool toEdit = false;                         // and build there
+  std::string fresh = "NEW LEVEL";             // the name of the next new one
+  std::vector<LevelFiles::Entry> levels;       // as they were when the page was opened
+  std::vector<MapFiles::Entry> maps;
+  void open(const std::string &path, bool edit) {  // the level says where it lies
+    toLevel = path;
+    toEdit = edit;
+    again(here(), "", "");
   }
   bool quit = false, title = true, direct = false, asked = false;
   Tally tally;  // asked: QUIT in the middle of a game wants a second press. direct: the map was opened from the game and closes back into it
@@ -95,40 +109,22 @@ struct Front {
   }  // x and y as shares of the picture
 
   // ---- a flight over the city ----
-  struct Leg {
-    vec3 e0, e1, a0, a1;
-    float fov, hour, len;
-  };
   int leg = -1;
   float legT = 0;
   vec3 focus = homePoint();
-  static const std::vector<Leg> &legs() {
-    static const std::vector<Leg> L = {
-        {{-812, 21, 420}, {-742, 33, -150}, {-330, 74, 90}, {-140, 92, -420}, .92f, 18.75f, 13},  // up the Hudson, past the ship and the piers
-        {{bwayX(330) + 6, 9, 372}, {bwayX(60), 26, 96}, {bwayX(60) - 2, 32, 60}, {bwayX(-160) - 8, 34, -170}, 1.05f, 21.3f, 12},  // Times Square after dark
-        {{-452, 60, -694}, {-905, 80, -728}, {-900, 58, -775}, {-1500, 72, -772}, .95f, 18.95f, 13},                              // the bridge, into the sunset
-        {{505, 74, -1290}, {600, 112, -960}, {620, 66, -700}, {700, 84, 100}, .90f, 18.4f, 12},  // the park and the wall of towers behind it
-        {{1120, 34, 384}, {700, 11, 381}, {500, 26, 380}, {-300, 34, 376}, .82f, 18.9f, 12}};    // 42nd Street, straight into the sun
-    static const std::vector<Leg> M = {
-        {{-420, 16, 392}, {-140, 24, 424}, {-120, 12, 414}, {40, 9, 440}, .92f, 18.6f, 13},     // up the Yarra to Princes Bridge
-        {{3, 21, -440}, {3, 26, -170}, {0, 16, -200}, {0, 13, 60}, 1.0f, 21.3f, 12},            // Swanston Street after dark
-        {{150, 52, 480}, {60, 40, 440}, {10, 14, 290}, {-20, 14, 250}, .95f, 17.6f, 13},        // the square and the station
-        {{-330, 74, 720}, {-60, 96, 620}, {-60, 14, 440}, {10, 20, 120}, .90f, 18.9f, 13}};     // over Southbank to the city
-    return melbourne() ? M : L;
-  }
   // Called once per frame on the title. Cuts happen in the dark, where a moment's wait for the new surroundings does not show.
   View fly(float dt) {
-    const auto &L = legs();
+    const auto &L = cityDef().flight;
     legT += dt;
     if (leg < 0 || legT >= L[leg].len) {
-      leg = (leg + 1) % (int)L.size();
+      leg = (leg + 1) % L.n();
       legT = 0;
-      const Leg &l = L[leg];
+      const Flight &l = L[leg];
       focus = {(l.e0.x + l.a0.x) * .5f, 0, (l.e0.z + l.a0.z) * .5f};
       gEnv.hour = l.hour;
       W.stream(focus, {0, 0, 0}, true);
     }
-    const Leg &l = L[leg];
+    const Flight &l = L[leg];
     float u = legT / l.len, w = u + .06f * sinf(u * TAU);
     View v;
     v.eye = lerp(l.e0, l.e1, w);
@@ -204,7 +200,7 @@ struct Front {
   }
 
   // ---- handling. Returns what the game should do ----
-  enum Act { NOTHING, RESUME, JOIN };
+  enum Act { NOTHING, RESUME, JOIN, BUILD };
   struct Spot {
     float x, y, w, h;
     int id;
@@ -212,16 +208,15 @@ struct Front {
   std::vector<Spot> spots;  // spots: what the mouse can hit, as drawn last
   std::vector<std::pair<const char *, int>> items() const {
     auto o = everyItem();
-#ifdef __ANDROID__  // not for playing with others, in neither city: the app does not ask for the network either
-    for (size_t i = 0; i < o.size(); i++)
-      if (o[i].second == 9) o.erase(o.begin() + (long)i);
+#ifdef __ANDROID__  // not for playing with others: the app does not ask for the network. Nor for levels: the editor has no keys for fingers
+    o.erase(std::remove_if(o.begin(), o.end(), [](const auto &q) { return q.second == 9 || q.second == 11; }), o.end());
 #endif
     return o;
   }
   std::vector<std::pair<const char *, int>> everyItem() const {
-    const char *const TO = melbourne() ? "FLY TO NEW YORK" : "FLY TO MELBOURNE";
+    const char *const TO = here() == NEW_YORK ? "FLY TO MELBOURNE" : "FLY TO NEW YORK";
     if (!title)
-      return {{"RESUME", 0},   {"MAP", 1},   {"MULTIPLAYER", 9},
+      return {{"RESUME", 0},   {"MAP", 1},   {"MULTIPLAYER", 9}, {"LEVELS", 11},
               {"CONTROLS", 2}, {"STATS", 3}, {"OPTIONS", 4},
               {gGuest       ? asked ? "SAVE AND LEAVE?" : "LEAVE"
                : !asked     ? "QUIT"
@@ -229,8 +224,8 @@ struct Front {
                             : "SAVE AND QUIT?",
                gGuest ? 10 : 5}};
     if (saves.held.begun())
-      return {{"CONTINUE", 6}, {asked ? "START OVER?" : "NEW GAME", 7}, {"MULTIPLAYER", 9}, {"CONTROLS", 2}, {"OPTIONS", 4}, {TO, 8}, {"QUIT", 5}};
-    return {{"PLAY", 0}, {"MULTIPLAYER", 9}, {"CONTROLS", 2}, {"OPTIONS", 4}, {TO, 8}, {"QUIT", 5}};
+      return {{"CONTINUE", 6}, {asked ? "START OVER?" : "NEW GAME", 7}, {"MULTIPLAYER", 9}, {"LEVELS", 11}, {"CONTROLS", 2}, {"OPTIONS", 4}, {TO, 8}, {"QUIT", 5}};
+    return {{"PLAY", 0}, {"MULTIPLAYER", 9}, {"LEVELS", 11}, {"CONTROLS", 2}, {"OPTIONS", 4}, {TO, 8}, {"QUIT", 5}};
   }
   // The small print under an entry of the column.
   std::string note(int id) const {
@@ -241,43 +236,194 @@ struct Front {
     if (id == 10) return "What you have earned here is yours to keep.";
     if (id == 5 && !title)
       return host.on && playing() > 1 ? "The others have to go home when you quit."
+             : built()          ? "What you did while building is not kept. The level is."
              : saves.lost          ? "The save file cannot be written on this " HERE "."
              : missions.jobOf(*gSeat) ? "The job you are on starts over next time."
                                  : "Next time you start at home, with all you have.";
     return "";
   }
   // ---- the page for playing with others ----
-  enum { R_NAME, R_OPEN, R_SHUT, R_GAME, R_ADDR };
+  enum { R_NAME, R_OPEN, R_SHUT, R_GAME, R_ADDR, R_MAY, R_KEEP };
   struct Row_ {
     int kind, i;
     std::string label, value;
   };
   std::vector<Row_> rows() const {
-    if (gGuest) return {};
-    if (host.on) return {{R_SHUT, 0, "Close this city to others", "CLOSE"}};
-    std::vector<Row_> r = {{R_NAME, 0, "Your name", name}, {R_OPEN, 0, melbourne() ? "Open your Melbourne to others" : "Open your New York to others", "HOST"}};
+    static const char *const MAY[MAY_N] = {"ONLY PLAY", "BUILD TOO", "BUILD, KEEP A COPY"};
+    if (gGuest) {
+      if (gLevel.on && building.may == MAY_KEEP) return {{R_KEEP, 0, "Keep a copy of this level", "KEEP"}};
+      return {};
+    }
+    if (host.on) {
+      std::vector<Row_> r = {{R_SHUT, 0, "Close this city to others", "CLOSE"}};
+      if (gLevel.on) r.push_back({R_MAY, 0, "In this level the others may", MAY[building.may]});
+      return r;
+    }
+    std::vector<Row_> r = {{R_NAME, 0, "Your name", name}, {R_OPEN, 0, fmt("Open your %s to others", cityDef().name), "HOST"}};
     if (!title) return r;
     for (int i = 0; i < (int)finder.found.size(); i++) {
       const FoundS &f = finder.found[(size_t)i].f;
       const bool full = f.players >= f.most, old = f.version != NET_VERSION;
-      const char *const city = f.city == (int)MELBOURNE ? "Melbourne" : "New York";
-      r.push_back({R_GAME, i, f.name + fmt("'s %s,  %d of %d players", city, f.players, f.most), old ? "OTHER VERSION" : full ? "FULL" : "JOIN"});
+      const char *const city = cityName(f.city);
+      r.push_back({R_GAME, i, f.name + fmt("'s %s,  %d of %d players", f.level.empty() ? city : f.level.c_str(), f.players, f.most), old ? "OTHER VERSION" : full ? "FULL" : "JOIN"});
     }
     r.push_back({R_ADDR, 0, "Or join by address", address});
     return r;
   }
   bool typing() const {  // letters are letters now, and steer nothing
+    if (page == LEVELS) {
+      const auto r = levelRows();
+      return opt < (int)r.size() && r[(size_t)opt].kind <= L_FRESH;
+    }
     if (page != NET || gOnline || guest.state == Guest::CALLING) return false;
     const auto r = rows();
     return opt < (int)r.size() && (r[(size_t)opt].kind == R_NAME || r[(size_t)opt].kind == R_ADDR);
   }
   void type(const std::string &s, bool erase) {
     if (!typing()) return;
+    if (page == LEVELS) {
+      std::string &to = levelRows()[(size_t)opt].kind == L_NAME ? gLevel.name : fresh;
+      const std::string was = to;
+      if (erase && !to.empty()) to.pop_back();
+      for (char c : s)
+        if (to.size() < 32 && (isalnum((unsigned char)c) || (c && strchr(" '-.,!&", c)))) to += (char)toupper((unsigned char)c);
+      if (&to == &gLevel.name && to != was) workshop.dirty = true;
+      return;
+    }
     const bool who = rows()[(size_t)opt].kind == R_NAME;
     std::string &to = who ? name : address;
     if (erase && !to.empty()) to.pop_back();
     for (char c : s)
       if (who ? c >= 32 && c < 127 && to.size() < 14 : ((c >= '0' && c <= '9') || c == '.' || c == ':') && to.size() < 21) to += c;
+  }
+  // ---- the page for levels ----
+  enum { L_NAME, L_FRESH, L_NEW, L_NEWMAP, L_COPY, L_MAP, L_BUILD, L_LEAVE, L_FILE };
+  static bool built() { return gLevel.on && saves.off; }  // he has built here, so nothing is kept until the game starts again
+  std::vector<Row_> levelRows() const {
+    if (gOnline) return {};
+    std::vector<Row_> r;
+    if (gLevel.on) r = {{L_NAME, 0, "The name of this level", gLevel.name}, {L_BUILD, 0, "Build here (Y or 0 in the street)", "BUILD"}, {L_LEAVE, 0, "Back to the city as it was", "LEAVE"}};
+    r.push_back({L_FRESH, 0, "The name of a new one", fresh});
+    r.push_back({L_NEW, 0, fmt("Begin it in %s", CITIES[here()].name), "BEGIN"});
+    r.push_back({L_NEWMAP, 0, "Begin it on a new, empty map", "NEW MAP"});
+    r.push_back({L_COPY, MELBOURNE, "Begin it on a copy of Melbourne", "COPY"});
+    if (gCity == OWN_MAP) r.push_back({L_COPY, OWN_MAP, fmt("Begin it on a copy of %s", cityDef().name), "COPY"});
+    for (int i = 0; i < (int)maps.size(); i++) r.push_back({L_MAP, i, "Begin it on " + maps[(size_t)i].name, "BEGIN"});
+    for (int i = 0; i < (int)levels.size(); i++) {
+      const LevelFiles::Entry &e = levels[(size_t)i];
+      const bool here = gLevel.on && e.path == levelFiles.path;
+      r.push_back({L_FILE, i, e.name + (e.why.empty() ? fmt(",  %s,  %d things", e.where.c_str(), e.size) : ""),
+                   !e.why.empty() ? "DAMAGED" : here && !built() ? "YOU ARE HERE" : "PLAY"});
+    }
+    return r;
+  }
+  void levelName() {  // when he has finished typing
+    gLevel.name = Level::plain(gLevel.name);
+    if (gLevel.name.empty()) gLevel.name = "NEW LEVEL";
+    if (gLevel.on && workshop.dirty && !levelFiles.save()) notice = "The level cannot be written to the disk.";
+  }
+  // An empty level on the map with that id, or in a city if there is none. fresh_: the map was made for it, and goes if the level cannot be written.
+  void begin(City city, uint64_t map, bool fresh_ = false) {
+    const std::string f = LevelFiles::create(fresh, city, map);
+    if (!f.empty()) {
+      if (gLevel.on) levelName();
+      return open(f, true);
+    }
+    notice = "The level cannot be written to the disk.";
+    if (fresh_) disk::drop(MapFiles::folder() + "/" + MapFiles::name(map));
+  }
+  Act levelSteer(int dy, bool ok, bool esc, bool mv, bool ck, int at) {
+    const auto r = levelRows();
+    const int n = (int)r.size();
+    if (esc || (ck && at == 99)) {
+      if (gLevel.on) levelName();
+      go(HOME);
+      tick_(1.3f);
+      return NOTHING;
+    }
+    if (!n) return NOTHING;
+    opt = std::min(opt, n - 1);
+    if (dy) {
+      opt = (opt + dy + n) % n;
+      tick_();
+    }
+    if (at >= 300 && at < 300 + n && (mv || ck)) opt = at - 300;
+    if (ck) ok = at >= 300 && at < 300 + n && r[(size_t)opt].kind > L_FRESH;  // a click into a field is for typing
+    if (!ok) return NOTHING;
+    snd.play(SX_TAPE, .35f, 0, 1.5f);
+    notice.clear();
+    const Row_ &q = r[(size_t)opt];
+    switch (q.kind) {
+      case L_NAME:
+        levelName();
+        break;
+      case L_FRESH:
+        opt++;
+        break;
+      case L_NEW:
+        begin(here(), 0);
+        break;
+      case L_NEWMAP:
+        if (const uint64_t id = MapFiles::create(fresh))
+          begin(OWN_MAP, id, true);
+        else
+          notice = "The map cannot be written to the disk.";
+        break;
+      case L_COPY: {
+        std::string why;
+        if (const uint64_t id = MapFiles::copy(q.i, cellMap().id, fresh, why))
+          begin(OWN_MAP, id, true);
+        else
+          notice = "There is no copy: " + why + ".";
+      } break;
+      case L_MAP:
+        begin(OWN_MAP, maps[(size_t)q.i].id);
+        break;
+      case L_BUILD:
+        levelName();
+        if (title) {
+          open(levelFiles.path, true);
+          break;
+        }
+        return BUILD;
+      case L_LEAVE:
+        levelName();
+        again(here(), "", "");
+        break;
+      case L_FILE: {
+        const LevelFiles::Entry &e = levels[(size_t)q.i];
+        if (!e.why.empty())
+          notice = "It cannot be opened: " + e.why + ".";
+        else if (!gLevel.on || e.path != levelFiles.path || built()) {
+          if (gLevel.on) levelName();
+          open(e.path, false);
+        }
+      }
+    }
+    return NOTHING;
+  }
+  int levelsShown() const { return title ? 6 : 8; }  // so many rows fit; the others come when he goes there
+  void levelPage(float x, float y, float w) {
+    const auto r = levelRows();
+    ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "CITIES OF YOUR OWN");
+    ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
+    const float vw = 260, vx = x + w - vw - 30;
+    const int n = (int)r.size(), shown = levelsShown(), first = std::max(0, std::min(opt - shown / 2, n - shown));
+    if (n > shown) ink.text(FN_CAPS, 15, x + 44 + ink.width(FN_STEN, 25, "CITIES OF YOUR OWN"), y + 33, C(Ink::PAPER, .8f), fmt("%d / %d", opt + 1, n));
+    float yy = y + 92;
+    for (int i = first; i < n && i < first + shown; i++, yy += 42) {
+      const Row_ &q = r[(size_t)i];
+      const bool on = i == opt, field = q.kind <= L_FRESH;
+      if (on) ink.box(x + 18, yy - 19, w - 36, 38, 8, C(0x34313b));
+      ink.fit(FN_BODY, 20, x + 30, yy, C(Ink::PAPER), q.label, vx - x - 44);
+      ink.box(vx, yy - 14, vw, 28, 6, C(on && !field ? Ink::CAB : field ? 0xf4efe2 : 0x24222a));
+      ink.fit(FN_CAPS, 16, vx + vw * .5f, yy + .5f, C((on || field) ? Ink::NIGHT : Ink::PAPER), q.value + (on && field && fmodf(t, 1) < .55f ? "|" : ""), vw - 16, 0);
+      spots.push_back({x + 18, yy - 21, w - 36, 42, 300 + i});
+    }
+    const std::string say = !notice.empty() ? notice
+                            : gOnline       ? "To load another level, close the city to others first."
+                                            : "Every level has a saved game of its own. The game starts again to load one.";
+    ink.fit(FN_BODY, 17, x + 30, yy + 4, C(notice.empty() ? Ink::PAPER : Ink::CAB), say, w - 60);
   }
   void netFile(bool write) {
     if (saves.dir.empty()) return;
@@ -303,6 +449,10 @@ struct Front {
     notice.clear();
     name = plainName(name);
     netFile(true);
+    if (gLevel.on) {  // he leaves the level behind: his things in the normal game are another matter
+      again(here(), a.text() + fmt(":%d", a.port()), "");
+      return NOTHING;
+    }
     return JOIN;
   }
   Act netSteer(int dy, bool ok, bool esc, bool mv, bool ck, int at) {
@@ -344,7 +494,7 @@ struct Front {
         name = plainName(name);
         netFile(true);
         if (!host.open(name)) {
-          notice = "The network cannot be used. Is another GRIDLOCK '02 open on this " HERE "?";
+          notice = Host::tooLarge() ? "This map is too large to be sent to others." : "The network cannot be used. Is another GRIDLOCK '02 open on this " HERE "?";
           break;
         }
         notice.clear();
@@ -355,13 +505,23 @@ struct Front {
       case R_SHUT:
         host.shut();
         break;
+      case R_MAY:
+        building.may = (building.may + 1) % MAY_N;
+        break;
+      case R_KEEP: {
+        Level mine = gLevel;
+        if (gCity == OWN_MAP) mine.map = MapFiles::another(cellMap());  // with the map as it is now
+        const std::string f = gCity == OWN_MAP && !mine.map ? "" : LevelFiles::fresh(mine);
+        notice = f.empty() ? "The copy cannot be written." : "You have a copy now. LEVELS in the menu shows it when you are at home.";
+        break;
+      }
       case R_GAME: {
         const Finder::Game_ g = finder.found[(size_t)r[(size_t)opt].i];
         if (g.f.version != NET_VERSION) {
           notice = "Both players need the same version of the game.";
           break;
         }
-        if (g.f.city != (int)gCity) {
+        if (g.f.city != (int)gCity && g.f.city != OWN_MAP) {  // a map comes from the host when he is called
           name = plainName(name);
           netFile(true);
           again(g.f.city, g.at.text() + fmt(":%d", g.at.port()), "");
@@ -424,6 +584,11 @@ struct Front {
       netFile(false);
       notice.clear();
     }
+    if (p == LEVELS) {
+      notice.clear();
+      levels = LevelFiles::all();
+      maps = MapFiles::all();
+    }
     page = p;
     pageT = 0;
     opt = 0;
@@ -465,6 +630,7 @@ struct Front {
       if (in.hit[K_OK] || !typing()) return netSteer(dy, ok, in.hit[K_PAUSE], mv, ck, at);
       return netSteer(dy, false, in.hit[K_PAUSE], mv, ck, at);
     }
+    if (page == LEVELS) return levelSteer(dy, in.hit[K_OK] || (!typing() && ok), in.hit[K_PAUSE] || (!typing() && esc), mv, ck, at);
     if (in.hit[K_MUSIC]) option(0, 1);
     if (page == CHART) {
       if (esc || in.hit[K_METHOD] || in.hit[K_HELP]) {
@@ -537,8 +703,12 @@ struct Front {
             go(NET);
             if (!gOnline) opt = 1;
             break;
+          case 11:
+            go(LEVELS);
+            if (gLevel.on) opt = 1;
+            break;
           case 10:
-            if (asked) again((int)gCity, "", "");
+            if (asked) again(here(), "", "");
             asked = true;
             break;
           case 8:
@@ -639,7 +809,7 @@ struct Front {
         ink.fit(FN_BODY, 17, xx, yy + 38, C(Ink::PAPER, .92f), small, ink.W - x - 20, -1, Hud::ol(2));
         yy += 26;
       }
-      yy += ink.glass ? 60 : title ? 46 : 50;
+      yy += ink.glass ? (title && it.size() > 6 ? 52 : 60) : title ? (it.size() > 6 ? 40 : 46) : 50;
     }
   }
   void header(const char *s, float x, float y) {
@@ -666,6 +836,7 @@ struct Front {
     const float bx = 392, bw = std::min(W_ - bx - 44, 900.f), by = title ? 262 : 160,
                 bh = std::min(H - by - 74, page == OPTIONS ? 98 + OPT_N * 48 - 14.f
                                            : page == STATS ? 404.f
+                                           : page == LEVELS ? 92 + std::min(levelsShown(), (int)levelRows().size()) * 42 + 30.f
                                            : page == NET ? 98 + rows().size() * 48 + 40 + (gOnline ? (playing() + 1) / 2 * 34 + (gGuest ? 34 : 0) : 0) + 4.f
                                                            : 999.f);
     if (title) {
@@ -678,12 +849,12 @@ struct Front {
           ink.text(FN_BODY, 21, 70, 152 + z * .60f + 42, C(Ink::CAB), notice, -1, Hud::ol(2));
         else
           ink.text(FN_CAPS, 19, 70, 152 + z * .60f + 42, C(Ink::PAPER, smooth(.9f, 1.3f, t)),
-                   melbourne() ? "MARVELLOUS MELBOURNE.  KEEP LEFT, MATE." : "MIDTOWN MANHATTAN.  ANY SET OF WHEELS.", -1, f);
+                   cityDef().slogan, -1, f);
       } else
         logo(66, 104, z * .72f, 9);
       column(74, page == HOME ? 336 : 300, 1);
     } else {
-      header(page == HOME ? "PAUSED" : page == KEYS ? "CONTROLS" : page == STATS ? "STATS" : page == NET ? "MULTIPLAYER" : "OPTIONS", 66, 88);
+      header(page == HOME ? "PAUSED" : page == KEYS ? "CONTROLS" : page == STATS ? "STATS" : page == NET ? "MULTIPLAYER" : page == LEVELS ? "LEVELS" : "OPTIONS", 66, 88);
       column(74, 200, 1);
     }
     if (page == HOME) {
@@ -703,13 +874,14 @@ struct Front {
     if (page == OPTIONS) options(bx, by, bw);
     if (page == STATS) stats(bx, by, bw);
     if (page == NET) net(bx, by, bw);
+    if (page == LEVELS) levelPage(bx, by, bw);
     const float ex = bx + bw - 96;
     ink.text(FN_BODY, 15, ex + 40, by + 24, C(Ink::PAPER, .8f), "Back");
     ink.key(ex, by + 24, "ESC", 11.5f);
     spots.push_back({ex - 8, by + 6, 84, 36, 99});
     if (page == KEYS)
       foot({{"A D", "Other vehicles"}, {"ESC", "Back"}});
-    else if (page == NET)
+    else if (page == NET || page == LEVELS)
       foot({{"^ v", "Choose"}, {"ENTER", "Select"}, {"ESC", "Back"}});
     else if (page == OPTIONS)
       foot({{"W S", "Choose"}, {"A D", "Change"}, {"ESC", "Back"}});
@@ -857,8 +1029,10 @@ struct Front {
     gap();
     big("STILL OUT THERE");
     auto left = [&](const char *n, int a, int b) { row(n, a >= b ? "all of them!" : fmt("%d of %d", a, b)); };
-    left("Lost tapes", places.my().tapes, TAPE_N);
-    left("Stunt jumps", places.my().jumps, JUMPS.n());
+    left("Lost tapes", places.my().tapes(), finds.tapes(false));
+    if (gLevel.on && finds.tapes(true)) left("Tapes of this level", places.my().tapes(true), finds.tapes(true));
+    left("Stunt jumps", places.my().jumps(), (int)finds.jump.size());
+    if (gLevel.on && !finds.leap.empty()) left("Jumps of this level", places.my().jumps(true), (int)finds.leap.size());
     left("Skate spots", __builtin_popcount(places.my().beaten), SPOTS.n());
     left("Street races", __builtin_popcount(missions.raced), RACE_N);
     left("Murray's Motors", missions.bought, STOCK_N);
@@ -974,7 +1148,7 @@ void Saves::options() const {
 }
 void Saves::anew() {
   if (front.startHour == held.hour) front.startHour = SaveData().hour;
-  if (melbourne()) missions.seed = 1 + arc4random_uniform(999999);  // another game, other errands
+  if (cityDef().quests) missions.seed = 1 + arc4random_uniform(999999);  // another game, other errands
   start(false);
 }
 std::array<long, 10> Saves::marks() const {
@@ -989,8 +1163,8 @@ std::array<long, 10> Saves::marks() const {
           (long)missions.raced,
           (long)(missions.best * 100),
           w,
-          places.my().tapes,
-          places.my().jumps,
+          (long)places.my().tape.id.size(),
+          (long)places.my().jump.id.size(),
           places.my().spent};
 }
 SaveData Saves::take() const {
@@ -1018,8 +1192,13 @@ SaveData Saves::take() const {
   d.races = M.raced;
   d.spots = places.my().beaten;
   d.lap = M.best;
-  d.tapes = places.my().tapeBits();
-  d.jumps = places.my().jumpBits();
+  d.tapes = places.my().tape.bits();
+  d.jumps = places.my().jump.bits();
+  for (int i : places.my().tape.id)
+    if (i >= Finds::OWN) d.own.push_back(i);
+  for (int i : places.my().jump.id)
+    if (i >= Finds::OWN) d.leaps.push_back(i);
+  d.made = M.madeList;
   d.score = gSeat->sk8->score;
   d.combo = gSeat->sk8->best;
   d.skated = gSeat->sk8->spots;
@@ -1075,6 +1254,7 @@ void Saves::apply(const SaveData &d) {
   M.done = M.told = (uint32_t)d.jobs;
   std::copy(d.quests, d.quests + QUEST_N, M.quests);
   M.seed = (uint32_t)d.seed;
+  M.madeList = M.madeTold = d.made;
   M.bought = d.bought;
   M.pitched = d.asked;
   M.raced = (uint32_t)d.races;
@@ -1092,6 +1272,8 @@ void Saves::apply(const SaveData &d) {
   {
     Visitor v;
     v.found(d.tapes, d.jumps);
+    for (int i : d.own) v.tape.add(i);
+    for (int i : d.leaps) v.jump.add(i);
     v.beaten = (uint32_t)d.spots;
     v.hues = places.my().hues;
     v.spent = places.my().spent;
@@ -1099,7 +1281,7 @@ void Saves::apply(const SaveData &d) {
     v.sprayed = places.my().sprayed;
     places.my() = v;
   }
-  for (float &b : places.back) b = 0;
+  for (Pick &q : finds.pick) q.back = 0;
   places.coins.clear();
   for (float &q : places.shut) q = 0;
   for (Visitor &v : places.visitor) v.dipT = -1, v.dipDo = nullptr;

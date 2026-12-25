@@ -3,44 +3,12 @@
   // stone: fins, coloured panels, sunshades, a frame or balconies. Both views draw it, or the skyline would change on the way there.
   enum TowerFront { TF_PLAIN, TF_FINS, TF_PANELS, TF_SHADES, TF_FRAME, TF_BALCONIES };
   static constexpr float TOWER = 42;  // metres: from here on a house is a tower
-  // The outline with its walls moved in by d, except where the same building goes on. Empty if there is no room for that.
-  static Poly melSetBack(const Poly &p, const std::vector<uint8_t> &face, float d) {
-    const size_t n = p.size();
-    Poly o;
-    for (size_t i = 0; i < n; i++) {  // the corner between the wall before and the wall after
-      const size_t j = (i + n - 1) % n;
-      const vec2 u = norm(p[i] - p[j]), v = norm(p[(i + 1) % n] - p[i]), a{u.y, -u.x}, b{v.y, -v.x};  // a, b: into the house
-      const float da = face[j] == FC_INNER ? 0 : d, db = face[i] == FC_INNER ? 0 : d, D = u.x * v.y - u.y * v.x;
-      if (fabsf(D) < .05f) {
-        if (da != db || dot(u, v) < 0) return {};
-        o.push_back(p[i] + a * da);
-        continue;
-      }
-      const vec2 A = p[i] + a * da, B = p[i] + b * db, w = B - A;
-      o.push_back(A + u * ((w.x * v.y - w.y * v.x) / D));
-    }
-    for (size_t i = 0; i < n; i++) {
-      const vec2 was = p[(i + 1) % n] - p[i], now = o[(i + 1) % n] - o[i];
-      if (dot(was, now) <= 0 || (len(was) > 4 && len(now) < 3.5f)) return {};
-    }
-    return fabsf(polyArea(o)) > fabsf(polyArea(p)) * .42f ? o : Poly();
-  }
-  // Called when the lot is planned: splits its one tier into podium and tower.
-  static void melPodium(Lot &l, const MelHouse &h) {
-    if (l.H < 48 || l.floors < 9 || fabsf(polyArea(l.p)) < 300) return;
-    Rng r(h.b * 389 + 21);
-    if (!r.chance(.75f)) return;
-    Tier &base = l.tier[0], top = base;
-    top.p = melSetBack(l.p, l.face, r.r(2.4f, 4));
-    if (top.p.empty()) top.p = melSetBack(l.p, l.face, 1.6f);
-    if (top.p.empty()) return;
-    top.y0 = base.y1 = l.G + (2 + r.i(4)) * l.F + .15f;
-    l.tier.push_back(top);
-  }
-  // Towers that touch are parts of one building in the model: they get the same number, and with it the same front. -1: not a tower.
+  static bool isTower(const Lot &l) { return l.H > TOWER && l.floors >= 6; }
+  // Towers that touch are parts of one building in the model: they get the same number, and with it the same front. -1: not a tower. As the city was
+  // made, by the number of the house in Houses::in(0).
   static const std::vector<int> &melTowers() {
     static const std::vector<int> all = [] {
-      const auto &L = melLots();
+      const auto &L = Houses::in(0);
       std::vector<int> o(L.size(), -1);
       auto touch = [&](const Lot &a, const Lot &b) {
         for (const vec2 &q : a.p)
@@ -52,10 +20,10 @@
         return false;
       };
       for (size_t i = 0; i < L.size(); i++) {
-        if (L[i].H <= TOWER || L[i].floors < 6) continue;
+        if (!isTower(L[i].lot)) continue;
         o[i] = (int)i;
         for (size_t j = 0; j < i; j++)
-          if (o[j] >= 0 && o[j] != o[i] && (touch(L[i], L[j]) || touch(L[j], L[i]))) {
+          if (o[j] >= 0 && o[j] != o[i] && (touch(L[i].lot, L[j].lot) || touch(L[j].lot, L[i].lot))) {
             const int from = o[i], to = o[j];
             for (int &q : o)
               if (q == from) q = to;
@@ -196,17 +164,18 @@
   }
   static void flatWallBack(MB &m, float x0, float x1, float y0, float y1) { m.quad({x1, y0, 0}, {x0, y0, 0}, {x0, y1, 0}, {x1, y1, 0}); }
   // What stands in front of the walls of a tower, in the frame of raise: y = 0 at CURB.
-  void melTower(const Lot &l, size_t house) {
-    const int group = melTowers()[house], kind = melTowerFront(l, group);
+  // no, salt: see melHouse. gaps: of its walls, empty if nobody has measured them.
+  void melTower(const Lot &l, int no, int salt, const std::vector<LaneWall> &gaps) {
+    if (!isTower(l)) return;
+    const int was = no < 0 ? -1 : melTowers()[(size_t)no], group = was >= 0 ? was : no >= 0 ? no : salt, kind = melTowerFront(l, group);
     if (kind == TF_PLAIN) return;
-    const auto &gaps = melLaneWalls()[house];
     const bool stepped = l.tier.size() > 1;
     const Tier &t = l.tier.back();
     for (size_t i = 0; i < t.p.size(); i++) {
       const vec2 a = t.p[i], b = t.p[(i + 1) % t.p.size()];
       const float w = len(b - a);
       if (w < 3 || t.face[i] == FC_INNER || t.face[i] == FC_PARTY) continue;
-      const float room = t.face[i] == FC_REAR ? gaps[i].gap : 99;
+      const float room = t.face[i] != FC_REAR ? 99 : i < gaps.size() ? gaps[i].gap : 0;
       if (room < 1.2f) continue;
       const vec3 u{(b.x - a.x) / w, 0, (b.y - a.y) / w};
       MB m = facade({a.x, CURB, a.y}, u, cross(u, vec3{0, 1, 0}));

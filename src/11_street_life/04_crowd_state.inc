@@ -136,6 +136,25 @@ struct Life : Circle {
       if (len(p - s.hero.p) <= R) return false;
     return true;
   }
+  // The walks are others now. Those who play a part in a job stay, and everybody does if only the ground has moved; else the streets fill anew.
+  void relay() {
+    const WalkNet was = std::move(net);
+    net = WalkNet();
+    net.build();
+    bool same = was.link.size() == net.link.size();
+    for (size_t i = 0; i < net.link.size() && same; i++) same = was.link[i].a == net.link[i].a && was.link[i].b == net.link[i].b;
+    seenVer = -1;
+    if (same) return;
+    for (int i = 0; i < NPC_N; i++) {
+      if (!npc[i].on) continue;
+      if (npc[i].mode != M_PUPPET) drop(i);
+      npc[i].link = npc[i].next = npc[i].site = -1;
+    }
+    for (Fig &f : fig) f = Fig();
+    sites.clear();
+    for (Circle &c : others) c = Circle();
+    static_cast<Circle &>(*this) = Circle();  // he has come from far away, so to speak
+  }
   void init() {
     for (int &i : ragOf) i = -1;
     net.build();

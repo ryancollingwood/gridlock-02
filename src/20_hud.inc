@@ -683,7 +683,7 @@ struct Hud {
   float distT = 9, streetT = 9, newT = 0, askT = 0, lift = 0;
   static std::string address(const char *n, vec3 p) {
     std::string s = n;
-    if (!s.empty() && isdigit((unsigned char)s[0]) && s.find("ST") != std::string::npos && !melbourne()) s = (p.x < avX(A5) ? "W " : "E ") + s;
+    if (!s.empty() && isdigit((unsigned char)s[0]) && s.find("ST") != std::string::npos && !cellLand()) s = (p.x < avX(A5) ? "W " : "E ") + s;
     return s;
   }
   void place(const Snap &s, float dt) {

@@ -51,8 +51,11 @@ struct Missions : JobTools {
   bool running(int m) const {  // or about to. Its cars and people stand in fixed places, so it cannot be done twice at a time
     if (soonBy(m)) return true;
     if (doing(m)) return true;
-    for (int n = 0; n < DEF_N && !melbourne(); n++)  // the same person stands there for both
+    for (int n = 0; n < DEF_N && cityDef().jobs; n++)  // the same person stands there for both
       if (samePlace(m, n) && (doing(n) || soonBy(n))) return true;
+    if (const MadeJob *a = isMade(m) ? madeJob(m) : nullptr)
+      for (const auto &b : mades)
+        if (b->id != m && len(a->at - b->at) < 1 && (doing(b->id) || soonBy(b->id))) return true;
     return false;
   }
   Job &vacant() {  // the next one puts its people where those of the last one were: rather one with nobody left in it, or at least nobody whom a player sees
@@ -104,7 +107,7 @@ struct Missions : JobTools {
   Grid gridFor(int m) const;
   vec3 raceAt(int m) const;  // where its cars stand
   void raceOffers();
-  vec3 whereIs(int m) const { return isRace(m) ? raceAt(m) : melbourne() ? post[m] : DEF[m].at; }
+  vec3 whereIs(int m) const { return isRace(m) ? raceAt(m) : isMade(m) ? (madeJob(m) ? madeJob(m)->at : vec3()) : melbourne() ? post[m] : DEF[m].at; }
   void propose(int m);
   void byHimself(int m);
   void beginAlone(float dt);
@@ -114,6 +117,8 @@ struct Missions : JobTools {
   void init() {
     places.init();
     if (melbourne()) questPosts();
+    made = -1;
+    follow();
   }
   void phone(int who, const char *s, float in = 0) {  // to everybody
     for (const Seat &p : seats()) worker[p.no()].call.push_back({in, who, s});
@@ -156,21 +161,68 @@ struct Missions : JobTools {
     }
     gift = Slot();
   }
+  // ---- what a level changes ----
+  int made = -1;  // the version of the level that the tables were made from
+  struct Terms {
+    bool closed = false;
+    int needs = -1;
+  } terms[DEF_N];
+  vec3 cityPost[QUEST_N];
+  float cityYaw[QUEST_N] = {};
+  std::vector<std::pair<int, vec3>> stops;  // of quests, that a level has fixed: q * JobKeys::STOPS + i
+  const vec3 *stop(int q, size_t i) const {
+    for (const auto &s : stops)
+      if (s.first == q * JobKeys::STOPS + (int)i) return &s.second;
+    return nullptr;
+  }
+  void follow();
+  // Jobs that the level has added, in the order of their numbers; who gives number i of them is host[DEF_N + i].
+  std::vector<std::shared_ptr<const MadeJob>> mades;
+  std::vector<int> madeList, madeTold;  // those that are done, and those that somebody has rung about: numbers, in order
+  const MadeJob *madeJob(int id) const;
+  bool madeDone(int id) const { return std::binary_search(madeList.begin(), madeList.end(), id); }
+  bool madeOpen(const MadeJob &m) const;
+  bool madeOffered(const MadeJob &m) const;
+  const MadeJob *madeRival(const MadeJob &m) const;
+  void madeOffers(float dt);
+  bool tryOut(int id, int from, int seat);
+  // Whether it can be begun at all, by any of its numbers, whether it has been done before, and where its giver looks.
+  bool onOffer(int m) const {
+    return isMade(m) ? madeJob(m) && madeOffered(*madeJob(m)) : isRace(m) && m >= RACE_M ? true : melbourne() ? questOpen(m) : offered(m);
+  }
+  bool again(int m) const { return isMade(m) ? madeDone(m) : m < DEF_N && done >> m & 1; }
+  float yawOf(int m) const { return isMade(m) ? (madeJob(m) ? madeJob(m)->yaw : 0) : melbourne() ? postYaw[m] : DEF[m].yaw; }
+  struct Trouble {
+    int job;
+    std::string why;
+  };
+  std::vector<Trouble> troubles() const;  // jobs that the level has spoilt, as far as that can be seen
+  // Whether what a level asks for instead is done. A job that is closed cannot be waited for.
+  bool met(int needs, uint32_t have) const {
+    for (int n = 0; n < DEF_N; n++)
+      if (needs >> n & 1 && !(have >> n & 1) && !terms[n].closed) return false;
+    return true;
+  }
   bool open(int m) const {
-    if (m && !(done & 1)) return false;
+    if (terms[m].closed) return false;
+    if (terms[m].needs >= 0) return met(terms[m].needs, done);
+    if (m && !(done & 1) && !terms[0].closed) return false;
     for (int n : DEF[m].need)
-      if (n >= 0 && !(done >> n & 1)) return false;
+      if (n >= 0 && !(done >> n & 1) && !terms[n].closed) return false;
     return true;
   }
   // ---- what is on offer while nothing is running ----
   // Alone he does the jobs in the order of the story. Several players find nearly all of them open from the start, and those that are done as well, because one
   // job at a time is too little for them. The story does not count what is done before its turn: it comes back later, for full pay.
-  bool offered(int m) const { return several() ? m < DEF_N - 1 || open(m) : open(m) && !(done >> m & 1); }
-  bool quarter(int m) const { return !melbourne() && m < DEF_N && (!open(m) || done >> m & 1); }  // of the pay
+  bool offered(int m) const { return terms[m].closed ? false : several() ? m < DEF_N - 1 || open(m) : open(m) && !(done >> m & 1); }
+  bool quarter(int m) const {
+    if (isMade(m)) return madeJob(m) && (!madeOpen(*madeJob(m)) || madeDone(m));
+    return cityDef().jobs && m < DEF_N && (!open(m) || done >> m & 1);
+  }  // of the pay
   bool racesOpen() const { return several() || done & 2; }
   int rival(int m) const;
   int liked = -1;  // where the same person has two jobs: the one that somebody asked for with T
-  CastMember host[DEF_N];
+  CastMember host[DEF_N + JOBS_MOST];
   uint32_t told = 0;
   float callT = 0, awake = -1, bell = 0, rangT = -9;
   Slot gift;

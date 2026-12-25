@@ -132,8 +132,9 @@ static void testHost(int port, double seconds, int want) {
     }
     if (f % 120 == 60)
       for (Seat &s : seats())
-        if (!s.front() && !places.visitor[s.no()].tapes && !s.hero.dead && !s.hero.busted && s.hero.mode != PM_ENTER) {  // a tape, and some money at his feet
+        if (!s.front() && !places.visitor[s.no()].tapes() && !s.hero.dead && !s.hero.busted && s.hero.mode != PM_ENTER) {  // a tape, and some money at his feet
           const Turn turn(s);
+          finds.pickOf(2)->back = 5;  // somebody has just taken it, and soon it is there again
           places.my().beaten |= 1u << s.no() % SPOTS.n();  // and a skate spot, as if he had just cleared it
           const vec3 p = onLand(TAPES[s.no()]);
           q.move(s, [&] {
@@ -207,7 +208,7 @@ static void testGuest(int n, int port, double seconds) {
   const bool left = getenv("NET_GONE");
   Rng r(100 + (uint32_t)n);
   double in = 0;
-  int pictures = 0, coins = 0, items = 0;
+  int pictures = 0, coins = 0, items = 0, taken = 0, again = 0;
   std::unique_ptr<ChatWatch> words;
   q.run(seconds + 90, [&](int f, float dt) {
     if (!gGuest) {
@@ -228,7 +229,11 @@ static void testGuest(int n, int port, double seconds) {
     if (!words && !gMen.name[guest.seat].empty()) words.reset(new ChatWatch(gMen.name[guest.seat]));
     if (words) words->step(true, netNow());
     coins += !places.coins.empty();
-    items = std::max(items, (int)std::count(places.back, places.back + PICK_N, 0.f));
+    if (finds.pickOf(2)->back > 0)
+      taken++;
+    else
+      again += taken > 0;
+    items = std::max(items, (int)std::count_if(finds.pick.begin(), finds.pick.end(), [](const Pick &q) { return q.back <= 0; }));
     check(Game::fine(gSeat->hero.p) && Game::fine(v.eye) && Game::fine(v.at), fmt("picture %d: player and camera are somewhere", f));
     if (q.log && netNow() - in > 4 && f % 6 == 0) {
       q.one('S', guest.seat, game.shown.t, gSeat->hero);
@@ -255,7 +260,8 @@ static void testGuest(int n, int port, double seconds) {
       check(coins > 0, "he has seen money on the ground");
       check(words && words->last["HOST"] > 0 && words->others() >= 2, "he has heard the host and the other guest");
       check(words && words->said > 2 && words->heard[words->me] >= words->said - 2 && words->refused > 0, "and himself, though not as often as he wanted");
-      check(items > PICK_N / 2, fmt("he sees what lies about, %d things", items));
+      check(taken > 0 && again > 0, fmt("and that something was taken and came back: %d and %d pictures", taken, again));
+      check(items > PICKS.n() / 2, fmt("he sees what lies about, %d things", items));
     } else
       printf("he was not there for long enough to see much\n");
   }
@@ -266,6 +272,7 @@ static void testGuest(int n, int port, double seconds) {
   q.end();
 }
 // What if somebody sends rubbish? Real messages are damaged in every way and given to both sides. To be run with the address sanitizer.
+static AskS anyAsk(Rng &r);  // building_test.inc
 static void testRubbish(int seed, double seconds) {
   NetRun q;
   if (!q.begin()) return;
@@ -298,6 +305,12 @@ static void testRubbish(int seed, double seconds) {
     check(p.seat && places.visitor[p.seat].beaten == 5, "the host knows which skate spots a guest has cleared before");
     if (p.seat) standUp(gSeats[p.seat]);
   }
+  if (seed % 2) {  // the same in a level that others may change
+    gLevel.on = true, gLevel.id = 9, gLevel.name = "RUBBISH", gLevel.city = melbourne();
+    for (int i = 0; i < 50; i++) workshop.set(anyEdit(r, gSeat->hero.p, 100));
+    building.may = MAY_KEEP;
+    workshop.open = true;
+  }
   long hellos = 0, in = 0;
   for (int n = 0; n < 3000; n++) {
     Host::Peer p;
@@ -322,6 +335,21 @@ static void testRubbish(int seed, double seconds) {
     for (int k = 0; k < 20; k++) {
       SayS s{std::string((size_t)r.i(101), (char)r.i(256))};
       host.listen(p, harm(packed(s)), n + k);
+    }
+    if (gLevel.on) {
+      MineS mine;
+      mine.had = h, mine.own = {{1000, true}, {5, true}};
+      host.brings(p, harm(packed(mine)));
+      p.line.lost = false;
+      for (int k = 0; k < 5; k++) {
+        AskS ask = anyAsk(r);
+        host.wish(p, harm(packed(ask)), n + k);
+      }
+      if (n % 100 == 0) {
+        Level read;
+        std::string why;
+        check(Level::parse(gLevel.text(), read, why), "whatever is asked for, the level stays a good one: " + why);
+      }
     }
     for (auto &l : chat.line)
       check(l.seat < SEATS && !l.text.empty() && l.text.size() <= Chat::LONGEST && plainText(l.text, 100) == l.text, "what is let through can be read");
@@ -379,6 +407,7 @@ static void testRubbish(int seed, double seconds) {
   many(MSG_GONE, std::vector<GoneS>(9, {gSeat->hero.p, gTime}));
   many(MSG_SPOUT, std::vector<GoneS>(3, {gSeat->hero.p, gTime}));
   many(MSG_SPOTS, std::vector<SpotS>(9, {5, gTime}));
+  many(MSG_TAKEN, std::vector<TakenS>{{3, false}, {3, true}, {12345, false}});
   DashS dash;
   dash.task = "Do something", dash.blips.resize(5), dash.lights.resize(2);
   for (auto &b : dash.blips) b.p = gSeat->hero.p, b.name = 1;
@@ -401,6 +430,18 @@ static void testRubbish(int seed, double seconds) {
   said.push_back({MSG_SAY, packed(word)});
   Viewer::Wish wish{true, true, 1, 2};
   said.push_back({MSG_WISH, packed(wish)});
+  if (gLevel.on) {
+    std::vector<int> ids;
+    for (const Edit &e : gLevel.list)
+      if (ids.size() < 20) ids.push_back(e.id);
+    ids.push_back(Level::LAST - 5);
+    said.push_back({MSG_EDITED, packed(Building::told(ids, 1)[0])});
+    SharedS shared = building.shared();
+    said.push_back({MSG_SHARED, packed(shared)});
+    AnswerS answer{1, 1000, "It is gone."};
+    said.push_back({MSG_ANSWER, packed(answer)});
+    many(MSG_FOUND, std::vector<TakenS>{{1000, true}, {3, true}});
+  }
   host.shut();
   const Hero safe = gSeat->hero;
   guest.welcome.key = 77, guest.welcome.seat = 1, guest.welcome.t = gTime, guest.welcome.p = safe.p;

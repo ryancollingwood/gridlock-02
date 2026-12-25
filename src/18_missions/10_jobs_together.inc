@@ -13,7 +13,7 @@ void Missions::ask(int m, const char *name, int other) {
   }
   const bool alone = shared();
   std::string tip = alone ? fmt("E: do %s by yourself", name) : std::string("E: ask everybody to join ") + name;
-  if (quarter(m)) tip += done >> m & 1 ? " again, for a quarter of the pay" : " before its turn, for a quarter of the pay";
+  if (quarter(m)) tip += again(m) ? " again, for a quarter of the pay" : " before its turn, for a quarter of the pay";
   if (other >= 0 && my().failT <= 0) {  // the same person has something else, too. T may still be for the job that has failed
     tip += std::string(". T: ") + nameOf(other) + " instead";
     if (gSeat->keys.retry) liked = other;
@@ -115,12 +115,15 @@ void Job::start(int m, uint32_t who) {
   shared = who & (who - 1);
   boss = __builtin_ctz(who);
   const Turn turn(gSeats[boss]);
-  if (melbourne())
+  if (isMade(m))
+    madeBegin(m, false);
+  else if (melbourne())
     questBegin(m);
   else
     begin(m, false);
-  const float yaw = melbourne() ? missions.postYaw[m] : DEF[m].yaw;
-  const vec3 f = yawDir(yaw), p = (melbourne() ? missions.post[m] : DEF[m].at) + f * (!melbourne() && DEF[m].phone ? .9f : 2.f);
+  if (cur < 0) return;  // the level has just lost it
+  const float yaw = missions.yawOf(m);
+  const vec3 f = yawDir(yaw), p = missions.whereIs(m) + f * (!isMade(m) && !melbourne() && DEF[m].phone ? .9f : 2.f);
   if (!tileReady(p)) W.stream(p, {0, 0, 0}, true);  // it was loaded while they were asked: see Game::whereabouts
   int k = 0;
   for (Seat &s : seats()) {
@@ -140,7 +143,13 @@ void Job::start(int m, uint32_t who) {
 // Where tricks count in the jobs that are about them, for everybody in the job.
 bool Job::trickSpot(vec3 &p, float &R) const {
   if (cur == 0) {
-    p = {0, 0, 0}, R = 170;
+    p = DEF[0].at - CITY_DEF[0].at, R = 170;  // the block, or as much of the city around Mina if a level has moved her
+    return true;
+  }
+  if (cur == MADE) {
+    const MadeJob::Stage *s = st < (int)made->stage.size() ? &made->stage[(size_t)st] : nullptr;
+    if (!s || s->kind != SG_TRICKS || num[4] == 0) return false;
+    p = s->p, R = s->R;
     return true;
   }
   if (cur != QUEST || quest != Q_SKATE || st < 2) return false;
@@ -291,7 +300,7 @@ void Job::together(float dt) {
     if (cur < 0 || onSpot() || !trickSpot(p, R)) return;
     gSeat->dash.goalOn = true;
     gSeat->dash.goal = p;
-    gSeat->dash.hint(std::string("Tricks count only ") + (cur ? std::string("at ") + SPOTS[plan.pick].name : "around the block"), .2f);
+    gSeat->dash.hint(std::string("Tricks count only ") + (cur == MADE ? "where the job says" : cur ? std::string("at ") + SPOTS[plan.pick].name : "around the block"), .2f);
   });
   each([&] {
     if (cur >= 0 && police.his().cap <= 0 && gSeat->hero.heat > 0) police.clear();
@@ -330,7 +339,7 @@ void Missions::together(float dt) {
     w.failT = std::max(0.f, w.failT - dt);
     const int m = w.failed == QUEST ? w.quest : w.failed;
     if (w.failT <= 0 || m < 0 || invitation.m >= 0 || w.soon >= 0 || jobOf(s) || running(m) || s.hero.dead || s.hero.busted) continue;
-    if (melbourne() ? !questOpen(m) : !offered(m)) continue;  // it was before its turn, and the others have gone home
+    if (!onOffer(m)) continue;  // it was before its turn, and the others have gone home
     s.dash.hint(s.hero.heat > 0 ? "Lose the police to try again" : shared() ? "T: try again by yourself" : "T: ask everybody to try again", .2f);
     if (!s.keys.retry || s.hero.heat > 0) continue;
     s.keys.retry = false;

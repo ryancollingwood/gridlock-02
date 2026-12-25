@@ -1,12 +1,15 @@
+// So many jobs or quests the city itself has: those that somebody can give, by number. None on a map that somebody has made: there only a level brings some.
+static inline int cityWork() { return cityDef().quests ? (int)QUEST_N : cityDef().jobs ? DEF_N : 0; }
 // What scripts and offers are written with. All of it is about the player whose turn it is (gSeat); nothing here remembers anything about a job.
 struct JobTools {
-  enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS, QUEST };  // what can be running besides the twelve jobs
+  enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS, QUEST, MADE };  // what can be running besides the twelve jobs
   struct Slot {
     int i = -1;
     uint32_t gen = 0;
   };
   static constexpr int RACE_M = 100, PIT = RACE_M + 4, GRID = 4;  // so many can start in a race
-  static bool isRace(int m) { return m >= RACE_M || (melbourne() ? m == Q_RACE : m == 4 || m == 9); }
+  static bool isMade(int m) { return m >= Level::OWN; }  // a job that a level has added, by its number there
+  static bool isRace(int m) { return !isMade(m) && (m >= RACE_M || (melbourne() ? m == Q_RACE : cityDef().jobs && (m == 4 || m == 9))); }
   static bool several() { return playing() > 1; }
   static int placesIn(int m) { return std::min(playing(), isRace(m) ? (int)GRID : SEATS); }  // how many can join
   static inline Rng r{2002};  // one for the whole city: what each job draws depends on what the others have drawn
