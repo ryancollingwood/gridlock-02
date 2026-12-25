@@ -60,6 +60,7 @@
 #include <objidl.h>
 #include <d2d1.h>
 #include <dwrite_1.h>
+#include <shellapi.h>
 #include <algorithm>
 namespace Gdiplus {  // its headers count on two macros that nobody wants
 using std::max;
@@ -75,6 +76,7 @@ using std::min;
 #include <process.h>
 #pragma comment(lib, "opengl32")
 #pragma comment(lib, "user32")
+#pragma comment(lib, "shell32")
 #pragma comment(lib, "dwrite")
 #pragma comment(lib, "gdiplus")
 #pragma comment(lib, "SDL3")

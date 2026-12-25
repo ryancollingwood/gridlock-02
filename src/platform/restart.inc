@@ -28,6 +28,21 @@ void Desk::again(const std::vector<std::string> &args) {
   fflush(nullptr);
   ExitProcess(0);
 }
+// The words that the program was started with, as UTF-8 like every path in the game. What main is given has lost the letters that the system's own code page lacks.
+static std::vector<std::string> wordsSaid() {
+  std::vector<std::string> o;
+  int n = 0;
+  wchar_t **const w = CommandLineToArgvW(GetCommandLineW(), &n);
+  if (!w) return o;
+  for (int i = 0; i < n; i++) {
+    std::string s((size_t)WideCharToMultiByte(CP_UTF8, 0, w[i], -1, nullptr, 0, nullptr, nullptr), 0);
+    WideCharToMultiByte(CP_UTF8, 0, w[i], -1, &s[0], (int)s.size(), nullptr, nullptr);
+    s.resize(s.size() - 1);  // it counts the 0 at the end
+    o.push_back(s);
+  }
+  LocalFree(w);
+  return o;
+}
 #elif defined(__ANDROID__)
 // An app cannot start itself. It leaves a note with the arguments, and a second, tiny process ends this one and opens the game again: see AgainActivity.java.
 static std::string noteFile() { return disk::games() + "/again.txt"; }

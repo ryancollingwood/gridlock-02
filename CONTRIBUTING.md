@@ -52,6 +52,8 @@ Progress is saved in `%APPDATA%\GRIDLOCK 02`. `tests/run.sh` and `tests/net.sh` 
 
 - `long` has only 32 bits on Windows. Use `Big` for points and earnings, which a save may hold up to 1e12 of.
 - Windows takes some short words for itself, `near` and `FAR` for example. `src/net/00_winsock.inc` gives them back; add a word there if a new name does not compile.
+- The libraries of Windows that the game needs are named by `#pragma comment(lib, …)` in `gridlock.cpp` and `src/net/00_winsock.inc`, so the commands here and `tests/system.sh` do not list them.
+- Paths are UTF-8 everywhere in the game. What `main` is given is not, so it asks `wordsSaid()` in `src/platform/restart.inc` instead.
 - `src/platform/lettering_windows.inc` has the functions of Core Graphics and Core Text that the game uses, made with GDI+ and DirectWrite. A new one needs adding there. So does a new font: `WIN_FONTS` says what stands in for each font of the Mac. Some stand-ins come with Office; build with `-DGRIDLOCK_PLAIN_FONTS` to see the signs as somebody without it does.
 - An OpenGL function that the game has not used before needs an entry in `src/platform/gl_windows.inc`.
 

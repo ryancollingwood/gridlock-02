@@ -1159,6 +1159,15 @@ int main(int n, char *arg[]) {
   n = (int)with.size();
   with.push_back(nullptr);
   arg = with.data();
+#elif defined(_WIN32)
+  std::vector<std::string> said = wordsSaid();
+  std::vector<char *> with;
+  for (auto &q : said) with.push_back(&q[0]);
+  if (!with.empty()) {
+    n = (int)with.size();
+    with.push_back(nullptr);
+    arg = with.data();
+  }
 #endif
   Saves::city(n, arg);
   for (int i = 1; i + 1 < n; i++) {
