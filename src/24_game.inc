@@ -5,7 +5,9 @@
 struct Game {
   enum Mode { TITLE, PLAY, REPLAY, PAUSE, EDIT } mode = TITLE;
   Mode back = PLAY;   // where the pause menu leads back to: PLAY or EDIT
-  float kept = 0;  // seconds since the level was last written for changes of others
+  float kept = 0, calm = 0;  // seconds since level and map were last written for changes of others, and since the land has changed
+  int landWas = 0;           // MapRoom::version at that moment
+  bool unkept = false;       // he knows that they cannot be written
   bool swap = false;  // the key that changes between building and playing
   double acc = 0;
   Snap prev, cur, shown;
@@ -455,6 +457,19 @@ struct Game {
       }
     }  // Z in the air is kept until the landing
   }
+  // Others may change level and map while he does not look. The level is written after ten seconds. Packing a map as large as Melbourne stops the picture for
+  // about 0.15 s, so that waits until nobody has shaped the land for a moment, but not for more than a minute.
+  void keep(float dt) {
+    calm = landWas == mapRoom.version ? calm + dt : 0;
+    landWas = mapRoom.version;
+    if (!workshop.dirty && !mapRoom.dirty) return;
+    kept += dt;
+    if (kept < 10 || (mapRoom.dirty && kept < 60 && (calm < 4 || !mapRoom.todo.empty()))) return;
+    const bool ok = editor.save();
+    kept = ok ? 0 : -50;  // it takes as long when it fails
+    if (!ok && !unkept && mode != EDIT) gSeat->dash.say("NOT SAVED", Editor::unsaved(), 0xff5a4a, 6);
+    unkept = !ok;
+  }
   // Advances the replay or the world by dt and returns the camera for this frame. The test harness calls this too.
   View advance(float dt, bool fixed = false) {
     View v;
@@ -463,7 +478,7 @@ struct Game {
     if (mode == TITLE) knock();
     if (gGuest) return lookOn(dt);
     host.hear(mode == PLAY || mode == PAUSE || mode == EDIT);
-    if (host.on && (workshop.dirty || mapRoom.dirty) && (kept += dt) > 10) kept = 0, editor.save();  // others may change both while he does not look
+    if (host.on) keep(dt);
     if (mode == REPLAY) {
       float sdt = 0;
       if (!replay.step(dt, sdt))

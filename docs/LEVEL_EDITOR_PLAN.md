@@ -456,7 +456,7 @@ The messages, locks, permission from the host, and undo by player. Take one thin
 - A job that somebody holds a part of cannot be taken away.
 - Whoever builds stands still, is safe, and the traffic is filled up around his eye instead of his body.
 - Trying a job from one of its stages works with others in the city: he does it alone.
-- The host keeps the level and writes it to disk ten seconds after somebody has changed it.
+- The host keeps the level and writes it to disk ten seconds after somebody has changed it. The map, which takes 0.15 s for a copy of Melbourne, waits until nobody has shaped it for four seconds, or for a minute.
 - A guest's money, weapons and tapes in a level are in his own saved game of that level, on his own computer. What he has in his normal game is not taken along.
 
 ### 9. Closed lanes and stunt jumps

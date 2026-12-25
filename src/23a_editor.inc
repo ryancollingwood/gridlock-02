@@ -100,12 +100,15 @@ struct Editor {
     if (gGuest) return true;  // the host keeps it
     if (mapRoom.dirty) {      // first the land, then what stands on it
       mapRoom.flush();
-      if (!MapFiles::save(*gMapInUse.cells)) return tell("The map cannot be written to the disk.", 0xff8a4a), false;
-      mapRoom.dirty = false;
+      mapRoom.dirty = !MapFiles::save(*gMapInUse.cells);
     }
-    if (!workshop.dirty || levelFiles.save()) return true;
-    tell("The level cannot be written to the disk.", 0xff8a4a);
+    if (workshop.dirty) levelFiles.save();  // also when there is no room for the map, which is far larger
+    if (!mapRoom.dirty && !workshop.dirty) return true;
+    tell(unsaved(), 0xff8a4a);
     return false;
+  }
+  static std::string unsaved() {
+    return std::string(!mapRoom.dirty ? "The level" : !workshop.dirty ? "The map" : "The map and the level") + " cannot be written to the disk.";
   }
 
   // ---- in and out ----

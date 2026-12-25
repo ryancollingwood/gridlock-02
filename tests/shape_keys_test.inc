@@ -169,6 +169,44 @@ static void testShapeKeys(int seed) {
   T.swap();
   check(game.mode == Game::PLAY, "he plays again");
   T.frames(120);
+  // While others shape the land and he plays, it is written once they pause; and he is told when that cannot be done.
+  bool open_ = false;
+  for (int i = 0; i < 20 && !open_; i++) open_ = host.open("HOST", 27900 + i);
+  check(open_, "the city can be opened");
+  auto others = [&](int n) {  // for so many seconds, a stroke in each
+    for (int i = 0; i < n; i++) {
+      Stroke q;
+      q.p = q.q = ground(spot + vec3{(float)(i % 5) * 4, 0, 0}), q.R = 6, q.amount = .05f;
+      MapStep s;
+      s.dab = {q};
+      mapRoom.ask(1, s);
+      T.frames(60);
+    }
+  };
+  auto there_ = [&] { return MapFiles::open(T.dir + "/maps", 77, there, why) && MapFile::write(there) == MapFile::write(m); };
+  editor.save();
+  others(15);
+  check(mapRoom.dirty && !there_(), "the picture does not stop while they are at it");
+  T.frames(5 * 60);
+  settle();
+  check(!mapRoom.dirty && there_(), "the land is in its file soon after: " + why);
+  const std::vector<float> then = there.y;
+  others(63);
+  check(MapFiles::open(T.dir + "/maps", 77, there, why) && there.y != then, "and after a minute also when they never pause");
+  T.frames(20 * 60);
+  check(!mapRoom.dirty && there_(), "all of it in the end");
+  check(!rename((T.dir + "/maps").c_str(), (T.dir + "/away").c_str()) && LevelFiles::write(T.dir + "/maps", "in the way"), "the folder of the maps is gone");
+  others(1);
+  Edit e;
+  e.kind = ED_PIECE, e.size = PIECES[0].size, e.p = ground(spot);
+  check(workshop.set(e), "somebody has put a ramp there");
+  T.frames(12 * 60);
+  check(mapRoom.dirty && !workshop.dirty, "the map cannot be written, and still the level is");
+  check(std::any_of(gSeat->dash.big.begin(), gSeat->dash.big.end(), [](const auto &b) { return b.a == "NOT SAVED"; }), "he is told, although he does not build");
+  disk::drop(T.dir + "/maps");
+  check(!rename((T.dir + "/away").c_str(), (T.dir + "/maps").c_str()), "the folder is back");
+  check(editor.save() && there_(), "and now it can be written: " + why);
+  host.shut();
   check(glGetError() == GL_NO_ERROR, "no OpenGL error");
   W.shut();
   for (const char *d : {"/levels", "/maps", ""}) {
