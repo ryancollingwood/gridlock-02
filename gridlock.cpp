@@ -38,6 +38,10 @@
 //    replays - pickups - jobs - screens and saved progress - game loop and window
 // ============================================================================
 
+// a * b + c is rounded twice, as written. Left to itself a compiler rounds once where the processor can, as on Apple silicon and phones, and then some
+// buildings get other windows there than elsewhere. Must come before everything else.
+#pragma STDC FP_CONTRACT OFF
+
 #ifdef __ANDROID__
 #define GRIDLOCK_SDL         // window, sound and touch through SDL 3
 #define GRIDLOCK_ES          // OpenGL ES
