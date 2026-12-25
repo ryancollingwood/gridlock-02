@@ -31,7 +31,7 @@ runs=("saves" "play 1 60" "play 2 60" "drive 3 90" "chase 4 90" "jobs 5 90" "aud
   "editor 1" "editor 2 0 0 melbourne" "finds 1" "finds 2 0 0 melbourne")
 [ "$kind" = tsan ] && runs=("play 3 20" "chase 4 20" "audio 8 30" "party 3 20 8" "hunted 5 25 8" "crew 1 110" "race 1 230" "shops 1 30" "dips 1 16" "solo 1 45"
   "early 1 45" "eyes 1" "share 1" "shifts 1 120"
-  "around 1 230 2" "build 1" "build 2 0 0 melbourne")
+  "around 1 230 2" "build 1" "build 2 0 0 melbourne" "editor 1" "finds 2 0 0 melbourne")
 pids=()
 for i in "${!runs[@]}"; do
   while [ "$(jobs -rp | wc -l)" -ge "$most" ]; do wait -n; done

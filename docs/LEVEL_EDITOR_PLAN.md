@@ -1,6 +1,6 @@
 # Level and map editor: the plan
 
-Written on 2026-12-24, extended on 2026-12-25 with jobs, a saved game for each level, and new maps. Brought up to date with the work on several players as of `e80a274`; the times were measured before that, at `b57b721`. **Nothing of this has been built.** Read [ARCHITECTURE.md](ARCHITECTURE.md) first, and [MULTIPLAYER.md](MULTIPLAYER.md) before step 8.
+Written on 2026-12-24, extended on 2026-12-25 with jobs, a saved game for each level, and new maps. Brought up to date with the work on several players as of `e80a274`; the times were measured before that, at `b57b721`. **Steps 1 to 5 are built, but nobody has played with the editor in a real window yet:** see [Steps](#steps). Read [ARCHITECTURE.md](ARCHITECTURE.md) first, and [MULTIPLAYER.md](MULTIPLAYER.md) before step 8.
 
 **The goal:** create and change levels inside the game, together with other players at the same time. Pickups, collectables and jobs can be placed and changed, not only scenery.
 
@@ -66,17 +66,21 @@ id 6f1c09a2b7e4d385
 name ROOFTOP RUN
 city melbourne
 next 1042
-put 1001 kicker 48.25 7.80 316.00 yaw 1.571 size 2.60 1.80 1.00
+put 1001 kicker 48.25 7.80 316.00 yaw 1.571 size 2.60 1.00 1.80
 put 1002 prop 12.00 8.90 301.50 yaw 0 kind bench
-pick 1003 cash 20.50 14.30 336.00 price 0 back 120
+pick 1003 cash 20.50 14.30 336.00 price 0 back 120 sum 250
 tape 1004 -3.00 22.10 290.75
-hide prop hydrant 55.10 8.40 310.20
-job 1005 giver gio 20.50 8.40 310.00 yaw 1.571 pay 400 name ROOF RUSH
-stage 1006 of 1005 at 1 say giver "Somebody left my van up there."
-stage 1007 of 1005 at 2 car van 48.00 14.30 330.00 yaw 0
-stage 1008 of 1005 at 3 drive 21.00 8.40 305.00 radius 4 time 90
+hide 1008 hydrant 55.10 8.40 310.20
+hide 1009 tape 17
+job 1010 giver gio 20.50 8.40 310.00 yaw 1.571 pay 400 name ROOF RUSH
+stage 1011 of 1010 at 1 say giver "Somebody left my van up there."
+stage 1012 of 1010 at 2 car van 48.00 14.30 330.00 yaw 0
+stage 1013 of 1010 at 3 drive 21.00 8.40 305.00 radius 4 time 90
 change job FLAT_WHITE_RUN pay 450
+end
 ```
+
+The lines about jobs are still a plan; the rest is what `src/city/06a_level.inc` reads and writes. `size` is length, height and width.
 
 - Plain text, one edit on each line, sorted by ID, so that two versions can be compared.
 - `id` is drawn once and never changes. Finds are saved under it, so a level can be renamed or passed on. A copy that is developed further on its own gets a new one.
@@ -329,7 +333,7 @@ One small change per commit. Each step leaves a working game, and without a leve
 
 Steps 1 and 2 can run side by side. So can 3 and 4, once 2 is done, and 8 beside 6 and 7: an edit to a job travels like any other. Step 11 can begin at once, but touches many files: do it when few other branches are open.
 
-Steps 1 to 5 are the first thing worth playing with. Steps 11 to 14, with 4, are the least that makes a new map.
+**Built:** steps 1 to 5, apart from what each of them lists as open. Steps 1 to 5 are the first thing worth playing with. Steps 11 to 14, with 4, are the least that makes a new map.
 
 ### 1. Permanent IDs
 
@@ -337,9 +341,11 @@ Turn the tables into lists as described above. Change `Places`, `Visitor`, drawi
 
 **Done when** `tests/compare.sh` says `same`, old saves of both cities load with the same finds, and the network tests pass with the new message.
 
+**Built.** The message is `MSG_TAKEN`.
+
 ### 2. Level files and additions
 
-`src/city/09_level.inc` for the list and its file, `TK_EDIT` tiles, exchanging a loaded tile, hiding props, and `--level <file>` to start with one. Edit the file by hand for now.
+`src/city/06a_level.inc` for the list and its file, `TK_EDIT` tiles, exchanging a loaded tile, hiding props, and `--level <file>` to start with one. Edit the file by hand for now.
 
 **Done when**
 
@@ -348,11 +354,15 @@ Turn the tables into lists as described above. Change `Places`, `Visitor`, drawi
 - somebody grinding a rail that is removed falls off without an error;
 - `tests/compare.sh` says `same` without a level, and `tests/run.sh tsan` passes.
 
+**Built.** Changing the list, with limits and undo, is in `src/city/09_level_edits.inc`, and the files are in `src/22b_levels.inc`. The scenes are `harness levels` and `harness build`.
+
 ### 3. Traffic
 
 First the named questions for `who`, with no change. Then points 1 to 3 above.
 
 **Done when** a scene in both cities, with a ramp in one lane, a box at a junction and a box beside a tram track, runs for five minutes: no car or tram overlaps an object, and cars still get through.
+
+**Built,** in `src/16_traffic/10_placed_things.inc`. The scene is `harness placed`. A street that is blocked from side to side is not closed: cars wait there and turn back. That is step 9.
 
 ### 4. The editor
 
@@ -360,11 +370,20 @@ First the named questions for `who`, with no change. Then points 1 to 3 above.
 
 **Done when** the owner has built a small skate spot with it, played it, and loaded it again the next day. The tests hardly cover menus and do not cover the real window, so somebody has to play it, in the Cocoa and the SDL build.
 
+**Built, but not done:** the owner has not played it yet. `harness editor` presses the keys of a player and looks at the result; with `LOOK=<folder>` it also saves pictures. Differences from the plan:
+
+- Levels are begun, named and opened on the page LEVELS of the menus.
+- With a level loaded, a city cannot be opened to others, and joining one leaves the level. That waits for step 8.
+- Things lie level. They cannot be tilted to follow a slope.
+- What was recorded is forgotten when somebody goes back to playing, as suggested above.
+
 ### 5. Pickups and tapes
 
 The palette for things to find, the counter, and `Saves::file()` for levels.
 
 **Done when** a scene finds two of three tapes in a level, deletes one of these, starts again and reads "1 of 2"; and the 60 of the city have not changed. Money and weapons from the level are not in the normal saved game, whose file is the same byte for byte.
+
+**Built.** The scene is `harness finds`. The pickups and tapes of the city can be moved and hidden too. A tape of a level pays $100, and all of them $1000 more: these sums are a suggestion. Own stunt jumps wait for step 9.
 
 ### 6. Changing the jobs that exist
 

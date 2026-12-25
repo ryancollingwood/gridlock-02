@@ -66,6 +66,7 @@ Progress is saved in `%APPDATA%\GRIDLOCK 02`. `tests/run.sh` and `tests/net.sh` 
 
 - **`core.h`, `city.h` and `snapshot.h` come first** and stand on their own. The comment at the top of each lists what it offers. A new part there may use only what the header includes; `tests/headers.sh` checks it.
 - **`platform.h` is what the game asks of the system** for window, keys, mouse and sound. `src/platform/mac.inc` and `src/platform/sdl.inc` each do all of it; a change to `src/platform/interface.inc` needs both, so build both. `src/platform/apple_info.inc` holds the name macOS shows for either. `src/platform/system.inc` has files, random numbers and memory, for macOS and Windows. Put no game rules there.
+- **A level lies on top of a city.** `gLevel` is a list of edits and `gLevel.on` says whether there is one. Change it only through `workshop`, which knows the limits and undo. Without a level there must be no difference: `tests/compare.sh` has to say `same`.
 - **There are two cities.** `gCity` says which one is loaded and `melbourne()` tests for it. It is set before `game.init()` and never changes while the game runs; flying to the other city starts the program again. Changes for Melbourne must leave New York as it was: `tests/compare.sh` plays both, and must say `same` for the scenes in New York.
 
 ## Which check to run
@@ -79,6 +80,8 @@ Progress is saved in `%APPDATA%\GRIDLOCK 02`. `tests/run.sh` and `tests/net.sh` 
 | Anything that other players see, or the network | `tests/run.sh asan`, which ends with `tests/net.sh asan`; then `tests/net.sh release` | All `ok` |
 
 Every `tests/run.sh` begins with three quick checks. `tests/headers.sh` fails if a layer header no longer compiles alone. `tests/layers.py` fails if a file uses something from a layer above its own; a new section needs an entry at the top of that script. `tests/ownership.py` fails if code outside `Hero`, `Police` and `Player` changes the player's state directly, or if gameplay draws or uses the recorder, the replay or a camera. The top of that file says what to use instead.
+
+Five scenes are about levels, and can be run alone with a seed, for example `tests/build/harness-release editor 1`: `levels` (files, also damaged ones), `build` (things come and go around a player), `placed` (traffic goes round them), `editor` (the keys of somebody who builds) and `finds` (tapes, pickups and saved games). With `LOOK=<folder>`, `editor` saves pictures of what it sees there.
 
 `tests/run.sh` takes one to three minutes, depending on the build. `tests/compare.sh` takes under two minutes, or just the time of two builds when the programs are identical.
 

@@ -16,13 +16,13 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | # | Section | File | Parts | Main types and globals |
 | --- | --- | --- | --- | --- |
 | | **Core** | [`core.h`](../src/core.h) | 4 | `vec3`, `quat`, `mat4`, `Rng`, `Input`, `gTime`, `Env gEnv`, `EventBus gEvents` |
-| | **City** | [`city.h`](../src/city.h) | 7 | `RoadMap gMap`, terrain, `Solid`, `Prop`, `CityPlan`, `ParkPlan`, `Tile`, `World W` |
+| | **City** | [`city.h`](../src/city.h) | 12 | `RoadMap gMap`, terrain, `Solid`, `Prop`, `CityPlan`, `ParkPlan`, `Tile`, `World W`, `Level gLevel`, `Workshop workshop` |
 | | **Snapshot** | [`snapshot.h`](../src/snapshot.h) | 8 | `Skel`, `VehS`, `Snap`, `Hero`, `Dash`, `Viewer`, `Seat *gSeat`, `Past gPast`, `Recorder recd` |
 | | **Net** | [`net.h`](../src/net.h) | 4 | `Writer`, `Reader`, `Udp`, `Tcp`, `Teller`, `Listener` |
 | 2 | Renderer | [`02_render.inc`](../src/02_render.inc) | 14 | `Mesh`, `MB` (mesh builder), GLSL sources, `Renderer R` |
 | 3 | Signage and text | [`03_text.inc`](../src/03_text.inc) |  | `Paint`, `Atlas gAtlas`, `UI ui` |
 | 4a | Printing for vehicles | [`04a_vehicle_printing.inc`](../src/04a_vehicle_printing.inc) |  | `CarSigns`, `LawSigns`: plates, liveries, badges, dials |
-| 5 | The world | [`05_world.inc`](../src/05_world.inc) | 48 | `Kit` (builds geometry), `TileArt`, `PropArt`, loading of tiles, `drawCity` |
+| 5 | The world | [`05_world.inc`](../src/05_world.inc) | 51 | `Kit` (builds geometry), `TileArt`, `PropArt`, loading of tiles, `drawCity` |
 | 6 | Characters | [`06_people.inc`](../src/06_people.inc) | 9 | `Look`, `solveBody`, skinning, poses, clips |
 | 7 | Vehicles | [`07_vehicles.inc`](../src/07_vehicles.inc) | 16 | `VehSpec`, `Vehicle`, `Garage cars`, `CarShapes`, `CarArt` |
 | 7a | Effects | [`07a_effects.inc`](../src/07a_effects.inc) |  | `Fx fx`: sparks, smoke, fire, tyre marks |
@@ -46,7 +46,8 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 14e | Beats | [`14e_beats.inc`](../src/14e_beats.inc) |  | `Beat`, `Moment`: what was worth seeing again |
 | 15 | Replay and camera | [`15_replay.inc`](../src/15_replay.inc) | 5 | `Replay replay`, `ChaseCam cam`, `ModeCam mcam` |
 | 15a | Stunts | [`15a_stunts.inc`](../src/15a_stunts.inc) | 3 | `Garage::people`, bike tricks, `Moments` |
-| 16 | Traffic | [`16_traffic.inc`](../src/16_traffic.inc) | 9 | `Traffic` and `Trams` functions |
+| 15b | Letting go | [`15b_letting_go.inc`](../src/15b_letting_go.inc) |  | skaters and bikes leave a rail or ramp that a level takes away |
+| 16 | Traffic | [`16_traffic.inc`](../src/16_traffic.inc) | 10 | `Traffic` and `Trams` functions |
 | 17 | Things to find | [`17_places.inc`](../src/17_places.inc) |  | `Places places`, pickups, stunt jumps |
 | 18 | Missions | [`18_missions.inc`](../src/18_missions.inc) | 16 | `DEF` (the job table), `Job` (one job while it is done), `Missions missions` (the city's jobs: those that run, and those on offer) |
 | 18a | Drawing | [`18a_drawing.inc`](../src/18a_drawing.inc) | 12 | `drawPlayer`, `drawCrowd` and so on, `EffectsArt fxArt`, `GunArt`, `PlacesArt`, `Harbor` |
@@ -56,7 +57,9 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 21 | City plan | [`21_chart.inc`](../src/21_chart.inc) |  | `Chart chart`, radar and full map |
 | 22 | Saved progress | [`22_saves.inc`](../src/22_saves.inc) |  | `SaveData`, `Saves saves` |
 | 22a | Playing with others | [`22a_session.inc`](../src/22a_session.inc) | 4 | `Host host`, `Guest guest`, `Finder finder`, `sitDown`: see [MULTIPLAYER.md](MULTIPLAYER.md) |
+| 22b | Level files | [`22b_levels.inc`](../src/22b_levels.inc) |  | `LevelFiles levelFiles` |
 | 23 | Front end | [`23_front.inc`](../src/23_front.inc) |  | `Tally`, `Front front` |
+| 23a | Editor | [`23a_editor.inc`](../src/23a_editor.inc) |  | `Editor editor`: building a level, for one player |
 | 24 | Game loop and window | [`24_game.inc`](../src/24_game.inc) |  | `Game game`, `Pacer`, `Window window`, `main` |
 
 The first three are **layers with a header**. Everything numbered may use all of them. The rest keep the numbers of the original file; 1 and 4 went into the layers, and so did some parts, so a few numbers are missing.
@@ -190,7 +193,7 @@ Ten trams run on four lines, all the time and wherever the player is. `tramLines
 
 - The body is a solid of the `World` that moves (`World::shift`), so whatever stops at a wall stops at a tram. `Trams::velocity` tells the crash code how fast that wall moves.
 - `Trams::strike` handles whoever is run over, and wakes the cars that a tram touches.
-- Drivers see trams as `Ob` with `who` from `Traffic::TRAM` on. `Trams::comes` tells them to give way before the tracks, and `Trams::near` does so for people on foot.
+- Drivers see trams as `Ob` with `who` from `Traffic::TRAM` on, and what a level has placed from `Traffic::FIXED` on. Ask `isTram(who)`, `isWalker(who)` and so on, instead of comparing numbers. `Trams::comes` tells them to give way before the tracks, and `Trams::near` does so for people on foot.
 - `Trams::power` is off during the quest LAST TRAM HOME. The trams then stop clear of the junctions, without lights.
 
 The harness checks in Melbourne that trams keep apart, stop at red, do not jump and get on. Nobody boards them: people do not get on or off, and the player can only ride on the roof.
@@ -207,6 +210,7 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 - Only the main thread calls `commit` (GL upload, collision grid) and `drop`.
 - Normally one tile is committed per frame, plus any within 12 m. With `block = true`, or if the tile under the player is missing, the main thread waits.
 - `hold` stops tiles being dropped during a replay.
+- What a level adds is in tiles of its own, `TK_EDIT`, over those of the city. What it hides is left out when the city's tile is built. After a change the new tile is built aside (`Tile::next`) and exchanged in one step, and `letGo` in `15b_letting_go.inc` takes players off what goes.
 
 ## Threads
 
@@ -222,6 +226,7 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 ## Saves
 
 - Location: `~/Library/Application Support/GRIDLOCK 02/save.txt`, plain text, one field per line. Melbourne has `melbourne.txt`; `city.txt` holds the last city flown to.
+- **`Saves::file()` says which saved game it is:** one for each city, and one for each level, `levels/<id>.save.txt`.
 - `SaveData::each` (`22_saves.inc`) is the only list of fields. Reading, writing and comparing all use it, so a new field needs one line there plus `Saves::take` and `Saves::apply`.
 - Writes go to a temporary file, then `fsync`, then `rename`.
 - Values are clamped on load. Unknown lines are skipped. A file that does not reproduce itself exactly is copied to `save.bad.txt`.
@@ -237,6 +242,7 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 | Key bindings | `mapKey` in `24_game.inc` and `enum Key` in `core/01_maths_and_input.inc`. Y is `Chat::KEY`. The list that TAB shows is `keySheet` in `20_hud.inc` |
 | Wanted level | `Police::watch` in `14a_police_actions/03_wanted_level.inc`, and `Police::raise` |
 | Pickups | `PICKS` and `Places` in `17_places.inc` |
+| What can be put into a level | `PIECES` and `PROP_KEY`, `PICK_KEY` in `city/06a_level.inc`, `Kit` in `05_world/46c_level_pieces.inc`, and `Editor::shelf` in `23a_editor.inc` |
 | Radio stations | `ST_NAME` and `Band` in `08_audio/08_station_tunes.inc` |
 
 ## Running it without a window
