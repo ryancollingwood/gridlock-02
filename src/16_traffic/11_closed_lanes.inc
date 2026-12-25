@@ -412,7 +412,11 @@ inline void Traffic::backOut(int i, float dt) {
     if (const int opp = wayBack(a, free); opp >= 0 && (free || a.tm > 15)) return a.turnTo = opp, a.gear = 1, a.tm = a.v = a.latV = 0, void();
   vec3 b, e;
   along(a, -wb, b, e);
-  if (a.tm <= dt * 1.5f) a.lat = dot(a.T - b, vec3{-e.z, 0, e.x});
+  if (a.tm <= dt * 1.5f) {
+    // in a bend his rear axle is not where the lane has it, and he must not jump there
+    for (int k = 0; k < 4; k++) a.s += dot(a.T - b, e), along(a, -wb, b, e);
+    a.lat = dot(a.T - b, vec3{-e.z, 0, e.x});
+  }
   int who = -1;
   const float room = space(a, i, -1, &who, a.tm < 5 ? .25f : .03f) - .7f, rear = a.s - rearOf(a);
   if (room < 2.5f && who >= 0 && who < 1000 && ag[who].st == T_DRIVE) ag[who].push = .8f;
