@@ -750,9 +750,9 @@ struct Level {
         if (d.solid() && ++cells[cell(d.p)] > CELL) return bad("too much stands here already");
         if ((d.kind == ED_PICK || d.kind == ED_TAPE) && ++finds[d.kind == ED_TAPE] > FINDS) return bad("there are too many of these");
         if (d.kind == ED_JUMP) {
+          // Two that were apart can end up on each other when the land under them is shaped. Only the first one counts, and the rest of the level is as good as ever.
+          if (std::any_of(l.list.begin(), l.list.end(), [&](const Edit &q) { return alike(d, q); })) continue;
           if (++jumps > JUMPS_MOST) return bad("there are too many of these");
-          for (const Edit &q : l.list)
-            if (alike(d, q)) return bad("there is a jump here already");
         }
         l.list.push_back(d);
       } else {

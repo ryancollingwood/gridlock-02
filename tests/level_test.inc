@@ -151,7 +151,9 @@ static void testLevels(int seed) {
   refused(with("jump 1001 1 2 3 yaw 0 far nan fall 1 name A"), "a jump whose length is no number");
   refused(with("jump 1001 1 2 9999 yaw 0 far 12 fall 1 name A"), "a jump outside the city");
   refused(with("jump 1001 1 2 yaw 0 far 12 fall 1 name A"), "a jump with a place of two numbers");
-  refused(with(leap + "\njump 1002 1 2 4 yaw 0.4 far 20 fall 0 name B"), "the same jump twice");
+  check(Level::parse(with(leap + "\njump 1002 1 2 4 yaw 0.4 far 20 fall 0 name B\ntape 1003 4 5 6"), back, why) && back.list.size() == 2 &&
+            Level::line(back.list[0]) == leap && back.list[1].kind == ED_TAPE,
+        "of the same jump twice only the first is kept, and all the rest: " + why);
   std::string leaps = head.substr(0, head.size());
   for (int i = 0; i <= Level::JUMPS_MOST; i++) leaps += fmt("jump %d %d 2 3 yaw 0 far 12 fall 1 name A\n", 1001 + i, i * 5);
   refused(leaps + "end\n", "too many jumps");
