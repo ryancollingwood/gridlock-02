@@ -143,17 +143,36 @@ In Melbourne the origin is the crossing of Swanston and Collins Streets, and the
 
 The model reaches the screen in two ways:
 
-- **Ordinary buildings are rebuilt.** `tools/melbourne/buildings.py` finds them in the model and takes them out of it. For each one it writes an outline, a height, a colour, a share of glass, and what each wall looks at (`MEL_HOUSE`, `MEL_CORNER`). `melLot` turns that into a `Lot`, and `raise` builds it as it builds New York. Between Elizabeth and Russell Streets the outlines are rectangles; at Southbank they are convex, with up to eight corners.
-- **Landmarks keep the shape of the model, smoothed.** `MelRound` follows the outline of the cells and moves the corners of stepped edges onto the slope they stand for, so domes, arches and spires come out round. To keep a building as a landmark, add it to `KEEP` or `SPARED` in `buildings.py`.
+- **Ordinary buildings are rebuilt.** `tools/minecraft/rules/buildings.py` finds them in the model and takes them out of it. For each one it writes an outline, a height, a colour, a share of glass, and what each wall looks at (`MEL_HOUSE`, `MEL_CORNER`). `melLot` turns that into a `Lot`, and `raise` builds it as it builds New York. Between Elizabeth and Russell Streets the outlines are rectangles; at Southbank they are convex, with up to eight corners.
+- **Landmarks keep the shape of the model, smoothed.** `MelRound` follows the outline of the cells and moves the corners of stepped edges onto the slope they stand for, so domes, arches and spires come out round. To keep a building as a landmark, add it to `landmarks` in `tools/melbourne/city.toml`.
 
 The lamps, wires, signs and trams of the model are removed. The game puts up its own.
 
 To make the data again from the world file (Python with numpy, scipy and Pillow):
 
 ```sh
-python3 -I tools/melbourne/world.py WORLD.mcworld WORKDIR
-python3 -I tools/melbourne/convert.py WORKDIR src/city/00_melbourne_data.inc
+python3 -I tools/minecraft/world.py WORLD.mcworld WORKDIR
+python3 -I tools/minecraft/convert.py tools/melbourne/city.toml WORKDIR src/city/00_melbourne_data.inc
 ```
+
+| What | Where |
+| --- | --- |
+| What is true of this world only: bounds, levels, paving, roads, bridges, landmarks | `tools/melbourne/city.toml` |
+| What each kind of block is, for every world | `tools/minecraft/blocks.toml` |
+| The rules, one class for each, and their order (`RULES`) | `tools/minecraft/rules/` |
+| What the rules read and change | `City` in `tools/minecraft/city.py` |
+| Reading and checking the TOML files | `tools/minecraft/config.py` |
+| Writing the data | `tools/minecraft/pack.py` |
+
+To convert another world, write another `city.toml`. Each of its tables but `[map]` belongs to the rule of that name. The fields of the rule's class are the settings, and those with a default may be left out. So a threshold can be changed for one city, as with `leaves = 0.4` under `[find_trees]`. A setting that is unknown, missing or of the wrong kind stops the converter with a message that names it.
+
+To add a rule, write a dataclass that derives from `Rule`, with a `table` and an `apply(city)`, and put it into `RULES` after the rules whose results it needs.
+
+- `world.py` reads the older Bedrock format only, in which a colour is a property of a block (`concrete`, `color=red`). Newer Bedrock worlds and Java worlds need work there.
+- One block counts as one metre.
+- The land has two layers at most: the ground, and a deck over it. `Bridges` finds those of the bridges and tunnels named in `city.toml`. `Underpasses` finds the other ways below the street by itself, if one can walk into them. A third layer is left out, and rooms at street level are filled in.
+- Roads are not found: their courses have to be traced by hand in `city.toml`.
+- The game reads the data of Melbourne only. Another city needs its own reading code, as in `city/00_melbourne_land.inc`.
 
 ### Quests
 

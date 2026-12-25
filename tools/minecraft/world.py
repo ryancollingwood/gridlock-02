@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Reads the blocks out of a Minecraft Bedrock world (.mcworld) for convert.py.
 
-    python3 -I tools/melbourne/world.py WORLD.mcworld WORKDIR
+    python3 -I tools/minecraft/world.py WORLD.mcworld WORKDIR
 
 Writes WORKDIR/mm.npy, the overworld as one number for each block (x, z, y), and WORKDIR/mm.json, the names of those numbers. A world is a zip archive around a
 LevelDB database; the database is unpacked to a temporary folder and only read. Needs numpy.
