@@ -529,7 +529,7 @@ The page for choosing and creating maps, the packing, and `pack.py` writing map 
 
 **Done when** `play`, `drive`, `chase` and `party` of the harness run on an empty map for a minute each, a copy of Melbourne plays like Melbourne, and Mini-Melbourne converted to a file does too.
 
-**Built.** `MapFiles`, and starting with a level on a map, are in `src/22b_levels.inc`, the rows of the page LEVELS in `src/23_front.inc`, and the converter in `tools/minecraft/mapfile.py`. The scene is `harness own`; the last word `fresh` plays any other scene on a new map. `play`, `drive`, `chase` and `party` run on one for a minute each, and so do a taxi and a police shift. A copy of Melbourne has the same people and traffic around the driver in `drive 7 60` as Melbourne.
+**Built.** `MapFiles`, and starting with a level on a map, are in `src/22b_levels.inc`, the rows of the page LEVELS in `src/23_front.inc`, and the converter in `tools/minecraft/mapfile.py`. The scene is `harness own`; the last word `fresh` plays any other scene on a new map. `play`, `drive`, `chase` and `party` run on one for a minute each, and so do a taxi and a police shift. When this was built, a copy of Melbourne had the same people and traffic around the driver in `drive 7 60` as Melbourne. Since Melbourne has car-free streets and dressed lanes that is no longer so: on a copy, Swanston Street and the Mall have cars, and the lanes behind the houses are plain walls with windows.
 
 - A level says `city <16 hex digits>` for its map. What a level cannot do there: change jobs, pickups and tapes of the two cities, because there are none.
 - When the map is missing or damaged, the game begins in the normal city and says why.

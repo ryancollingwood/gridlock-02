@@ -30,7 +30,7 @@ The game also builds and runs on Windows 10 and 11, with SDL 3 and with other fo
 
 ## Android
 
-There is a version for phones and tablets with Android 8 or later and OpenGL ES 3.1, with controls on the screen or a gamepad, and without playing with others. It is new and has been tried only in the emulator. [CONTRIBUTING.md](CONTRIBUTING.md#on-android) says how to build it.
+There is a version for phones and tablets with Android 8 or later and OpenGL ES 3.1, with controls on the screen or a gamepad. Playing with others and levels are left out there. It is new and has been tried only in the emulator. [CONTRIBUTING.md](CONTRIBUTING.md#on-android) says how to build it.
 
 ## First ride
 

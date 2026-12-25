@@ -29,6 +29,16 @@ No reproducible gameplay, memory or threading bug was found. The main risks are 
 | C6 | Low | **Unused code.** `hills`, `easy`, `Police::bribe`, `Police::dismiss`, `Police::hunted` and two empty `if` bodies were removed; the bribe pickup keeps its own code. Still unused: `Life::hire` (`11_street_life/09_injuries_and_carjackings.inc`) and the "puppet" mode it starts, for people steered by the police or a job. | Keep it if new jobs may use it; otherwise remove the whole mode together. |
 | C7 | Low | **Some functions are very long.** The job `switch` (`18_missions/07_job_scripts.inc`) is over 1,000 lines, and `Renderer::render` (`02_render/14_frame.inc`) is about 370. | Split only when working on them. |
 
+### After the merge of Android and the level editor
+
+Added 2026-12-25, from reviews of the merged code.
+
+| ID | Priority | Finding | Suggested action |
+| --- | --- | --- | --- |
+| M1 | Medium | **Mac and Windows build slightly different cities.** Where one call has two random draws among its arguments, C++ leaves open which comes first. On Mac and Android clang draws from left to right, for Windows from right to left. So the trees and rubbish bags of New York (`city/05_kerbs.inc`, lines 166 and 169) stand elsewhere on Windows, or are of another kind. What is drawn after them is the same again. A search finds about a hundred such calls in `src`, many of them only paint. Host and guest on different systems are not told: `worldSum` looks at lanes and parked cars, not at props. | Draw into variables first, in the order that a Mac has now, so that nothing changes there. Then raise `NET_VERSION`. |
+| M2 | Low | **Any guest can wipe the undo history of a map.** `WANT_LAND` asks the host for the whole map, and `Host::whole` then tells everybody to forget what can be taken back. The host answers it before he looks whether the guest may build, at most once in five seconds for each guest. | At least refuse it more often to guests who may only watch. |
+| M3 | Low | **A copy of Melbourne is not quite Melbourne.** Its car-free streets are known by name and only there, and its lanes behind the houses are not dressed: `Traffic::carFree`, `Kit::cityStyle`. | Let a map say which of its roads have no cars, and work out lanes from the houses of the map. Both change the map file. |
+
 ### Behaviour worth knowing
 
 These follow from the design and may be intended.
