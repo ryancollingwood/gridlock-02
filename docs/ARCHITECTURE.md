@@ -210,6 +210,7 @@ Ten trams run on four lines, all the time and wherever the player is. `tramLines
 
 - The body is a solid of the `World` that moves (`World::shift`), so whatever stops at a wall stops at a tram. `Trams::velocity` tells the crash code how fast that wall moves.
 - `Trams::strike` handles whoever is run over, and wakes the cars that a tram touches.
+- `Traffic::closeLanes` (`16_traffic/11_closed_lanes.inc`) closes lanes that a level blocks, on top of those the city closes itself (`cityShut`). It hands the result to `RoadMap::shut`, a new object after each change. `RoadMap::route` also runs on the thread for the radar: ask `closures()` there, not `shut`.
 - Drivers see trams as `Ob` with `who` from `Traffic::TRAM` on, and what a level has placed from `Traffic::FIXED` on. Ask `isTram(who)`, `isWalker(who)` and so on, instead of comparing numbers. `Trams::comes` tells them to give way before the tracks, and `Trams::near` does so for people on foot.
 - `Trams::power` is off during the quest LAST TRAM HOME. The trams then stop clear of the junctions, without lights.
 
@@ -263,6 +264,7 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 | Wanted level | `Police::watch` in `14a_police_actions/03_wanted_level.inc`, and `Police::raise` |
 | Pickups | `PICKS` and `Places` in `17_places.inc` |
 | What a building can become | `HOUSE_USE` in `city/06a_level.inc`, `Houses::remake`, and `CityPlan::dress` in `city/04_lot_plans.inc` |
+| Stunt jumps of a level | `Finds::leap`, `Places::note` and `Places::flying` in `17_places.inc`, and `Editor::flown` |
 | What can be put into a level | `PIECES` and `PROP_KEY`, `PICK_KEY` in `city/06a_level.inc`, `Kit` in `05_world/46c_level_pieces.inc`, and `Editor::shelf` in `23a_editor.inc` |
 | Radio stations | `ST_NAME` and `Band` in `08_audio/08_station_tunes.inc` |
 

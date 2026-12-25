@@ -292,8 +292,8 @@ struct Host {
     if (r.bad || r.left()) return p.line.shut();
     furnish(p.seat, m.had);
     for (const TakenS &q : m.own)
-      if (q.id >= Level::OWN) places.visitor[p.seat].tape.add(q.id);
-    p.own = places.visitor[p.seat].tape.id;
+      if (q.id >= Level::OWN) places.visitor[p.seat].found(q.id);
+    p.own = places.visitor[p.seat].ofLevel();
     p.ready = true;
   }
   void sorry(Peer &p, int why) {
@@ -557,12 +557,12 @@ struct Host {
       some(p, MSG_TAKEN, say);
       p.taken.swap(taken);
     }
-    if (gLevel.on && p.own != places.visitor[me].tape.id) {
+    if (std::vector<int> own = gLevel.on ? places.visitor[me].ofLevel() : p.own; own != p.own) {
       std::vector<TakenS> say;
-      for (int i : places.visitor[me].tape.id)
-        if (i >= Level::OWN && !std::binary_search(p.own.begin(), p.own.end(), i)) say.push_back({i, true});
+      for (int i : own)
+        if (!std::binary_search(p.own.begin(), p.own.end(), i)) say.push_back({i, true});
       some(p, MSG_FOUND, say);
-      p.own = places.visitor[me].tape.id;
+      p.own.swap(own);
     }
     for (int i = 0; i < NPC_ALL; i++) {  // what people say, when he is near enough to read it
       const auto &n = life.npc[i];

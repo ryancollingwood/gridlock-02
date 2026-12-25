@@ -49,7 +49,7 @@ inline void Traffic::obstacles() {
     }
   ob.clear();
   for (int i = 0; i < AG; i++)
-    if (const Agent &a = ag[i]; a.on && a.st == T_DRIVE) {
+    if (const Agent &a = ag[i]; a.on && (a.st == T_DRIVE || a.st == T_LEAVE)) {
       const VehSpec &s = VEH[a.kind];
       ob.push_back({a.p, a.dir, a.dir * a.v, s.half.x, s.half.z, i, -1});
     }
@@ -106,7 +106,7 @@ inline void Traffic::step(float dt) {
       a.on = false;
       continue;
     }
-    if (a.st == T_DRIVE && v.mode != VM_RAIL) {
+    if ((a.st == T_DRIVE || a.st == T_LEAVE) && v.mode != VM_RAIL) {
       a.st = T_HIT;
       a.tm = 0;
       a.wait = 0;
@@ -117,6 +117,10 @@ inline void Traffic::step(float dt) {
   for (int i = 0; i < AG; i++) {
     Agent &a = ag[i];
     if (!a.on) continue;
+    if (a.st == T_LEAVE) {
+      leaving(i, dt);
+      continue;
+    }
     if (a.st != T_DRIVE) {
       crashed(i, dt);
       continue;
@@ -124,10 +128,12 @@ inline void Traffic::step(float dt) {
     const int ph = (int)((tick + i) & 3);
     if (a.car >= 0) {
       if (ph & 1) think(i);
+      if (gMap.shut && (ph & 1) && trapped(a) && leave(i)) continue;
       move(i, dt);
       sync(i, dt);
     } else if (!ph) {
       think(i);
+      if (gMap.shut && trapped(a) && leave(i)) continue;
       move(i, (tick - a.at) * dt);
     }
     a.at = a.car >= 0 || !ph ? tick : a.at;

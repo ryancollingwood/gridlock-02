@@ -121,7 +121,7 @@ inline bool Traffic::beside(const Agent &a, float lat) {
   return false;
 }
 // Room in front of the bumper (way 1) or behind the car (way -1), straight along the body.
-inline float Traffic::space(const Agent &a, int me, float way, int *who) const {
+inline float Traffic::space(const Agent &a, int me, float way, int *who, float side) const {
   const VehSpec &sp = VEH[a.kind];
   const vec3 f = a.dir * way, rt{-f.z, 0, f.x};
   float room = 20;
@@ -129,7 +129,7 @@ inline float Traffic::space(const Agent &a, int me, float way, int *who) const {
     if (o.who == me || o.who == 1000 + a.car) continue;
     const vec3 d = o.p - a.p;
     const float x = dot(d, f), cx = fabsf(dot(o.f, f)), cz = fabsf(dot(o.f, rt));
-    if (x < 0 || fabsf(d.y) > 3 || fabsf(dot(d, rt)) > sp.half.z + .25f + o.hx * cz + o.hz * cx) continue;
+    if (x < 0 || fabsf(d.y) > 3 || fabsf(dot(d, rt)) > sp.half.z + side + o.hx * cz + o.hz * cx) continue;
     const float free_ = x - sp.half.x - (o.hx * cx + o.hz * cz) + std::min(0.f, dot(o.v, f)) * 1.5f;
     if (free_ < room) {
       room = free_;

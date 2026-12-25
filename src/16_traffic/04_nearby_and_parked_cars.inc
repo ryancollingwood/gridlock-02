@@ -49,7 +49,7 @@ inline void Traffic::promote() {
     Agent &a = ag[e.second];
     if (a.car >= 0) continue;
     if (cars.vacant() <= keep()) break;
-    if (a.at != tick) {
+    if (a.at != tick && a.st == T_DRIVE) {
       move(e.second, (tick - a.at) * DT);
       a.at = tick;
     }

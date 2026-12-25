@@ -27,6 +27,7 @@ struct Editor {
       o[2].push_back({ED_TAPE, 0, "Tape"});
       for (int k = 0; k < PICK_KINDS; k++)
         if (*PICK_KEY[k]) o[2].push_back({ED_PICK, k, Places::label(k)});
+      o[2].push_back({ED_JUMP, 0, "The last jump"});
       for (int m = JobMarks::first(); m < JobMarks::first() + JobMarks::count(); m++) {
         o[JOBS].push_back({ED_GIVER, m, ""});  // their names can change
         for (int p = melbourne() ? JobKeys::PLACE_MEL : 0; p < (melbourne() ? JobKeys::PLACE_MEL + JobKeys::MEL_N * JobKeys::STOPS : (int)JP_N); p++)
@@ -49,6 +50,7 @@ struct Editor {
   float yaw = 0, pitch = .35f, wheel = 0;
   bool hit = false, used = false, help = true, grid = false;  // hit: it points to something; used: this program has been building, so nothing he earns counts
   int group = 0, ware[SHELVES] = {};
+  bool stays = false;               // what is in his hand has its place already: the jump that he has made last
   bool full = false, city = false;  // full: something is in his hand; city: it stood in the city before
   Edit hand;                        // has a number if it is in the level already
   Edit hide;                        // what takes the thing of the city away that it was
@@ -249,7 +251,7 @@ struct Editor {
       under.on = true, under.city = ofCity, under.hidden = hidden, under.e = e, under.no = no;
     };
     for (const Edit &e : gLevel.list)
-      if (!e.hides() && !e.jobs() && e.kind != ED_HOUSE && (!e.made() || group == NEWJOB)) look(e, false, false, -1);
+      if (!e.hides() && !e.jobs() && e.kind != ED_HOUSE && (!e.made() || group == NEWJOB) && (e.kind != ED_JUMP || group == 2)) look(e, false, false, -1);
     for (const Pick &q : finds.pick)
       if (q.id < Finds::OWN) look(ofPick(q), true, false, q.id);
     for (const Reel &q : finds.tape)
@@ -377,6 +379,7 @@ struct Editor {
       if (const Edit *q = JobMarks::edit(w.kind, w.what)) hand = *q;  // there is one of each: it is moved
     if (w.kind == ED_PIECE) hand.size = size[w.what];
     if (w.kind == ED_PICK && w.what == PU_CASH) hand.sum = 100;
+    if ((stays = w.kind == ED_JUMP) && !flown()) return;
     if (w.kind == ED_MADE) hand.who = melbourne() ? C_GIO : C_MINA, hand.pay = 500, hand.needs = 0, hand.text = "NEW JOB";
     if (w.kind == ED_STAGE || w.kind == ED_STOP) {
       hand.of = w.kind == ED_STAGE ? myJob : myStage;
@@ -395,6 +398,25 @@ struct Editor {
     city = false;
     if (hand.jobs()) lift = 0;
   }
+  // The jump that he has made last, while he tried the level: where he took off, which way and how far. Nobody could guess that by looking at a ramp.
+  bool flown() {
+    const Visitor::Flight &q = places.my().last;
+    if (q.t <= 0) {
+      full = stays = false;
+      tell(gGuest ? "Only the host can record a jump." : "Play here (Y), make a jump and land it, then take it from this shelf.");
+      sayT = 6;
+      return false;
+    }
+    hand.p = q.p, hand.yaw = q.yaw, hand.size = {q.far, q.up, 0};
+    for (int n = 1; hand.text.empty(); n++) {
+      const std::string s = fmt("JUMP %d", n);
+      if (std::none_of(gLevel.list.begin(), gLevel.list.end(), [&](const Edit &e) { return e.kind == ED_JUMP && e.text == s; })) hand.text = s;
+    }
+    if (const char *no = Level::check(hand)) return full = stays = false, tell(std::string("That does not work: ") + no + ".", 0xff8a4a), false;
+    lift = 0, city = false;
+    return full = true;
+  }
+  bool aims() const { return full && (hit || stays); }
   // Whether there is something that a stage or a stop from the shelf can belong to.
   bool work() {
     const Edit *j = gLevel.find(myJob), *s = gLevel.find(myStage);
@@ -437,6 +459,8 @@ struct Editor {
       if (city) hide = away;
       if (copy) hand.id = 0;
       lift = 0;
+      if (hand.kind == ED_JUMP) lift = clampf(hand.p.y - W.ground(hand.p.x, hand.p.z, hand.p.y).y, 0, 30);  // one takes off in the air
+      stays = false;
       full = true;
       snd.play(SX_CLICK, .4f, 0, 1.4f);
     });
@@ -464,15 +488,16 @@ struct Editor {
   }
   void put() {
     if (hand.kind == ED_HOUSE) return build();
-    if (!hit) return tell("Point to the ground or to something that stands on it.");
+    if (!hit && !stays) return tell("Point to the ground or to something that stands on it.");
     const bool moved = hand.id || city || hand.jobs();
     std::vector<ChangeS> c;
     if (city) c.push_back(Building::set(hide));
     c.push_back(Building::set(hand));
-    building.change(std::move(c), [this, moved, made = hand.made()](int id, const std::string &why) {
+    building.change(std::move(c), [this, moved, fresh = stays, made = hand.made()](int id, const std::string &why) {
       if (!id) return refuse(why);
       snd.play(SX_LAND, .5f);
-      if (moved) full = false, holding = 0;
+      if (moved || fresh) full = false, holding = 0;
+      if (fresh) tell("From now on this is a jump of the level.", 0x7dff9a);
       const Edit *q = made && !moved ? gLevel.find(id) : nullptr;
       if (!q) return;
       const Edit e = *q;
@@ -594,6 +619,7 @@ struct Editor {
       }
       const float step = (h ? h : d) * .1f;
       if (i == 3) {
+        if (stays) continue;
         lift = clampf(lift + step, -3, 30);
         continue;
       }
@@ -603,6 +629,7 @@ struct Editor {
         if (i == 1) hand.back = std::max(10, std::min(86400, hand.back + s));
         if (i == 2 && hand.what == PU_CASH) hand.sum = std::max(10, std::min(100000, hand.sum + s));
       }
+      if (hand.kind == ED_JUMP && i == 0 && !stays) hand.size.x = clampf(Level::neat(hand.size.x + step * 5), 3, 300);
       if (hand.kind != ED_PIECE) continue;
       const PieceDef &p = PIECES[hand.what];
       float &v = i == 0 ? hand.size.x : i == 1 ? hand.size.y : hand.size.z;
@@ -678,7 +705,7 @@ struct Editor {
     wheel = 0;
     if (turn && full && hand.kind == ED_HOUSE) {
       if (const char *no = HouseTool::colour(hand, turn)) refuse(no);
-    } else if (turn && full)
+    } else if (turn && full && !stays)
       hand.yaw += turn * (quick ? PI / 180 : PI / 12);
     shape(in, dt);
     if (hit_(K_V)) {
@@ -707,8 +734,8 @@ struct Editor {
       const auto &u = HouseTool::uses();
       ware[HOUSES] = std::max(0, (int)(std::find(u.begin(), u.end(), hand.use) - u.begin()) % (int)u.size());
       if (!(told == hand) || toldAt != gLevel.version) own = HouseTool::onOwn(hand), told = hand, toldAt = gLevel.version;
-    } else if (full && hit) {
-      hand.p = at + vec3{0, lift, 0};
+    } else if (aims()) {
+      if (!stays) hand.p = at + vec3{0, lift, 0};
       Edit e = hand;
       if (Level::check(e) == nullptr) hand.p = e.p;
       if (!(told == hand) || toldAt != gLevel.version) {
@@ -801,14 +828,22 @@ struct Editor {
       edge(l, a + lo, a + hi, t, c);
     }
   }
+  // The way through the air of a jump, about as it was flown: only its ends are known.
+  static void flight(const Lens &l, const Edit &e, float t, vec4 c) {
+    const vec3 way = yawDir(e.yaw) * e.size.x + vec3{0, e.size.y, 0};
+    auto at_ = [&](float k) { return e.p + way * k + vec3{0, std::min(6.f, e.size.x * .12f) * 4 * k * (1 - k), 0}; };
+    for (int i = 0; i < 16; i++) edge(l, at_(i / 16.f), at_((i + 1) / 16.f), t, c);
+  }
   static std::string nameOf(const Edit &e) {
     if (e.kind == ED_HOUSE) return HouseTool::about(e);
+    if (e.kind == ED_JUMP) return e.text;
     if (e.jobs() || (e.made() && e.id)) return JobMarks::name(e);
     if (e.made()) return e.kind == ED_MADE ? "A new job" : e.kind == ED_STAGE ? STAGES[e.what].name : "Another place";
     return e.kind == ED_PIECE ? PIECES[e.what].name : e.kind == ED_TAPE ? "Tape" : e.kind == ED_PICK ? Places::label(e.what) : PROPS[e.what].name;
   }
   static std::string sizes(const Edit &e) {
     if (e.kind == ED_PIECE) return fmt(",  %.1f long, %.1f high, %.1f wide", e.size.x, e.size.y, e.size.z);
+    if (e.kind == ED_JUMP) return fmt(",  %.1f m far, %.1f m %s", e.size.x, fabsf(e.size.y), e.size.y > 0 ? "up" : "down");
     if (e.kind != ED_PICK) return "";
     return (e.what == PU_CASH ? fmt(" of $%d", e.sum) : "") + (e.price ? fmt(",  costs $%d", e.price) : ",  free") + fmt(",  back after %d s", e.back);
   }
@@ -837,6 +872,10 @@ struct Editor {
     if (group == HOUSES)
       for (const Edit &e : gLevel.list)
         if (e.kind == ED_HOUSE && len2(e.p - eye) < 200 * 200 && !(full && e.id == hand.id)) walls(e, 1.2f, Ink::C(Ink::CAB, .5f));
+    if (group == 2)
+      for (const Edit &e : gLevel.list)
+        if (e.kind == ED_JUMP && len(e.p - eye) < 250 && !(full && hand.id == e.id))
+          frame(l, e, 1.6f, Ink::C(0xffd040, .8f)), flight(l, e, 1.6f, Ink::C(0xffd040, .8f));
     std::vector<vec2> tags;
     if (group == NEWJOB)  // the way from stage to stage of the one he works on
       if (const Edit *last = gLevel.find(myJob))
@@ -872,7 +911,8 @@ struct Editor {
       frame(l, under.e, 2, Ink::C(under.hidden ? 0xff5a4a : under.city ? Ink::PAPER : Ink::CAB, .95f));
     if (mapping()) map.lines(hit, at, [&](vec3 a, vec3 b, bool faint) { edge(l, a, b, faint ? 1.2f : 2, Ink::C(faint ? Ink::PAPER : 0x7dff9a, faint ? .5f : .95f)); });
     const bool bad = worry & WO_TRACK;
-    if (full && hit && !house) {
+    if (aims() && !house) {
+      if (hand.kind == ED_JUMP) flight(l, hand, 3, Ink::C(0x7dff9a, .95f));
       if (hand.id)
         if (const Edit *q = gLevel.find(hand.id)) frame(l, *q, 1.2f, Ink::C(Ink::PAPER, .4f));
       frame(l, hand, 2, Ink::C(bad ? 0xff5a4a : worry ? 0xffa24a : 0x7dff9a, .95f));
