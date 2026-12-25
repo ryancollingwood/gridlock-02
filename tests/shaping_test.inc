@@ -1,5 +1,11 @@
 // ---- shaping a map: the land, roads and blocks alone, without the game ----
 struct ShapingTest {
+  static int buried(const CellMap &m) {  // cells of a bridge that lie below the land
+    int n = 0;
+    for (int j = m.bz; j < m.bz + m.bh; j++)
+      for (int i = m.bx; i < m.bx + m.bw; i++) n += m.deckAt(i, j) && m.deckY(i, j) < m.y[(size_t)j * m.GX + i] - .1f;
+    return n;
+  }
   static bool same(const CellMap &a, const CellMap &b, std::string &why) {
     if (a.y != b.y) return why = "the land", false;
     if (a.flag != b.flag) return why = "its cover", false;
@@ -79,8 +85,20 @@ struct ShapingTest {
     check(!shut, fmt("%d houses have no door on a street", shut));
   }
 };
+// Water painted from higher ground, right across a street: the water gives way, and the street does not run below it as a bridge.
+static void testPond() {
+  typedef ShapingTest T;
+  CellMap m = freshMap(5, "TEST TOWN", 512);
+  Shaping s(m);
+  const MapRoad &q = m.road[0];
+  Stroke k;
+  k.p = (q.p[0] + q.p.back()) * .5f + vec3{0, 3, 0}, k.R = 14, k.tool = Stroke::PAINT, k.cover = MC_WET;
+  check(s.stroke(k), "a pond reaches from a hill across a street");
+  check(!T::buried(m), fmt("the street is not below the pond: %d cells", T::buried(m)));
+}
 static void testShaping(int seed) {
   typedef ShapingTest T;
+  testPond();
   std::map<std::string, int> refused;
   int drawn = 0, asked = 0, built = 0, bridges = 0, gone = 0;
   double slow = 0, fill = 0;
@@ -122,6 +140,8 @@ static void testShaping(int seed) {
         check(c == MC_ROAD, fmt("the middle of a road is road, not %d", c));
         check(fabsf(m.level(p.x, p.z, p.y) - p.y) < .5f, fmt("and as high as it: %.2f", m.level(p.x, p.z, p.y) - p.y));
       }
+    const int under = T::buried(m);
+    check(!under, fmt("the land is under a bridge, not above it: %d cells", under));
     bridges += m.bw > 0;
     CellMap whole = m;  // what was worked out piece by piece is what comes out at once
     Shaping(whole).derive({0, 0, m.GX - 1, m.GZ - 1});

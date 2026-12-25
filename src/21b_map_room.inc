@@ -116,6 +116,7 @@ struct MapRoom {
       float h, *floor;
     };
     std::vector<Body> body;
+    std::vector<std::pair<Ragdoll *, float>> fallen;  // they lie where their joints are
     std::vector<std::pair<int, float>> edit;    // things of the level, by number
     std::vector<std::pair<Edit *, float>> old;  // and as they are remembered by undo, which goes on working like this
   };
@@ -133,6 +134,12 @@ struct MapRoom {
       if (c.on) add(c.p);
     for (auto &n : life.npc)
       if (n.on) add(n.p, &n.gy);
+    auto lies = [&](Ragdoll &q) {
+      if (const float h = m.floor(q.p[J_PELVIS].x, q.p[J_PELVIS].z, q.p[J_PELVIS].y + 1); q.on && fabsf(q.p[J_PELVIS].y - h) < 2) o.fallen.push_back({&q, h});
+    };
+    for (Seat &s : seats()) lies(s.player->rag);
+    for (Ragdoll &q : life.rag) lies(q);
+    for (Ragdoll &q : police.rag) lies(q);
     if (gGuest) return o;  // the host says where they are
     for (const Edit &e : gLevel.list) o.edit.push_back({e.id, m.level(e.p.x, e.p.z, e.p.y)});
     workshop.eachPast([&](Edit &e) { o.old.push_back({&e, m.level(e.p.x, e.p.z, e.p.y)}); });
@@ -146,6 +153,12 @@ struct MapRoom {
         const float d = m.level(q.p->x, q.p->z, q.h) - q.h;
         q.p->y += d;
         if (q.floor) *q.floor += d;
+      }
+    for (const auto &q : o.fallen)
+      if (Ragdoll &g = *q.first; in(g.p[J_PELVIS])) {
+        const float d = m.level(g.p[J_PELVIS].x, g.p[J_PELVIS].z, q.second) - q.second;
+        for (int i = 0; i < J_N; i++) g.p[i].y += d, g.q[i].y += d, g.lie.j[i].y += d;
+        g.foot.y += d;
       }
     auto moved = [&](Edit &e, float h) {
       const float d = m.level(e.p.x, e.p.z, h) - h;

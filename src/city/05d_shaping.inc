@@ -218,7 +218,8 @@ struct Shaping {
     auto spans = [&](int i, int j) {
       const Near &n = near(i, j);
       const int c = j * m.GX + i;
-      return (m.under[c] & 15) == MC_WET || n.h / n.w - m.base[c] > TALL;
+      const float air = n.h / n.w - m.base[c];
+      return air > TALL || ((m.under[c] & 15) == MC_WET && air > CellMap::POOL);  // water that is higher than the road gives way to it
     };
     auto lies = [&](int i, int j) { return near(i, j).w > 0 && near(i, j).walk <= 0 && bare(i, j) && !spans(i, j); };  // on a bank, not on a bridge
     r = in;
