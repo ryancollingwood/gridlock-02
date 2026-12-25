@@ -261,7 +261,8 @@ struct Building {
         const auto &from = q.what == WANT_UNDO ? workshop.done : workshop.undone;
         if (MapRoom::can()) {  // whichever he did last: something of the level, or of the map
           const auto &v = q.what == WANT_UNDO ? mapRoom.done[seat] : mapRoom.undone[seat];
-          if (mapRoom.waiting(seat) || (!v.empty() && (from.empty() || v.back().at > from.back().at))) {
+          const long last = std::max(mapRoom.waiting(seat), v.empty() ? 0 : v.back().at);
+          if (last && (from.empty() || last > from.back().at)) {
             workshop.as(0);
             MapStep s;
             s.what = q.what == WANT_UNDO ? MapStep::BACK : MapStep::AGAIN;

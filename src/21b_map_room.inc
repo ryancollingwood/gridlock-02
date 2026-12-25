@@ -22,6 +22,7 @@ struct MapRoom {
     MapStep step;
     Then then;
     std::function<void()> also;  // something else that has to wait for its turn, instead of a step
+    long at = 0;                 // Workshop::steps when it was asked for: what comes last is what he did last, however long this waits
   };
   // What a step has changed: the cells before and after, and all the rest if it was more than cells.
   struct Past {
@@ -46,10 +47,13 @@ struct MapRoom {
   std::function<void(int seat, const MapStep &)> told;  // called after every step that was done: the host passes it on
 
   static bool can() { return gCity == OWN_MAP && gMapInUse.cells; }
-  void ask(int seat, MapStep s, Then t = nullptr) { todo.push_back({seat, std::move(s), std::move(t), nullptr}); }
-  void after(std::function<void()> f) { todo.push_back({0, {}, nullptr, std::move(f)}); }
-  bool waiting(int seat) const {
-    return std::any_of(todo.begin(), todo.end(), [&](const Wish &w) { return w.seat == seat && !w.also; });
+  void ask(int seat, MapStep s, Then t = nullptr) { todo.push_back({seat, std::move(s), std::move(t), nullptr, ++Workshop::steps}); }
+  void after(std::function<void()> f) { todo.push_back({0, {}, nullptr, std::move(f), 0}); }
+  long waiting(int seat) const {  // when he asked for the last step that is still to come, or 0
+    long at = 0;
+    for (const Wish &w : todo)
+      if (w.seat == seat && !w.also) at = w.at;
+    return at;
   }
   void forget() {
     for (int i = 0; i < SEATS; i++) done[i].clear(), undone[i].clear();
@@ -70,7 +74,7 @@ struct MapRoom {
       }
       std::string why;
       const auto t = std::chrono::steady_clock::now();
-      const bool ok = apply(w.seat, w.step, why);
+      const bool ok = apply(w.seat, w.step, w.at, why);
       worst = std::max(worst, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count());
       if (ok && told) told(w.seat, w.step);
       if (w.then) w.then(ok, why);
@@ -190,7 +194,7 @@ struct MapRoom {
     for (int j = r.j0; j <= r.j1; j++) o.insert(o.end(), v.begin() + (long)j * GX + r.i0, v.begin() + (long)j * GX + r.i1 + 1);
     return o;
   }
-  bool apply(int seat, const MapStep &s, std::string &why) {
+  bool apply(int seat, const MapStep &s, long at, std::string &why) {
     if (!can()) return why = "this city cannot be changed", false;
     if (s.what == MapStep::FORGET) return forget(), true;
     CellMap &m = *gMapInUse.cells;
@@ -203,7 +207,7 @@ struct MapRoom {
     const bool cells = s.what == MapStep::STROKES;
     const long was = net;
     if (s.what == MapStep::BACK || s.what == MapStep::AGAIN) {
-      if (!back(k, seat, s.what == MapStep::AGAIN, why)) return false;
+      if (!back(k, seat, s.what == MapStep::AGAIN, at, why)) return false;
     } else {
       Past p;
       p.r = reach(m, s);
@@ -213,7 +217,7 @@ struct MapRoom {
       if (!run(k, s)) return why = k.why, false;
       p.y1 = cut(m.base, m.GX, p.r), p.c1 = cut(m.under, m.GX, p.r);
       if (!cells) p.n1 = std::make_shared<const Shaping::Net>(k.net()), net = ++nets;
-      p.at1 = net, p.at = ++Workshop::steps;
+      p.at1 = net, p.at = at;
       auto &v = done[seat];
       if (p.pull && !v.empty() && v.back().pull == p.pull)
         merge(v.back(), p);
@@ -272,7 +276,7 @@ struct MapRoom {
     a = std::move(o);
   }
   // Takes back his last step. Land that somebody else has shaped since stays as it is; roads, houses and paths go back only as a whole.
-  bool back(Shaping &k, int seat, bool again, std::string &why) {
+  bool back(Shaping &k, int seat, bool again, long at, std::string &why) {
     auto &from = again ? undone[seat] : done[seat], &to = again ? done[seat] : undone[seat];
     if (from.empty()) return why = again ? "there is nothing to do again" : "there is nothing to undo", false;
     Past p = std::move(from.back());
@@ -297,7 +301,7 @@ struct MapRoom {
     }
     k.derive(p.r);
     k.followAll();
-    p.at = ++Workshop::steps;
+    p.at = at;
     to.push_back(std::move(p));
     return true;
   }

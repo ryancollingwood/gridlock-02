@@ -179,6 +179,26 @@ static void testShapeKeys(int seed) {
   rub = MapStep(), rub.what = MapStep::BACK;
   check(ReshapeTest::now(rub) && (int)life.net.link.size() == walks, "and as many as before when it is back");
   T.frames(2);
+  // A stroke waits for the workers, and meanwhile he puts something there. That came last, so it goes first.
+  for (int late = 0; late < 2; late++) {  // late: the stroke still waits when he takes the thing back
+    const size_t before = mapRoom.done[0].size();
+    Stroke pull;
+    pull.p = pull.q = ground(spot), pull.R = 6, pull.amount = 1;
+    MapStep s;
+    s.id = 9000 + late, s.dab = {pull};
+    mapRoom.ask(0, s);
+    Edit ramp;
+    ramp.kind = ED_PIECE, ramp.size = PIECES[0].size, ramp.p = ground(spot);
+    check(workshop.set(ramp) && gLevel.list.size() == 1, "a ramp, while the land waits");
+    if (!late) mapRoom.flush();
+    building.want(WANT_UNDO);
+    mapRoom.flush();
+    check(gLevel.list.empty() && mapRoom.done[0].size() == before + 1, "what he did last is taken back first");
+    building.want(WANT_UNDO);
+    mapRoom.flush();
+    check(mapRoom.done[0].size() == before, "and then the land");
+  }
+  T.frames(2);
   // While others shape the land and he plays, it is written once they pause; and he is told when that cannot be done.
   bool open_ = false;
   for (int i = 0; i < 20 && !open_; i++) open_ = host.open("HOST", 27900 + i);
