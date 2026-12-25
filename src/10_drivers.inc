@@ -152,6 +152,11 @@ struct Streets {
     };
     float goal = 1e9f;
     int last = -1;
+    const auto no = gMap.closures();
+    auto wall = [&](int l, float a, float b) {  // seconds it costs that a level has put something across the road: he looks for another way, if there is one
+      const float L = way[l >> 1].len;
+      return no && (l >> 1) < (int)gMap.road.size() && no->between(l >> 1, l & 1 ? L - a : a, l & 1 ? L - b : b) ? 300.f : 0.f;
+    };
     auto far = [&](int l) {
       if (!way[rb].split) return 0.f;
       vec3 d, p = at(l, l & 1 ? way[rb].len - sb : sb, &d);
@@ -160,6 +165,7 @@ struct Streets {
     auto reach = [&](int l, float c, int f) {
       if (l >> 1 != rb) return;
       float t = c + far(l) + (l & 1 ? way[rb].len - sb : sb) / speed(l);
+      if (no) t += wall(l, 0, l & 1 ? way[rb].len - sb : sb);
       if (t < goal) {
         goal = t;
         last = f;
@@ -167,7 +173,8 @@ struct Streets {
         tail = l;
       }
     };
-    auto put = [&](int l, float c, int f) {
+    auto put = [&](int l, float c, int f, float s = 0) {
+      if (no) c += wall(l, s, way[l >> 1].len);
       if (c < best[l]) {
         best[l] = c;
         from[l] = f;
@@ -199,6 +206,7 @@ struct Streets {
         float c = dot(d, head) < -.3f ? (w.split ? 25.f : turn) : 0, to = k ? w.len - sb : sb;
         if (ra == rb && to >= s) {
           float t = c + far(l) + (to - s) / speed(l);
+          if (no) t += wall(l, s, to);
           if (t < goal) {
             goal = t;
             last = -1;
@@ -206,7 +214,7 @@ struct Streets {
             s1 = to;
           }
         }
-        put(l, c + (w.len - s) / speed(l), -1);
+        put(l, c + (w.len - s) / speed(l), -1, s);
       }
     while (!h.empty()) {
       std::pop_heap(h.begin(), h.end());

@@ -17,7 +17,8 @@ struct Traffic {
   static int keep() { return 14 + 2 * (gTaken - 1); }  // slots of `cars` left to others
   static constexpr float SIGHT = 300, GONE = 330, INF = 1e9f;
   static const uint32_t PARKED = 0x40000000;               // agents appear in the open no nearer than SIGHT; PARKED + index is the gen of a parked car
-  enum Stage : uint8_t { T_DRIVE, T_HIT, T_BACK };         // on the lane; knocked off it, physics has the car; steering back to it
+  enum Stage : uint8_t { T_DRIVE, T_HIT, T_BACK, T_LEAVE };  // on the lane; knocked off it, physics has the car; steering back to it; turning round or
+                                                             // backing out of a street that a level has closed
   enum Halt : uint8_t { H_NONE, H_BUS, H_FARE, H_GOODS };  // bus stop; a cab letting somebody in or out; a van double-parked with its hazards on
   struct Agent {
     bool on = false;
@@ -48,6 +49,10 @@ struct Traffic {
     bool shut = false, run = false, limp = false, late = false, vacant = false;
     vec3 fear;  // at: tick of the last move    // ticket: order of entering the junction; run: going through on this yellow; late: the brakes are on
     float cd[3] = {};
+    int turnTo = -1;             // T_LEAVE: the lane he turns round into, -1: he backs out
+    int8_t gear = 1;             // and which way he goes just now
+    bool tried = false;          // there was no room to turn round
+    uint8_t hid = 0;             // for how many looks nobody has seen him: somebody behind a lamp post is not gone yet
     char why = 0;  // why: what the junction in front makes him wait for: l the light, x no room beyond it, c somebody crossing, y right of way (for tests).
                    // held: distance to the car ahead, the junction, anything else (for tests)
   };
@@ -128,6 +133,9 @@ struct Traffic {
   };
   std::vector<Narrow> narrow;  // stretches of lanes where a car does not get past without leaving the lane
   std::vector<char> barred;  // for each parking space: something stands in it
+  std::vector<Thing> fixedWas;     // as it was when lanes were last closed
+  std::vector<Closures::Bar> bars;  // where things of the level leave no way past
+  std::vector<char> cityShut;       // Geo::shut without a level
   int fixedAt = 0, cityAt = -1;
   size_t goneAt = 0;
   std::vector<int> cell;
@@ -159,6 +167,9 @@ struct Traffic {
 
   void init();
   void step(float dt);  // around all players
+  void heed() {  // closes and opens lanes at once after a change of the level, for whoever asks before the next tick
+    if (ready && (gLevel.on || !fixed.empty())) placed();
+  }
   void restart() { round[0].last.x += 1e6f; }  // the streets are laid out anew
   // For the police and the missions: take a car out of traffic for good (it keeps its driver and becomes VM_SIM), or give a VM_SIM car with a driver back to
   // it. The second returns false when it does not stand on a lane.
@@ -197,6 +208,18 @@ struct Traffic {
   void sort();
   void obstacles();
   float narrowIn(int lane, float s) const;
+  void closeLanes();
+  void barsOf(int lane);
+  bool trapped(const Agent &a) const;
+  bool clean(const Agent &a) const { return a.car < 0 || (!cars.v[a.car].mission && !cars.v[a.car].stolen); }
+  int wayBack(const Agent &a, bool &free) const;
+  bool leave(int i);
+  void leaving(int i, float dt);
+  void turnRound(int i, float dt);
+  void backOut(int i, float dt);
+  void setOff(Agent &a, int lane, float s);
+  int leadsTo(int lane) const;
+  bool quiet(int link, int bold) const;
   bool blocked(vec3 p, vec3 f, float hx, float hz) const;
   void refill();
   float density(int lane) const;
@@ -210,7 +233,7 @@ struct Traffic {
   void move(int i, float dt);
   void stand(Agent &a);
   bool beside(const Agent &a, float lat);
-  float space(const Agent &a, int me, float way, int *who = nullptr) const;
+  float space(const Agent &a, int me, float way, int *who = nullptr, float side = .25f) const;  // side: how far he keeps from what he passes
   Hit probe(const Agent &a, float lat, float margin);
   float junction(Agent &a, float &hold);
   void gather_(const Agent &a, float reach);

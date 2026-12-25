@@ -571,6 +571,33 @@ struct Junction {
   std::vector<int> in, out;
 };
 enum Signal { SG_GREEN, SG_YELLOW, SG_RED };
+// What a level has closed to traffic. Traffic::closeLanes makes a new one after a change and never touches it again, because the way on the radar is looked for
+// on another thread.
+struct Closures {
+  enum { BARRED = 1, DEAD = 2 };  // something stands across it; there is no open way on at its end
+  struct Bar {
+    int lane;
+    float s0, s1;
+  };
+  struct Wall {
+    int road;
+    float s;  // along the points of the road
+  };
+  std::vector<uint8_t> lane;
+  std::vector<Bar> bar;
+  std::vector<Wall> wall;  // where a road is barred in all its lanes, for those who do not care which side they drive on
+  bool ahead(int id, float s) const {  // does whoever is at s of this lane come to a stop on it?
+    if (lane[(size_t)id] & DEAD) return true;
+    for (const Bar &b : bar)
+      if (b.lane == id && b.s1 > s) return true;
+    return false;
+  }
+  bool between(int road, float a, float b) const {
+    for (const Wall &w : wall)
+      if (w.road == road && w.s > std::min(a, b) && w.s < std::max(a, b)) return true;
+    return false;
+  }
+};
 
 struct RoadMap {
   std::vector<Junction> node;
@@ -578,6 +605,8 @@ struct RoadMap {
   std::vector<Lane> lane;
   std::vector<Block> block;
   int grid[AV_N][ST_HI + 1], join = -1;  // join: where the ramps meet the bridge
+  std::shared_ptr<const Closures> shut;  // nothing without a level. Other threads than the one that plays ask for it with closures()
+  std::shared_ptr<const Closures> closures() const { return std::atomic_load(&shut); }
   std::vector<std::vector<int>> bin;
   static constexpr float BIN = 48;
   static const int BX = 82, BZ = 54;  // lanes hashed by where they pass
@@ -741,13 +770,19 @@ struct RoadMap {
     }
   }
   // Fastest way by car from a to b as points along the lanes, ends included. A few milliseconds: ask when the goal changes or every second or so, not every
-  // tick. Empty when there is none.
+  // tick. Empty when there is none. Through what a level has closed it goes only when there is no other way.
   std::vector<vec3> route(vec3 a, vec3 b, vec3 heading = {0, 0, 0}) const {
     float sa = 0, sb = 0;
     int la = nearest(a, &sa, heading, true, 60), lb = nearest(b, &sb, {0, 0, 0}, false, 60);
     std::vector<vec3> out;
     if (la < 0) la = nearest(a, &sa, {0, 0, 0}, true, 90);
     if (la < 0 || lb < 0) return out;
+    const auto no = closures();
+    if (no && no->ahead(la, sa)) {  // he has to turn round, if there is a lane for it
+      const vec3 e = lane[la].p.back() - lane[la].p[0];
+      float s = 0;
+      if (const int o = nearest(a, &s, -norm(flat(e)), false, 14); o >= 0 && !no->ahead(o, s)) la = o, sa = s;
+    }
     std::vector<float> best(lane.size(), 1e9f);
     std::vector<int> from(lane.size(), -1);
     typedef std::pair<float, int> Q;
@@ -774,6 +809,7 @@ struct RoadMap {
         auto relax = [&](int n, float w) {
           if (n < 0) return;
           float d = -c + w;
+          if (no && no->lane[n] && n != lb) d += 300;
           if (d < best[n] || (n == lb && n == la && from[n] < 0 && d > 0)) {
             best[n] = n == la ? best[n] : d;
             from[n] = id;

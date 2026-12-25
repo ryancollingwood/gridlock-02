@@ -59,6 +59,7 @@ inline void Traffic::placed() {
         if (W.props[i].broken) down.push_back(&W.props[i]);
   for (Thing &q : fixed)
     q.down = q.prop >= 0 && std::any_of(down.begin(), down.end(), [&](const Prop *k) { return k->kind == q.prop && len(k->p - q.at) < World::SAME; });
+  closeLanes();
 }
 // Metres from s to where the lane is next too narrow, 0 beside it.
 inline float Traffic::narrowIn(int lane, float s) const {

@@ -375,6 +375,18 @@ static void testBuild(int seed) {
 // ---- traffic round what a level has put on the road ----
 struct TrafficTest {  // a friend of Traffic
   static const std::vector<Traffic::Thing> &things() { return traffic.fixed; }
+  static float density(int lane) { return traffic.density(lane); }
+  static bool seen(vec3 p) { return traffic.seen(p); }
+  static int before(int lane) {  // the one straight behind it
+    const int k = traffic.leadsTo(lane);
+    return k < 0 || gMap.lane[(size_t)k].turn != 0 ? -1 : traffic.geo[(size_t)k].from;
+  }
+  static bool shut(int lane) { return traffic.geo[(size_t)lane].shut; }
+  static bool asBefore() {
+    for (size_t i = 0; i < traffic.geo.size(); i++)
+      if (!traffic.cityShut.empty() && traffic.geo[i].shut != (bool)traffic.cityShut[i]) return false;
+    return traffic.bars.empty();
+  }
 };
 static void testPlaced(int seed, float seconds, bool empty) {
   if (!readyCity()) return;
