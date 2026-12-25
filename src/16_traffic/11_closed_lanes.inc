@@ -127,7 +127,10 @@ inline int Traffic::wayBack(const Agent &a, bool &free) const {
   float at = 0;
   free = false;
   if (l.link || a.tried || !gMap.shut) return -1;  // nothing: what was in the way has gone while he turned round
-  if (VEH[a.kind].half.x > gMap.road[l.road].hw - 2.15f) return -1;  // a bus gets wedged where the street is narrower between the parked cars than it is long
+  // what is longer than the street is wide gets wedged: a bus nearly everywhere, a limousine in the smaller streets with parked cars.
+  // Below 4.9 nobody parks (melKerbs)
+  float hw = gMap.road[l.road].hw;
+  if (VEH[a.kind].half.x > hw - (hw < 4.9f ? .15f : 2.15f)) return -1;
   for (int k : gMap.node[l.n1].out) {
     const Lane &o = gMap.lane[k];
     vec3 p;
