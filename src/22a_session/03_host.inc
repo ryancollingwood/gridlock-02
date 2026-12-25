@@ -161,6 +161,7 @@ struct Host {
   }
   // Whoever gets the whole map cannot know what others may take back: so from now on nobody can.
   void whole(Peer &p) {
+    if (mapRoom.walkT > 0) mapRoom.layOut();  // he lays out all of it when he gets it
     mapRoom.forget();
     MapStep s;
     s.what = MapStep::FORGET;

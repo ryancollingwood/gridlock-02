@@ -250,7 +250,8 @@ inline void Traffic::melKerbs() {
   }
   for (size_t i = 0; i < gMap.lane.size(); i++) {
     const Lane &l = gMap.lane[i];
-    if (l.link || !kerbLane(l) || l.len <= 90 || i % 3 != 0 || gMap.road[l.road].hw <= 7 || geo[i].shut) continue;
+    const bool shut = cityShut.empty() ? geo[i].shut : cityShut[i] != 0;  // whatever a level closes, or respot() would find other places than init()
+    if (l.link || !kerbLane(l) || l.len <= 90 || i % 3 != 0 || gMap.road[l.road].hw <= 7 || shut) continue;
     const float at = l.len * .55f;
     stops[i].push_back(at);
     vec3 p, d;  // nobody parks where a bus pulls in and out

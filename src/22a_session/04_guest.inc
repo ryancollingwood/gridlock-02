@@ -446,8 +446,10 @@ struct Guest {
           if (gone.size() < 20000) gone.push_back(q);
         break;
       case MSG_SPOTS:
-        for (auto &q : many<SpotS>(r))
-          if (q.i >= 0 && q.i < (int)traffic.spot.size()) traffic.spot[q.i].gone = q.t;
+        mapRoom.after([list = many<SpotS>(r)] {  // the numbers are those after the steps that he has been told of
+          for (auto &q : list)
+            if (q.i >= 0 && q.i < (int)traffic.spot.size()) traffic.spot[q.i].gone = q.t;
+        });
         break;
       case MSG_TAKEN:
         for (auto &q : many<TakenS>(r))

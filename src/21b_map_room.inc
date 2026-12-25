@@ -8,7 +8,7 @@
 //      in the same order, so that all have the same map.
 // ============================================================================
 struct MapStep {
-  enum What { STROKES, ROAD, RUB_ROAD, PATH, RUB_PATH, FILL, CLEAR, BACK, AGAIN, FORGET, WHATS };  // FORGET: nobody can take back anything any more
+  enum What { STROKES, ROAD, RUB_ROAD, PATH, RUB_PATH, FILL, CLEAR, BACK, AGAIN, FORGET, LAID, WHATS };  // FORGET: nobody can take back anything any more. LAID: layOut()
   static const int DABS = 40, POINTS = 60;
   int what = STROKES, id = 0, type = 0;  // id: STROKES that belong together, and are taken back together; which road goes; chance for the houses
   std::vector<Stroke> dab;
@@ -58,13 +58,7 @@ struct MapRoom {
   }
   // Once per frame, before the tiles are looked after.
   void step(float dt) {
-    if (walkT > 0 && todo.empty() && (walkT -= dt) <= 0) {
-      life.relay();
-      if (traffic.respot()) {  // as for somebody who comes now and lays out all of it
-        if (laid) laid();
-        recd.forget();
-      }
-    }
+    if (!gGuest && walkT > 0 && todo.empty() && (walkT -= dt) <= 0) layOut();
     if (todo.empty()) return;
     W.hush = true;
     if (!W.still()) return;
@@ -84,6 +78,19 @@ struct MapRoom {
       if (w.then) w.then(ok, why);
     }
     W.hush = false;
+  }
+  // Walks and places to park as somebody finds them who comes now and lays out all of it. The host says when: they are known by their numbers, so everybody
+  // has to do it between the same two steps.
+  void layOut() {
+    walkT = 0;
+    const bool walks = life.relay(), places_ = traffic.respot();
+    if (walks || places_) {
+      if (laid) laid();
+      recd.forget();
+    }
+    MapStep s;
+    s.what = MapStep::LAID;
+    if (told) told(0, s);
   }
   void flush() {  // now, however long it takes
     while (!todo.empty()) {
@@ -201,6 +208,7 @@ struct MapRoom {
   bool apply(int seat, const MapStep &s, long at, std::string &why) {
     if (!can()) return why = "this city cannot be changed", false;
     if (s.what == MapStep::FORGET) return forget(), true;
+    if (s.what == MapStep::LAID) return layOut(), true;
     CellMap &m = *gMapInUse.cells;
     if (s.what < 0 || s.what >= MapStep::WHATS || s.dab.size() > (size_t)MapStep::DABS || s.p.size() > (size_t)MapStep::POINTS) return why = "that is no step", false;
     for (vec2 q : s.p)

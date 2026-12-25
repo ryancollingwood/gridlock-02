@@ -45,6 +45,25 @@ struct ClosedTest {
     }
     return false;
   }
+  // A bus stop in a closed street stays one: a change of the land elsewhere must not lay out the traffic anew.
+  void busStop() {
+    int n = 0;
+    ids.clear();
+    for (size_t i = 0; i < traffic.stops.size() && n < 12; i++) {
+      if (traffic.stops[i].empty() || traffic.geo[i].shut || cellMap().deck(gMap.at((int)i, 20).x, gMap.at((int)i, 20).z) > -100) continue;
+      Edit e;
+      e.what = PC_WALL, e.p = gMap.at((int)i, gMap.lane[i].len * .8f, &d), e.yaw = atan2f(d.x, -d.z), e.size = {5, 3, .4f};
+      if (const int id = workshop.set(e)) ids.push_back(id), n++;
+    }
+    traffic.heed();
+    int closed = 0;
+    for (size_t i = 0; i < traffic.stops.size(); i++) closed += !traffic.stops[i].empty() && traffic.geo[i].shut;
+    check(!traffic.respot(), "the places to park are as they were");
+    printf("%d walls at bus stops, %d of them in a closed lane\n", n, closed);
+    for (int id : ids) workshop.take(id);
+    traffic.heed();
+    ids.clear();
+  }
   void wall() {
     const vec3 rt{-d.z, 0, d.x};
     const float half = gMap.road[(size_t)road].hw + 1;
@@ -284,6 +303,7 @@ static void testClosed(int seed, bool fresh) {
     if (!cellLand()) T.play(r, false, n);
     T.play(r, true, n);
   }
+  if (cellLand()) T.busStop();
   snd.stop();
   W.shut();
 }

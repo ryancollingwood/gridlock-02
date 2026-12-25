@@ -198,8 +198,8 @@ inline void Traffic::settle(const Seat &s) {
   }
 }
 inline void Traffic::relay() {
-  auto needed = [](int k) {  // somebody sits in it, or a job needs it
-    return cars.v[k].mission || std::any_of(seats().begin(), seats().end(), [&](const Seat &s) { return s.hero.veh == k; });
+  auto needed = [](int k) {  // somebody sits in it or gets in, or a job needs it
+    return cars.v[k].mission || Player::anyone(k);
   };
   for (auto &a : ag)
     if (a.on) a.car >= 0 && needed(a.car) ? release(a.car) : drop(a);
