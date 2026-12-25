@@ -243,11 +243,15 @@ inline bool Traffic::fits(int i, vec3 c, vec3 f, float pad) const {
 // Has he, driving on from `from`, looking along `was`, run into somebody who is turning round or backing out?
 inline bool Traffic::bumps(int i, vec3 from, vec3 was) const {
   const Agent &a = ag[i];
-  const vec3 h = VEH[a.kind].half - vec3{.15f, 0, .15f};
+  const vec3 h = VEH[a.kind].half;
   for (const Agent &o : ag) {
     if (!o.on || o.st != T_LEAVE || fabsf(o.p.y - a.p.y) >= 3 || len(flat(o.p - a.p)) >= 14) continue;
-    auto meets = [&](vec3 at, vec3 dir) { return boxesMeet(at, dir, h.x, h.z, o.p, o.dir, VEH[o.kind].half.x, VEH[o.kind].half.z); };
-    if (meets(a.p, a.dir) && !meets(from, was)) return true;
+    const vec3 k = VEH[o.kind].half;
+    auto meets = [&](vec3 at, vec3 dir, float mine, float his) {
+      return boxesMeet(at, dir, h.x - mine, h.z - mine, o.p, o.dir, k.x - his, k.z - his);
+    };
+    if (meets(a.p, a.dir, .15f, 0) && !meets(from, was, .15f, 0)) return true;
+    if (meets(a.p, a.dir, 0, .2f) && !meets(from, was, 0, .2f)) return true;  // the other has backed against him already: no deeper
   }
   return false;
 }
@@ -437,6 +441,15 @@ inline void Traffic::backOut(int i, float dt) {
       ag[ahead].push = std::max(ag[ahead].push, 3.f);  // who is in front backs out as well: he has to make room first, a car's length of it
   }
   a.v = -std::min(go, fabsf(std::min(a.v, 0.f)) + 1.5f * dt);
+  if (Agent b = a; a.v < 0) {  // round a bend his tail swings out, into who comes past beside him
+    backStep(b, a.v * dt);
+    if (!fits(i, b.p, b.dir, -.15f)) {
+      a.v = 0;
+      if (a.wait > 2)
+        for (const Ob &q : ob)
+          if (q.who < 1000 && q.who != i && ag[q.who].st == T_DRIVE && len(flat(q.p - a.p)) < sp.half.x + q.hx + 1) ag[q.who].push = .8f;
+    }
+  }
   backStep(a, a.v * dt);
   a.steer = 0;
 }
