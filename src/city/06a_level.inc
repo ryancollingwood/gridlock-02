@@ -127,7 +127,7 @@ struct Level {
     if (!(fabsf(e.p.x) < 1e4f && fabsf(e.p.y) < 1e4f && fabsf(e.p.z) < 1e4f && fabsf(e.yaw) < 1e4f)) return "it is nowhere";
     if (!(fabsf(e.size.x) < 1e4f && fabsf(e.size.y) < 1e4f && fabsf(e.size.z) < 1e4f)) return "it has no size";
     e.p = neat(e.p);
-    e.yaw = neat(e.yaw - TAU * roundf(e.yaw / TAU));
+    e.yaw = clampf(neat(e.yaw - TAU * roundf(e.yaw / TAU)), -3.141f, 3.141f);  // half a turn, rounded up, would come back as another number
     e.size = neat(e.size);
     const bool place = e.kind != ED_HIDE_PICK && e.kind != ED_HIDE_TAPE && e.kind != ED_JOB && e.kind != ED_CALL;
     if (place && !(e.p.x > -2040 && e.p.x < 2016 && e.p.z > -1460 && e.p.z < 1220 && e.p.y > -30 && e.p.y < 400)) return "it is outside the city";

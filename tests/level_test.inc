@@ -66,6 +66,11 @@ static void testLevels(int seed) {
   const std::string head = "gridlock-level 1\nid 6f1c09a2b7e4d385\nname A\ncity newyork\nnext 1100\n";
   auto with = [&](const std::string &l) { return head + l + "\nend\n"; };
   check(Level::parse(with("put 1001 kicker 1 2 3 yaw 1 size 2.6 1 1.8"), back, why), "the shortest level is read: " + why);
+  for (float y : {PI, -PI, 3.1416f, 1.5f * TAU, -7.f}) {
+    Edit e, f;
+    e.id = 1001, e.size = PIECES[PC_KICKER].size, e.yaw = y;
+    check(!Level::check(e) && Level::parse(with(Level::line(e)), back, why) && back.list[0] == e, fmt("a ramp turned by %.4f comes back the same", y));
+  }
   refused("", "nothing");
   refused("GRIDLOCK 02 SAVE 1\nend\n", "a saved game");
   refused("gridlock-level 2\nend\n", "a newer version");
