@@ -23,6 +23,7 @@
 //   harness build [seed]                        a level changes round a player, who rides on what is taken away
 //   harness placed [seed] [seconds] [empty]     cars and trams with a ramp and boxes in their way, or for comparison without
 //   harness closed [seed]                       a wall across a street empties it, and it fills again without
+//   harness leaps [seed]                        a stunt jump is made, taken into the level in the editor, and made again
 //   harness host [port] [seconds] [guests]     runs a city for others, in real time: see tests/net.sh
 //   harness menu [port]                        every way through the page for playing with others
 //   harness chat [port]                        the line that players write to each other with, and its limits
@@ -1462,6 +1463,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #include "together_test.inc"
 #include "made_test.inc"
 #include "closed_test.inc"
+#include "leaps_test.inc"
 int main(int c, char **v) {
 #ifdef _WIN32
   setvbuf(stdout, nullptr, _IONBF, 0);  // it cannot wait for the end of a line only
@@ -1488,6 +1490,8 @@ int main(int c, char **v) {
     testPlaced(c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : 300, c > 4 && !strcmp(v[4], "empty"));
   else if (mode == "closed")
     testClosed(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "leaps")
+    testLeaps(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "editor")
     testEditor(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "finds")

@@ -186,6 +186,7 @@ struct Guest {
     MineS m;
     m.had = about("", d);
     for (int i : d.own) m.own.push_back({i, true});
+    for (int i : d.leaps) m.own.push_back({i, true});
     line.say(MSG_MINE, packed(m));
   }
 
@@ -383,7 +384,7 @@ struct Guest {
         break;
       case MSG_FOUND:
         for (auto &q : many<TakenS>(r))
-          if (q.id >= Level::OWN && places.my().tape.id.size() < 1000) places.my().tape.add(q.id);
+          if (q.id >= Level::OWN && places.my().tape.id.size() < 1000) places.my().found(q.id);
         break;
       case MSG_ANSWER: {
         AnswerS q;

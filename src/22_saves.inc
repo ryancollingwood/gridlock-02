@@ -24,6 +24,7 @@ struct SaveData {
   Big seed = 3000;           // and what the places in them are drawn from
   std::vector<int> made;     // jobs that a level has added and he has done, the same way
   std::vector<int> own;      // tapes that a level has added and he has found, by number, in order
+  std::vector<int> leaps;    // its stunt jumps that he has made, likewise
   bool begun() const { return jobs || secs >= 1; }
   // Every line of the file: written, read and compared through this one list, what matters most first.
   template <class V>
@@ -47,6 +48,7 @@ struct SaveData {
     v.set("tapes", tapes, TAPES.n());
     v.set("jumps", jumps, JUMPS.n());
     if (gLevel.on) v.list("level_tapes", own, Level::OWN, Level::LAST - 1);
+    if (gLevel.on) v.list("level_jumps", leaps, Level::OWN, Level::LAST - 1);
     if (gLevel.on) v.list("level_jobs", made, Level::OWN, Level::LAST - 1);
     v.set("races", races, RACE_N);
     v.set("spots", spots, SPOT_N);

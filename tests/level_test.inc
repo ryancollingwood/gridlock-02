@@ -124,6 +124,23 @@ static void testLevels(int seed) {
   refused(with("tape 1003 1 2 3\ntape 1002 1 2 3"), "numbers out of order");
   refused(with("pick 1001 cash 1 2 3 price -5"), "a price below nothing");
   refused(with("tape 1001 1 2 3 4"), "too much in a line");
+  const std::string leap = "jump 1001 1.000 2.000 3.000 yaw 0.500 far 12.000 fall 1.500 name THE GAP";
+  const std::string other = "\njump 1002 1.000 2.000 3.000 yaw 3.000 far 9.500 fall -0.250 name BACK AGAIN";
+  check(Level::parse(with(leap + other), back, why) && Level::line(back.list[0]) == leap &&
+            Level::parse(back.text(), again, why) && again.list == back.list && back.list[1].size.y == .25f,
+        "two jumps come back word for word: " + why);
+  refused(with("jump 1001 1 2 3 yaw 0 far 12 name A"), "a jump without its fall");
+  refused(with("jump 1001 1 2 3 yaw 0 far 12 fall 1 name"), "a jump without a name");
+  refused(with("jump 1001 1 2 3 yaw 0 far 0.5 fall 1 name A"), "a jump of half a metre");
+  refused(with("jump 1001 1 2 3 yaw 0 far 900 fall 1 name A"), "a jump of 900 m");
+  refused(with("jump 1001 1 2 3 yaw 0 far 12 fall 1000 name A"), "a jump into the depths");
+  refused(with("jump 1001 1 2 3 yaw 0 far nan fall 1 name A"), "a jump whose length is no number");
+  refused(with("jump 1001 1 2 9999 yaw 0 far 12 fall 1 name A"), "a jump outside the city");
+  refused(with("jump 1001 1 2 yaw 0 far 12 fall 1 name A"), "a jump with a place of two numbers");
+  refused(with(leap + "\njump 1002 1 2 4 yaw 0.4 far 20 fall 0 name B"), "the same jump twice");
+  std::string leaps = head.substr(0, head.size());
+  for (int i = 0; i <= Level::JUMPS_MOST; i++) leaps += fmt("jump %d %d 2 3 yaw 0 far 12 fall 1 name A\n", 1001 + i, i * 5);
+  refused(leaps + "end\n", "too many jumps");
   refused(with("name " + std::string(500, 'A')), "a line that is too long");
   refused(with(std::string("tape 1001 1 2 3\0", 16)), "a byte that is no text");
   std::string many = head;

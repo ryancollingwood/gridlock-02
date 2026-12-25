@@ -1004,6 +1004,7 @@ struct Front {
     left("Lost tapes", places.my().tapes(), finds.tapes(false));
     if (gLevel.on && finds.tapes(true)) left("Tapes of this level", places.my().tapes(true), finds.tapes(true));
     left("Stunt jumps", places.my().jumps(), (int)finds.jump.size());
+    if (gLevel.on && !finds.leap.empty()) left("Jumps of this level", places.my().jumps(true), (int)finds.leap.size());
     left("Skate spots", __builtin_popcount(places.my().beaten), SPOTS.n());
     left("Street races", __builtin_popcount(missions.raced), RACE_N);
     left("Murray's Motors", missions.bought, STOCK_N);
@@ -1165,6 +1166,8 @@ SaveData Saves::take() const {
   d.jumps = places.my().jump.bits();
   for (int i : places.my().tape.id)
     if (i >= Finds::OWN) d.own.push_back(i);
+  for (int i : places.my().jump.id)
+    if (i >= Finds::OWN) d.leaps.push_back(i);
   d.made = M.madeList;
   d.score = gSeat->sk8->score;
   d.combo = gSeat->sk8->best;
@@ -1240,6 +1243,7 @@ void Saves::apply(const SaveData &d) {
     Visitor v;
     v.found(d.tapes, d.jumps);
     for (int i : d.own) v.tape.add(i);
+    for (int i : d.leaps) v.jump.add(i);
     v.beaten = (uint32_t)d.spots;
     v.hues = places.my().hues;
     v.spent = places.my().spent;

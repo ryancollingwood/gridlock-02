@@ -17,10 +17,12 @@ enum EditKind {
   ED_MADE,
   ED_STAGE,
   ED_STOP,
+  ED_JUMP,
   ED_KINDS
 };
 // ED_GIVER to ED_CALL change jobs that the city has: where somebody stands who gives one, where it leads, its terms, and what he says when he calls. ED_MADE to
 // ED_STOP are jobs that the city does not have: the job, a stage of it, and a further place of a stage.
+// ED_JUMP is a stunt jump: p and yaw say where and which way one takes off, size.x how far it goes, size.y how much higher it ends, text its name.
 enum PieceKind { PC_KICKER, PC_QUARTER, PC_BLOCK, PC_RAIL, PC_WALL, PC_DECK, PC_BARRIER, PC_N };
 // What can be built, for +x at yaw 0 like all street furniture. size: length along x, height, width along z, each with its smallest and largest value.
 struct PieceDef {
@@ -45,7 +47,7 @@ struct Edit {
   int what = 0;  // PieceKind, PropKind or PickKind; for ED_HIDE_PICK and ED_HIDE_TAPE the number of the one that is gone; a job or a place as in JobKeys
   vec3 p;        // the ground under its middle; of a hidden prop where it stood
   float yaw = 0;
-  vec3 size{};                        // pieces only
+  vec3 size{};                        // pieces and jumps only
   int price = 0, back = 120, sum = 0;  // pickups: what it costs, seconds until it is there again, what cash is worth
   int pay = -1, needs = -1;  // ED_JOB; -1: as in the city. needs: a bit for each job that must be done before
   bool closed = false;       // it is not offered at all
@@ -57,7 +59,7 @@ struct Edit {
   bool hides() const { return kind >= ED_HIDE && kind <= ED_HIDE_TAPE; }
   bool jobs() const { return kind >= ED_GIVER && kind <= ED_CALL; }
   bool ofCity() const;  // the same, but not the call for a new job
-  bool made() const { return kind >= ED_MADE; }
+  bool made() const { return kind >= ED_MADE && kind <= ED_STOP; }
   bool solid() const { return kind == ED_PIECE || kind == ED_PROP; }
   bool operator==(const Edit &o) const {
     auto same = [](vec3 a, vec3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
@@ -73,7 +75,7 @@ struct Edit {
   Box box() const {
     if (kind == ED_PICK || kind == ED_TAPE) return {p, .4f, .4f, p.y, p.y + 1.3f};  // it floats there
     if (kind == ED_GIVER || kind == ED_MADE) return {p, .4f, .4f, p.y, p.y + 1.9f};
-    if (jobs() || made()) return {p, 1, 1, p.y, p.y + 1.6f};
+    if (jobs() || made() || kind == ED_JUMP) return {p, 1, 1, p.y, p.y + 1.6f};
     if (kind != ED_PIECE) {
       const PropDef &d = PROPS[kind == ED_PROP || kind == ED_HIDE ? what : PR_CONE];
       return {p, d.r, d.r, p.y, p.y + d.h};
@@ -88,6 +90,7 @@ struct Level {
   static const int LINE = 400;  // letters in a line of its file
   static const int MOST = 4000, CELL = 400, FINDS = 200, OWN = 1000, LAST = 1000000000;  // edits in all, solid ones in one tile, pickups and tapes each; numbers start
                                                                                        // at OWN, because lower ones are the city's
+  static const int JUMPS_MOST = 60;
   static constexpr float TILE = 64;
   bool on = false;
   uint64_t id = 0;  // drawn once: finds are saved under it
@@ -134,6 +137,9 @@ struct Level {
       auto in = [](float v, float a, float b) { return v >= a - .0005f && v <= b + .0005f; };
       if (!in(e.size.x, d.lo.x, d.hi.x) || !in(e.size.y, d.lo.y, d.hi.y) || !in(e.size.z, d.lo.z, d.hi.z)) return "it is too large or too small";
       if (e.what == PC_QUARTER && e.size.y > e.size.x * .95f) return "it is too steep";  // the curve would lean over
+    } else if (e.kind == ED_JUMP) {
+      if (!(e.size.x >= 3 && e.size.x <= 300 && fabsf(e.size.y) <= 150)) return "nobody jumps like that";
+      e.size.z = 0;
     } else
       e.size = {};
     if ((e.kind == ED_PROP || e.kind == ED_HIDE) && (e.what < 0 || e.what >= PR_COUNT || !*PROP_KEY[e.what])) return "there is no such thing";
@@ -162,16 +168,17 @@ struct Level {
       if (e.text.empty()) return "it has no name";
     } else {
       e.pay = e.needs = -1, e.closed = false;
-      e.text = e.kind == ED_CALL || e.kind == ED_STAGE ? spoken(e.text) : "";
+      e.text = e.kind == ED_CALL || e.kind == ED_STAGE ? spoken(e.text) : e.kind == ED_JUMP ? plain(e.text) : "";
+      if (e.kind == ED_JUMP && e.text.empty()) return "it has no name";
       if (e.kind == ED_CALL && e.text.empty()) return "nothing is said";
     }
     if (const char *no = checkStage(e)) return no;
     if (!place) {
       if (!e.jobs() && (e.what < 0 || e.what >= 64)) return "there is no such find";
       e.p = {};
-    } else if (e.kind == ED_TAPE)
+    } else if (e.kind == ED_TAPE || e.kind == ED_JUMP)
       e.what = 0;
-    if (!e.solid() && e.kind != ED_PICK && e.kind != ED_GIVER && e.kind != ED_MADE && e.kind != ED_STAGE) e.yaw = 0;
+    if (!e.solid() && e.kind != ED_PICK && e.kind != ED_GIVER && e.kind != ED_MADE && e.kind != ED_STAGE && e.kind != ED_JUMP) e.yaw = 0;
     return nullptr;
   }
   // The rest of it for jobs that a level adds: what a kind of stage has no use for is put back.
@@ -203,6 +210,10 @@ struct Level {
     if (e.what == SG_SAY || e.what == SG_CAR) e.time = 0;
     if (e.what == SG_SAY && e.text.empty()) return "nothing is said";
     return nullptr;
+  }
+  // Whether nobody could say which of two jumps he has made.
+  static bool alike(const Edit &a, const Edit &b) {
+    return a.kind == ED_JUMP && b.kind == ED_JUMP && len(a.p - b.p) < 3 && dot(yawDir(a.yaw), yawDir(b.yaw)) > .72f;
   }
   // Whether e belongs to something that is there and has room for it, besides itself.
   const char *belongs(const Edit &e) const {
@@ -248,6 +259,7 @@ struct Level {
     for (const Edit &q : list) {
       if (q.id == e.id) continue;
       if (e.jobs() && q.kind == e.kind && q.what == e.what) return "the level changes that already";
+      if (alike(e, q)) return "there is a jump here already";
       all++;
       same += q.kind == e.kind;
       near += q.solid() && e.solid() && cell(q.p) == cell(e.p);
@@ -255,6 +267,7 @@ struct Level {
     if (all >= MOST) return "the level is full";
     if (near >= CELL) return "too much stands here already";
     if ((e.kind == ED_PICK || e.kind == ED_TAPE) && same >= FINDS) return "there are too many of these";
+    if (e.kind == ED_JUMP && same >= JUMPS_MOST) return "there are too many of these";
     return nullptr;
   }
   static std::string plain(const std::string &s) {  // a name that every font and file system can take
@@ -329,6 +342,8 @@ struct Level {
       }
       case ED_STOP:
         return fmt("stop %d of %d at %d", e.id, e.of, e.order) + at;
+      case ED_JUMP:
+        return fmt("jump %d", e.id) + at + fmt(" yaw %.3f far %.3f fall %.3f name ", e.yaw, e.size.x, -e.size.y) + e.text;
       default:
         break;
     }
@@ -384,7 +399,7 @@ struct Level {
     return -1;
   }
   static bool verb(const std::string &k) {  // whether a line that begins like this is an edit
-    static const char *const V[] = {"put", "pick", "tape", "hide", "giver", "place", "change", "call", "job", "stage", "stop"};
+    static const char *const V[] = {"put", "pick", "tape", "hide", "giver", "place", "change", "call", "job", "stage", "stop", "jump"};
     return std::any_of(std::begin(V), std::end(V), [&](const char *v) { return k == v; });
   }
   // One line alone, as other players send it. Whether it fits into the level is another question: see room.
@@ -403,6 +418,19 @@ struct Level {
       e.kind = ED_TAPE;
       e.p = w.place();
       return w.ok && !w.more();
+    }
+    if (verb == "jump") {  // all of it, in this order
+      e.kind = ED_JUMP;
+      e.p = w.place();
+      if (w.word() != "yaw") return false;
+      e.yaw = (float)w.number();
+      if (w.word() != "far") return false;
+      e.size.x = (float)w.number();
+      if (w.word() != "fall") return false;
+      e.size.y = 0.f - (float)w.number();
+      if (w.word() != "name") return false;
+      e.text = w.rest();
+      return w.ok;
     }
     const std::string k = w.word();
     if (verb == "stage" || verb == "stop") {
@@ -591,7 +619,7 @@ struct Level {
     };
     if (s.size() > 1 << 20) return why = "the file is too large", false;
     std::unordered_map<int, int> cells;
-    int finds[2] = {};
+    int finds[2] = {}, jumps = 0;
     for (size_t i = 0; i < s.size() && !end;) {
       const size_t e = std::min(s.size(), s.find('\n', i));
       std::string q = s.substr(i, e - i);
@@ -635,6 +663,11 @@ struct Level {
         if (l.list.size() >= (size_t)MOST) return bad("the level is full");
         if (d.solid() && ++cells[cell(d.p)] > CELL) return bad("too much stands here already");
         if ((d.kind == ED_PICK || d.kind == ED_TAPE) && ++finds[d.kind == ED_TAPE] > FINDS) return bad("there are too many of these");
+        if (d.kind == ED_JUMP) {
+          if (++jumps > JUMPS_MOST) return bad("there are too many of these");
+          for (const Edit &q : l.list)
+            if (alike(d, q)) return bad("there is a jump here already");
+        }
         l.list.push_back(d);
       } else {
         if (l.other.size() >= (size_t)MOST) return bad("the level is full");

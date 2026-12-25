@@ -334,7 +334,7 @@ struct Finds {
   static const int OWN = Level::OWN;
   std::vector<Pick> pick;
   std::vector<Reel> tape;
-  std::vector<Jump> jump;
+  std::vector<Jump> jump, leap;  // of the city; of the level. The second ones are counted by themselves
   int at = -1;  // the version of the level that these lists were made from
   // Things of a level come and go while somebody builds; what has been taken stays away as long as it would have.
   void follow() {
@@ -349,6 +349,7 @@ struct Finds {
     at = gLevel.version;
     pick.assign(PICKS.begin(), PICKS.end());
     jump.assign(JUMPS.begin(), JUMPS.end());
+    leap.clear();
     tape.clear();
     for (const vec3 &p : TAPES) tape.push_back({p, (int)tape.size()});
     for (size_t i = 0; i < pick.size(); i++) pick[i].id = (int)i;
@@ -358,8 +359,16 @@ struct Finds {
       if (e.kind == ED_HIDE_TAPE) tape.erase(std::remove_if(tape.begin(), tape.end(), [&](const Reel &q) { return q.id == e.what; }), tape.end());
       if (e.kind == ED_PICK) pick.push_back({e.what, e.p, e.price, e.id, 0, (float)e.back, e.sum});
       if (e.kind == ED_TAPE) tape.push_back({e.p, e.id});
+      if (e.kind == ED_JUMP) {
+        static std::unordered_set<std::string> names;  // they stay where they are, as those of the city do
+        const vec3 end = e.p + yawDir(e.yaw) * e.size.x + vec3{0, e.size.y, 0};
+        leap.push_back({names.insert(e.text).first->c_str(), e.p, clampf(e.size.x * .6f, 3, 12), e.yaw, e.size.x * .9f,
+                        waterY(end.x, end.z) > end.y - 1, e.id});
+      }
     }
   }
+  int jumps() const { return (int)(jump.size() + leap.size()); }
+  const Jump &jumpAt(int i) const { return i < (int)jump.size() ? jump[(size_t)i] : leap[(size_t)i - jump.size()]; }  // those of the city come first
   int tapes(bool own) const {  // how many there are: of what somebody has added, or else of the city's
     return (int)std::count_if(tape.begin(), tape.end(), [&](const Reel &q) { return (q.id >= OWN) == own; });
   }
@@ -405,7 +414,7 @@ struct Visitor {
   int hues = 0;
   long spent = 0, earned = 0;
   // the jump he is in the middle of
-  int fly = -1;
+  int fly = -1, flyOf = -1;  // flyOf: the version of the level that it was found in
   float airT = 0, landT = -1;
   vec3 from, camAt;
   bool camOn = false;
@@ -413,6 +422,11 @@ struct Visitor {
   long fly0 = 0;
   bool wasUp = false;
   int flyVeh = -1;
+  // Where he has flown while there is a level: the editor offers the last one that was worth it, see Places::note.
+  struct Flight {
+    vec3 p;
+    float yaw = 0, far = 0, up = 0, t = 0;  // far, up: from there to where he came down
+  } now, last;                              // t: seconds, 0: none
   // breaking things for money
   float rageT = 0;
   int rage = 0;
@@ -422,8 +436,21 @@ struct Visitor {
   int tapes(bool own = false) const {
     return (int)std::count_if(finds.tape.begin(), finds.tape.end(), [&](const Reel &q) { return (q.id >= Finds::OWN) == own && tape.has(q.id); });
   }
-  int jumps() const {
-    return (int)std::count_if(finds.jump.begin(), finds.jump.end(), [&](const Jump &q) { return jump.has(q.id); });
+  int jumps(bool own = false) const {
+    const std::vector<Jump> &of = own ? finds.leap : finds.jump;
+    return (int)std::count_if(of.begin(), of.end(), [&](const Jump &q) { return jump.has(q.id); });
+  }
+  std::vector<int> ofLevel() const {  // the numbers of all that he has found of the level, in order
+    std::vector<int> o;
+    for (const Found *f : {&tape, &jump})
+      for (int i : f->id)
+        if (i >= Finds::OWN) o.push_back(i);
+    std::sort(o.begin(), o.end());
+    return o;
+  }
+  void found(int id) {  // one of the level
+    const Edit *e = gLevel.find(id);
+    (e && e->kind == ED_JUMP ? jump : tape).add(id);
   }
   void found(uint64_t t, uint64_t j) {  // these as well
     tape.add(t, TAPES.n());
@@ -894,9 +921,27 @@ struct Places {
       if (c.contact[w]) return false;
     return gSeat->hero.p.y > W.ground(gSeat->hero.p.x, gSeat->hero.p.z, gSeat->hero.p.y + .5f).y + .25f;
   }
+  // Remembers his last real flight from which he came down well, for whoever builds. Hops and the bouncing afterwards are none.
+  void note(bool up, float dt) {
+    Visitor &m = my();
+    if (up && m.now.t <= 0) m.now.p = gSeat->hero.p, m.now.far = len(flat(gSeat->hero.v));
+    if (up) return void(m.now.t += dt);
+    if (m.now.t <= 0) return;
+    Visitor::Flight q = m.now;
+    m.now = Visitor::Flight();
+    const vec3 d = gSeat->hero.p - q.p;
+    const bool rides = gSeat->hero.riding() && gSeat->hero.veh >= 0 && cars.v[gSeat->hero.veh].up().y > .3f;
+    const bool well = !gSeat->hero.dead && (gSeat->hero.mode == PM_BOARD ? gSeat->sk8->st != SK_BAIL : rides);
+    if (!well || q.far <= 4.5f || q.t < .4f || q.t > 20 || len(flat(d)) < 4) return;
+    q.yaw = atan2f(d.z, d.x);
+    q.far = len(flat(d)), q.up = d.y;
+    m.last = q;
+  }
   void flying(float dt) {
     Visitor &m = my();
     bool a = airborne();
+    if (gLevel.on) note(a, dt);
+    if (m.fly >= (int)finds.jump.size() && m.flyOf != finds.at) m.fly = -1, m.landT = -1, m.camOn = false;  // somebody has changed it meanwhile
     if (a && !m.wasUp && m.landT < 0) {
       m.from = gSeat->hero.p;
       m.airT = m.flyTop = 0;
@@ -907,6 +952,13 @@ struct Places {
       if (len(h) > 4.5f)
         for (int i = 0; i < (int)finds.jump.size(); i++)
           if (const Jump &j = finds.jump[i]; near2(j.p, gSeat->hero.p, j.r, 6) && dot(norm(h), yawDir(j.yaw)) > .72f) m.fly = i;
+      if (len(h) > 4.5f && !finds.leap.empty() && (m.fly < 0 || m.jump.has(finds.jump[m.fly].id))) {  // where the city has one too, that one goes first
+        float best = 1e9f;
+        for (const Jump &j : finds.leap)
+          if (const float D = len(j.p - gSeat->hero.p) + (m.jump.has(j.id) ? 100 : 0);
+              D < best && near2(j.p, gSeat->hero.p, j.r, 6) && dot(norm(h), yawDir(j.yaw)) > .72f)
+            best = D, m.fly = (int)(finds.jump.size() + (size_t)(&j - &finds.leap[0])), m.flyOf = finds.at;
+      }
     }
     m.wasUp = a;
     if (a) {
@@ -916,13 +968,13 @@ struct Places {
     }
     if (m.landT >= 0) {
       m.landT += dt;
-      bool ok = !gSeat->hero.dead && (finds.jump[m.fly].wet          ? true
+      bool ok = !gSeat->hero.dead && (finds.jumpAt(m.fly).wet          ? true
                                : gSeat->hero.mode == PM_BOARD ? gSeat->sk8->st != SK_BAIL
                                                        : gSeat->hero.riding() && !cars.v[gSeat->hero.veh].wrecked && cars.v[gSeat->hero.veh].up().y > .3f);
       if (!ok) {
         m.landT = -1;
         m.camOn = false;
-        gSeat->dash.say("SO CLOSE", std::string(finds.jump[m.fly].name) + ": land it on your wheels", 0xff8a4a, 2.5f);
+        gSeat->dash.say("SO CLOSE", std::string(finds.jumpAt(m.fly).name) + ": land it on your wheels", 0xff8a4a, 2.5f);
         m.fly = -1;
         return;
       }
@@ -935,7 +987,7 @@ struct Places {
       return;
     }
     if (m.fly < 0) return;
-    const Jump &j = finds.jump[m.fly];
+    const Jump &j = finds.jumpAt(m.fly);
     if (a) {
       if (m.airT > .28f && !m.camOn) {
         m.camOn = true;
@@ -966,7 +1018,7 @@ struct Places {
   }
   void land() {
     Visitor &m = my();
-    const Jump &j = finds.jump[m.fly];
+    const Jump &j = finds.jumpAt(m.fly);
     gSeat->sk8->last = TrickRec();
     gSeat->sk8->last.valid = true;
     gSeat->sk8->last.t0 = std::max(gPast.oldest, m.fly0 - 90);
@@ -974,7 +1026,16 @@ struct Places {
     gSeat->sk8->last.title = j.name;
     gSeat->sk8->last.pts = (long)(m.flyD * 40);
     gSeat->sk8->last.ev = {{m.fly0, 0}, {gPast.count - 84, 3}};
-    if (!m.jump.has(j.id)) {
+    if (j.id >= Finds::OWN && !m.jump.has(j.id)) {
+      m.jump.add(j.id);
+      const int n = m.jumps(true), all = (int)finds.leap.size();
+      gSeat->hero.earn(250);
+      m.earned += 250;
+      snd.play(SX_CASH, .7f);
+      snd.play(SX_CHEER, .8f);
+      gSeat->dash.say(fmt("%s  %d/%d", j.name, n, all), fmt("%.0f ft, %.1f s in the air. $250.", m.flyD * 3.28f, m.airT), 0xffd84a, 4.5f);
+      if (n == all) pay(1000, "Every jump of this level");
+    } else if (!m.jump.has(j.id)) {
       m.jump.add(j.id);
       const int n = m.jumps(), all = (int)finds.jump.size();
       long d = 500 + 100 * n;
