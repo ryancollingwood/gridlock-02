@@ -130,6 +130,9 @@
     Lot o;
     o.p = wound(tidy(raw));
     o.face = faces(o.p, yard);
+    return dress(o, use, r);
+  }
+  static Lot dress(Lot o, int use, Rng &r) {  // what stands on a lot whose outline and faces are known
     o.use = use;
     o.seed = r.i(60);
     o.style = 0;

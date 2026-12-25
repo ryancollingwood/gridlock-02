@@ -26,6 +26,7 @@
 #include "city/02_solids_and_props.inc"  // surfaces, solids, rails, props, puddles
 #include "city/03_corners_and_signals.inc"  // struct CityPlan: outlines of blocks, corners, signal heads
 #include "city/04_lot_plans.inc"  // inside struct CityPlan: building lots, ground-floor modules
+#include "city/04a_melbourne_lots.inc"  // inside struct CityPlan: the houses of Melbourne as lots
 #include "city/05_kerbs.inc"  // inside struct CityPlan: what stands on sidewalks, parking spaces
 #include "city/06_park_paths.inc"  // struct ParkPlan
 #include "city/05a_job_places.inc"  // JOB_PLACES, jobAt: where the jobs of New York lead
