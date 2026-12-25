@@ -34,6 +34,8 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "core/01_maths_and_input.inc"  // vectors, quaternions, matrices, Rng, text, keys, gTime

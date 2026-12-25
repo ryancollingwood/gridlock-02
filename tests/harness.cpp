@@ -1456,6 +1456,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #include "net_test.inc"
 #include "together_test.inc"
 #include "level_test.inc"
+#include "made_test.inc"
 int main(int c, char **v) {
 #ifdef _WIN32
   setvbuf(stdout, nullptr, _IONBF, 0);  // it cannot wait for the end of a line only
@@ -1472,6 +1473,8 @@ int main(int c, char **v) {
     testGame(mode, c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : mode == "jobs" ? 90 : 60, c > 4 && atoi(v[4]) ? std::min(SEATS, atoi(v[4])) : mode == "jobs" ? 1 : SEATS);
   else if (mode == "moved")  // the jobs of the city in a level that has moved them
     testGame("jobs", c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : 90, 1, true);
+  else if (mode == "made")  // jobs that a level adds
+    testMade(c > 2 ? atoi(v[2]) : 1, c > 3 ? std::max(1, std::min(SEATS, atoi(v[3]))) : 1);
   else if (mode == "levels")
     testLevels(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "build")

@@ -2,8 +2,25 @@
 // A level is a list of edits, sorted by number, and a text file with a line for each. It can come from anybody, so every value has limits and a file that is
 // damaged is refused as a whole. The rules for changing one are in 09_level_edits.inc.
 #define GRIDLOCK_LEVELS 1  // for a harness that has to fit older versions as well
-enum EditKind { ED_PIECE, ED_PROP, ED_PICK, ED_TAPE, ED_HIDE, ED_HIDE_PICK, ED_HIDE_TAPE, ED_GIVER, ED_PLACE, ED_JOB, ED_CALL };
-// The last four change jobs that the city has: where somebody stands who gives one, where it leads, its terms, and what he says when he calls.
+enum EditKind {
+  ED_PIECE,
+  ED_PROP,
+  ED_PICK,
+  ED_TAPE,
+  ED_HIDE,
+  ED_HIDE_PICK,
+  ED_HIDE_TAPE,
+  ED_GIVER,
+  ED_PLACE,
+  ED_JOB,
+  ED_CALL,
+  ED_MADE,
+  ED_STAGE,
+  ED_STOP,
+  ED_KINDS
+};
+// ED_GIVER to ED_CALL change jobs that the city has: where somebody stands who gives one, where it leads, its terms, and what he says when he calls. ED_MADE to
+// ED_STOP are jobs that the city does not have: the job, a stage of it, and a further place of a stage.
 enum PieceKind { PC_KICKER, PC_QUARTER, PC_BLOCK, PC_RAIL, PC_WALL, PC_DECK, PC_BARRIER, PC_N };
 // What can be built, for +x at yaw 0 like all street furniture. size: length along x, height, width along z, each with its smallest and largest value.
 struct PieceDef {
@@ -33,13 +50,20 @@ struct Edit {
   int pay = -1, needs = -1;  // ED_JOB; -1: as in the city. needs: a bit for each job that must be done before
   bool closed = false;       // it is not offered at all
   std::string text;          // the name of a job, or a call; empty: as in the city
+  // ED_MADE uses pay and needs too; after: up to four new jobs that must be done before.
+  // ED_STAGE and ED_STOP: whose they are, and in which order. car, who: as in CAR_KEY and CAST_KEY, -1: nobody. time: seconds, 0: as long as he likes
+  int after[AFTER] = {}, of = 0, order = 0, car = -1, who = -1, time = 0, amount = 0;
+  float radius = 0;
   bool hides() const { return kind >= ED_HIDE && kind <= ED_HIDE_TAPE; }
-  bool jobs() const { return kind >= ED_GIVER; }
+  bool jobs() const { return kind >= ED_GIVER && kind <= ED_CALL; }
+  bool ofCity() const;  // the same, but not the call for a new job
+  bool made() const { return kind >= ED_MADE; }
   bool solid() const { return kind == ED_PIECE || kind == ED_PROP; }
   bool operator==(const Edit &o) const {
     auto same = [](vec3 a, vec3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
     return id == o.id && kind == o.kind && what == o.what && same(p, o.p) && yaw == o.yaw && same(size, o.size) && price == o.price && back == o.back &&
-           sum == o.sum && pay == o.pay && needs == o.needs && closed == o.closed && text == o.text;
+           sum == o.sum && pay == o.pay && needs == o.needs && closed == o.closed && text == o.text && std::equal(after, after + AFTER, o.after) &&
+           of == o.of && order == o.order && car == o.car && who == o.who && time == o.time && amount == o.amount && radius == o.radius;
   }
   // Its box: middle on the ground, half length and width, from where to where it reaches. Leaning parts of a prop do not count.
   struct Box {
@@ -48,8 +72,8 @@ struct Edit {
   };
   Box box() const {
     if (kind == ED_PICK || kind == ED_TAPE) return {p, .4f, .4f, p.y, p.y + 1.3f};  // it floats there
-    if (kind == ED_GIVER) return {p, .4f, .4f, p.y, p.y + 1.9f};
-    if (jobs()) return {p, 1, 1, p.y, p.y + 1.6f};
+    if (kind == ED_GIVER || kind == ED_MADE) return {p, .4f, .4f, p.y, p.y + 1.9f};
+    if (jobs() || made()) return {p, 1, 1, p.y, p.y + 1.6f};
     if (kind != ED_PIECE) {
       const PropDef &d = PROPS[kind == ED_PROP || kind == ED_HIDE ? what : PR_CONE];
       return {p, d.r, d.r, p.y, p.y + d.h};
@@ -119,29 +143,106 @@ struct Level {
       const Edit n;
       e.price = n.price, e.back = n.back, e.sum = n.sum;
     }
-    if (e.jobs() && !(e.kind == ED_PLACE ? JobKeys::place(e.what) : JobKeys::job(e.what))) return "there is no such job or place";
+    if (e.ofCity() && !(e.kind == ED_PLACE ? JobKeys::place(e.what) : JobKeys::job(e.what))) return "there is no such job or place";
     if (e.kind == ED_JOB) {
       const bool mel = JobKeys::melbourne(e.what, false);
       if (e.pay < -1 || e.pay > 1000000) return "its numbers are out of range";
       if (e.needs < -1 || e.needs >= 1 << (mel ? JobKeys::MEL_N : JobKeys::NY_N)) return "it needs a job that does not exist";
       if (e.needs >= 0 && e.needs >> (mel ? e.what - JobKeys::MEL : e.what) & 1) return "it cannot need itself";
       e.text = plain(e.text);
+    } else if (e.kind == ED_MADE) {
+      if (e.pay < 0 || e.pay > 1000000 || e.needs < 0 || e.needs >= 1 << JobKeys::NY_N) return "its numbers are out of range";
+      if (e.who < 1 || e.who >= CAST_KEYS) return "nobody gives it";
+      std::sort(e.after, e.after + AFTER);
+      for (int i = 0; i < AFTER; i++)
+        if (e.after[i] && (e.after[i] < OWN || e.after[i] >= LAST || e.after[i] == e.id || (i && e.after[i] == e.after[i - 1])))
+          return "it needs a job that does not exist";
+      e.text = plain(e.text);
+      if (e.text.empty()) return "it has no name";
     } else {
       e.pay = e.needs = -1, e.closed = false;
-      e.text = e.kind == ED_CALL ? spoken(e.text) : "";
+      e.text = e.kind == ED_CALL || e.kind == ED_STAGE ? spoken(e.text) : "";
       if (e.kind == ED_CALL && e.text.empty()) return "nothing is said";
     }
+    if (const char *no = checkStage(e)) return no;
     if (!place) {
       if (!e.jobs() && (e.what < 0 || e.what >= 64)) return "there is no such find";
       e.p = {};
     } else if (e.kind == ED_TAPE)
       e.what = 0;
-    if (!e.solid() && e.kind != ED_PICK && e.kind != ED_GIVER) e.yaw = 0;
+    if (!e.solid() && e.kind != ED_PICK && e.kind != ED_GIVER && e.kind != ED_MADE && e.kind != ED_STAGE) e.yaw = 0;
     return nullptr;
+  }
+  // The rest of it for jobs that a level adds: what a kind of stage has no use for is put back.
+  static const char *checkStage(Edit &e) {
+    if (e.kind != ED_MADE) std::fill(e.after, e.after + AFTER, 0);
+    const Edit n;
+    if (e.kind != ED_STAGE && e.kind != ED_STOP)
+      e.of = e.order = 0;
+    else if (e.of < OWN || e.of >= LAST || e.order < 1 || e.order > 1000000)
+      return "it belongs to nothing";
+    if (e.kind != ED_STAGE) {
+      if (e.kind != ED_MADE) e.who = n.who;
+      if (e.made()) e.what = 0;
+      e.car = n.car, e.time = n.time, e.amount = n.amount, e.radius = n.radius;
+      return nullptr;
+    }
+    if (e.what < 0 || e.what >= SG_N) return "there is no such stage";
+    const StageDef &d = STAGES[e.what];
+    if (e.amount < d.lo || e.amount > d.hi || e.time < 0 || e.time > 3600 || (e.time && e.time < 5)) return "its numbers are out of range";
+    if (!(e.radius >= 0 && e.radius <= 200)) return "its numbers are out of range";
+    const bool round = e.what == SG_GO || e.what == SG_DRIVE || e.what == SG_TRICKS;
+    e.radius = !round ? 0 : e.radius < 1 ? d.radius : neat(e.radius);
+    const bool car = e.what == SG_CAR || e.what == SG_CHASE, who = e.what == SG_SAY || e.what == SG_FETCH;
+    if (car ? e.car < 0 || e.car >= CAR_KEYS : false) return "there is no such car";
+    if (e.what == SG_CHASE && e.car >= 11) return "a chase needs a car";  // they do not lose their riders by being rammed
+    if (!car) e.car = n.car;
+    if (e.who < -1 || e.who >= CAST_KEYS || (e.what == SG_SAY && e.who < 0) || (e.what == SG_FETCH && !e.who)) return "there is nobody of that name";
+    if (!who) e.who = n.who;
+    if (e.what == SG_SAY || e.what == SG_CAR) e.time = 0;
+    if (e.what == SG_SAY && e.text.empty()) return "nothing is said";
+    return nullptr;
+  }
+  // Whether e belongs to something that is there and has room for it, besides itself.
+  const char *belongs(const Edit &e) const {
+    if (e.kind == ED_CALL && e.what >= OWN) {
+      const Edit *j = find(e.what);
+      return j && j->kind == ED_MADE ? nullptr : "there is no such job";
+    }
+    if (e.kind == ED_MADE && std::count_if(list.begin(), list.end(), [&](const Edit &q) { return q.kind == ED_MADE && q.id != e.id; }) >= JOBS_MOST)
+      return "there are too many new jobs";
+    if (e.kind == ED_STAGE || e.kind == ED_STOP) {
+      const Edit *j = find(e.of);
+      if (!j || j->kind != (e.kind == ED_STAGE ? ED_MADE : ED_STAGE)) return "it belongs to nothing";
+      const int most = e.kind == ED_STAGE ? STAGES_MOST : STAGES[j->what].stops;
+      if (std::count_if(list.begin(), list.end(), [&](const Edit &q) { return q.kind == e.kind && q.of == e.of && q.id != e.id; }) >= most)
+        return most ? "there are too many of these" : "that stage has one place only";
+    }
+    return nullptr;
+  }
+  // What goes with e when it goes: the call and the stages of a job, the stops of a stage.
+  std::vector<int> with(int id) const {
+    std::vector<int> o = {id};
+    for (size_t i = 0; i < o.size(); i++)
+      for (const Edit &q : list)
+        if (((q.kind == ED_STAGE || q.kind == ED_STOP) && q.of == o[i]) || (q.kind == ED_CALL && q.what == o[i])) o.push_back(q.id);
+    return o;
+  }
+  // The stages of a job, or the stops of a stage, in their order.
+  std::vector<const Edit *> parts(int of) const {
+    std::vector<const Edit *> o;
+    for (const Edit &q : list)
+      if ((q.kind == ED_STAGE || q.kind == ED_STOP) && q.of == of) o.push_back(&q);
+    std::stable_sort(o.begin(), o.end(), [](const Edit *a, const Edit *b) { return a->order < b->order; });
+    return o;
   }
   // Whether e fits in beside the others, one of which it may replace.
   const char *room(const Edit &e) const {
-    if (e.jobs() && JobKeys::melbourne(e.what, e.kind == ED_PLACE) != (city != 0)) return "that job is in the other city";
+    if (e.ofCity() && JobKeys::melbourne(e.what, e.kind == ED_PLACE) != (city != 0)) return "that job is in the other city";
+    if (const char *no = belongs(e)) return no;
+    if (const Edit *old = find(e.id); old && (old->kind != e.kind || (e.made() && old->of != e.of) || (e.kind == ED_STAGE && old->what != e.what)))
+      return "it is something else";
+    if (e.kind == ED_MADE && e.needs >> (city ? JobKeys::MEL_N : JobKeys::NY_N)) return "it needs a job that does not exist";
     int all = 0, near = 0, same = 0;
     for (const Edit &q : list) {
       if (q.id == e.id) continue;
@@ -207,7 +308,28 @@ struct Level {
         return e.text.empty() ? o : o + " name " + e.text;
       }
       case ED_CALL:
-        return fmt("call %d %s ", e.id, JobKeys::key(e.what)) + e.text;
+        return fmt("call %d %s ", e.id, e.what >= OWN ? std::to_string(e.what).c_str() : JobKeys::key(e.what)) + e.text;
+      case ED_MADE: {
+        std::string o = fmt("job %d giver %s", e.id, CAST_KEY[e.who]) + at + fmt(" yaw %.3f pay %d", e.yaw, e.pay), n;
+        for (int i = 0; i < JobKeys::NY_N; i++)
+          if (e.needs >> i & 1) n += fmt("%s%d", n.empty() ? "" : ",", i + 1);  // the jobs of a city by their place in its list
+        for (int a : e.after)
+          if (a) n += fmt("%s%d", n.empty() ? "" : ",", a);
+        return o + (n.empty() ? "" : " needs " + n) + " name " + e.text;
+      }
+      case ED_STAGE: {
+        std::string o = fmt("stage %d of %d at %d %s", e.id, e.of, e.order, STAGES[e.what].key) + at + fmt(" yaw %.3f", e.yaw);
+        if (e.who >= 0) o += std::string(" who ") + CAST_KEY[e.who];
+        if (e.car >= 0) o += std::string(" car ") + CAR_KEY[e.car];
+        if (*AMOUNT[e.what]) o += fmt(" %s %d", AMOUNT[e.what], e.amount);
+        if (e.radius > 0) o += fmt(" radius %.3f", e.radius);
+        if (e.time) o += fmt(" time %d", e.time);
+        return e.text.empty() ? o : o + " text " + e.text;
+      }
+      case ED_STOP:
+        return fmt("stop %d of %d at %d", e.id, e.of, e.order) + at;
+      default:
+        break;
     }
     return "";
   }
@@ -268,6 +390,75 @@ struct Level {
       return w.ok && !w.more();
     }
     const std::string k = w.word();
+    if (verb == "stage" || verb == "stop") {
+      e.kind = verb == "stage" ? ED_STAGE : ED_STOP;
+      e.of = w.whole();
+      if (k != "of" || w.word() != "at") return false;
+      e.order = w.whole();
+      if (e.kind == ED_STAGE) {
+        const std::string s = w.word();
+        e.what = -1;
+        for (int i = 0; i < SG_N; i++)
+          if (s == STAGES[i].key) e.what = i;
+        if (e.what < 0) return false;
+        e.amount = STAGES[e.what].amount;
+      }
+      e.p = w.place();
+      while (w.ok && w.more()) {
+        const std::string f = w.word();
+        if (e.kind == ED_STOP) return false;
+        if (f == "yaw")
+          e.yaw = (float)w.number();
+        else if (f == "who") {
+          if ((e.who = index(CAST_KEY, w.word())) < 0) return false;
+        } else if (f == "car") {
+          if ((e.car = index(CAR_KEY, w.word())) < 0) return false;
+        } else if (f == "radius")
+          e.radius = (float)w.number();
+        else if (f == "time")
+          e.time = w.whole();
+        else if (f == AMOUNT[e.what])
+          e.amount = w.whole();
+        else if (f == "text")
+          e.text = w.rest();
+        else
+          return false;
+      }
+      return w.ok;
+    }
+    if (verb == "job") {
+      e.kind = ED_MADE;
+      e.pay = e.needs = 0;
+      e.who = index(CAST_KEY, w.word());
+      if (k != "giver" || e.who < 0) return false;
+      e.p = w.place();
+      int n = 0;
+      while (w.ok && w.more()) {
+        const std::string f = w.word();
+        if (f == "yaw")
+          e.yaw = (float)w.number();
+        else if (f == "pay")
+          e.pay = w.whole();
+        else if (f == "name")
+          e.text = w.rest();
+        else if (f == "needs") {
+          const std::string all = w.word();
+          for (size_t i = 0; i <= all.size();) {
+            const size_t c = std::min(all.size(), all.find(',', i));
+            Words one(all.substr(i, c - i));
+            const int m = one.whole();
+            if (!one.ok || m < 1 || (m > JobKeys::NY_N && (m < OWN || n >= AFTER))) return false;
+            if (m < OWN)
+              e.needs |= 1 << (m - 1);
+            else
+              e.after[n++] = m;
+            i = c + 1;
+          }
+        } else
+          return false;
+      }
+      return w.ok;
+    }
     if (verb == "place") {
       e.kind = ED_PLACE;
       e.what = -1;
@@ -287,6 +478,11 @@ struct Level {
     }
     if (verb == "giver" || verb == "change" || verb == "call") {
       e.what = JobKeys::find(k);
+      if (verb == "call" && e.what < 0) {
+        Words one(k);
+        e.what = one.whole();
+        if (!one.ok || e.what < OWN) return false;
+      }
       if (e.what < 0) return false;
       if (verb == "call") {
         e.kind = ED_CALL;
@@ -416,7 +612,8 @@ struct Level {
         l.next = w.whole();
         if (!w.ok || l.next < OWN || l.next > LAST) return bad("the next number is damaged");
         numbered = true;
-      } else if (k == "put" || k == "pick" || k == "tape" || k == "hide" || k == "giver" || k == "place" || k == "change" || k == "call") {
+      } else if (k == "put" || k == "pick" || k == "tape" || k == "hide" || k == "giver" || k == "place" || k == "change" || k == "call" ||
+                 k == "job" || k == "stage" || k == "stop") {
         Edit d;
         if (!read(w, k, d)) return bad("it makes no sense");
         if (const char *no = check(d)) return bad(no);
@@ -436,9 +633,26 @@ struct Level {
     std::vector<std::pair<int, int>> changed;
     for (const Edit &e : l.list)
       if (e.jobs()) {
-        if (JobKeys::melbourne(e.what, e.kind == ED_PLACE) != (l.city != 0)) return why = fmt("%d changes a job of the other city", e.id), false;
+        if (e.ofCity() && JobKeys::melbourne(e.what, e.kind == ED_PLACE) != (l.city != 0)) return why = fmt("%d changes a job of the other city", e.id), false;
         changed.push_back({e.kind, e.what});
       }
+    int jobs = 0;
+    std::unordered_map<int, int> parts;
+    for (const Edit &e : l.list) {
+      const char *no = nullptr;
+      if (e.kind == ED_MADE) {
+        if (e.needs >> (l.city ? JobKeys::MEL_N : JobKeys::NY_N)) no = "it needs a job that does not exist";
+        if (++jobs > JOBS_MOST) no = "there are too many new jobs";
+      }
+      const Edit *j = e.kind == ED_STAGE || e.kind == ED_STOP ? l.find(e.of) : e.kind == ED_CALL && e.what >= OWN ? l.find(e.what) : &e;
+      if (j != &e) {
+        if (!j || j->kind != (e.kind == ED_STOP ? ED_STAGE : ED_MADE))
+          no = "it belongs to nothing";
+        else if (e.kind != ED_CALL && ++parts[e.of] > (e.kind == ED_STAGE ? STAGES_MOST : STAGES[j->what].stops))
+          no = "there are too many of these";
+      }
+      if (no) return why = fmt("%d: %s", e.id, no), false;
+    }
     std::sort(changed.begin(), changed.end());
     if (std::adjacent_find(changed.begin(), changed.end()) != changed.end()) return why = "it changes the same thing twice", false;
     if (!l.list.empty() && l.next <= l.list.back().id) return why = "its next number is taken", false;
@@ -448,4 +662,5 @@ struct Level {
     return true;
   }
 };
+inline bool Edit::ofCity() const { return jobs() && !(kind == ED_CALL && what >= Level::OWN); }
 static Level gLevel;  // the one that is loaded; most of the time none is

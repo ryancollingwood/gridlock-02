@@ -25,7 +25,10 @@ struct Grid {
   float yaw = 0;
   const char *task = "";
 };
-const char *Missions::nameOf(int m) const { return m >= RACE_M ? raceDef(m).name : melbourne() ? QUESTS[m].name : DEF[m].name; }
+const char *Missions::nameOf(int m) const {
+  if (isMade(m)) return madeJob(m) ? madeJob(m)->name : "";
+  return m >= RACE_M ? raceDef(m).name : melbourne() ? QUESTS[m].name : DEF[m].name;
+}
 Grid Missions::gridFor(int m) const {
   Grid g;
   auto rows = [&](vec3 at_, float yaw, float back, float a, float b) {  // two and two

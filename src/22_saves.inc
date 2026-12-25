@@ -22,6 +22,7 @@ struct SaveData {
   int gain = 2, sky = 0, view[2] = {};  // the options, which outlive a game. mute: car radios stay off; view: the cameras
   int quests[QUEST_N] = {};  // Melbourne: how often each was done
   Big seed = 3000;           // and what the places in them are drawn from
+  std::vector<int> made;     // jobs that a level has added and he has done, the same way
   std::vector<int> own;      // tapes that a level has added and he has found, by number, in order
   bool begun() const { return jobs || secs >= 1; }
   // Every line of the file: written, read and compared through this one list, what matters most first.
@@ -46,6 +47,7 @@ struct SaveData {
     v.set("tapes", tapes, TAPES.n());
     v.set("jumps", jumps, JUMPS.n());
     if (gLevel.on) v.list("level_tapes", own, Level::OWN, Level::LAST - 1);
+    if (gLevel.on) v.list("level_jobs", made, Level::OWN, Level::LAST - 1);
     v.set("races", races, RACE_N);
     v.set("spots", spots, SPOT_N);
     v.num("lap", lap, 0, 3600);

@@ -1153,6 +1153,7 @@ SaveData Saves::take() const {
   d.jumps = places.my().jump.bits();
   for (int i : places.my().tape.id)
     if (i >= Finds::OWN) d.own.push_back(i);
+  d.made = M.madeList;
   d.score = gSeat->sk8->score;
   d.combo = gSeat->sk8->best;
   d.skated = gSeat->sk8->spots;
@@ -1208,6 +1209,7 @@ void Saves::apply(const SaveData &d) {
   M.done = M.told = (uint32_t)d.jobs;
   std::copy(d.quests, d.quests + QUEST_N, M.quests);
   M.seed = (uint32_t)d.seed;
+  M.madeList = M.madeTold = d.made;
   M.bought = d.bought;
   M.pitched = d.asked;
   M.raced = (uint32_t)d.races;

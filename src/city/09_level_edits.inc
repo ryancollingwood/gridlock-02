@@ -137,12 +137,14 @@ struct Workshop {
     return e.id;
   }
   bool take(int id) {
-    const Edit *old = gLevel.find(id);
-    if (!old) return why = "it is gone", false;
+    if (!gLevel.find(id)) return why = "it is gone", false;
     Step s;
-    s.was.push_back({*old, true});
-    s.now.push_back({*old, false});
-    put(id, s.now[0]);
+    for (int k : gLevel.with(id)) {  // a job takes its stages along
+      const Edit old = *gLevel.find(k);
+      s.was.push_back({old, true});
+      s.now.push_back({old, false});
+    }
+    for (const auto &q : s.now) put(q.first.id, q);
     add(std::move(s));
     return true;
   }

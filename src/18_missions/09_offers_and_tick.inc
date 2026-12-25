@@ -178,6 +178,7 @@ void Missions::personalForAll(float dt) {
 void Missions::idle(float dt) {
   const bool alone = gTaken == 1;
   offers(dt);
+  if (!mades.empty() && !(alone && jobOf(*gSeat))) madeOffers(dt);
   if (jobOf(*gSeat)) {  // what follows is for the first player only, apart from the races and what everybody does alone
     if (!alone) raceOffers(), personalForAll(dt);
     return;
@@ -324,6 +325,8 @@ void Missions::step(float dt) {
       w.failT = 0;
       if (w.failed == QUEST)
         job.questBegin(w.quest, true);
+      else if (isMade(w.failed))
+        job.madeBegin(w.failed, true, true);
       else
         job.begin(w.failed, true, true);
     }
@@ -342,6 +345,8 @@ void Job::work(float dt) {
   if (cur >= 0) gSeat->dash.clearJob();
   if (cur >= 0 && cur < DEF_N)
     script(dt);
+  else if (cur == MADE)
+    madeStep(dt);
   else if (cur >= TAXI)
     side(dt);
   else

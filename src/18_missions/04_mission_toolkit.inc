@@ -47,10 +47,13 @@ struct Job : JobTools {
   // a quest of Melbourne
   int quest = 0;
   QuestPlan plan;
+  std::shared_ptr<const MadeJob> made;  // a job of the level, for MADE
 
   bool in(const Seat &s) const { return crew >> s.no() & 1; }
   // Which one, by the numbers that jobs are proposed with: see Missions::Invitation. -1 for shifts and skate spots.
-  int name() const { return race.racer.size() ? race.contest : cur == QUEST ? quest : cur == STREET ? RACE_M + cnt : cur == CROSS ? PIT : cur < DEF_N ? cur : -1; }
+  int name() const {
+    return race.racer.size() ? race.contest : cur == QUEST ? quest : cur == MADE ? made->id : cur == STREET ? RACE_M + cnt : cur == CROSS ? PIT : cur < DEF_N ? cur : -1;
+  }
   template <class F>
   void each(F &&f) {  // in the turn of everybody in the job
     for (Seat &s : seats())
@@ -89,6 +92,10 @@ struct Job : JobTools {
   void start(int m, uint32_t who);
   void pass(const char *last = nullptr);
   void questPass();
+  void madeBegin(int id, bool place, bool again = false, int from = 0);
+  void madePass();
+  void madeStep(float dt);
+  void release(int k);
   void fail(const std::string &why);
   void quit(const std::string &why);
   void giveUp();

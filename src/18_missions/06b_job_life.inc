@@ -76,7 +76,7 @@ void Job::pass(const char *last) {
   rest(6);
 }
 void Job::fail(const std::string &why) {
-  int m = cur;
+  int m = cur == MADE ? made->id : cur;
   bool s = story;
   clean();
   cur = -1;
