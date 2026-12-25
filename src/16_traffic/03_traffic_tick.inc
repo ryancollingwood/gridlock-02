@@ -52,6 +52,12 @@ inline void Traffic::obstacles() {
     if (const Agent &a = ag[i]; a.on && (a.st == T_DRIVE || a.st == T_LEAVE)) {
       const VehSpec &s = VEH[a.kind];
       ob.push_back({a.p, a.dir, a.dir * a.v, s.half.x, s.half.z, i, -1});
+      // somebody has turned round and cannot get into the lane for all who drive by
+      vec3 p, d;
+      if (float s_; a.st == T_LEAVE && a.turnTo >= 0 && a.turnTo != a.plan[0] && a.tm > 10 && nearWay(gMap.lane[a.turnTo].p, a.F, 8, p, &s_)) {
+        eval(a.turnTo, s_, p, d);
+        if (dot(a.dir, d) > .6f) asks.push_back({a.turnTo, i, s_ - rearOf(a) - 3});
+      }
     }
   for (auto &c : cars.v)
     if (c.on && c.mode != VM_RAIL) ob.push_back({c.p, norm(flat(c.fwd())), c.v, c.s().half.x, c.s().half.z, 1000 + c.id, -1});

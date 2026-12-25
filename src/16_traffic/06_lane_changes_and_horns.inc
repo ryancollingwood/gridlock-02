@@ -158,9 +158,10 @@ inline void Traffic::ponder(int i, float dt) {
   if (!l.link && a.wait > 9 && end > 8 && l.next.size() > 1 && r.chance(.2f)) extend(a, 0);
   // no way round from here: back up a little, and so does the queue behind if it has to
   a.push -= dt;
-  const bool front = a.push > 0, ring = a.wait > 5 && a.foe >= 0 && a.foe < 1000 && ag[a.foe].foe == i && a.gen > ag[a.foe].gen;
+  const bool front = a.push > 0, around = gLevel.on && a.wait > 5 + (float)(i % 4) && circle(i, a.foe),
+             ring = around || (a.wait > 5 && a.foe >= 0 && a.foe < 1000 && ag[a.foe].foe == i && a.gen > ag[a.foe].gen);
   const bool stands = isFixed(a.foe) || (front && !fixed.empty());  // it will never move by itself: bicycles make room too, and every bit counts
-  if (a.v < .05f && (car || stands) && a.back_ <= 0 && (!l.link || fabsf(a.lat) < 2.5f) &&
+  if (a.v < .05f && (car || stands || around) && a.back_ <= 0 && (!l.link || fabsf(a.lat) < 2.5f) &&
       ((a.wait > 3 && a.age - a.lastBack > 3 && std::min(a.cd[0], a.cd[2]) < swing(a) - 1 && a.foe >= 0 &&
         ((a.foe >= 1000 && !isTram(a.foe) && !(a.foe >= 2000 && a.foe - 2000 < NPC_ALL && life.npc[a.foe - 2000].sp > .3f)) || (a.foe < 1000 && ag[a.foe].halt == H_GOODS) ||
          ring)) ||
