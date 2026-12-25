@@ -22,6 +22,7 @@ struct SaveData {
   int gain = 2, sky = 0, view[2] = {};  // the options, which outlive a game. mute: car radios stay off; view: the cameras
   int quests[QUEST_N] = {};  // Melbourne: how often each was done
   Big seed = 3000;           // and what the places in them are drawn from
+  std::vector<int> own;      // tapes that a level has added and he has found, by number, in order
   bool begun() const { return jobs || secs >= 1; }
   // Every line of the file: written, read and compared through this one list, what matters most first.
   template <class V>
@@ -44,6 +45,7 @@ struct SaveData {
     v.num("armor", armor, 0, 1);
     v.set("tapes", tapes, TAPES.n());
     v.set("jumps", jumps, JUMPS.n());
+    if (gLevel.on) v.list("level_tapes", own, Level::OWN, Level::LAST - 1);
     v.set("races", races, RACE_N);
     v.set("spots", spots, SPOT_N);
     v.num("lap", lap, 0, 3600);
@@ -73,6 +75,10 @@ struct SaveData {
     v.num("weather", sky, 0, 3);
     v.num("radio_off", mute, 0, 1);
     v.row("camera", view, 2, 0, 2);
+  }
+  void like(const SaveData &o) {  // takes over the options
+    music = o.music, shake = o.shake, invert = o.invert, mute = o.mute, gain = o.gain, sky = o.sky;
+    std::copy(o.view, o.view + 2, view);
   }
   // What fits by itself but not together.
   void mend() {
@@ -112,6 +118,11 @@ struct SaveOut {
     for (int i = 0; i < n; i++) o += " " + say(v[i]);
     put(k, o);
   }
+  void list(const char *k, std::vector<int> &v, int, int) {
+    std::string o;
+    for (int i : v) o += " " + say(i);
+    put(k, o);
+  }
   void cars(const char *k, std::vector<std::pair<int, unsigned>> &v) {
     std::string o;
     for (auto &q : v) o += fmt(" %d 0x%06x", q.first, q.second);
@@ -123,6 +134,7 @@ struct SaveOut {
 };
 // One line of the file. Only the field with its name looks at it.
 struct SaveIn {
+  static const size_t MOST = 5000;  // numbers in a list: also of tapes that have been taken out of the level since
   std::string key;
   const char *p;
   bool hit = false;
@@ -150,6 +162,14 @@ struct SaveIn {
     if (!mine(k)) return;
     double q;
     for (int i = 0; i < n && next(q); i++) v[i] = (T)std::max(lo, std::min(hi, q));
+  }
+  void list(const char *k, std::vector<int> &v, int lo, int hi) {
+    if (!mine(k)) return;
+    v.clear();
+    for (double q; v.size() < MOST && next(q);)
+      if (q >= lo && q <= hi && q == floor(q)) v.push_back((int)q);
+    std::sort(v.begin(), v.end());
+    v.erase(std::unique(v.begin(), v.end()), v.end());
   }
   void cars(const char *k, std::vector<std::pair<int, unsigned>> &v) {
     if (!mine(k)) return;
@@ -183,8 +203,10 @@ struct Saves {
     if (pen.joinable()) pen.join();
   }  // result: 1 written, 2 not
 
-  static const char *file() { return melbourne() ? "melbourne.txt" : "save.txt"; }  // every city has a game of its own
-  static const char *damaged() { return melbourne() ? "melbourne.bad.txt" : "save.bad.txt"; }
+  // Every city has a game of its own, and so has every level: what somebody finds or earns in one stays there.
+  static std::string file() { return gLevel.on ? fmt("levels/%016llx.save.txt", (unsigned long long)gLevel.id) : normal(); }
+  static std::string damaged() { return gLevel.on ? fmt("levels/%016llx.save.bad.txt", (unsigned long long)gLevel.id) : melbourne() ? "melbourne.bad.txt" : "save.bad.txt"; }
+  static std::string normal() { return melbourne() ? "melbourne.txt" : "save.txt"; }
   static std::string folder() { return disk::games(); }
   static std::string text(SaveData d) {
     SaveOut o;
@@ -216,11 +238,11 @@ struct Saves {
     d.mend();
     return known >= 3;
   }
-  static bool write(const std::string &dir, const char *name, const std::string &s) {
+  static bool write(const std::string &dir, const std::string &name, const std::string &s) {
     if (dir.empty()) return false;
-    for (size_t i = 1; i <= dir.size(); i++)
-      if (i == dir.size() || dir[i] == '/') disk::folder(dir.substr(0, i));
     const std::string to = dir + "/" + name, tmp = to + "." + std::to_string(disk::self());
+    for (size_t i = 1; i < to.size(); i++)
+      if (to[i] == '/') disk::folder(to.substr(0, i));
     const int f = disk::create(tmp);
     if (f < 0) return false;
     size_t n = 0;
@@ -236,6 +258,17 @@ struct Saves {
     if (!ok) disk::drop(tmp);
     return ok;
   }
+  static bool read(const std::string &f, std::string &s) {
+    bool plain = false;
+    long long size = 0;
+    if (!disk::find(f, plain, size) || !plain || size >= 1 << 18) return false;
+    FILE *q = disk::read(f);
+    if (!q) return false;
+    s.resize((size_t)size);
+    s.resize(fread(&s[0], 1, s.size(), q));
+    fclose(q);
+    return true;
+  }
   // At the start: looks for a game to go on with and takes over its options. A file that is no save is put aside, and of one that does not come back word for
   // word (damaged, edited, from another version) there is a copy.
   void open(const std::string &d) {
@@ -243,28 +276,23 @@ struct Saves {
     dir = d;
     held = SaveData();
     const std::string f = dir + "/" + file(), aside = dir + "/" + damaged();
-    bool plain = false;
+    bool plain = false, found = false;
     long long size = 0;
     if (!dir.empty() && disk::find(f, plain, size)) {
       std::string s;
-      bool ok = plain && size < 1 << 18;
-      if (ok) {
-        if (FILE *q = disk::read(f)) {
-          s.resize((size_t)size);
-          s.resize(fread(&s[0], 1, s.size(), q));
-          fclose(q);
-        } else
-          ok = false;
-      }
+      const bool ok = read(f, s);
       SaveData q;
       const bool blank = ok && s.find_first_not_of(" \t\r\n") == std::string::npos;
       if (!ok || (!blank && !parse(s, q)))
         disk::move(f, aside);
       else if (!blank) {
         held = q;
+        found = true;
         if (text(q) != s) write(dir, damaged(), s);
       }
     }
+    if (std::string s; gLevel.on && !found && !dir.empty() && read(dir + "/" + normal(), s))  // the first time in a level: his options, and nothing else
+      if (SaveData q; parse(s, q)) held.like(q);
     ours = !held.begun();
     on = lost = told = false;
     due = -1;
@@ -308,8 +336,8 @@ struct Saves {
     held = d;
     ours = busy = true;
     writes++;
-    pen = std::thread([this, s, to = dir] {
-      result = write(to, file(), s) ? 1 : 2;
+    pen = std::thread([this, s, to = dir, name = file()] {
+      result = write(to, name, s) ? 1 : 2;
       busy = false;
     });
     return true;

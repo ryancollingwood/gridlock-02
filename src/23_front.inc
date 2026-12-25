@@ -1005,6 +1005,8 @@ SaveData Saves::take() const {
   d.lap = M.best;
   d.tapes = places.my().tape.bits();
   d.jumps = places.my().jump.bits();
+  for (int i : places.my().tape.id)
+    if (i >= Finds::OWN) d.own.push_back(i);
   d.score = gSeat->sk8->score;
   d.combo = gSeat->sk8->best;
   d.skated = gSeat->sk8->spots;
@@ -1077,6 +1079,7 @@ void Saves::apply(const SaveData &d) {
   {
     Visitor v;
     v.found(d.tapes, d.jumps);
+    for (int i : d.own) v.tape.add(i);
     v.beaten = (uint32_t)d.spots;
     v.hues = places.my().hues;
     v.spent = places.my().spent;

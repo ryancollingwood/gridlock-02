@@ -1,6 +1,7 @@
 // ---- levels: what somebody has added to a city, or taken out of it ------------
 // A level is a list of edits, sorted by number, and a text file with a line for each. It can come from anybody, so every value has limits and a file that is
 // damaged is refused as a whole. The rules for changing one are in 09_level_edits.inc.
+#define GRIDLOCK_LEVELS 1  // for a harness that has to fit older versions as well
 enum EditKind { ED_PIECE, ED_PROP, ED_PICK, ED_TAPE, ED_HIDE, ED_HIDE_PICK, ED_HIDE_TAPE };
 enum PieceKind { PC_KICKER, PC_QUARTER, PC_BLOCK, PC_RAIL, PC_WALL, PC_DECK, PC_BARRIER, PC_N };
 // What can be built, for +x at yaw 0 like all street furniture. size: length along x, height, width along z, each with its smallest and largest value.

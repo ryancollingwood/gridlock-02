@@ -64,6 +64,39 @@ static std::string slurp(const std::string &path) {
   }
   return s;
 }
+#ifdef GRIDLOCK_LEVELS
+// A level has a saved game of its own: nothing gets from there into the normal one, or the other way, apart from the options the first time.
+static void testLevelSave(const std::string &dir, SaveData game) {
+  game.gain = 4, game.shake = false;
+  const std::string normal = Saves::text(game), usual = dir + "/" + Saves::file();
+  check(Saves::write(dir, Saves::file(), normal), "the normal game can be written");
+  gLevel.on = true, gLevel.id = 0xabc;
+  const std::string file = dir + "/" + Saves::file();
+  check(file == dir + "/levels/0000000000000abc.save.txt", "it is named after the level: " + file);
+  Saves s;
+  s.open(dir);
+  check(s.held.cash == SaveData().cash && !s.held.begun(), "a level begins like a new game");
+  check(s.held.gain == 4 && !s.held.shake, "with the options he has");
+  SaveData q = s.held;
+  q.jobs = 1, q.cash = 777, q.guns = 7, q.gain = 1, q.own = {1003, 1017};
+  check(Saves::write(dir, Saves::file(), Saves::text(q)), "the game in a level can be written");
+  Saves again;
+  again.open(dir);
+  check(again.held.cash == 777 && again.held.own == q.own && again.held.gain == 1, "and goes on where it was");
+  SaveData odd;
+  check(Saves::parse("jobs 0\ncash 5\nseconds 9\nlevel_tapes 1017 3 1003 1017 -5 1e30 1004.5 x\nend\n", odd) && odd.own == std::vector<int>({1003, 1017}),
+        "numbers that no tape can have are left out");
+  gLevel.on = false;
+  check(slurp(usual) == normal, "the normal game is the same byte for byte");
+  check(Saves::text(q).find("level_tapes") == std::string::npos, "and knows nothing of a level");
+  Saves back;
+  back.open(dir);
+  check(back.held.cash == game.cash && slurp(usual) == normal, "also after it has been opened again");
+  gLevel = Level();
+  disk::drop(file);
+  remove((dir + "/levels").c_str());
+}
+#endif
 static void testSaves() {
   SaveData game;
   game.cash = 1234;
@@ -116,9 +149,9 @@ static void testSaves() {
     return;
   }
 #ifdef GRIDLOCK_CITIES
-  const char *const name = Saves::file(), *const aside = Saves::damaged();
+  const std::string name = Saves::file(), aside = Saves::damaged();
 #else
-  const char *const name = "save.txt", *const aside = "save.bad.txt";
+  const std::string name = "save.txt", aside = "save.bad.txt";
 #endif
   const std::string dir = tmp, file = dir + "/" + name, bad = dir + "/" + aside;
   auto load = [&](const std::string &text) {
@@ -133,6 +166,9 @@ static void testSaves() {
   check(load(half).cash == 1234 && slurp(bad) == half, "a truncated save keeps what it can and is backed up");
   check(load("garbage").cash == SaveData().cash && slurp(bad) == "garbage" && slurp(file).empty(), "garbage is put aside");
   check(!Saves::write(nowhere, "save.txt", good), "an impossible folder is reported");
+#ifdef GRIDLOCK_LEVELS
+  testLevelSave(dir, game);
+#endif
   disk::drop(file);
   disk::drop(bad);
 #ifdef _WIN32
