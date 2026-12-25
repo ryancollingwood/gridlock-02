@@ -41,7 +41,8 @@
 // With TRACE=file in the environment, a fingerprint of the world, the sound and the picture is written twice a second. The same program with the same seed
 // always writes the same file, so two versions of the game can be compared exactly: see tests/compare.sh. Not for `audio`, whose threads keep no order.
 //
-// A last argument `fresh` plays on a new, nearly empty map instead (SIZE=metres in the environment, 512 without it), and MAP=small on a very small one.
+// A last argument `fresh` plays on a new, nearly empty map instead (SIZE=metres in the environment, 512 without it), and MAP=small on a very small one. MAP=file.map
+// plays on the map in that file.
 //
 // With MAP=1, Melbourne is written to a map file and read again before the scene begins. Everything has to be the same as without.
 #include <map>
@@ -1498,6 +1499,13 @@ int main(int c, char **v) {
 #ifdef GRIDLOCK_LEVEL_MAPS
   else if ((c > 4 && !strcmp(v[c - 1], "fresh")) || (m && !strcmp(m, "fresh")))  // a map as the menu begins it, by way of its file
     freshFromFile();
+  else if (m && strstr(m, ".map")) {  // any map file, for instance one that tools/minecraft/convert.py has written
+    auto o = std::make_unique<CellMap>();
+    std::string s, why;
+    if (!readFile(m, MapFile::SIZE, s) || !MapFile::read(s, *o, why)) return fprintf(stderr, "%s cannot be read: %s\n", m, why.c_str()), 1;
+    useMap(OWN_MAP, std::move(o));
+    printf("on the map %s\n", cityDef().name);
+  }
 #endif
   else if (gCity == MELBOURNE && m)
     useMap(MELBOURNE, writtenAndRead()), printf("Melbourne comes from a file\n");

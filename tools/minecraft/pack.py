@@ -7,10 +7,15 @@ import numpy as np
 LINE = 160  # characters of packed data in a line
 
 
-def write(city, path):
+def packed(city):
+    """The cells, and the same packed."""
     raw = b''.join(len(part).to_bytes(4, 'little') + part for part in packed_parts(city))
     deflate = zlib.compressobj(9, zlib.DEFLATED, -15)
-    data = deflate.compress(raw) + deflate.flush()
+    return raw, deflate.compress(raw) + deflate.flush()
+
+
+def write(city, path):
+    raw, data = packed(city)
     lines = [*header(city, len(raw), len(data)), *roads(city), *buildings(city)]
     lines = [with_prefix(line, city.spec.prefix) for line in lines]
     prefix = city.spec.prefix.upper()
