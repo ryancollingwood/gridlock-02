@@ -58,11 +58,22 @@ struct ClosedTest {
     traffic.heed();
     int closed = 0;
     for (size_t i = 0; i < traffic.stops.size(); i++) closed += !traffic.stops[i].empty() && traffic.geo[i].shut;
+    check(closed || !n, "a wall at a bus stop closes its lane");
     check(!traffic.respot(), "the places to park are as they were");
     printf("%d walls at bus stops, %d of them in a closed lane\n", n, closed);
     for (int id : ids) workshop.take(id);
     traffic.heed();
     ids.clear();
+    // Somebody is moved to a place that is not loaded, while a change of the map waits.
+    for (auto &t : W.tile)
+      if (t->kind == TK_MEL && t->state == Tile::EMPTY) {
+        W.hush = true;
+        W.stream({(t->x0 + t->x1) / 2, 0, (t->z0 + t->z1) / 2}, {0, 0, 0});
+        W.hush = false;
+        check(t->state == Tile::LIVE, "the ground is there also while a change of the map waits");
+        printf("loaded while a change waits\n");
+        break;
+      }
   }
   void wall() {
     const vec3 rt{-d.z, 0, d.x};

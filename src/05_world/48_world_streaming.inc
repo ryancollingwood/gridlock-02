@@ -483,7 +483,8 @@ inline void World::stream(vec3 p, vec3 v, bool block) {
     {
       std::lock_guard<std::mutex> l(mx);
       for (Tile *t : want) {
-        if (!block && (hush || busy >= workers + 1)) break;
+        if (!block && busy >= workers + 1) break;
+        if (!block && hush && (t->d >= 1 || t->state == Tile::LIVE)) continue;  // but the ground under a player is waited for below
         if (t->state == Tile::LIVE) {
           renew(*t);
           jobs.push_back(t->next.get());
