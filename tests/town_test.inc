@@ -38,6 +38,8 @@ static void testTown(int n, int port) {
     front.leave();
     game.mode = Game::PLAY;
     building.may = MAY_BUILD;
+    saves.dir = testFolder();
+    levelFiles.path = saves.dir + "/levels/town.txt";
     check(host.open("HOST", port), "the port is free");
     int most = 0;
     double alone = 0;
@@ -48,11 +50,15 @@ static void testTown(int n, int port) {
       if (playing() > 1) work(netNow());
       if (f % 60 == 0) q.draw(v, dt);
       alone = most == 3 && playing() == 1 ? alone + dt : 0;
-      return alone < 1;
+      return alone < 11;  // until what the guests did last is in the files too
     });
     check(most == 3, "both guests were here");
     check(asked == SHARE && done > SHARE / 3, fmt("%d steps of his own, %d refused", done, refused));
     printf("%d roads, %d houses, %d things in the end\n", (int)cellMap().road.size(), (int)cellMap().house.size(), (int)gLevel.list.size());
+    CellMap kept;
+    std::string why;
+    check(!editor.used && MapFiles::open(MapFiles::folder(), cellMap().id, kept, why) && MapFile::write(kept) == MapFile::write(cellMap()),
+          "he never built himself, and still the map is in its file as his guests have left it: " + why);
     keep();
     host.shut();
     return q.end();

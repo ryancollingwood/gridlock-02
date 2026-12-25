@@ -463,7 +463,7 @@ struct Game {
     if (mode == TITLE) knock();
     if (gGuest) return lookOn(dt);
     host.hear(mode == PLAY || mode == PAUSE || mode == EDIT);
-    if (host.on && workshop.dirty && (kept += dt) > 10) kept = 0, levelFiles.save();  // others may change it while he does not look
+    if (host.on && (workshop.dirty || mapRoom.dirty) && (kept += dt) > 10) kept = 0, editor.save();  // others may change both while he does not look
     if (mode == REPLAY) {
       float sdt = 0;
       if (!replay.step(dt, sdt))
@@ -860,7 +860,7 @@ struct Window final : DeskOwner {
     static bool done = false;
     if (done) return;
     done = true;
-    if (editor.used) editor.save();
+    if (editor.used || workshop.dirty || mapRoom.dirty) editor.save();  // perhaps only his guests have built
     saves.quit();
     grab(false);
     desk.hide();
