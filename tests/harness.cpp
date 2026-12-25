@@ -23,6 +23,7 @@
 //   harness maps [seed] [times]                map files: Melbourne written and read again, and so many damaged ones
 //   harness build [seed]                        a level changes round a player, who rides on what is taken away
 //   harness placed [seed] [seconds] [empty]     cars and trams with a ramp and boxes in their way, or for comparison without
+//   harness houses [seed]                       a level changes buildings: rules, collision, near and far, the keys of the editor
 //   harness host [port] [seconds] [guests]     runs a city for others, in real time: see tests/net.sh
 //   harness menu [port]                        every way through the page for playing with others
 //   harness chat [port]                        the line that players write to each other with, and its limits
@@ -1481,6 +1482,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #endif
 #include "shaping_test.inc"
 #include "reshape_test.inc"
+#include "houses_test.inc"
 int main(int c, char **v) {
 #ifdef _WIN32
   setvbuf(stdout, nullptr, _IONBF, 0);  // it cannot wait for the end of a line only
@@ -1527,6 +1529,8 @@ int main(int c, char **v) {
     testBuild(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "placed")
     testPlaced(c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : 300, c > 4 && !strcmp(v[4], "empty"));
+  else if (mode == "houses")  // buildings that a level changes
+    testHouses(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "editor")
     testEditor(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "finds")

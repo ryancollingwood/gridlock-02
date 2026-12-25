@@ -34,7 +34,8 @@
     US_PARKING,
     US_POCKET,
     US_SHED,
-    US_FIRE
+    US_FIRE,
+    US_EMPTY  // nothing at all: only a level makes such a lot
   };
   enum Face { FC_PARTY, FC_REAR, FC_STREET, FC_AVENUE, FC_INNER };  // a wall against a neighbour, over the back yards, on a side street, on an avenue or Broadway, against another part of the same building
   struct Tier {
@@ -130,6 +131,9 @@
     Lot o;
     o.p = wound(tidy(raw));
     o.face = faces(o.p, yard);
+    return dress(o, use, r);
+  }
+  static Lot dress(Lot o, int use, Rng &r) {  // what stands on a lot whose outline and faces are known
     o.use = use;
     o.seed = r.i(60);
     o.style = 0;

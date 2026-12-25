@@ -70,6 +70,7 @@ static void testBuilding(int seed) {
   typedef BuildingTest T;
   Rng r((uint32_t)seed);
   gMap.build();
+  layTramLines();
   gLevel = Level();
   gLevel.on = true, gLevel.id = 5, gLevel.name = "TOGETHER", gLevel.city = melbourne();
   Level copy = gLevel;

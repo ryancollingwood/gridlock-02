@@ -156,6 +156,7 @@ struct Workshop {
     if (!e.id && gLevel.next >= Level::LAST) return why = "the level is full", 0;
     if (old && *old == e) return e.id;
     if (e.solid() && worries(e) & WO_TRACK) return why = worryText(WO_TRACK), 0;  // the one thing that is forbidden
+    if (e.kind == ED_HOUSE && (why = Houses::no(e))) return 0;
     Step s;
     if (!e.id) e.id = gLevel.next++;
     s.was.push_back({old ? *old : e, old != nullptr});

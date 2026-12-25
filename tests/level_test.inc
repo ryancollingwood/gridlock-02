@@ -30,6 +30,7 @@ static void testLevels(int seed) {
   static_assert(PICK_KINDS == PU_N && PU_CASH == 7 && PU_FOOD == 1, "names of pickups in a level file");
   Rng r(seed);
   gMap.build();  // the rules of an edit ask where the streets are
+  layTramLines();
   gLevel = Level();
   gLevel.on = true;
   gLevel.id = 0x6f1c09a2b7e4d385ull;
@@ -546,6 +547,9 @@ struct EditTest {
   void look(const char *name) {
     if (shots.empty()) return;
     frames(30);
+    photo(name);
+  }
+  void photo(const char *name) {
     std::vector<uint8_t> px((size_t)PW * PH * 4), row(PW * 3);
     game.draw(v, 1 / 60.f, fb, PW, PH, 1);
     glBindFramebuffer(GL_FRAMEBUFFER, fb);

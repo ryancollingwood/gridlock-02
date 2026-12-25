@@ -43,6 +43,25 @@ inline void Traffic::placed() {
           fixed.push_back({{c, along ? f : rt, {0, 0, 0}, along ? ux : uz, along ? uz : ux, FIXED + e.id, -1}, e.p, e.kind == ED_PROP ? e.what : -1, false});
         }
     }
+    for (const Edit &e : gLevel.list) {  // no car is parked where a building has come or gone, or before a new driveway
+      const Houses::House *h = e.kind == ED_HOUSE ? Houses::find(e) : nullptr;
+      CityPlan::Lot l;
+      if (!h || Houses::remake(*h, e, l)) continue;
+      for (size_t i = 0; i < spot.size(); i++) {
+        const vec3 q = spot[i].p;
+        if (spot[i].kind < 0 || len(flat(q - h->at)) > h->R + 60) continue;
+        const vec2 p{q.x, q.z};
+        barred[i] |= Houses::within(l.p, p, 1) || (e.use >= 0 && Houses::within(h->lot.p, p, 1));
+        for (size_t k = 0; k < l.p.size() && !l.tier.empty(); k++) {
+          if (l.face[k] != CityPlan::FC_STREET && l.face[k] != CityPlan::FC_AVENUE) continue;
+          const vec2 d = Houses::along(l.p, k), o = p - l.p[k];
+          const float x = dot(o, d), out = dot(o, {-d.y, d.x});
+          if (out < 0 || out > 9) continue;
+          for (const CityPlan::Module &m : CityPlan::modules(l, k, h->salt))
+            barred[i] |= CityPlan::drives(m.kind) && fabsf(x - m.x - m.w * .5f) < 6;
+        }
+      }
+    }
     for (Agent &a : ag)  // whoever is where something stands now, or could not stop before it
       if (a.on && a.st == T_DRIVE) {
         const float stop = a.v * a.v / 12 + a.v * .1f;

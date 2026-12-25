@@ -463,6 +463,16 @@ Edits to a `Lot` or `MelHouse`: outline, height, use, colour, or an empty lot. N
 
 **Done when** a house in each city can be raised, replaced and removed, looks right from near and far, and is solid where it is seen.
 
+**Built.** The rules are in `src/city/06b_houses.inc`, the keys of the editor in `src/22d_house_tool.inc`. The scene is `harness houses`, in both cities. In the editor, 6 has the buildings: a click takes one, Z and C change its kind, K and I its floors, U and O its depth, N and M its width, G and H its front, J and L its colour. X leaves an empty lot, and X there puts the building back. Details that the plan left open:
+
+- A building is named by its block and its place in the plan that was made without any level; in Melbourne by its number in the model and which part of it. The place where it stands is kept beside that. A level for another version of the city then changes nothing there, and the editor counts it as "in vain".
+- An edit is judged by itself, never beside other edits. So two neighbours share the ground between them half and half, and may grow no further, even if the other one is gone.
+- 3471 of 5657 buildings in New York have room to grow, nearly all of them at the back, and 96 of 693 in Melbourne. All others can become smaller and higher.
+- 22 buildings in New York and 101 in Melbourne cannot be changed. Something needs them (the home, spray shops, hospitals, police, tapes, pickups, places of jobs), or in Melbourne a landmark or another tower stands in them.
+- Only ordinary blocks can be changed: no landmarks, no buildings at the edge of the map, and in Melbourne none of the made-up houses around the model.
+- A parking lot or a building site can be replaced, but no new ones can be made. Open ground keeps its size.
+- A level's own things do not move with a building. The editor warns when one stands there.
+
 ### 11. One description for each city
 
 Without any change to be seen, in small commits:

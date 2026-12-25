@@ -31,6 +31,7 @@
 #include "city/02_solids_and_props.inc"  // surfaces, solids, rails, props, puddles
 #include "city/03_corners_and_signals.inc"  // struct CityPlan: outlines of blocks, corners, signal heads
 #include "city/04_lot_plans.inc"  // inside struct CityPlan: building lots, ground-floor modules
+#include "city/04a_melbourne_lots.inc"  // inside struct CityPlan: the houses of Melbourne as lots
 #include "city/05_kerbs.inc"  // inside struct CityPlan: what stands on sidewalks, parking spaces
 #include "city/06_park_paths.inc"  // struct ParkPlan
 #include "city/05a_job_places.inc"  // JOB_PLACES, jobAt: where the jobs of New York lead
@@ -38,6 +39,7 @@
 #include "city/05c_map_file.inc"  // MapFile: a map as a file, written and read; useMap: takes one into use
 #include "city/05d_shaping.inc"  // Shaping: brushes, roads and blocks of houses of a map that somebody makes; freshMap
 #include "city/06a_level.inc"  // struct Level gLevel: what somebody has added to the city, its limits and its file
+#include "city/06b_houses.inc"  // struct Houses: the buildings that a level can change, what an edit makes of one
 #include "city/07_world.inc"  // tiles, World: queries, props, what loading offers
 #include "city/08_tram_lines.inc"  // tramLines(): tracks, stops and junctions of the trams of Melbourne
 #include "city/09_level_edits.inc"  // struct Workshop: changing the level, with undo

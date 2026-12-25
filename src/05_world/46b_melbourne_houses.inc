@@ -61,74 +61,6 @@
                                           {'m', "MELBOURNE LOCKSMITHS", "KEYS * SAFES * 24 HOURS", 0xf5c518, 0xb3141b, 0x111111, 0, 0}};
     return f;
   }
-  static Lot melLot(const MapHouse &h) {
-    Lot o;
-    Rng r(h.b * 37 + 5);
-    auto pick = [&](std::initializer_list<unsigned> l) { return *(l.begin() + r.i((int)l.size())); };
-    int fronts = 0;
-    o.main = false;
-    vec2 was{0, 0};
-    for (size_t i = 0; i < h.corner.size(); i++) {
-      const MapCorner &c = h.corner[i], &e = h.corner[(i + 1) % h.corner.size()];
-      const vec2 d = norm(vec2{e.x - c.x, e.z - c.z});
-      o.p.push_back({c.x, c.z});
-      o.face.push_back(c.face);
-      if (c.face != FC_STREET && c.face != FC_AVENUE) continue;
-      o.main |= c.face == FC_AVENUE;
-      if (!fronts || dot(d, was) < .9f) fronts++;
-      was = d;
-    }
-    o.corner = fronts > 1;
-    o.seed = r.i(60);
-    o.G = 4.3f;
-    o.F = 3.4f;
-    o.mat = M_FACADE;
-    // the model is full of white houses; the city is stone, render and pale brick
-    const unsigned as = h.wall == 0xd6d2c6   ? pick({0xd6d2c6, 0xb8ac94, 0xa8a498, 0xc4a888, 0x9c8c78, 0xb87a5c})
-                        : h.wall == 0xd2c49e ? pick({0xd2c49e, 0xbca67c, 0xa88e6c, 0xb0a48c})
-                                             : h.wall;
-    const vec3 w = rgb(as) * r.r(.86f, 1.06f);
-    auto hex = [](vec3 c) {
-      auto b = [](float v) { return (unsigned)clampf(powf(std::max(v, 0.f), 1 / 2.2f) * 255 + .5f, 0, 255); };
-      return b(c.x) << 16 | b(c.y) << 8 | b(c.z);
-    };
-    o.wall = hex(w);
-    o.trim = pick({0xc8b8a0, 0xa89c88, 0xd8ccb4, 0xb8ac98});
-    const bool brick = w.x > w.z * 1.7f && w.x < .5f;  // brick and clay colours
-    const float k = r.f();
-    if (h.glass > 24 || (h.h > 42 && h.glass > 9 && k < .7f)) {
-      o.use = US_SLAB;
-      o.mat = M_CURTAIN;
-      o.G = 6;
-      o.F = 3.9f;
-      o.style = h.tint;
-      o.trim = 0xa8a8a4;
-    } else if (h.h > 42) {
-      o.use = k < .7f || !o.main ? US_OFFICE : US_POSTWAR;  // no canopies out to the kerb in the little streets
-      o.style = brick ? 7 : k < .35f ? 3 : k < .7f ? 4 : 2;
-      o.G = 5.4f;
-    } else if (h.h > 21) {
-      o.use = brick || k < .4f ? US_LOFT : k < .55f && o.main ? US_HOTEL : US_OFFICE;
-      o.style = o.use == US_LOFT ? 6 : brick ? 7 : k < .75f ? 1 : 3;
-      o.G = 5;
-    } else if (h.h > 7.5f) {
-      o.use = US_TENEMENT;
-      o.style = k < .5f ? 7 : 0;
-      if (k > .6f) o.trim = pick({0x4a3a34, 0x2f5a4a, 0x6a2a24, 0xd8ccb4});
-    } else {
-      o.use = US_RETAIL;
-      o.style = 5;
-    }
-    o.floors = o.use == US_RETAIL ? 0 : std::max(1, (int)roundf((h.h - o.G) / o.F));
-    o.H = o.floors ? o.G + o.floors * o.F + .15f : std::max(h.h, o.G + .6f);
-    Tier t;
-    t.p = o.p;
-    t.face = o.face;
-    t.y0 = 0;
-    t.y1 = o.H;
-    o.tier.push_back(t);
-    return o;
-  }
   // A verandah: a flat roof hung from the wall over the footway, as far as the footway goes.
   void melVerandah(MB &m, const Lot &l, vec2 a, vec2 r, float x0, float x1) {
     const CellMap &g = cellMap();
@@ -163,10 +95,9 @@
     for (int i = 0; i < k; i++) m.box({lerp(x0, x1, (i + .5f) / k), y - .012f, d * .5f}, {.55f, .012f, .07f}, 0);
     hold(m, {x0, y, 0}, {x1, y + .3f, d}, SF_METAL);
   }
-  void melHouse(const MapHouse &h) {
-    const Lot l = melLot(h);
+  void melHouse(const Lot &l, int salt, float y) {  // y: of the footway
     const size_t v0 = mesh.v.size(), g0 = glass.v.size(), s0 = sol.size(), r0 = rails.size(), e0 = emit.size(), l0 = lights.size(), p0 = props.size();
-    raise(l, h.b);
+    raise(l, salt);
     for (size_t i = 0; i < l.p.size(); i++) {
       const vec2 a = l.p[i], b = l.p[(i + 1) % l.p.size()], r = norm(b - a);
       const float w = len(b - a);
@@ -177,7 +108,7 @@
       flatWall(m, 0, w, -4, .02f);  // down to the ground where the street falls away
       if (l.face[i] < FC_STREET) {
         if (!farView && l.face[i] == FC_REAR && w > 6)  // the lanes are painted from end to end
-          for (float x = .6f; x + 4 < w; x += 5.2f) gateTags(m, x, .3f, 4.2f, 2.8f, .02f, (int)(x * 3) + h.b);
+          for (float x = .6f; x + 4 < w; x += 5.2f) gateTags(m, x, .3f, 4.2f, 2.8f, .02f, (int)(x * 3) + salt);
         continue;
       }
       if (l.use == US_SLAB || l.use == US_POSTWAR || l.use == US_HOTEL) continue;
@@ -186,7 +117,7 @@
         if (s >= 0 && e - s > 3) melVerandah(m, l, a, r, s, e);
         s = -1;
       };
-      for (const Module &q : modules(l, i, h.b)) {
+      for (const Module &q : modules(l, i, salt)) {
         if (q.kind == MD_SHOP || (q.kind == MD_DOOR && s >= 0)) {
           if (s < 0) s = q.x;
           e = q.x + q.w;
@@ -195,7 +126,7 @@
       }
       done();
     }
-    const float up = h.y - CURB;  // everything above was built for a footway at CURB
+    const float up = y - CURB;  // everything above was built for a footway at CURB
     for (size_t i = v0; i < mesh.v.size(); i++) mesh.v[i].p.y += up;
     for (size_t i = g0; i < glass.v.size(); i++) glass.v[i].p.y += up;
     for (size_t i = s0; i < sol.size(); i++) sol[i].y0 += sol[i].y0 < .5f ? up - 4 : up, sol[i].ya += up, sol[i].yb += up;
@@ -206,9 +137,19 @@
     for (size_t i = p0; i < props.size(); i++) props[i].p.y += up;
   }
   void melHouses(float x0, float x1, float z0, float z1) {
-    for (const MapHouse &h : cellMap().house) {
-      vec2 c{0, 0};
-      for (const MapCorner &q : h.corner) c = c + vec2{q.x, q.z} * (1.f / (int)h.corner.size());
-      if (c.x >= x0 && c.x < x1 && c.y >= z0 && c.y < z1) melHouse(h);
+    if (!melbourne()) {  // a map of one's own: its houses are changed in the map itself
+      for (const MapHouse &h : cellMap().house) {
+        vec2 c{0, 0};
+        for (const MapCorner &q : h.corner) c = c + vec2{q.x, q.z} * (1.f / (int)h.corner.size());
+        if (c.x >= x0 && c.x < x1 && c.y >= z0 && c.y < z1) melHouse(melLot(h), h.b, h.y);
+      }
+      return;
+    }
+    const auto ch = changes(0);
+    for (const Houses::House &h : Houses::in(0)) {
+      if (!(h.at.x >= x0 && h.at.x < x1 && h.at.z >= z0 && h.at.z < z1)) continue;
+      const Houses::Change *c = changed(ch, (size_t)h.no);
+      if (c) melCleared(*c);
+      if (!c || !c->lot.tier.empty()) melHouse(c ? c->lot : h.lot, h.salt, h.at.y);
     }
   }
