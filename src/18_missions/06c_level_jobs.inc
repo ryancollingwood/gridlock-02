@@ -7,7 +7,7 @@ void Missions::follow() {
   static std::unordered_set<std::string> texts;
   auto text = [](const std::string &s) { return texts.insert(s).first->c_str(); };
   vec3 stood[DEF_N];
-  for (int m = 0; m < (melbourne() ? (int)QUEST_N : DEF_N); m++) stood[m] = melbourne() ? post[m] : DEF[m].at;
+  for (int m = 0; m < cityWork(); m++) stood[m] = melbourne() ? post[m] : DEF[m].at;
   std::copy(std::begin(CITY_DEF), std::end(CITY_DEF), DEF);
   std::copy(std::begin(CITY_QUESTS), std::end(CITY_QUESTS), QUESTS);
   std::copy(std::begin(cityPost), std::end(cityPost), post);
@@ -38,7 +38,7 @@ void Missions::follow() {
     }
     if (!e.jobs() || (e.kind == ED_CALL && e.what >= Level::OWN)) continue;
     const bool mel = JobKeys::melbourne(e.what, e.kind == ED_PLACE);
-    if (mel != melbourne()) continue;
+    if (!cityWork() || mel != melbourne()) continue;
     const vec3 p = e.p + vec3{0, .5f, 0};  // people and goals look for the ground below them
     if (e.kind == ED_PLACE) {
       if (mel)
@@ -61,7 +61,7 @@ void Missions::follow() {
       if (!e.text.empty()) (mel ? QUESTS[m].name : DEF[m].name) = text(e.text);
     }
   }
-  for (int m = 0; m < (melbourne() ? (int)QUEST_N : DEF_N); m++)
+  for (int m = 0; m < cityWork(); m++)
     if (len2(stood[m] - (melbourne() ? post[m] : DEF[m].at)) > 0) host[m].on = false;  // he goes to his new place
   for (size_t i = 0; i < JOBS_MOST; i++) {
     const MadeJob *a = i < were.size() ? were[i].get() : nullptr, *b = i < mades.size() ? mades[i].get() : nullptr;
@@ -73,7 +73,7 @@ void Missions::follow() {
 std::vector<Missions::Trouble> Missions::troubles() const {
   std::vector<Trouble> o;
   if (!gLevel.on) return o;
-  const int N = melbourne() ? (int)QUEST_N : DEF_N;
+  const int N = cityWork();
   auto say = [&](int m, const std::string &why) {
     if (!terms[m].closed) o.push_back({m, std::string(melbourne() ? QUESTS[m].name : DEF[m].name) + ": " + why});
   };
@@ -105,7 +105,7 @@ std::vector<Missions::Trouble> Missions::troubles() const {
       const int q = s.first / JobKeys::STOPS;
       look(q, s.second, 1.5f, fmt("stop %d", s.first % JobKeys::STOPS + 1), true, q != Q_SKATE);
     }
-  } else
+  } else if (cityDef().jobs)
     for (const JobPlaceDef &d : JOB_PLACES)
       for (int i = 0; i < d.n; i++) {
         const vec3 p = jobAt(d.first + i);

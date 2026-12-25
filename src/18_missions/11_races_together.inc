@@ -79,7 +79,7 @@ Grid Missions::gridFor(int m) const {
 vec3 Missions::raceAt(int m) const { return gridFor(m).p[0]; }
 // Street races, for whoever comes to where they start. A car is waiting for each racer, so nobody has to bring one.
 void Missions::raceOffers() {
-  if (melbourne()) return;
+  if (!cityDef().jobs) return;
   for (int m = racesOpen() ? (int)RACE_M : PIT; m <= PIT; m++) {
     if (running(m)) continue;
     const vec3 p = raceDef(m).gate[0];
