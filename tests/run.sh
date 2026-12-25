@@ -12,6 +12,10 @@ case $kind in
   tsan) flags=(-O1 -gline-tables-only -fsanitize=thread) ;;
   *) echo "usage: tests/run.sh [release|asan|tsan]" >&2; exit 2 ;;
 esac
+if [ "$kind" = tsan ] && [ "$windows" = 1 ]; then
+  echo "tests/run.sh: tsan is not supported on Windows" >&2
+  exit 2
+fi
 $py ownership.py || exit 1
 ./headers.sh || exit 1
 $py layers.py || exit 1
