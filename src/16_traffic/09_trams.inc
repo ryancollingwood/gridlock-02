@@ -96,7 +96,7 @@ inline float Trams::ahead(Tram &q, float reach, float &vl) const {
     for (int x = x0; x <= x1; x++)
       for (int z = z0; z <= z1; z++)
         for (int i = tr.cell[(x & 31) * 32 + (z & 31)]; i >= 0; i = tr.ob[i].next)
-          if (const Traffic::Ob &o = tr.ob[i]; o.who < Traffic::TRAM && (int)floorf(o.p.x / 20) == x && (int)floorf(o.p.z / 20) == z) look(o.p, o.f, o.v, o.hx, o.hz, o.who);
+          if (const Traffic::Ob &o = tr.ob[i]; !Traffic::isTram(o.who) && (int)floorf(o.p.x / 20) == x && (int)floorf(o.p.z / 20) == z) look(o.p, o.f, o.v, o.hx, o.hz, o.who);
   }
   for (size_t i = 0; i < t.size(); i++)
     if (&t[i] != &q) look(t[i].p, t[i].f, t[i].f * t[i].v, TRAM_L, TRAM_W, Traffic::TRAM + (int)i);
@@ -212,7 +212,7 @@ inline void Trams::step(float dt) {
         if (o.line != q.line && dot(flat(o.p - gMap.node[j.id].p), flat(o.p - gMap.node[j.id].p)) < 13 * 13) q.go = q.go && need > HARD;
       if (q.go) {
         float v2;
-        if (const float room = ahead(q, j.out - nose + 6, v2); room < j.out - nose && v2 < 2 && q.foe >= 0 && (q.foe < 2000 || q.foe >= Traffic::TRAM) && need < SLOW * 2) q.go = false;
+        if (const float room = ahead(q, j.out - nose + 6, v2); room < j.out - nose && v2 < 2 && q.foe >= 0 && !Traffic::isPerson(q.foe) && need < SLOW * 2) q.go = false;
       }
       if (!q.go) free_ = std::min(free_, d);
       break;
@@ -229,7 +229,7 @@ inline void Trams::step(float dt) {
     // whatever stands or walks on the track
     const float gap = ahead(q, reach, vl);
     bool shove = false;
-    if (q.foe >= 1000 && q.foe < 2000 && q.v < 1.5f && gap < 3 && power) {
+    if (Traffic::isCar(q.foe) && q.v < 1.5f && gap < 3 && power) {
       q.blocked += dt;
       shove = q.blocked > 14 && cars.v[q.foe - 1000].driver == DR_NONE;  // left standing there: eased aside
     } else if (gap > 5)
@@ -250,7 +250,7 @@ inline void Trams::step(float dt) {
       if (gap < 1.7f && q.v < .3f && vl < .3f) want = std::min(want, 0.f), q.v = 0;
     }
     if (q.v > top) want = std::min(want, -SLOW * .8f);
-    if (gap < 14 && (q.v > 1 || q.blocked > 2) && q.foe != -1 && q.foe < Traffic::TRAM && q.bell < 0 && vl < 3) {
+    if (gap < 14 && (q.v > 1 || q.blocked > 2) && q.foe != -1 && !Traffic::isTram(q.foe) && q.bell < 0 && vl < 3) {
       q.bell = q.blocked > 2 ? 5.f : 2.2f;
       noiseAt(SX_BELL, q.p + vec3{0, 2.5f, 0}, .75f, .52f);
       if (q.v > 2) gEvents.push(EV_HORN, q.p + q.f * (TRAM_L + 4), 1, -1, DR_CIVIL);

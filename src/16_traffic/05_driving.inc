@@ -71,7 +71,7 @@ inline Traffic::Hit Traffic::probe(const Agent &a, float lat, float margin) {
   };  // side: where move() will have brought the car after x metres
   for (int i : cand) {
     const Ob &o = ob[i];
-    const bool walks = o.who >= 2000 && o.who < TRAM;
+    const bool walks = isPerson(o.who);
     const int n = walks ? 2 : std::max(1, std::min(5, (int)(o.hx / o.hz + .6f)));
     const float big = o.hx + hw + fabsf(lat) + 3.5f;
     bool close = false;
@@ -234,7 +234,7 @@ inline float Traffic::junction(Agent &a, float &hold) {
       const Agent &x = ag[ord[i]];
       if (x.s - rearOf(x) > c.b1 || x.gen == a.gen || (x.v < .1f && x.wait > 1.5f && x.foe >= 0 && x.foe < 1000 && &ag[x.foe] == &a)) continue;
       const bool in = x.s + noseOf(x) > c.b0 - .3f;
-      if (!in && gMap.lane[c.o].link && x.v < .1f && x.wait > 1.5f && x.foe >= 2000 && x.foe < TRAM && j.signal && sg == SG_GREEN && gMap.lane[c.o].phase != q.phase)
+      if (!in && gMap.lane[c.o].link && x.v < .1f && x.wait > 1.5f && isPerson(x.foe) && j.signal && sg == SG_GREEN && gMap.lane[c.o].phase != q.phase)
         continue;  // caught by people at the edge of the junction: let him stand, he is in nobody's way yet
       if (c.merge && in) {
         const float gap = base + c.a0 + (x.s - c.b0) * (c.a1 - c.a0) / (c.b1 - c.b0) - rearOf(x) - nose;
@@ -366,7 +366,7 @@ inline void Traffic::think(int i) {
   const float slim = clampf(.36f - a.wait * .04f, 0, .2f);
   Hit h = probe(a, a.latT, slim);
   const float need = v * v / 7 + 5;
-  if (h.d < std::min(need + 9, 26.f) && h.who != foe && h.who < TRAM && (h.who >= 1000 || ag[h.who].halt || two || a.wait > 4)) {  // go round it?
+  if (h.d < std::min(need + 9, 26.f) && h.who != foe && !isTram(h.who) && (h.who >= 1000 || ag[h.who].halt || two || a.wait > 4)) {  // go round it?
     const Road &rd = gMap.road[l.road];
     const auto &of = rd.fwd.size() > (size_t)l.idx ? rd.fwd : rd.back;
     const bool left_ = melbourne();  // which side of the road they keep to
@@ -396,7 +396,7 @@ inline void Traffic::think(int i) {
   a.shut = fabsf(a.latT - a.lat) > .12f && beside(a, a.latT);
   // (in front of something that will not move, room enough to steer round it is kept)
   if (h.d < INF) {
-    const bool person = h.who >= 2000 && h.who < TRAM;
+    const bool person = isPerson(h.who);
     const float s0 = h.who >= 1000 ? fabsf(h.v) < .3f && !two ? a.age - a.lastBack < 15 ? swing(a) : 5.2f : person ? 1.5f : 1.f : a.s0 * .6f;
     float f = follow(h.d, std::max(0.f, h.v), v, a.A, person ? .5f : head * .8f, s0);
     if (f < want) want = f;

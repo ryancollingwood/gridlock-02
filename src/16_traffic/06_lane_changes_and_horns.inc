@@ -77,7 +77,7 @@ inline bool Traffic::change(int i, int to, float gain) {
   return true;
 }
 // Is what stands in the way a player, or the vehicle of one?
-inline bool Traffic::his(int foe) { return (foe >= WALKER && foe < WALKER + SEATS) || (foe >= 1000 && foe < 2000 && Player::rides(foe - 1000)); }
+inline bool Traffic::his(int foe) { return isWalker(foe) || (isCar(foe) && Player::rides(foe - 1000)); }
 inline void Traffic::ponder(int i, float dt) {
   Agent &a = ag[i];
   const Lane &l = gMap.lane[a.plan[0]];
@@ -134,7 +134,7 @@ inline void Traffic::ponder(int i, float dt) {
     }
   }
   if (!real) return;
-  const bool hot = a.foe >= 0 && (a.foe < WALKER || a.foe >= TRAM) ? a.foe >= 1000 || ag[a.foe].halt != H_NONE : true,
+  const bool hot = a.foe >= 0 && !isWalker(a.foe) ? a.foe >= 1000 || ag[a.foe].halt != H_NONE : true,
              him = his(a.foe);
   if (a.v < 1 && near < 130 && a.honk < -(him ? 1.6f : 11.f) * (1.5f - a.rude) && (him || gTime - hornAt > 1.2f || gTime < hornAt) &&
       ((a.wait > (him ? 1.f : 7.f - 3 * a.rude) && r.chance(him   ? .5f
@@ -154,7 +154,7 @@ inline void Traffic::ponder(int i, float dt) {
   const bool front = a.push > 0, ring = a.wait > 5 && a.foe >= 0 && a.foe < 1000 && ag[a.foe].foe == i && a.gen > ag[a.foe].gen;
   if (a.v < .05f && car && a.back_ <= 0 && (!l.link || fabsf(a.lat) < 2.5f) &&
       ((a.wait > 3 && a.age - a.lastBack > 3 && std::min(a.cd[0], a.cd[2]) < swing(a) - 1 && a.foe >= 0 &&
-        ((a.foe >= 1000 && a.foe < TRAM && !(a.foe >= 2000 && a.foe - 2000 < NPC_ALL && life.npc[a.foe - 2000].sp > .3f)) || (a.foe < 1000 && ag[a.foe].halt == H_GOODS) ||
+        ((a.foe >= 1000 && !isTram(a.foe) && !(a.foe >= 2000 && a.foe - 2000 < NPC_ALL && life.npc[a.foe - 2000].sp > .3f)) || (a.foe < 1000 && ag[a.foe].halt == H_GOODS) ||
          ring)) ||
        front)) {  // people who walk past are waited for
     int who = -1;

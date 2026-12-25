@@ -7,6 +7,11 @@ struct Traffic {
   static const int AG = 980,
                    FAR_N = 30 * 29;  // agents, fewer than 1000 because of Ob::who; far records kept, 30 a second for as long as a replay can reach back
   static const int WALKER = 3000, TRAM = 4000;  // from here on `who` of an Ob is a tram
+  // What the number in Ob::who, Hit::who and Agent::foe stands for.
+  static bool isCar(int who) { return who >= 1000 && who < 2000; }          // in `cars`, on nobody's rails
+  static bool isPerson(int who) { return who >= 2000 && who < TRAM; }       // passers-by and players on foot
+  static bool isWalker(int who) { return who >= WALKER && who < TRAM; }     // players on foot
+  static bool isTram(int who) { return who >= TRAM; }
   static int agents() { return slotsFor(560, 60, AG); }  // so many of them are in use
   static int keep() { return 14 + 2 * (gTaken - 1); }  // slots of `cars` left to others
   static constexpr float SIGHT = 300, GONE = 330, INF = 1e9f;
