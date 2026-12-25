@@ -29,6 +29,7 @@
 //   harness rubbish [seed] [seconds]           damaged messages are given to host and guest
 //   harness guest [number] [port] [seconds]    joins it and presses random keys
 //   harness together 0|1|2 [port] [seconds]    a host and two guests: one has his car painted, then all do a job and run a race
+//   harness shaping [seed]                      land, roads and blocks of houses of 50 random maps, without the game
 //   harness building [seed]                     several people change one level: who may, who holds what, undo for each
 //   harness builders 0|1|2 [port]               the same over a network, a host and two guests: 500 changes, and the second guest comes in the middle
 //
@@ -1467,6 +1468,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #ifdef GRIDLOCK_MAPS
 #include "map_test.inc"
 #endif
+#include "shaping_test.inc"
 int main(int c, char **v) {
 #ifdef _WIN32
   setvbuf(stdout, nullptr, _IONBF, 0);  // it cannot wait for the end of a line only
@@ -1516,6 +1518,8 @@ int main(int c, char **v) {
     testTogetherHost(atoi(v[3]), c > 4 ? atof(v[4]) : 90);
   else if (mode == "together" && c > 3)
     testTogetherGuest(atoi(v[2]), atoi(v[3]), c > 4 ? atof(v[4]) : 90);
+  else if (mode == "shaping")
+    testShaping(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "building")
     testBuilding(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "builders" && c > 3)

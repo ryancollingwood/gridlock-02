@@ -21,6 +21,7 @@ struct MapRoad {
   int tram;
   float hw;  // half its width between the kerbs
   std::vector<vec3> p;
+  bool made = false;  // drawn in the editor: the ground follows it, see 05d_shaping.inc
 };
 struct MapCorner {
   float x, z;
@@ -33,6 +34,7 @@ struct MapHouse {
   unsigned wall;
   int b;  // decides how it looks; parts of one building share it
   std::vector<MapCorner> corner;
+  bool made = false;  // in the editor: it stands on the ground, whatever that does
 };
 // What a CityDef says, held by the map itself. Only the names of places are kept elsewhere: see kept().
 struct MapPlaces {
@@ -93,6 +95,15 @@ struct CellMap {
   std::vector<MapRoad> road;
   std::vector<MapHouse> house;
   int next = 0;  // the next free number, for any of the three
+  bool made = false;  // begun in the editor, not a copy of a city
+  struct Decks {
+    int bx = 0, bz = 0, bw = 0, bh = 0;
+    std::vector<float> dy;
+    std::vector<uint8_t> over;
+  };
+  std::vector<float> base;  // land, cover and decks without the roads that were drawn in the editor. Empty until somebody shapes the map
+  std::vector<uint8_t> under;
+  Decks deckBase;
   MapPlaces place;
 
   template <class T>

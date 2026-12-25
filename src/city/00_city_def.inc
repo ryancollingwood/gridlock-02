@@ -53,7 +53,8 @@ struct Trail {
   bool square;
   float h;
   std::vector<vec2> p;
-};  // where people walk away from the roads, through these points; square: over open ground, not along a path. h: about how high it begins
+  bool made = false;
+};  // made: drawn in the editor, and paved. Where people walk away from the roads, through these points; square: over open ground, not along a path. h: about how high it begins
 struct TramWay {
   std::vector<const char *> road;
 };  // the streets that a tram line follows, by name and in order
