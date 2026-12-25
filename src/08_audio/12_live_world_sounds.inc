@@ -496,7 +496,7 @@
     ease(am.radioDull, in.radioDull, 6);
     const bool set = am.radio > .001f || r0 > .001f;
     float bl[CH], br[CH];
-    if (box || (set && st == ST_TAPE)) {
+    if (box || (set && st == ST_TAPE && SN > 4)) {
       fm[0].set((themeG > .01f || (st == ST_TAPE && set) ? .72f : sCut) * 14000 + 700, .6f);
       fm[1].set(95, .7f);
       fm[2].set(2600, .8f);
@@ -529,7 +529,7 @@
       return;
     }
     if (st == ST_TAPE) {
-      if (!SN) return;
+      if (SN <= 4) return;
       memcpy(br, bl, sizeof(float) * n);
     } else
       radio.read(bl, br, n, sTape);
