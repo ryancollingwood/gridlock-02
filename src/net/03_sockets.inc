@@ -152,6 +152,11 @@ struct Udp {
 // Messages in order and without loss: a length of three bytes, a type, and what it says.
 struct Tcp {
   static const size_t LONGEST = 1 << 16, HOARD = 8 << 20;  // of one message; of what waits to go out before the other side is given up
+#ifdef MSG_NOSIGNAL
+  static const int HUSH = MSG_NOSIGNAL;  // where a socket cannot be told once for all, as in quietly: else a side that has gone ends the program
+#else
+  static const int HUSH = 0;
+#endif
   int fd = -1;
   bool lost = false, calling = false;
   Addr peer;
@@ -204,7 +209,7 @@ struct Tcp {
       calling = false;
     }
     while (outAt < out.size()) {
-      const ssize_t k = ::send(fd, &out[outAt], out.size() - outAt, 0);
+      const ssize_t k = ::send(fd, &out[outAt], out.size() - outAt, HUSH);
       if (k > 0)
         outAt += (size_t)k;
       else if (k < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))
