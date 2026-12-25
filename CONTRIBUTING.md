@@ -35,10 +35,26 @@ clang++ -std=c++17 -O2 -DGRIDLOCK_SDL gridlock.cpp -o gridlock-sdl \
 
 ### On Windows
 
-You need
+Build dependencies:
 
-- [clang](https://releases.llvm.org) and the C++ build tools of Visual Studio (2019 or later) with a Windows SDK. Microsoft's own compiler does not take the source: it refuses the long shader strings and some array expressions.
+- [LLVM / clang](https://releases.llvm.org). Microsoft's own compiler does not take the source: it refuses the long shader strings and some array expressions.
+- Visual Studio (2019 or later) C++ Build Tools with a Windows SDK, supplying the MSVC linker/CRT and Windows libraries
+  (`opengl32`, `user32`, `shell32`, `dwrite`, `gdiplus`, `ws2_32`).
 - `SDL3-devel-…-VC.zip` from the [releases of SDL 3](https://github.com/libsdl-org/SDL/releases), unpacked into `build/sdl3`. Tried with 3.4.22.
+
+Optional test dependencies (for `tests/run.sh` and `tests/net.sh`):
+
+- [Git for Windows](https://git-scm.com/download/win) (Git Bash)
+- [Python 3](https://www.python.org/downloads/windows/) (`python` on `PATH`)
+
+In PowerShell, `tools/install-windows-deps.ps1` checks and installs these dependencies (via `winget` and the official SDL 3 release zip, SHA-256 verified):
+
+```powershell
+.\tools\install-windows-deps.ps1                  # build dependencies (LLVM, VS Build Tools, SDL 3.4.22)
+.\tools\install-windows-deps.ps1 -WithTestDeps    # also Git for Windows and Python 3
+.\tools\install-windows-deps.ps1 -CheckOnly       # report what is installed without changing anything
+.\tools\install-windows-deps.ps1 -SkipToolchain   # fetch/verify SDL 3 only
+```
 
 In PowerShell, with the version you have:
 
