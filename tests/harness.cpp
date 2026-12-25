@@ -820,7 +820,8 @@ struct RaceTest {
   std::set<std::pair<int, int>> carried, reached;  // race and gate: where somebody was set down behind a jam, and where somebody drove, a player or the computer
   uint32_t ran = 0;
   long cash[SEATS] = {};
-  uint32_t fell = 0;  // killed or arrested since they were asked
+  uint32_t fell = 0;  // killed or arrested since they were asked, or wanted once they had said yes
+  uint32_t said = 0;  // who has said yes
   int again = 0, place[SEATS] = {}, lifts = 0, idler = -1, walker = -1, victim = -1;
   bool died = false, walked = false, back = false;
   vec3 from[SEATS], was[SEATS];
@@ -891,8 +892,9 @@ struct RaceTest {
         if (!s.hero.dead && !s.hero.busted) s.hero.hp = 1;
     auto T = [](int k) { gSeats[k].in.hit[K_T] = true; };
     for (const Seat &s : seats())
-      if (s.hero.dead || s.hero.busted) fell |= 1u << s.no();
-    if (stage == 2 && missions.job.cur < 0 && (fell || (ask.m < 0 && t > 1))) {  // run over while he waited in the road: once more
+      if (s.hero.dead || s.hero.busted || (way != KEPT && said >> s.no() & 1 && s.hero.heat > 0)) fell |= 1u << s.no();
+    if (stage == 2 && ask.m >= 0) said |= ask.yes;
+    if (stage == 2 && missions.job.cur < 0 && (fell || (ask.m < 0 && t > 1))) {  // run over or reported while he waited in the road: once more
       check(fell, "it is called off for a reason only");
       check(++again < 8, "they can be asked in peace");
       missions.invitation = Missions::Invitation();
@@ -918,7 +920,7 @@ struct RaceTest {
         for (auto &w : missions.worker) w.restT = 0;
         idler = walker = victim = -1;
         died = walked = back = false;
-        fell = 0;
+        fell = said = 0;
         next();
         break;
       }
