@@ -456,7 +456,7 @@ The messages, locks, permission from the host, and undo by player. Take one thin
 - A job that somebody holds a part of cannot be taken away.
 - Whoever builds stands still, is safe, and the traffic is filled up around his eye instead of his body.
 - Trying a job from one of its stages works with others in the city: he does it alone.
-- The host keeps the level and writes it to disk ten seconds after somebody has changed it. The map, which takes 0.15 s for a copy of Melbourne, waits until nobody has shaped it for four seconds, or for a minute.
+- The host keeps the level and writes it to disk ten seconds after somebody has changed it. While the map is being shaped too, both wait until nobody has done so for four seconds, but at most a minute: a copy of Melbourne takes 0.15 s to write. After a write that failed the next one comes about a minute later.
 - A guest's money, weapons and tapes in a level are in his own saved game of that level, on his own computer. What he has in his normal game is not taken along.
 
 ### 9. Closed lanes and stunt jumps
@@ -529,7 +529,7 @@ The page for choosing and creating maps, the packing, and `pack.py` writing map 
 
 **Done when** `play`, `drive`, `chase` and `party` of the harness run on an empty map for a minute each, a copy of Melbourne plays like Melbourne, and Mini-Melbourne converted to a file does too.
 
-**Built.** `MapFiles`, and starting with a level on a map, are in `src/22b_levels.inc`, the rows of the page LEVELS in `src/23_front.inc`, and the converter in `tools/minecraft/mapfile.py`. The scene is `harness own`; the last word `fresh` plays any other scene on a new map. `play`, `drive`, `chase` and `party` run on one for a minute each, and so do a taxi and a police shift. When this was built, a copy of Melbourne had the same people and traffic around the driver in `drive 7 60` as Melbourne. Since Melbourne has car-free streets and dressed lanes that is no longer so: on a copy, Swanston Street and the Mall have cars, and the lanes behind the houses are plain walls with windows.
+**Built.** `MapFiles`, and starting with a level on a map, are in `src/22b_levels.inc`, the rows of the page LEVELS in `src/23_front.inc`, and the converter in `tools/minecraft/mapfile.py`. The scene is `harness own`; the last word `fresh` plays any other scene on a new map. `play`, `drive`, `chase` and `party` run on one for a minute each, and so do a taxi and a police shift. When this was built, a copy of Melbourne had the same people and traffic around the driver in `drive 7 60` as Melbourne. Since Melbourne has car-free streets and dressed lanes that is no longer so: on a copy, Swanston Street and the Mall have cars, and the lanes behind the houses are plain walls with windows and graffiti.
 
 - A level says `city <16 hex digits>` for its map. What a level cannot do there: change jobs, pickups and tapes of the two cities, because there are none.
 - When the map is missing or damaged, the game begins in the normal city and says why.

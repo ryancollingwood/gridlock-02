@@ -457,8 +457,9 @@ struct Game {
       }
     }  // Z in the air is kept until the landing
   }
-  // Others may change level and map while he does not look. The level is written after ten seconds. Packing a map as large as Melbourne stops the picture for
-  // about 0.15 s, so that waits until nobody has shaped the land for a moment, but not for more than a minute.
+  // Others may change level and map while he does not look. Both are written after ten seconds. Packing a map as large as Melbourne stops the picture for
+  // about 0.15 s, so while the land is being shaped both wait until that has rested for a moment, but not for more than a minute.
+  // The level waits as well: what stands on the land belongs to the heights in the map's file.
   void keep(float dt) {
     calm = landWas == mapRoom.version ? calm + dt : 0;
     landWas = mapRoom.version;
