@@ -60,6 +60,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 22b | Level files | [`22b_levels.inc`](../src/22b_levels.inc) |  | `LevelFiles levelFiles` |
 | 22c | Jobs in the editor | [`22c_job_sheet.inc`](../src/22c_job_sheet.inc) |  | `JobMarks`, `JobSheet`: moving and rewriting the jobs of the city, and writing new ones |
 | 23 | Front end | [`23_front.inc`](../src/23_front.inc) |  | `Tally`, `Front front` |
+| 22d | Changing a building | [`22d_house_tool.inc`](../src/22d_house_tool.inc) |  | `HouseTool`: what the keys of the editor make of a building of the city |
 | 23a | Editor | [`23a_editor.inc`](../src/23a_editor.inc) |  | `Editor editor`: building a level. It changes nothing itself: it asks `building`, which decides at once or asks the host |
 | 24 | Game loop and window | [`24_game.inc`](../src/24_game.inc) |  | `Game game`, `Pacer`, `Window window`, `main` |
 
@@ -212,6 +213,7 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 - Normally one tile is committed per frame, plus any within 12 m. With `block = true`, or if the tile under the player is missing, the main thread waits.
 - `hold` stops tiles being dropped during a replay.
 - What a level adds is in tiles of its own, `TK_EDIT`, over those of the city. What it hides is left out when the city's tile is built. After a change the new tile is built aside (`Tile::next`) and exchanged in one step, and `letGo` in `15b_letting_go.inc` takes players off what goes.
+- A level changes a building by its name in `Houses` (`city/06b_houses.inc`), which is its place in the plan of the city without any level: so changing one building never changes another. The tile of the city is then built again, near and far. A worker finds the changes in `Tile::made`, never in `gLevel`. What must stay as it is says `neededHouse` in `18_missions/06d_needed_houses.inc`.
 
 ## Threads
 
@@ -245,6 +247,7 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 | Key bindings | `mapKey` in `24_game.inc` and `enum Key` in `core/01_maths_and_input.inc`. Y is `Chat::KEY`. The list that TAB shows is `keySheet` in `20_hud.inc` |
 | Wanted level | `Police::watch` in `14a_police_actions/03_wanted_level.inc`, and `Police::raise` |
 | Pickups | `PICKS` and `Places` in `17_places.inc` |
+| What a building can become | `HOUSE_USE` in `city/06a_level.inc`, `Houses::remake`, and `CityPlan::dress` in `city/04_lot_plans.inc` |
 | What can be put into a level | `PIECES` and `PROP_KEY`, `PICK_KEY` in `city/06a_level.inc`, `Kit` in `05_world/46c_level_pieces.inc`, and `Editor::shelf` in `23a_editor.inc` |
 | Radio stations | `ST_NAME` and `Band` in `08_audio/08_station_tunes.inc` |
 
