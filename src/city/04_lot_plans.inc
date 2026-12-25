@@ -42,16 +42,20 @@
     std::vector<uint8_t> face;
     float y0, y1;
   };  // one stack of floors; heights above the sidewalk
+  struct Tenant {
+    int art;
+  };  // who has a shop: which sign
   struct Lot {
     Poly p;
     std::vector<uint8_t> face;
-    int use, floors, seed, style;
+    int use, floors, seed, style, skin = 0;
     float G, F, H;
     unsigned wall, trim;
     Mat mat;
     std::vector<Tier> tier;
     bool corner, main;
-  };  // G: height of the ground floor, F: of the others, H: roof. style: M_FACADE style or M_CURTAIN tint. main: the avenue is its front
+    std::vector<std::vector<Tenant>> let;  // the shops in each wall of the ground floor, tier[0], from left to right: see deal
+  };  // G: height of the ground floor, F: of the others, H: roof. style: M_FACADE style or M_CURTAIN tint. skin: WallSkin, 0 in New York. main: the avenue is its front
 
   static float centre(float x, float z) {
     float a = (x - 790) / 430, b = (z + 130) / 620;
@@ -351,7 +355,11 @@
     return w[use];
   }  // usual width of a lot on the street
   static std::vector<Lot> plan(const Block &b) {
-    if (b.special == BK_SKATE) return skateLots(b.n);
+    if (b.special == BK_SKATE) {
+      auto o = skateLots(b.n);
+      dealAll(o, b.id);
+      return o;
+    }
     if (b.special != BK_CITY) return {};
     std::vector<Lot> out;
     Rng r(b.id * 97 + 11);
@@ -478,6 +486,7 @@
       }
     }
     expose(out);
+    dealAll(out, b.id);
     return out;
   }
   static void expose(std::vector<Lot> &out) {  // walls that no neighbour covers look over a yard and get windows
@@ -517,7 +526,8 @@
     int kind;
     float x, w;
     int art;
-  };                                                                                    // art: which sign, show, hotel...
+    const char *trades = nullptr;  // of a shop: what may be sold there. A letter that stands twice is twice as likely
+  };  // art: which sign, show, hotel...
   static bool drives(int k) { return k == MD_GARAGE || k == MD_GATE || k == MD_FIRE; }  // needs a lowered kerb
   static const char *tradesAt(vec2 c, bool ave) {                                       // what is sold around here
     int av = (int)clampf(roundf((c.x - AV_X0) / AV_P), 0, AV_N - 1), d = districtAt({c.x, 0, c.y});
@@ -530,6 +540,8 @@
     if (av >= A2) return "bbrrdnlyxmp";
     return ave ? "ydoxrnjhec" : "rrybl";
   }
+  static constexpr const char *OLD_TRADES = "dopevcolxoxmnodyhjnqxgf";  // of the shops of the old street, which are MD_OLD elsewhere
+  // The walls on the street, cut up. Which shop is in which place has been dealt before and stands in l.let.
   static std::vector<Module> modules(const Lot &l, size_t e, int salt) {
     std::vector<Module> o;
     vec2 a = l.p[e], c = l.p[(e + 1) % l.p.size()];
@@ -538,11 +550,18 @@
     Rng r(l.seed * 131 + salt * 7 + (int)e * 17 + (int)(a.x * 3 + a.y));
     vec2 mid = (a + c) * .5f;
     const char *tr = melbourne() ? melTrades(mid, ave) : tradesAt(mid, ave);
-    int hand = r.i(89);
+    r.i(89);  // not used any more; without it all doors and gates would move
     float x = 0;
     auto put = [&](int k, float mw, int art = 0) {
       o.push_back({k, x, mw, art});
       x += mw;
+    };
+    size_t nth = 0;
+    auto let = [&](int k, float mw, int art, const char *t) {
+      const bool known = e < l.let.size() && nth < l.let[e].size();
+      put(k, mw, known ? l.let[e][nth].art : art);
+      o.back().trades = t;
+      nth++;
     };
     auto deep = [&](float x0, float x1) {
       vec2 d = norm(c - a), n{-d.y, d.x};
@@ -557,12 +576,11 @@
       int n = std::max(1, (int)roundf(W / pitch));
       float q = W / n;
       for (int i = 0; i < n; i++) {
-        static const char *old = "dopevcolxoxmnodyhjnqxgf";
         int k = r.i(23);
-        if (!melbourne() && q > 5.4f && q < 9.5f && r.chance(.26f) && strchr(t, old[k]) && deep(x, x + q))
-          put(MD_OLD, q, k);
+        if (!melbourne() && q > 5.4f && q < 9.5f && r.chance(.26f) && strchr(t, OLD_TRADES[k]) && deep(x, x + q))
+          let(MD_OLD, q, k, t);
         else
-          put(MD_SHOP, q, dealShop(t, hand, salt));
+          let(MD_SHOP, q, 0, t);
       }
     };
     auto wallTo = [&](float end) {
@@ -616,7 +634,7 @@
         if (w > 5.6f && w < 9.5f && r.chance(.74f))
           put(MD_STOOP, w);
         else if (r.chance(.5f))
-          put(MD_SHOP, w, dealShop("rbynl", hand, salt));
+          let(MD_SHOP, w, 0, "rbynl");
         else {
           wallTo(w * .3f);
           put(MD_DOOR, 1.8f);
@@ -709,6 +727,57 @@
     return o;
   }
 
+  // ---- which shop is where ----
+  // Lots are planned one by one, but what looks odd is the same name twice in one row. So the shops are dealt when all lots are known, along each side of
+  // the street. salt must be the one that modules() is asked with later.
+  struct Row {
+    std::vector<std::pair<int, float>> had;  // the shops so far, and where
+    std::vector<int> count;                  // how often each name is used, in all rows
+  };
+  static Tenant dealShop(const Module &q, float at, Row &row, Rng &r);  // in 05_world, where the signs are
+  static void deal(const std::vector<std::pair<Lot *, int>> &these) {
+    struct Front {
+      int way;
+      float off, at;  // direction of the wall, how far out it stands, where along it begins
+      Lot *l;
+      size_t e;
+      std::vector<Module> shop;
+    };
+    std::vector<Front> all;
+    for (auto &[l, salt] : these) {
+      if (l->tier.empty()) continue;
+      Lot q = *l;
+      q.p = l->tier[0].p;
+      q.face = l->tier[0].face;
+      q.let.clear();
+      l->let.assign(q.p.size(), {});
+      for (size_t e = 0; e < q.p.size(); e++) {
+        if (q.face[e] != FC_STREET && q.face[e] != FC_AVENUE) continue;
+        const vec2 a = q.p[e], c = q.p[(e + 1) % q.p.size()], d = norm(c - a);
+        if (len(c - a) < .06f) continue;
+        Front f{((int)lroundf(atan2f(d.y, d.x) * 18 / PI) + 36) % 36, dot(a, {-d.y, d.x}), dot(a, d), l, e, {}};
+        for (auto &m : modules(q, e, salt))
+          if (m.trades) f.shop.push_back(m);
+        if (!f.shop.empty()) all.push_back(std::move(f));
+      }
+    }
+    std::stable_sort(all.begin(), all.end(), [](const Front &a, const Front &b) { return a.way != b.way ? a.way < b.way : a.off < b.off; });
+    Rng r(these.empty() ? 1 : these[0].second * 53 + 7);
+    Row row;
+    for (size_t i = 0, k; i < all.size(); i = k) {  // a building may stand back a little and still be in the row
+      for (k = i + 1; k < all.size() && all[k].way == all[i].way && all[k].off - all[k - 1].off < 9;) k++;
+      std::stable_sort(all.begin() + i, all.begin() + k, [](const Front &a, const Front &b) { return a.at < b.at; });
+      row.had.clear();
+      for (size_t j = i; j < k; j++)
+        for (auto &m : all[j].shop) all[j].l->let[all[j].e].push_back(dealShop(m, all[j].at + m.x, row, r));
+    }
+  }
+  static void dealAll(std::vector<Lot> &these, int salt) {
+    std::vector<std::pair<Lot *, int>> q;
+    for (auto &l : these) q.push_back({&l, salt});
+    deal(q);
+  }
+
   // The rest of the two blocks: a row on 48th Street, thin fronts on 46th against the backs of the plaza's buildings, and the avenue corners.
   static std::vector<Lot> skateLots(int n) {
     std::vector<Lot> o;
@@ -747,5 +816,3 @@
     expose(o);
     return o;
   }
-  // Which shop front suits a trade list. The fronts are painted signs, so this is worked out in 05_world, where they are.
-  static int dealShop(const char *trades, int &hand, int salt);

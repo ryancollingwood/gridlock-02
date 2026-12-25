@@ -9,6 +9,7 @@
     unsigned bg, fg, trim;
     int font, look;
   };  // look: 0 framed board, 1 raised letters on dark, 2 split colour, 3 stripes, 4 roundel, 5 plain with a rule
+  static constexpr const char *TRADES = "dprbygsvefchxojlntqm";
   static const std::vector<Fascia> &fascias() {
     if (melbourne()) return melFascias();
     static const std::vector<Fascia> f = {{'d', "MIKE & TONY'S DELI", "HEROS * SALADS * COLD BEER", 0x0d5c36, 0xffffff, 0xf5c518, 0, 0},
@@ -137,12 +138,13 @@
     return f[k];
   }
 
-  inline static std::vector<vec4> tFascia, tShow, tHouse, tInn, tInnUp, tAvName;
+  inline static std::vector<vec4> tFascia, tLetters, tHang, tShow, tHouse, tInn, tInnUp, tAvName, tDates;
   inline static vec4 tStName[ST_HI + 1], tBwayName, tArrow[3], tBusLane, tRail, tGrate, tPark, tRates, tBank, tGarage, tBoards[6], tFireHouse, tFreight,
       tNoPark, tOneWayL, tNewsTop, tCoffee, tMags, tStation[ST_HI - ST_LO + 1], tShed, tHoist, tAutoBody, tMenuBoard, tNumber[6];
   void paintCity() { pack(&Kit::city_); }
   void city_(Sheet &A) {
-    for (auto *v : {&tFascia, &tShow, &tHouse, &tInn, &tInnUp, &tAvName}) v->clear();
+    for (auto *v : {&tFascia, &tLetters, &tHang, &tShow, &tHouse, &tInn, &tInnUp, &tAvName, &tDates}) v->clear();
+    if (melbourne()) melDates(A), melLaneArt(A), melLaceArt(A);
     for (auto &s : fascias())
       tFascia.push_back(A.add(504, 63, [&](Paint &p) {
         CGContextScaleCTM(p.g, 504 / 640.f, 504 / 640.f);
@@ -171,6 +173,17 @@
         if (s.look == 1) p.text(s.name, f, 60, tx + 2, 45, 0x000000, mw);
         p.text(s.name, f, 60, tx, 50, s.fg, mw, 0, s.trim, s.look == 0 && s.font < 3 ? 2.f : 0.f);
         p.text(s.sub, F_HELV, 17, tx, 13, s.look == 2 ? s.bg : s.fg, mw);
+      }));
+    for (auto &s : fascias())  // the same names in white and without a board, to be tinted: other colours, single letters, lit boxes
+      tLetters.push_back(A.add(504, 63, [&](Paint &p) { p.text(s.name, face(s.font), 54, 252, 32, 0xffffff, 484); }));
+    static const char *word[] = {"DELI", "PIZZA", "EAT", "BAR", "CAFE", "FOOD", "GIFTS", "VIDEO", "HI-FI", "CLOTH", "STYLE", "SHOES", "RX", "COPY", "GOLD", "WASH", "HAIR", "TIX", nullptr, nullptr};
+    for (const char *t : word)  // in the order of TRADES
+      tHang.push_back(A.add(126, 126, [t](Paint &p) {
+        p.ring(0xffffff, 63, 63, 55, 3);
+        if (t)
+          p.text(t, F_FUTURA, 50, 63, 63, 0xffffff, 92);
+        else
+          star(p, 0xffffff, 63, 63, 38, 8, .5f);
       }));
     const char *av[AV_N] = {"12 AV", "11 AV", "10 AV", "9 AV", "8 AV", "7 AV", "6 AV", "5 AV", "MADISON AV", "PARK AV", "LEXINGTON AV", "3 AV", "2 AV", "1 AV"};
     auto blade = [&](const char *t) {

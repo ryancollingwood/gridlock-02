@@ -18,6 +18,7 @@ inline float Traffic::density(int id) const {
   if (q.kind == RK_STREET) k *= stHW(33) < q.hw ? .85f : ds == DS_HELLS || ds == DS_TURTLE ? .55f : .72f;
   if (q.kind == RK_BROADWAY) k *= 1.05f;
   if (l.spd > 16) k = std::min(k, 3.4f);
+  if (tramStreet(l)) k *= .5f;  // the trams' streets carry half the cars
   return k * day * .01f * geo[id].ease;
 }
 inline int Traffic::kindFor(int id) {

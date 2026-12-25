@@ -75,8 +75,9 @@
     float y = CURB + t.y1, ph = l.use == US_GARAGE ? 1.1f : l.H < 9 ? .6f : .85f;
     padPoly(t.p, y, S(rc, M_ROOF, .9f), Finish(), 0);
     size_t n = t.p.size();
-    bool corn = l.use == US_TENEMENT || l.use == US_BROWNSTONE;
-    for (size_t i = 0; i < n; i++) {  // parapet; tenements carry a pressed-metal cornice on the street side
+    const bool corn = smallHouse(l);
+    const UpperLook look = upperLook(l);
+    for (size_t i = 0; i < n; i++) {  // parapet, and on the street side what roofEdge makes of it
       vec2 a = t.p[i], b = t.p[(i + 1) % n];
       float w = len(b - a);
       if (w < .2f) continue;
@@ -84,33 +85,18 @@
       MB m = facade({a.x, y, a.y}, rr, nn);
       bool front = t.face[i] >= FC_STREET && t.face[i] != FC_INNER;
       if (t.face[i] == FC_INNER || (farView && t.face[i] == FC_PARTY)) continue;
-      m.st = front ? S(rgb(corn ? l.wall : l.trim) * .95f, corn ? M_BRICK : M_STONE, .9f, 0, .5f) : wallOf(l, .86f);
-      flatWall(m, 0, w, 0, ph);
-      if (farView) {
-        if (corn && front) {
-          m.st = S(l.trim, M_PLAIN, .7f);
-          m.quad({0, -.1f, .02f}, {w, -.1f, .02f}, {w, .45f, .6f}, {0, .45f, .6f});
-        }
+      if (front && look.edge == RE_MANSARD) {
+        mansard(m, l, w, look);
         continue;
       }
-      m.quad({w, 0, -.28f}, {0, 0, -.28f}, {0, ph, -.28f}, {w, ph, -.28f});
-      m.st = S(rgb(l.trim) * .9f, M_STONE, .8f, 0, 1);
-      m.bbox({0, ph, -.32f}, {w, ph + .08f, .04f}, 3);
-      if (!front) continue;
-      if (corn) {
-        m.st = S(l.trim, M_PLAIN, .7f);
-        m.bbox({-.03f, -.25f, 0}, {w + .03f, .1f, .22f}, 16);
-        m.bbox({-.08f, .1f, 0}, {w + .08f, .36f, .5f}, 16);
-        m.bbox({-.1f, .36f, -.05f}, {w + .1f, .46f, .64f});
-        int nd = std::max(3, (int)(w / .8f));
-        for (int k = 0; k <= nd; k++) {
-          float x = lerp(.12f, w - .12f, (float)k / nd);
-          m.bbox({x - .08f, -.2f, .22f}, {x + .08f, .1f, .44f}, 16 | 8);
-        }
-      } else if (l.mat == M_FACADE && l.style != 4 && l.style != 2) {
-        m.bbox({-.05f, -.3f, 0}, {w + .05f, .05f, .3f}, 16);
-        m.bbox({-.1f, .05f, 0}, {w + .1f, .22f, .45f}, 16);
+      m.st = front && l.skin ? wallOf(l, .95f) : front ? S(rgb(corn ? l.wall : l.trim) * .95f, corn ? M_BRICK : M_STONE, .9f, 0, .5f) : wallOf(l, .86f);
+      flatWall(m, 0, w, 0, ph);
+      if (!farView) {
+        m.quad({w, 0, -.28f}, {0, 0, -.28f}, {0, ph, -.28f}, {w, ph, -.28f});
+        m.st = S(rgb(l.trim) * .9f, M_STONE, .8f, 0, 1);
+        m.bbox({0, ph, -.32f}, {w, ph + .08f, .04f}, 3);
       }
+      if (front) roofEdge(m, l, look, w, ph);
     }
     // room for a stair head, tanks and machines
     vec2 lo{1e9f, 1e9f}, hi{-1e9f, -1e9f}, c{0, 0};
@@ -146,7 +132,7 @@
         solidBox({bp.x - bx, y, bp.y - bz}, {bp.x + bx, y + bh, bp.y + bz}, SF_BRICK);
       }
     }
-    bool tank = !melbourne() && l.mat != M_CURTAIN && l.use != US_GARAGE && l.use != US_SHED && l.floors >= 4 && r.chance(l.floors > 7 ? .8f : .42f);
+    bool tank = cityStyle().tanks && l.mat != M_CURTAIN && l.use != US_GARAGE && l.use != US_SHED && l.floors >= 4 && r.chance(l.floors > 7 ? .8f : .42f);
     if (tank) {
       float s = l.floors > 12 ? 1.25f : 1.f;
       vec3 p = high ? vec3{bp.x + bx * .3f, y + bh, bp.y} : vec3{lerp(lo.x, hi.x, r.chance(.5f) ? .27f : .73f), y, lerp(lo.y, hi.y, r.r(.3f, .7f))};
@@ -234,6 +220,7 @@
     return o;
   }
   void raise(const Lot &l, int salt) {  // one building
+    const UpperLook look = upperLook(l);
     for (size_t ti = 0; ti < l.tier.size(); ti++) {
       const Tier &t = l.tier[ti];
       size_t n = t.p.size();
@@ -250,7 +237,7 @@
         vec3 r{(b.x - a.x) / w, 0, (b.y - a.y) / w}, nn = cross(r, vec3{0, 1, 0});
         MB m = facade({a.x, CURB, a.y}, r, nn);
         int f = t.face[i];
-        bool front = f >= FC_STREET && f != FC_INNER && ground0, small = l.use == US_TENEMENT || l.use == US_BROWNSTONE;
+        bool front = f >= FC_STREET && f != FC_INNER && ground0, small = smallHouse(l);
         if (front) {
           if (farView) {
             m.st = wallOf(l);
@@ -269,18 +256,13 @@
             m.bbox({0, l.G - .08f, 0}, {w, l.G + .16f, .2f}, 16);
           }
           float y0 = l.G;
-          if (!farView && small && w > 3) {  // the floor above the shops is modelled
-            int nb = std::max(1, (int)roundf(w / 2.1f));
-            float bw = w / nb;
-            std::vector<Op> ops;
-            for (int k = 0; k < nb; k++) ops.push_back({(k + .5f) * bw - .56f, 1.12f, 0});
-            m.st = wallOf(l);
-            Rng rg(l.seed + (int)i);
-            band(m, 0, w, y0, l.F, .85f, 1.85f, ops, l.trim, 0, rg, l.seed + (int)i);
+          if (!farView && small && w > 3) {
+            upperFloor(m, l, look, w, y0, l.seed + (int)i);
             y0 += l.F;
           }
-          if (y0 < t.y1 - .1f) windows(m, l, small ? w * 3.2f / (w / std::max(1.f, roundf(w / 2.1f))) : w, 0, w, y0, t.y1);
-          if (!melbourne() && l.use == US_TENEMENT && l.floors >= 3 && w > 5 && (l.seed % 5)) {
+          if (y0 < t.y1 - .1f) windows(m, l, w, 0, w, y0, t.y1);
+          upperDress(m, l, look, w, l.G, t.y1, true);
+          if (hasEscape(l, w)) {
             float ew = std::min(w * .55f, 4.2f);
             escapeLite(m, (w - ew) * .5f, ew, l.G, l.floors, l.F, l.seed);
           }
@@ -295,10 +277,16 @@
           }
           continue;
         }
-        windows(m, l, w, 0, w, t.y0, t.y1);
+        const bool lane = f == FC_REAR && ground0 && cityStyle().lanes;
+        if (lane) {
+          m.st = wallOf(l, .92f);
+          flatWall(m, 0, w, 0, l.floors ? l.G : t.y1);
+        }
+        if (!lane || l.floors) windows(m, l, w, 0, w, lane ? l.G : t.y0, t.y1);
+        if (f >= FC_STREET && f != FC_INNER) upperDress(m, l, look, w, t.y0, t.y1, false);
         if (!farView && f == FC_REAR && small && ground0) {
-          if (!melbourne() && l.seed & 1) escapeLite(m, w * .25f, std::min(3.f, w * .5f), l.G, l.floors, l.F, l.seed + 9);
-          downpipe(m, .3f, 0, t.y1);
+          if (cityStyle().escapes && l.seed & 1) escapeLite(m, w * .25f, std::min(3.f, w * .5f), l.G, l.floors, l.F, l.seed + 9);
+          if (!lane) downpipe(m, .3f, 0, t.y1);
         }
       }
       roof(l, t, ti + 1 == l.tier.size());
