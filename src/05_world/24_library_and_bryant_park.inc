@@ -443,7 +443,7 @@
     for (float z = lz0 + 8; z < lz1; z += 15)
       if ((z < zm) == north)
         for (float x : {lx0 - 3, lx1 + 3}) bench(x, z, x < 670 ? -PI / 2 : PI / 2);
-    ledge({lx0 - 9, T, zc + s * 20 - 6}, {lx0 - 7.8f, T + .42f, zc + s * 20 + 6}, gr, SF_CONCRETE, "Gravel Ledge", cap, false);
+    ledge({lx0 - 9, T, zc + s * 28 - 6}, {lx0 - 7.8f, T + .42f, zc + s * 28 + 6}, gr, SF_CONCRETE, "Gravel Ledge", cap, false);
     wKiosk(X0 + 4.5f, zm + s * 16, T, north ? 0 : 1);
     wKiosk(X1 - 5, zm + s * (north ? 50 : 26), T, north ? 2 : 3);
     for (float x : {651.f, 693.f}) {
