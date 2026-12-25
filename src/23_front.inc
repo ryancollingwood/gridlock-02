@@ -211,6 +211,14 @@ struct Front {
   };
   std::vector<Spot> spots;  // spots: what the mouse can hit, as drawn last
   std::vector<std::pair<const char *, int>> items() const {
+    auto o = everyItem();
+#ifdef __ANDROID__  // not for playing with others, in neither city: the app does not ask for the network either
+    for (size_t i = 0; i < o.size(); i++)
+      if (o[i].second == 9) o.erase(o.begin() + (long)i);
+#endif
+    return o;
+  }
+  std::vector<std::pair<const char *, int>> everyItem() const {
     const char *const TO = melbourne() ? "FLY TO NEW YORK" : "FLY TO MELBOURNE";
     if (!title)
       return {{"RESUME", 0},   {"MAP", 1},   {"MULTIPLAYER", 9},
@@ -233,7 +241,7 @@ struct Front {
     if (id == 10) return "What you have earned here is yours to keep.";
     if (id == 5 && !title)
       return host.on && playing() > 1 ? "The others have to go home when you quit."
-             : saves.lost          ? "The save file cannot be written on this Mac."
+             : saves.lost          ? "The save file cannot be written on this " HERE "."
              : missions.jobOf(*gSeat) ? "The job you are on starts over next time."
                                  : "Next time you start at home, with all you have.";
     return "";
@@ -336,7 +344,7 @@ struct Front {
         name = plainName(name);
         netFile(true);
         if (!host.open(name)) {
-          notice = "The network cannot be used. Is another GRIDLOCK '02 open on this Mac?";
+          notice = "The network cannot be used. Is another GRIDLOCK '02 open on this " HERE "?";
           break;
         }
         notice.clear();
@@ -350,7 +358,7 @@ struct Front {
       case R_GAME: {
         const Finder::Game_ g = finder.found[(size_t)r[(size_t)opt].i];
         if (g.f.version != NET_VERSION) {
-          notice = "Both Macs need the same version of the game.";
+          notice = "Both players need the same version of the game.";
           break;
         }
         if (g.f.city != (int)gCity) {
@@ -373,7 +381,7 @@ struct Front {
     const auto l = myAddrs();
     std::string s;
     for (size_t i = 0; i < l.size() && i < 3; i++) s += (i ? "  or  " : "") + l[i].text();
-    return s.empty() ? "no address: this Mac is not in a network" : s;
+    return s.empty() ? "no address: this " HERE " is not in a network" : s;
   }
   void net(float x, float y, float w) {
     const auto r = rows();
@@ -392,7 +400,7 @@ struct Front {
     }
     std::string say = guest.state == Guest::CALLING ? "Calling " + guest.addr.text() + " ..." : !notice.empty() ? notice : "";
     if (say.empty())
-      say = gGuest     ? "The host decides about time and weather. What you earn is saved on this Mac."
+      say = gGuest     ? "The host decides about time and weather. What you earn is saved on this " HERE "."
             : host.on  ? "Others join at  " + where()
             : !title   ? "Up to eight can play, all in the same home network."
             : r.size() == 3 ? "Looking for open cities in your home network ..."
@@ -579,6 +587,7 @@ struct Front {
   // ---- how it looks ----
   static vec4 C(unsigned h, float a = 1) { return Ink::C(h, a); }
   static void foot(const std::vector<KeyRow> &r) {
+    if (ink.glass) return;  // fingers need no list of keys
     float x = 60, y = ink.H - 36;
     for (auto &e : r) {
       x += ink.keys(x, y, e.k, 13) + 8;
@@ -625,12 +634,12 @@ struct Front {
         ink.text(FN_STEN, 38, xx, yy, C(Ink::NIGHT), it[i].first);
       } else
         ink.text(FN_STEN, 36, xx, yy, C(here ? Ink::CAB : Ink::PAPER, page == HOME || here ? 1 : .55f), it[i].first, -1, Hud::ol(2.6f, Ink::NIGHT, 2));
-      if (page == HOME) spots.push_back({x - 26, yy - 25, 260, 50, i});
+      if (page == HOME) spots.push_back({x - 26, yy - 25 - (ink.glass ? 5 : 0), 320, ink.glass ? 60.f : 50.f, i});
       if (!small.empty()) {
         ink.fit(FN_BODY, 17, xx, yy + 38, C(Ink::PAPER, .92f), small, ink.W - x - 20, -1, Hud::ol(2));
         yy += 26;
       }
-      yy += title ? 46 : 50;
+      yy += ink.glass ? 60 : title ? 46 : 50;
     }
   }
   void header(const char *s, float x, float y) {
@@ -719,7 +728,7 @@ struct Front {
     }
     ink.fit(FN_STEN, 25, q + 14, y + 33, C(Ink::PAPER), k.name, x + w - 100 - q);
     ink.checkRow(x + 22, y + 62, w - 44, 3.6f, .85f);
-    float z = 16.5f;
+    float z = ink.glass ? 23.f : 16.5f;  // a phone is held closer, but it is small
     while (z > 11 && Hud::list(tab, 0, 0, w - 50, h - 92, z, false) > h - 92) z -= .5f;
     Hud::list(tab, x + 26, y + 84, w - 50, h - 92, z);
   }
@@ -773,10 +782,14 @@ struct Front {
     }
     if (!gSeat->dash.task.empty()) {
       auto l = ink.wrap(FN_BODY, 18, gSeat->dash.task, w - 60);
-      float yy = y - 28 + h + 12, hh = 16 + l.size() * 22.f;
+      float yy = y - 28 + h + 12, hh = 16 + (ink.glass ? Hud::set(18, gSeat->dash.task, w - 40).size() : l.size()) * 22.f;
       ink.plate(x, yy, w, hh, .80f, 7);
       ink.stripes(x, yy, 9, hh, 0, 11, C(Ink::CAB), C(Ink::NIGHT));
-      for (size_t i = 0; i < l.size(); i++) ink.text(FN_BODY, 18, x + 24, yy + 19 + i * 22, C(Ink::PAPER), l[i]);
+      if (ink.glass) {  // with the names of the buttons
+        const auto k = Hud::set(18, gSeat->dash.task, w - 40);
+        for (size_t i = 0; i < k.size(); i++) Hud::lay(k[i], x + 24, yy + 19 + i * 22, 18, C(Ink::PAPER));
+      } else
+        for (size_t i = 0; i < l.size(); i++) ink.text(FN_BODY, 18, x + 24, yy + 19 + i * 22, C(Ink::PAPER), l[i]);
     }
   }
   void stats(float x, float y, float w) {
@@ -908,15 +921,17 @@ struct Front {
 
   // ---- everything flat, once per frame ----
   void paint(bool play, bool tape, const Snap &s, const View &v, float dt, GLuint fb, int pw, int ph) {
-    ink.begin(fb, pw, ph);
+    ink.begin(fb, pw, ph, play || tape ? ink.tallNow(pw, ph) : 720.f);
     if (play) {
       ui.begin(pw, ph);
       drawSight(v);
       ui.flush(fb, pw, ph);
       hud.live(*gSeat->sk8, s, v, dt);
-      hud.take(20, ink.H - 206, 184, 206);
+      const vec2 m = Hud::mapAt();
+      const float mr = Hud::mapR();
+      hud.take(m.x - mr - 8, m.y - mr - 10, 2 * mr + 16, 2 * mr + 38);
       Ink::Dim d(ink, (gSeat->hero.dead || gSeat->hero.busted ? sat(1 - gSeat->hero.deadT * 2.5f) : 1.f) * (1 - hud.sceneA));
-      chart.radar(s, v, dt, 28 + 84, ink.H - 28 - 84, 84, ink.dim);
+      chart.radar(s, v, dt, m.x, m.y, mr, ink.dim);
     }
     if (play && places.dark() > 0) ink.box(0, 0, ink.W, ink.H, 0, Ink::C(0x000000, places.dark()));
     if (play && missions.roll > 5 && !missions.job.talking()) credits(missions.roll - 5);

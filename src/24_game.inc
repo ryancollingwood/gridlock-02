@@ -717,6 +717,8 @@ struct Pacer {
   }
 };
 
+#include "23a_touch.inc"
+
 #ifndef GAME_TEST
 // ---- the window, whatever the system: see platform.h ----
 static double now() { return Desk::now(); }
@@ -745,6 +747,7 @@ struct Window final : DeskOwner {
   // The player has gone elsewhere: nothing stays pressed, the pointer is free and the street waits.
   void away() override {
     held.none(gSeat->in);
+    touch.none();
     front.press = false;
     if (turning) return;
     chat.shut();
@@ -768,6 +771,10 @@ struct Window final : DeskOwner {
   void turn(bool begins) override { turning = begins; }
   void placed() override { fresh = true; }
   void redraw() override { picture(); }
+  void sleep() override {
+    away();
+    if (ready) saves.rest();
+  }
   void leave() override {
     static bool done = false;
     if (done) return;
@@ -823,6 +830,30 @@ struct Window final : DeskOwner {
     Input &in = gSeat->in;
     const bool menu = game.mode == Game::TITLE || game.mode == Game::PAUSE;
     const int c = e.code;
+    if (e.kind == E::FINGER_DOWN || e.kind == E::FINGER_MOVE || e.kind == E::FINGER_UP) {
+      float w, h;
+      desk.points(w, h);
+      if (e.kind == E::FINGER_DOWN)
+        touch.down(e.finger, e.x / w, e.y / h, held, in);
+      else if (e.kind == E::FINGER_MOVE)
+        touch.move(e.finger, e.x / w, e.y / h, held, in);
+      else
+        touch.up(e.finger, held, in);
+      return true;
+    }
+    if (e.glass && e.kind != E::KEY_DOWN && e.kind != E::KEY_UP) {  // in the menus one finger does for the mouse
+      if (!menu) return true;
+      float w, h;
+      desk.points(w, h);
+      touch.on = true;
+      touch.layout();
+      if (e.kind == E::LEFT_DOWN && touch.over(Touch::canvas(e.x / w, e.y / h)) >= 0) return true;
+    } else if (e.kind == E::KEY_DOWN || e.kind == E::LOOK || e.kind == E::LEFT_DOWN)
+      touch.on = touch.on && (e.glass || front.typing());
+    if (e.kind == E::LOOK) {
+      if (!menu) in.mx += e.dx, in.my += e.dy;
+      return true;
+    }
     if (e.kind == E::KEY_DOWN && !e.cmd && menu && front.typing()) {
       if (c == 51 || c == 117) return front.type("", true), true;
       if (c != 36 && c != 76 && c != 53 && c != 125 && c != 126) return front.type(e.text ? e.text : "", false), true;
@@ -888,7 +919,11 @@ struct Window final : DeskOwner {
     pw = w;
     ph = h;
     desk.moved();
+#ifdef GRIDLOCK_SMALL
+    scale = std::min(1.f, 1280.f / pw);
+#else
     scale = std::min(1.f, 1700.f / pw);
+#endif
     pace.screen(desk.hz());
     R.budget = (float)std::min(13.5, 1000 / pace.hz * (pace.hz > 90 ? 1.62 : .82));
   }
@@ -910,8 +945,28 @@ struct Window final : DeskOwner {
     const double t0 = now();
     const float dt = pace.step(t0);
     place();
+    ink.glass = touch.on;
+    if (touch.on) {
+      float w, h;
+      desk.points(w, h);
+      desk.inset(ink.inL, ink.inR);
+      ink.inL /= std::max(1.f, w);
+      ink.inR /= std::max(1.f, w);
+    } else
+      ink.inL = ink.inR = 0;
     game.frame(dt, 0, pw, ph, scale * R.scale);
+    touch.paint(0, pw, ph);
+#ifdef GRIDLOCK_GL_TALK
+    static double from = now();
+    static int many = 0;
+    if (many++, now() - from > 5) {
+      SDL_Log("%.0f pictures a second, %d x %d of %d x %d", many / (now() - from), R.W, R.H, pw, ph);
+      from = now();
+      many = 0;
+    }
+#endif
     pace.cost(std::max((float)(now() - t0) * 1000, R.gpuMs));
+    R.guess(dt * 1000, (float)(1000 * pace.each / pace.hz));
     show();
     busy = false;
   }
@@ -938,7 +993,10 @@ struct Window final : DeskOwner {
   }
   void run() {
     desk.open(this, "Gridlock '02");
+#ifndef __ANDROID__  // there the app has one
     icon();
+#endif
+    ink.say = Touch::say;
     labels();
     saves.open(Saves::folder());
     game.init([this](float k) { loading(k); });
@@ -968,7 +1026,7 @@ struct Window final : DeskOwner {
         front.press = false;
         float x, y;
         desk.pointer(x, y);
-        if (desk.active() && inside(x, y, 0)) grab(true);
+        if (!touch.on && desk.active() && inside(x, y, 0)) grab(true);
       }
       if (menus != m0) labels();  // back in the street the mouse looks around again
       const bool here = desk.active(), see = desk.seen();
@@ -1002,7 +1060,16 @@ struct Window final : DeskOwner {
 };
 static Window window;
 
-int main(int n, char **arg) {
+int main(int n, char *arg[]) {
+#ifdef __ANDROID__
+  freopen((disk::games() + "/log.txt").c_str(), "w", stderr);  // nobody sees it otherwise
+  std::vector<std::string> note = noteLeft();
+  std::vector<char *> with{arg[0]};
+  for (auto &q : note) with.push_back(&q[0]);
+  n = (int)with.size();
+  with.push_back(nullptr);
+  arg = with.data();
+#endif
   Saves::city(n, arg);
   for (int i = 1; i + 1 < n; i++) {
     if (!strcmp(arg[i], "--join")) front.toHost = arg[i + 1];

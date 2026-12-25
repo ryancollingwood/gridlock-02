@@ -132,6 +132,9 @@ In Melbourne the origin is the crossing of Swanston and Collins Streets, and the
 | Trams: tracks, stops and junctions | `city/08_tram_lines.inc` |
 | Trams: running them, drawing them | `16_traffic/09_trams.inc`, `18a_drawing/12_trams.inc` |
 | Ordinary buildings: styles, shop names, verandahs | `05_world/46b_melbourne_houses.inc` |
+| The backs of those buildings along the lanes: doors, pipes, hoists | `05_world/46c_melbourne_lanes.inc` |
+| The towers of Melbourne: podiums, fins, panels, sunshades, frames, balconies | `05_world/46d_melbourne_towers.inc` |
+| Verandahs with iron lace and towers on street corners | `05_world/46e_melbourne_ironwork.inc` |
 | Keeping left | `Streets::hand()`: +1 in New York, -1 in Melbourne |
 | Pavements and paths | `WalkNet::buildMelbourne` |
 | Pickups, tapes, shops, jumps, trick spots | tables of type `Both`, one list for each city |
@@ -191,6 +194,8 @@ Ten trams run on four lines, all the time and wherever the player is. `tramLines
 - The body is a solid of the `World` that moves (`World::shift`), so whatever stops at a wall stops at a tram. `Trams::velocity` tells the crash code how fast that wall moves.
 - `Trams::strike` handles whoever is run over, and wakes the cars that a tram touches.
 - Drivers see trams as `Ob` with `who` from `Traffic::TRAM` on. `Trams::comes` tells them to give way before the tracks, and `Trams::near` does so for people on foot.
+- Streets with trams have one lane for cars beside the tracks, so they carry half the usual cars and few drivers turn into them: `Traffic::tramStreet`, used by `density` and `pick`.
+- Swanston Street and the Bourke Street Mall have no traffic and no parked cars: `Traffic::carFree`. `Traffic::survey` marks their lanes `shut`, and with them the lane of Bourke Street that leads only there. The player, racers and police may drive there.
 - `Trams::power` is off during the quest LAST TRAM HOME. The trams then stop clear of the junctions, without lights.
 
 The harness checks in Melbourne that trams keep apart, stop at red, do not jump and get on. Nobody boards them: people do not get on or off, and the player can only ride on the roof.
@@ -237,6 +242,18 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 | Key bindings | `mapKey` in `24_game.inc` and `enum Key` in `core/01_maths_and_input.inc`. Y is `Chat::KEY`. The list that TAB shows is `keySheet` in `20_hud.inc` |
 | Wanted level | `Police::watch` in `14a_police_actions/03_wanted_level.inc`, and `Police::raise` |
 | Pickups | `PICKS` and `Places` in `17_places.inc` |
+| Shop names and trades | `fascias` in `05_world/10_city_art.inc`, `melFascias` in `05_world/46b_melbourne_houses.inc` |
+| What is sold where | `CityPlan::tradesAt` and `melTrades` in `city/04_lot_plans.inc`: a letter that stands twice is twice as likely. `deal` hands out the names |
+| Shapes of shop fronts | `ShopShape` and the weights in `shopShape`, `05_world/13a_shop_fronts.inc`. Each shape draws itself near and far |
+| Signs, awnings, shutters and hanging signs of shops | `shopLook`, `05_world/12_shop_parts.inc`, decides which shop gets which; `shopSign`, `shopAwning`, `shopShutter`, `shopHang` and `shopFrieze` draw them |
+| Colour versions of a shop's name | `shopColours`, `05_world/12_shop_parts.inc`: the table there gives sets of colours per trade |
+| Windows, cornices, bay windows and balconies of ordinary buildings | `upperLook`, `05_world/13b_upper_fronts.inc`, decides which building gets which. The patterns of windows themselves are drawn by `M_FACADE` in `02_render/02_scene_shaders.inc`; `UpperWin` is packed with the style in `facadeParam` |
+| What the buildings of each city may have, and how often | `05_world/13c_city_styles.inc` (New York), `05_world/46b_melbourne_houses.inc` (Melbourne) |
+| Bluestone, banded brick and render of Melbourne | `melLot` chooses `Lot::skin`, a `WallSkin`; `wallOf` and `facadeParam` hand it to the shaders `M_STONE` and `M_FACADE` |
+| Parapets of Melbourne with urns, names and years | `melParapet` and `melDates`, `05_world/46b_melbourne_houses.inc` |
+| Lanes of Melbourne: which are painted, murals, what stands on the walls | `melLaneWalls`, `melLaneArt` and `melLane`, `05_world/46c_melbourne_lanes.inc` |
+| Towers of Melbourne: which front a tower gets, podiums, the towers beyond the edge | `melTowerFront`, `melPodium` and `melBackdropWall`, `05_world/46d_melbourne_towers.inc` |
+| Verandahs and corner towers of Melbourne: which house gets one | `melVerandahKind` and `melHasTurret`, `05_world/46e_melbourne_ironwork.inc` |
 | Radio stations | `ST_NAME` and `Band` in `08_audio/08_station_tunes.inc` |
 
 ## Running it without a window

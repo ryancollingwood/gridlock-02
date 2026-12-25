@@ -5,6 +5,9 @@
 #include <sys/stat.h>
 #include <cstdio>
 #include <cstdlib>
+#if !defined(_WIN32) && !defined(__ANDROID__)
+#include <pwd.h>
+#endif
 #ifdef _WIN32
 #include <io.h>
 #include <random>
@@ -46,6 +49,12 @@ static bool find(const std::string &f, bool &plain, long long &size) {  // plain
   return true;
 }
 #else
+#ifdef __ANDROID__
+static std::string games() {  // the app's own folder, which goes when the app does
+  const char *p = SDL_GetAndroidInternalStoragePath();
+  return p ? p : "";
+}
+#else
 static std::string games() {
   const char *h = getenv("HOME");
   if (!h || *h != '/') {
@@ -54,6 +63,7 @@ static std::string games() {
   }
   return h && *h == '/' ? std::string(h) + "/Library/Application Support/GRIDLOCK 02" : "";
 }
+#endif
 static FILE *read(const std::string &f) { return fopen(f.c_str(), "rb"); }
 static void folder(const std::string &d) { mkdir(d.c_str(), 0755); }
 static void drop(const std::string &f) { unlink(f.c_str()); }

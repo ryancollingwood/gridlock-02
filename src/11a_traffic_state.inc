@@ -165,6 +165,8 @@ struct Traffic {
   static bool his(int foe);
   void survey();
   void melKerbs();
+  static bool tramStreet(const Lane &l) { return melbourne() && !l.link && gMap.road[l.road].kind == RK_AVENUE; }  // see buildMelbourne()
+  static bool carFree(const Road &q);
   static bool kerbLane(const Lane &l) { return (melbourne() ? l.left : l.right) < 0; }
   static float toKerb(float d) { return melbourne() ? -d : d; }  // metres towards the kerb, as an offset to the right
   void coverage(bool now = false);

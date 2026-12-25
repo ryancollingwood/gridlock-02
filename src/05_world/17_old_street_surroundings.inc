@@ -74,6 +74,8 @@
     vec3 a = o + n * .04f, b = a + r * w;
     l.p = {{a.x, a.z}, {b.x, b.z}, {b.x - n.x * 4, b.z - n.z * 4}, {a.x - n.x * 4, a.z - n.z * 4}};
     l.face = {FC_AVENUE, FC_PARTY, FC_PARTY, FC_PARTY};
+    l.tier = {{l.p, l.face, 0, H}};
+    deal({{&l, seed}});
     MB m = facade(a, r, n);
     if (farView) {
       m.st = wallOf(l);
@@ -143,17 +145,17 @@
     keepHalf(b.n == 47);
     roads(avX(b.i), avX(b.i + 1), stZ(b.n + 1), stZ(b.n));
     skateEdges(b.n);
-    for (auto &l : skateLots(b.n)) raise(l, b.id);
-    sidewalkLife(b, skateLots(b.n));
+    for (auto &l : plan(b)) raise(l, b.id);
+    sidewalkLife(b, plan(b));
   }
   void skateFar(const Block &b) {
     roads(avX(b.i), avX(b.i + 1), stZ(b.n + 1), stZ(b.n));
     for (auto &p : b.pad) pavement(p, {}, 0, false);
     skateEdges(b.n);
-    for (auto &l : skateLots(b.n)) raise(l, b.id);
-    for (auto &l : skateOld(b.n)) {
-      raise(l, b.id);
-    }
+    for (auto &l : plan(b)) raise(l, b.id);
+    auto old = skateOld(b.n);
+    dealAll(old, b.id);
+    for (auto &l : old) raise(l, b.id);
     if (b.n == 47) return;
     MB m = mb();
     const float y = CURB + .03f;

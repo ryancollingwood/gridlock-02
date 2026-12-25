@@ -8,7 +8,25 @@
   float budget = 13.5f;
   bool dozing = false;  // dozing: only a few pictures a second are made and the chip runs at its slowest, which says nothing about what it can do
   int tqTurn = 0;       // only one picture in four is timed: asking costs a break in the GPU's work
+#ifdef GRIDLOCK_ES
+  static bool clock() { return es::clock(); }
+#else
+  static bool clock() { return true; }
+#endif
+  // For graphics without a clock: every: ms between two pictures, beat: ms between two of the screen's. Pictures that come late were too much work, but those
+  // that come in time do not say how much room there is. So it goes up again seldom.
+  int intime = 0;
+  void guess(float every, float beat) {
+    if (clock() || every > 400) return;
+    const bool late = every > beat * 1.3f;
+    intime = late ? 0 : intime + 1;
+    gpuMs = lerp(gpuMs, late ? budget * every / beat : budget * (intime > 1800 ? .28f : .8f), .1f);
+    const float s = scale;
+    pace();
+    if (scale > s) intime = 0;
+  }
   void clockStart() {
+    if (!clock()) return;
     if (tqTurn = (tqTurn + 1) & 3; tqTurn) return;
     if (!tq[0]) glGenQueries(4, tq);
     if (tqOn[tqAt]) {
@@ -27,13 +45,17 @@
     glBeginQuery(GL_TIME_ELAPSED, tq[tqAt]);
   }
   void clockStop() {
-    if (tqTurn) return;
+    if (!clock() || tqTurn) return;
     glEndQuery(GL_TIME_ELAPSED);
     tqOn[tqAt] = true;
     tqAt = (tqAt + 1) & 3;
   }
+#ifdef GRIDLOCK_SMALL
+  bool lite = true;
+#else
   bool lite =
-      false;  // the last resort for slow graphics: coarser meshes sooner, no mirrored scene, no beams of light, no reflections of the screen on dry ground
+      false;
+#endif  // the last resort for slow graphics: coarser meshes sooner, no mirrored scene, no beams of light, no reflections of the screen on dry ground
   void pace() {
     if (dozing) calm = 0;
     if (++calm < 12) return;

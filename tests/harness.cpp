@@ -1,6 +1,8 @@
 // Headless checks for GRIDLOCK '02. No window opens, no sound plays and the player's save file is never touched.
 //
 //   harness saves                     save format: round trip, corrupted input, recovery on disk
+//   harness looks [write]             New York's ordinary buildings are as looks_new_york.txt has them; write: make that file anew
+//   harness looks 1 1 melbourne       Melbourne's have nothing that belongs to New York alone
 //   harness play  [seed] [seconds]    random key presses, with a jump to a random place every 15 s
 //   harness drive [seed] [seconds]    the game's own driver steers the player round town, in every kind of vehicle
 //   harness chase [seed] [seconds]    the same with the police after him, one star more every 12 s
@@ -33,11 +35,9 @@
 // With TRACE=file in the environment, a fingerprint of the world, the sound and the picture is written twice a second. The same program with the same seed
 // always writes the same file, so two versions of the game can be compared exactly: see tests/compare.sh. Not for `audio`, whose threads keep no order.
 #include <map>
+#include <set>
 #define GAME_TEST
 #include "../gridlock.cpp"
-
-#include <map>
-#include <set>
 
 #ifdef GRIDLOCK_CITIES
 #define CITY_TWO melbourne()
@@ -755,15 +755,15 @@ struct CrewTest {
 struct RaceTest {
   enum { FULL, TWO, ALONE, KEPT, WAYS };  // all places taken; two and the clock runs out; nobody else; the one who asked is wanted when the others come
   int n = 0, stage = 0, by = 0, m = 0, turns = 0, wins = 0;
-  float t = 0, still[SEATS] = {}, raced = 0;
-  float best[SEATS] = {}, vain[SEATS] = {};  // how near he has come to his gate, and for how long he has come no nearer
-  int gate[SEATS] = {};
+  float t = 0, still[SEATS] = {}, raced = 0, idle[SEATS] = {};  // idle: seconds since he last got away from where he was
+  int gate[SEATS] = {}, failed[SEATS] = {}, passed[SEATS] = {};  // failed: the gate he had to be fetched back from, passed: the one he makes for
+  std::set<std::pair<int, int>> carried, reached;  // race and gate: where somebody was set down behind a jam, and where somebody drove, a player or the computer
   uint32_t ran = 0;
   long cash[SEATS] = {};
   uint32_t fell = 0;  // killed or arrested since they were asked
   int again = 0, place[SEATS] = {}, lifts = 0, idler = -1, walker = -1, victim = -1;
   bool died = false, walked = false, back = false;
-  vec3 from[SEATS];
+  vec3 from[SEATS], was[SEATS];
   Pilot ai[SEATS];
   Race::Foe rider[SEATS];
   static int count() { return melbourne() ? 5 : 10; }  // these take longer
@@ -802,19 +802,23 @@ struct RaceTest {
     bool *d = s.in.down;
     d[K_UP] = w.thr > .1f, d[K_DOWN] = w.brk > .15f || w.thr < -.1f, d[K_LEFT] = w.steer < -.12f, d[K_RIGHT] = w.steer > .12f;
     still[k] = len(c->v) < 1 ? still[k] + dt : 0;
-    const float D = len(flat(s.dash.goal - c->p));
-    if (gate[k] != q->at || D < best[k] - 5)
-      gate[k] = q->at, best[k] = D, vain[k] = 0;
-    else
-      vain[k] += dt;
-    if (still[k] > 6 || vain[k] > 30) {  // wedged, or rocking to and fro in a jam: a person would find a way out
-      still[k] = vain[k] = 0, gate[k] = 0;
+    idle[k] += dt;
+    if (gate[k] != q->at || len(flat(c->p - was[k])) > 40) gate[k] = q->at, was[k] = c->p, idle[k] = 0;  // not how near the gate is: the road may lead away from it first
+    // wedged, or going to and fro in a jam: a person would find a way out
+    if (still[k] > 6 || idle[k] > 30) {
+      still[k] = idle[k] = 0;
+      gate[k] = -1;
       lifts++;
+      Race::Racer &me = *missions.job.racer();
+      if (failed[k] == me.at && me.at < missions.job.race.last())  // the jam is still there: he goes round it, and starts again from the gate behind it
+        carried.insert({m, me.at}), passed[k] = ++me.at;
+      else
+        failed[k] = me.at;
       const vec3 at = c->p;
       for (const Vehicle &o : cars.v)  // what has hemmed him in would do so again
         if (o.on && !o.mission && !Player::anyone(o.id) && len(o.p - at) < 40) cars.remove(o.id);
       gSeat->player->toFoot(at, c->yaw());  // the game does it only with those on foot, and then takes the old car away
-      missions.job.raceAgain(*missions.job.racer());
+      missions.job.raceAgain(me);
       ai[k].reset();
     }
   }
@@ -908,7 +912,9 @@ struct RaceTest {
             check(s.hero.riding(), fmt("race %d: player %d sits in his car", m, k));
             place[k] = 0;
             ai[k].reset();
-            still[k] = vain[k] = 0, gate[k] = 0;
+            still[k] = idle[k] = 0;
+            gate[k] = failed[k] = -1;
+            passed[k] = 1;
           } else if (len(from[k] - missions.raceAt(m)) > 30)
             check(len(from[k] - s.hero.p) < 3, "whoever does not race stays where he is");
           from[k] = s.hero.p;
@@ -929,6 +935,9 @@ struct RaceTest {
             for (const auto &a : q.racer)
               if (const float D = len(flat(gSeats[a.seat].hero.p - from[a.seat])); D >= 1)
                 check(false, fmt("race %d, way %d: player %d moves %.1f m before GO, %.2f s left, mode %d", m, way, a.seat, D, q.count, gSeats[a.seat].hero.mode));
+          for (const auto &a : q.racer)
+            if (a.at > passed[a.seat]) reached.insert({m, passed[a.seat]}), passed[a.seat] = a.at;
+          for (const auto &o : q.foe) reached.insert({m, o.at - 1});
           for (Seat &s : seats()) drive(s, dt);
           for (const auto &a : q.racer) {
             if (a.seat == walker && walked && gSeats[walker].hero.riding()) back = true;
@@ -1390,7 +1399,8 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
     if (racing) {
       if (seconds > 1000) check(rally.over(), fmt("all races were run, not only %d", rally.n));
       if (seconds > 1000) check(rally.wins > 0 && rally.turns > 3, "players come in, and win");
-      printf("%d times a player came in, %d of them first; %d wedged\n", rally.turns, rally.wins, rally.lifts);
+      for (auto &q : rally.carried) check(rally.reached.count(q), fmt("race %d: somebody can drive to gate %d", q.first, q.second));
+      printf("%d times a player came in, %d of them first; %d wedged, %d gates behind a jam\n", rally.turns, rally.wins, rally.lifts, (int)rally.carried.size());
     }
     if (!around) guests.report();
     std::sort(took.begin(), took.end());
@@ -1405,6 +1415,84 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #include "share_test.inc"
 #include "net_test.inc"
 #include "together_test.inc"
+// ---- looks -------------------------------------------------------------------
+// The cities share the code of their buildings, so work on one can change the other unnoticed. A line per block: triangles near and far, then sums over
+// the corners of where they are, of their colours and of what they are made of. Built without a picture: the shaders are not part of it.
+static void testLooks(bool write) {
+  gMap.build();
+  for (auto *q : {&Kit::tNeon, &Kit::tFascia, &Kit::tLetters, &Kit::tHang, &Kit::tHouse, &Kit::tInn, &Kit::tInnUp, &Kit::tShow, &Kit::tShop})
+    if (q->empty()) q->assign(200, {0, 0, .5f, .5f});
+  int york = 0, mel = 0, count = 0;  // walls with parts that only one of the two cities may have
+  auto look = [&](const CityPlan::Lot &l) {
+    const Kit::UpperLook o = Kit::upperLook(l);
+    count++;
+    york += o.edge == Kit::RE_MANSARD || o.edge == Kit::RE_BRACKETS || Kit::hasEscape(l, 8) || l.use == CityPlan::US_BROWNSTONE;
+    mel += o.win >= Kit::UW_ROUND || o.edge == Kit::RE_BALUSTRADE || o.edge == Kit::RE_DATED || l.skin;
+  };
+  if (melbourne()) {
+    for (auto &l : Kit::melLots()) look(l);
+    printf("%d buildings, %d with parts of Melbourne alone\n", count, mel);
+    check(!york, fmt("%d buildings in Melbourne have parts that belong to New York", york));
+    check(mel > 0, "Melbourne has parts of its own");
+    return;
+  }
+  struct Line {
+    long id = 0, tri[2] = {};
+    double at = 0, col = 0, mat = 0;
+  };
+  std::vector<Line> now, then;
+  for (auto &b : gMap.block) {
+    if (b.special != BK_CITY) continue;
+    Line o;
+    o.id = b.id;
+    for (int far = 0; far < 2; far++) {
+      Kit k;
+      k.farView = far;
+      for (auto &l : CityPlan::plan(b)) {
+        if (l.tier.empty()) continue;
+        k.raise(l, b.id);
+        if (!far) look(l);
+      }
+      o.tri[far] = (long)(k.mesh.i.size() + k.glass.i.size()) / 3;
+      const vec2 c = b.pad[0][0];
+      for (auto *m : {&k.mesh, &k.glass})
+        for (const Vtx &q : m->v) {
+          o.at += fabs(q.p.x - c.x) + 3 * q.p.y + 5 * fabs(q.p.z - c.y);
+          o.col += q.c[0] + 3 * q.c[1] + 5 * q.c[2];
+          o.mat += (q.m[0] + 1) * (1 + q.m[1] + 3 * q.m[2] + 5 * q.m[3]);
+        }
+    }
+    now.push_back(o);
+  }
+  printf("%d buildings, %d with parts of New York alone\n", count, york);
+  check(!mel, fmt("%d buildings in New York have parts that belong to Melbourne", mel));
+  const char *path = "looks_new_york.txt";
+  if (write) {
+    FILE *f = fopen(path, "w");
+    check(f, "cannot write the file");
+    if (!f) return;
+    for (auto &q : now) fprintf(f, "%ld %ld %ld %.0f %.0f %.0f\n", q.id, q.tri[0], q.tri[1], q.at, q.col, q.mat);
+    fclose(f);
+    printf("%zu blocks written to tests/%s\n", now.size(), path);
+    return;
+  }
+  if (FILE *f = fopen(path, "r")) {
+    Line q;
+    while (fscanf(f, "%ld %ld %ld %lf %lf %lf", &q.id, &q.tri[0], &q.tri[1], &q.at, &q.col, &q.mat) == 6) then.push_back(q);
+    fclose(f);
+  }
+  check(then.size() == now.size(), fmt("%zu blocks, %zu in tests/%s", now.size(), then.size(), path));
+  if (then.size() != now.size()) return;
+  int odd = 0;
+  for (size_t i = 0; i < now.size(); i++) {
+    const Line &a = now[i], &b = then[i];
+    auto near = [](double p, double q) { return fabs(p - q) <= 2 + q * 1e-6; };  // compilers round differently
+    if (a.id == b.id && a.tri[0] == b.tri[0] && a.tri[1] == b.tri[1] && near(a.at, b.at) && near(a.col, b.col) && near(a.mat, b.mat)) continue;
+    if (odd++ < 5) printf("block %ld: %ld near, %ld far, was %ld, %ld\n", a.id, a.tri[0], a.tri[1], b.tri[0], b.tri[1]);
+  }
+  check(!odd, fmt("%d of %zu blocks of New York look different. If that was the aim: tests/build/harness-release looks write, from tests/", odd, now.size()));
+}
+
 int main(int c, char **v) {
 #ifdef _WIN32
   setvbuf(stdout, nullptr, _IONBF, 0);  // it cannot wait for the end of a line only
@@ -1417,6 +1505,8 @@ int main(int c, char **v) {
 #endif
   if (mode == "saves")
     testSaves();
+  else if (mode == "looks")
+    testLooks(c > 2 && !strcmp(v[2], "write"));
   else if (mode == "crew" || mode == "race" || mode == "shops" || mode == "dips" || mode == "solo" || mode == "early" || mode == "shifts" || mode == "around" || mode == "hunted" || mode == "play" || mode == "drive" || mode == "chase" || mode == "jobs" || mode == "audio" || mode == "party")
     testGame(mode, c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : mode == "jobs" ? 90 : 60, c > 4 && atoi(v[4]) ? std::min(SEATS, atoi(v[4])) : mode == "jobs" ? 1 : SEATS);
   else if (mode == "eyes")
@@ -1438,7 +1528,7 @@ int main(int c, char **v) {
   else if (mode == "guest")
     testGuest(c > 2 ? atoi(v[2]) : 1, c > 3 ? atoi(v[3]) : NET_PORT, c > 4 ? atof(v[4]) : 40);
   else {
-    fprintf(stderr, "usage: harness saves | play|drive|chase|jobs|audio|party|hunted|crew|race|shops|dips|solo|shifts|around [seed] [seconds] [players] [melbourne]\n");
+    fprintf(stderr, "usage: harness saves | looks | play|drive|chase|jobs|audio|party|hunted|crew|race|shops|dips|solo|shifts|around [seed] [seconds] [players] [melbourne]\n");
     return 2;
   }
   printf("%s: %s\n", mode.c_str(), failures ? fmt("%d checks FAILED", failures).c_str() : "ok");

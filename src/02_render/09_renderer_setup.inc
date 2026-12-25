@@ -12,7 +12,7 @@ struct FrameU {
 };  // the shaders' Frame block, std140
 
 struct Renderer {
-  static const int SM = 2048, CASC = 4, GRID = 96, LMAX = 480, DMAX = 80;
+  static const int SM = SHADOW_MAP, CASC = 4, GRID = 96, LMAX = 480, DMAX = 80;
   static constexpr float CELL = 7;  // shadow map size and cascades, light grid cells and their size in metres, lights and bent vehicles per frame
   Prog scene[FM_N], low[FM_N], depth, depthCut, sky, part, rainP, linz, ssr, ssrMix, air, copy, meter, ao, blur, down, up, post, ui;
   GpuMesh dyn;
@@ -28,7 +28,7 @@ struct Renderer {
   GLuint noise = 0, wear = 0, wave = 0, atlas = 0, font = 0, words = 0, emptyVao = 0, ubo = 0, ivb = 0, defTex = 0, leaf = 0, lDat = 0, lIdx = 0, smTex = 0,
          smFb[CASC] = {}, keepTex = 0, keepFb[2] = {}, roofTex = 0, roofFb = 0;
   int W = 0, H = 0;
-  GLuint msFb = 0, msCol = 0, msDep = 0;
+  GLuint msFb = 0, msCol = 0, msDep = 0, msTex = 0;  // msTex: the colours on OpenGL ES, instead of msCol
   static const int BL = 5;
   Target hdr, refl, zT, ssrT, aoT, aoB, airT, eyeT, bloom[BL];
   vec3 lastEye{1e9f, 0, 0};

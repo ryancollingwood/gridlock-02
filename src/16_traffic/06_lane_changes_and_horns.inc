@@ -83,7 +83,8 @@ inline void Traffic::ponder(int i, float dt) {
   const Lane &l = gMap.lane[a.plan[0]];
   const bool car = VEH[a.kind].cls == VC_CAR, real = clock_ >= gTime - .001f;
   const float end = l.len - a.s, near = len(a.p - nearestSeat(a.p).hero.p);
-  if (!l.link && a.halt == H_NONE && end > 26 && a.panic <= 0 && a.way <= 0) {  // reasons to stop at the kerb
+  const bool behind = a.v < .3f && a.foe >= 1000 && a.foe < 2000;  // stands behind a parked car: he has to get past it first
+  if (!l.link && a.halt == H_NONE && end > 26 && a.panic <= 0 && a.way <= 0 && !behind) {  // reasons to stop at the kerb
     if (a.kind == VK_BUS) {
       for (float s : stops[a.plan[0]])
         if (s > a.s + 6 && s - a.s < 45 && r.chance(.55f)) {

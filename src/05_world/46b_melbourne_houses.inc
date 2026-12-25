@@ -61,6 +61,130 @@
                                           {'m', "MELBOURNE LOCKSMITHS", "KEYS * SAFES * 24 HOURS", 0xf5c518, 0xb3141b, 0x111111, 0, 0}};
     return f;
   }
+  // Names and years for the parapets, to be tinted.
+  static void melDates(Sheet &A) {
+    static const char *t[][2] = {{"EUREKA HOUSE", "1854"}, {"MERCHANTS", "1869"}, {"COMMERCE", "1874"}, {"TEMPERANCE", "1882"},
+                                 {"EXCHANGE", "1886"},     {"MARVELLOUS", "1888"}, {"PROVIDENT", "1891"}, {"FEDERATION", "1901"}};
+    for (auto &q : t)
+      tDates.push_back(A.add(200, 100, [&q](Paint &p) {
+        p.text(q[0], F_COPPER, 24, 100, 76, 0xffffff, 188);
+        p.text(q[1], F_COPPER, 52, 100, 32, 0xffffff, 170);
+      }));
+  }
+  static void urn(MB &m, float x, float y, float z) {
+    m.cyl({x, y, z}, {x, y + .12f, z}, .13f, .05f, 7, false);
+    m.cyl({x, y + .12f, z}, {x, y + .36f, z}, .06f, .19f, 7, false);
+    m.cyl({x, y + .36f, z}, {x, y + .46f, z}, .21f, .09f, 7, false);
+    m.cyl({x, y + .46f, z}, {x, y + .62f, z}, .07f, .01f, 7, false);
+  }
+  // The street side of a roof of the boom years: cornice, then balusters between piers, or a middle that rises with name and year. As roofEdge.
+  void melParapet(MB &m, const Lot &l, const UpperLook &o, float w, float ph) {
+    const Finish stone = S(rgb(l.trim) * .96f, M_STONE, .8f, 0, l.skin == WS_RENDER ? 4 / 255.f : 1), body = wallOf(l);
+    m.st = stone;
+    if (farView)
+      m.quad({0, -.34f, .02f}, {w, -.34f, .02f}, {w, .12f, .42f}, {0, .12f, .42f});
+    else {
+      m.bbox({-.02f, -.42f, 0}, {w + .02f, -.12f, .12f}, 16);
+      m.bbox({-.06f, -.12f, 0}, {w + .06f, .12f, .42f}, 16);
+      for (int i = 0, n = std::max(1, (int)(w / .75f)); i <= n && w > 1; i++) {
+        const float x = lerp(.12f, w - .12f, (float)i / n);
+        m.bbox({x - .07f, -.32f, .12f}, {x + .07f, -.12f, .34f}, 16 | 8);
+      }
+    }
+    if (w < 3.4f) return;
+    const float y = ph + .08f, z = -.14f;
+    const bool dated = o.edge == RE_DATED;
+    const float c = w * .5f, gh = dated ? clampf(w * .2f, 1.05f, 2.1f) : 0, top = y + 1.15f;
+    auto pier = [&](float x, float h) {
+      const float a = clampf(x - .2f, 0, w - .4f);
+      m.st = stone;
+      if (farView) return flatWall(m, a, a + .4f, 0, y + h, .05f);
+      m.bbox({a, .12f, -.32f}, {a + .4f, y + h, .07f}, 4);
+      m.bbox({a - .04f, y + h, -.36f}, {a + .44f, y + h + .09f, .11f});
+      urn(m, a + .2f, y + h + .09f, z + .015f);
+    };
+    if (!dated) {
+      const int n = std::max(1, (int)roundf(w / 3.4f));
+      for (int i = 0; i <= n; i++) pier(w * i / n, .62f);
+      m.st = stone;
+      if (farView) return flatWall(m, 0, w, y, y + .66f, .03f);
+      m.bbox({0, y + .52f, -.27f}, {w, y + .66f, .01f}, 3);
+      for (int i = 0; i < n; i++) {
+        const float a = w * i / n + .3f, b = w * (i + 1) / n - .3f;
+        const int k = std::max(2, (int)((b - a) / .3f));
+        for (int j = 0; j <= k; j++) {
+          const float x = lerp(a, b, (float)j / k);
+          m.cyl({x, y, z}, {x, y + .2f, z}, .045f, .08f, 5, false);
+          m.cyl({x, y + .2f, z}, {x, y + .52f, z}, .08f, .04f, 5, false);
+        }
+      }
+      return;
+    }
+    for (float x : {0.f, w}) pier(x, .3f);
+    const float p = c - gh, q = c + gh, u = std::min(.95f, p - .45f);
+    m.st = body;
+    if (farView)
+      flatWall(m, p, q, 0, top, .05f);
+    else
+      m.bbox({p, .12f, -.3f}, {q, top, .05f}, 4);
+    m.st = stone;
+    if (u > .25f)  // the shoulders come down in a curve
+      for (int i = 0; i < 4; i++) {
+        const float s = i / 4.f, t = (i + 1) / 4.f, ya = y + 1.0f * (1 - s) * (1 - s), yb = y + 1.0f * (1 - t) * (1 - t);
+        for (int d : {-1, 1}) {
+          vec3 A{c + d * (gh + u * s), y, .02f}, B{c + d * (gh + u * t), y, .02f}, C{B.x, yb, .02f}, D{A.x, ya, .02f};
+          if (d < 0) std::swap(A, B), std::swap(C, D);
+          m.quad(A, B, C, D);
+          if (farView) continue;
+          const vec3 k{0, 0, -.26f};
+          m.quad(B + k, A + k, D + k, C + k);
+          m.quad(D, C, C + k, D + k);
+        }
+      }
+    if (!farView) {
+      for (float x : {p, q - .26f}) m.bbox({x, .12f, .05f}, {x + .26f, top, .13f}, 16 | 12);
+      m.bbox({p - .08f, top, -.34f}, {q + .08f, top + .13f, .2f});
+    }
+    const float crown = top + .13f, h = gh + .08f;
+    if (l.seed & 1) {
+      gable(m, c, h, crown, h * .42f, -.3f, .16f);
+      if (!farView) m.quad({c + h, crown, -.3f}, {c - h, crown, -.3f}, {c, crown + h * .42f, -.3f}, {c, crown + h * .42f, -.3f});
+    } else
+      for (int i = 0; i < 8; i++) {  // a flat arch
+        const float s = -1 + i / 4.f, t = -1 + (i + 1) / 4.f, ya = crown + h * .42f * (1 - s * s), yb = crown + h * .42f * (1 - t * t), a = c + s * h, b = c + t * h;
+        m.quad({a, crown, .16f}, {b, crown, .16f}, {b, yb, .16f}, {a, ya, .16f});
+        m.quad({a, ya, .16f}, {b, yb, .16f}, {b, yb, -.3f}, {a, ya, -.3f});
+        if (!farView) m.quad({b, crown, -.3f}, {a, crown, -.3f}, {a, ya, -.3f}, {b, yb, -.3f});
+      }
+    if (!farView) urn(m, c, crown + h * .42f - .04f, -.07f);
+    const float s = std::min(gh - .3f, 1.15f), at = (y + top) * .5f - .32f;
+    m.st = S(l.skin == WS_RENDER || l.skin == WS_USUAL ? 0x4a3c2c : 0xe8d8b0, M_SIGN, .6f);
+    m.quadUV({c - s, at - s * .5f + .1f, .07f}, {c + s, at - s * .5f + .1f, .07f}, {c + s, at + s * .5f + .1f, .07f}, {c - s, at + s * .5f + .1f, .07f},
+             tDates[l.seed % tDates.size()]);
+  }
+  // What its buildings may have, and how often: see 13c_city_styles.inc.
+  static const CityStyle &melbourneStyle() {
+    static const CityStyle s = [] {
+      CityStyle c = newYorkStyle();
+      c.shape[SP_TALL] = c.shape[SP_RAISED] = 0;  // the verandahs would run into them
+      c.highSigns = c.escapes = c.tanks = c.coolers = false;
+      c.lanes = true;
+      //                          plain arched hoods pairs round rounds pointed
+      Share *w = c.win[HK_TENEMENT], *b = c.win[HK_REST];
+      w[0] = w[7] = {.16f, .28f, .42f, .5f, .7f, .9f, 1};
+      b[1] = b[7] = {.26f, .34f, .46f, .56f, .74f, .92f, 1};
+      b[6] = {.4f, .56f, .66f, .74f, 1};
+      //                      usual brackets parapet gable mansard balustrade dated
+      c.edge[HK_TENEMENT] = {0, 0, .16f, .28f, .28f, .6f, 1};
+      c.edge[HK_REST] = {.16f, .16f, .32f, .46f, .46f, .76f, 1};
+      c.edge[HK_TOWER] = {.5f, .5f, .75f, 1};
+      //                      none quoins belts piers
+      c.trim[HK_TENEMENT] = {.26f, .5f, .82f, 1};
+      c.oriel[HK_TENEMENT] = .1f;
+      return c;
+    }();
+    return s;
+  }
   static Lot melLot(const MelHouse &h) {
     Lot o;
     Rng r(h.b * 37 + 5);
@@ -88,13 +212,13 @@
                         : h.wall == 0xd2c49e ? pick({0xd2c49e, 0xbca67c, 0xa88e6c, 0xb0a48c})
                                              : h.wall;
     const vec3 w = rgb(as) * r.r(.86f, 1.06f);
-    auto hex = [](vec3 c) {
-      auto b = [](float v) { return (unsigned)clampf(powf(std::max(v, 0.f), 1 / 2.2f) * 255 + .5f, 0, 255); };
+    auto hex = [](vec3 c) {  // back to what rgb() took apart: neither of them bends the brightness
+      auto b = [](float v) { return (unsigned)clampf(v * 255 + .5f, 0, 255); };
       return b(c.x) << 16 | b(c.y) << 8 | b(c.z);
     };
     o.wall = hex(w);
     o.trim = pick({0xc8b8a0, 0xa89c88, 0xd8ccb4, 0xb8ac98});
-    const bool brick = w.x > w.z * 1.7f && w.x < .5f;  // brick and clay colours
+    const bool brick = w.x > w.z * 1.7f;  // brick and clay colours
     const float k = r.f();
     if (h.glass > 24 || (h.h > 42 && h.glass > 9 && k < .7f)) {
       o.use = US_SLAB;
@@ -119,6 +243,28 @@
       o.use = US_RETAIL;
       o.style = 5;
     }
+    // The city of the gold rush: bluestone, red brick with cream courses, and render painted in every colour. The small houses, and part of the larger ones.
+    Rng s(h.b * 53 + 11);
+    const bool small = o.use == US_TENEMENT, large = (o.use == US_LOFT || o.use == US_OFFICE) && h.h <= 42;
+    if (small || large) {
+      const bool dark = !brick && w.x + w.y + w.z < 1.5f;
+      const float q = s.f(), red = small ? .24f : .14f, blue = red + (small ? .1f : .05f), paint = blue + (small ? .38f : .24f);
+      auto choose = [&](std::initializer_list<unsigned> l) { return hex(rgb(*(l.begin() + s.i((int)l.size()))) * s.r(.92f, 1.06f)); };
+      if (brick ? q < .55f : !dark && q < red) {
+        o.skin = q < (brick ? .55f : red * .7f) ? WS_BANDS : WS_USUAL;
+        if (!brick) o.wall = choose({0x8a4634, 0x7c3c2e, 0x94503a, 0xa06a4c});
+        o.trim = choose({0xe0d0a8, 0xd8ccb4, 0xcbb890});
+      } else if (!brick && (dark ? q < .8f : q < blue)) {
+        o.skin = WS_BLUESTONE;
+        o.wall = choose({0x5e6468, 0x686c6e, 0x6e6e6a});
+        o.trim = choose({0xc8b8a0, 0xa8a69c, 0xd8ccb4});
+      } else if (!brick && !dark && q < paint) {
+        o.skin = WS_RENDER;
+        o.wall = choose({0xe2d8c0, 0xd8bf88, 0xc89c78, 0xb4c0ac, 0xd4ada0, 0xa4b2bc, 0xe8e2d4, 0xc4b498});
+        o.trim = choose({0xf0ebe0, 0xe4dac4, 0xf4f0e8});
+      }
+      if (o.use == US_OFFICE && (o.skin || o.wall != hex(w))) o.style = 7;
+    }
     o.floors = o.use == US_RETAIL ? 0 : std::max(1, (int)roundf((h.h - o.G) / o.F));
     o.H = o.floors ? o.G + o.floors * o.F + .15f : std::max(h.h, o.G + .6f);
     Tier t;
@@ -127,10 +273,11 @@
     t.y0 = 0;
     t.y1 = o.H;
     o.tier.push_back(t);
+    melPodium(o, h);
     return o;
   }
-  // A verandah: a flat roof hung from the wall over the footway, as far as the footway goes.
-  void melVerandah(MB &m, const Lot &l, vec2 a, vec2 r, float x0, float x1) {
+  // A verandah: a flat roof hung from the wall over the footway, as far as the footway goes, or one with posts and iron lace. level: how high the house stands.
+  void melVerandah(MB &m, const Lot &l, vec2 a, vec2 r, float x0, float x1, float level) {
     const MelLand &g = melLand();
     const vec2 n{-r.y, r.x};
     float d = 3.2f;
@@ -146,6 +293,14 @@
       if (u > x0 - .5f && u < x1 + .5f && v > 0 && v < d + .5f) d = v - .5f;
     }
     if (d < 1.2f) return;
+    if (const int kind = melVerandahKind(l, d); kind != VK_HANGING) {
+      auto foot = [&](float x, float z) {
+        const vec2 p = a + r * x + n * z;
+        const int c = g.cover(p.x, p.y);
+        return c == MC_ROAD || c == MC_TRACK ? 9.f : g.floor(p.x, p.y, level + 1.5f) - level;  // no post on a road
+      };
+      if (melIronVerandah(m, l, kind, x0, x1, d, foot)) return;
+    }
     static const unsigned K[] = {0x2f5a4a, 0x5a1c20, 0x2a3440, 0xc8beaa, 0x3a3632, 0x6a7a80, 0x8a7a58};
     const float y = 3.95f, w = x1 - x0;
     m.st = S(K[l.seed % 7], M_METAL, .6f, 0, .1f);
@@ -163,10 +318,24 @@
     for (int i = 0; i < k; i++) m.box({lerp(x0, x1, (i + .5f) / k), y - .012f, d * .5f}, {.55f, .012f, .07f}, 0);
     hold(m, {x0, y, 0}, {x1, y + .3f, d}, SF_METAL);
   }
+  // All of them, in the order of MEL_HOUSE, with their shops: neighbours must know of each other.
+  static const std::vector<Lot> &melLots() {
+    static const std::vector<Lot> all = [] {
+      std::vector<Lot> o;
+      for (const MelHouse &h : MEL_HOUSE) o.push_back(melLot(h));
+      std::vector<std::pair<Lot *, int>> q;
+      for (size_t i = 0; i < o.size(); i++) q.push_back({&o[i], MEL_HOUSE[i].b});
+      deal(q);
+      return o;
+    }();
+    return all;
+  }
   void melHouse(const MelHouse &h) {
-    const Lot l = melLot(h);
+    const Lot &l = melLots()[&h - MEL_HOUSE];
     const size_t v0 = mesh.v.size(), g0 = glass.v.size(), s0 = sol.size(), r0 = rails.size(), e0 = emit.size(), l0 = lights.size(), p0 = props.size();
     raise(l, h.b);
+    melTower(l, &h - MEL_HOUSE);
+    melTurret(l);
     for (size_t i = 0; i < l.p.size(); i++) {
       const vec2 a = l.p[i], b = l.p[(i + 1) % l.p.size()], r = norm(b - a);
       const float w = len(b - a);
@@ -176,14 +345,13 @@
       m.st = S(rgb(l.trim) * .5f, M_STONE, .9f, 0, 1);
       flatWall(m, 0, w, -4, .02f);  // down to the ground where the street falls away
       if (l.face[i] < FC_STREET) {
-        if (!farView && l.face[i] == FC_REAR && w > 6)  // the lanes are painted from end to end
-          for (float x = .6f; x + 4 < w; x += 5.2f) gateTags(m, x, .3f, 4.2f, 2.8f, .02f, (int)(x * 3) + h.b);
+        if (l.face[i] == FC_REAR) melLane(m, l, h, melLaneWalls()[&h - MEL_HOUSE][i], i, a, r, w);
         continue;
       }
       if (l.use == US_SLAB || l.use == US_POSTWAR || l.use == US_HOTEL) continue;
       float s = -1, e = 0;
       auto done = [&] {
-        if (s >= 0 && e - s > 3) melVerandah(m, l, a, r, s, e);
+        if (s >= 0 && e - s > 3) melVerandah(m, l, a, r, s, e, h.y);
         s = -1;
       };
       for (const Module &q : modules(l, i, h.b)) {

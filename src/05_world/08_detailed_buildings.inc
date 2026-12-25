@@ -48,9 +48,9 @@
     float u0 = bay * 3.1f + (3.1f - w) * .5f + hash * 31.f;
     m.quadUV({x, y, -dp + .02f}, {x1, y, -dp + .02f}, {x1, y1, -dp + .02f}, {x, y1, -dp + .02f}, {u0, y - floorY, u0 + w, y1 - floorY});
     float q = r.f(), cx = x + w * .5f;
-    if (kind != 1 && q < .17f)
-      acUnit(m, cx, y, -dp);
-    else if (kind == 0 && q < .24f) {
+    if (kind != 1 && q < .17f) {
+      if (cityStyle().coolers) acUnit(m, cx, y, -dp);
+    } else if (kind == 0 && q < .24f) {
       m.st = S(0x7a4a2c, M_WOOD, .8f);
       m.bbox({x - .02f, y, .02f}, {x1 + .02f, y + .2f, .24f}, 16);
       foliage(m, {cx, y + .3f, .14f}, {w * .5f, .14f, .1f}, 26, r, .11f, .35f);

@@ -995,12 +995,13 @@
     for (auto &b : l.box) {
       const bool glass = b.h > 45 && b.style % 3;
       const int st = glass ? b.style % 6 : b.h < 20 ? (b.style % 2 ? 0 : 6) : 1 + b.style % 5;
-      m.st = glass ? S(G[st], M_CURTAIN, .1f, 0, st / 8.f) : S(W[b.style % 8], M_FACADE, .9f, 0, st / 8.f);
+      m.st = glass ? S(G[st], M_CURTAIN, .1f, 0, st / 8.f) : S(W[b.style % 8], M_FACADE, .9f, 0, facadeParam(st));
       const float bay = glass ? 1.6f : 3.2f, fl = glass ? 3.9f : 3.4f, H = roundf(b.h / fl) * fl;
       const vec3 c{b.x, b.y - .5f, b.z}, u = yawDir(b.yaw) * b.hx, v = vec3{-sinf(b.yaw), 0, cosf(b.yaw)} * b.hz, up{0, H, 0};
       auto side = [&](vec3 p, vec3 q) {
         const float n = std::max(1.f, roundf(len(q - p) / bay)) * bay, k = (b.style % 89 + 1) * 64.f;
         m.quadUV(p, q, q + up, p + up, {k, 0, k + n, H});
+        if (b.h > 45) melBackdropWall(p, q, H, glass, (int)(&b - l.box.data()));
       };
       side(c - u + v, c + u + v);
       side(c + u + v, c + u - v);

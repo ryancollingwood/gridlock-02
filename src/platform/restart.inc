@@ -28,6 +28,38 @@ void Desk::again(const std::vector<std::string> &args) {
   fflush(nullptr);
   ExitProcess(0);
 }
+#elif defined(__ANDROID__)
+// An app cannot start itself. It leaves a note with the arguments, and a second, tiny process ends this one and opens the game again: see AgainActivity.java.
+static std::string noteFile() { return disk::games() + "/again.txt"; }
+void Desk::again(const std::vector<std::string> &args) {
+  FILE *const f = fopen(noteFile().c_str(), "wb");
+  if (!f) return;
+  for (const std::string &s : args) fprintf(f, "%s\n", s.c_str());
+  fclose(f);
+  JNIEnv *const env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+  const jobject activity = (jobject)SDL_GetAndroidActivity();
+  if (!env || !activity) return;
+  const jclass c = env->GetObjectClass(activity);
+  if (const jmethodID m = env->GetMethodID(c, "again", "()V")) {
+    env->CallVoidMethod(activity, m);
+    SDL_Delay(10000);  // it does not come back from this
+  }
+}
+// The note that the last run has left, once.
+static std::vector<std::string> noteLeft() {
+  std::vector<std::string> o;
+  if (FILE *f = fopen(noteFile().c_str(), "rb")) {
+    char b[256];
+    while (fgets(b, sizeof b, f)) {
+      std::string s(b);
+      while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
+      o.push_back(s);
+    }
+    fclose(f);
+    unlink(noteFile().c_str());
+  }
+  return o;
+}
 #else
 void Desk::again(const std::vector<std::string> &args) {
   char path[4096];

@@ -87,7 +87,7 @@ struct Guest {
   // ---- coming and going ----
   bool call(const Addr &a) {
     state = OVER;
-    why = "This Mac could not reach the network.";
+    why = "This " HERE " could not reach the network.";
     wrongCity = -1;
     line.shut();
     line.in.clear();
