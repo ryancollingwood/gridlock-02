@@ -1,6 +1,6 @@
 # Merging Windows, Melbourne's buildings, Android and the level editor
 
-Everything comes together on the branch `merge/android-and-level-editor`, made from local `main` (e80a274). No other branch is changed, and nothing is pushed.
+Everything comes together on the branch `merge/android-and-level-editor`, made from local `main` (e80a274). No other branch is changed. It goes into `main` through a pull request.
 
 **State:** steps 1 to 4 are done. What is left is the list at the end.
 
@@ -78,9 +78,4 @@ Results at 73add54, on a Mac, with 5 to 12 scenes at a time:
 - [ ] Play it on a Mac in a real window, the editor too. Copy the saved games first.
 - [ ] Look whether `main` or `level-editor-plan` has moved since e80a274 and 6267322.
 
-Then `main` can take the branch without another merge, as long as `main` has not moved:
-
-```sh
-git switch main
-git merge --ff-only merge/android-and-level-editor
-```
+Then merge the pull request with a merge commit. Do not squash it: the fixes are separate commits so that each can be taken back alone.
