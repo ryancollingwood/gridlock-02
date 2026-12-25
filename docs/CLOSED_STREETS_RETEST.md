@@ -21,6 +21,13 @@ The memory checker itself had no complaint. The street emptied and filled again 
 - The release build passed the scene in the full run at `d2c3c04`. The game is the same in `8e4d263`.
 - The numbers of cars in the failed run differ from those of the runs alone. So the traffic took another course when the computer was busy.
 
+## Seen since
+
+On 2026-12-26, while other faults of closed streets were put right, on a computer that was only partly busy:
+
+- Melbourne: seeds 2 to 36, and seeds 2 to 9 with the memory checker. New York: seeds 1 to 12. Nobody appeared or vanished where he looks. This does not replace the runs below: at most four ran at once.
+- A new map: seed 2 (`closed 2 0 0 fresh`) fails every time: one appears 114 m away, 46.2 s after the street was closed. No wall and no tile has to do with it. The car is put behind the corner of a house, where `seen` says no, and comes into view with its first step of 6 cm. `Traffic::put` asks about the middle of the car alone, with a level and without one. It is not changed, as that would change the traffic everywhere.
+
 ## What may be the cause
 
 Neither is proven.
