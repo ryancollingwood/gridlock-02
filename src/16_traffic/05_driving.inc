@@ -357,7 +357,7 @@ inline void Traffic::think(int i) {
   for (const Ask &q : asks)
     if (q.lane == a.plan[0] && q.who != i && v < 6) {
       const float d = q.s - a.s - nose;
-      if (d > -.6f && d < 16) want = std::min(want, follow(d + 1.2f, 0, v, a.A, .8f, 1.4f));
+      if (d > (ag[q.who].st == T_LEAVE ? -3.5f : -.6f) && d < 16) want = std::min(want, follow(d + 1.2f, 0, v, a.A, .8f, 1.4f));
     }  // somebody is stuck and wants in: let him
   for (int id : g.over)
     for (int e = lo[id]; e < hi[id]; e++) {  // another road runs across this one at a flat angle: who is ahead goes first
@@ -470,6 +470,11 @@ inline void Traffic::move(int i, float dt) {
       a.back_ = a.v = a.acc = 0;
       return;
     }
+    // somebody who turns round has come in the way meanwhile, or he has turned himself and nothing is known of what lies behind this lane
+    if (gMap.shut && ((k < .15f && a.back[0] < 0) || !fits(i, a.p - a.dir * go, a.dir, 0))) {
+      a.back_ = a.v = a.acc = 0;
+      return;
+    }
     a.back_ -= go;
     a.v = a.acc = 0;
     a.F = a.F - a.dir * go;
@@ -494,7 +499,7 @@ inline void Traffic::move(int i, float dt) {
     return;
   }
   static Agent old;
-  if (!fixed.empty()) old = a;
+  if (!fixed.empty() || gMap.shut) old = a;
   const float d = a.want - a.acc;
   a.acc += clampf(d, -(a.want < -4 ? 90.f : 26.f) * dt, (a.v < .1f ? 9.f : 14.f) * dt);
   a.v = std::max(0.f, a.v + a.acc * dt);
@@ -559,6 +564,11 @@ inline void Traffic::move(int i, float dt) {
   const vec3 was = a.dir, from = a.p;
   a.dir = norm(q);
   a.p = a.T - a.dir * sp.axR;
+  if (gMap.shut && bumps(i, from, was)) {  // he waits until the other is round
+    a = old;
+    a.v = a.acc = a.latV = 0;
+    return;
+  }
   if (!fixed.empty() && blocked(a.p, a.dir, sp.half.x, sp.half.z) && !blocked(from, was, sp.half.x, sp.half.z)) {
     // a corner would touch: back a little instead
     a = old;

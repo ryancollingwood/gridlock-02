@@ -9,6 +9,12 @@ struct ClosedTest {
   int vanished = 0, born = 0, meets = 0, turned = 0, backed = 0;
   std::map<uint32_t, vec3> was;
   std::map<uint32_t, int> state;
+  struct Pose {
+    bool in;
+    vec3 p, f;
+  };
+  std::map<uint32_t, Pose> deep;  // who turns or backs: where he stood a moment ago, and was he in somebody there already?
+  int rams = 0, hit = 0;
 
   // Straight, with a choice at its end, and no tram. two: cars come the other way as well.
   bool find(Rng &r, bool two) {
@@ -55,10 +61,13 @@ struct ClosedTest {
       check(ids.back(), std::string("a wall can be put there: ") + (workshop.why ? workshop.why : ""));
     }
   }
+  bool in(const Traffic::Agent &a) const {  // on this street? Who has just got into an abandoned car is on no lane yet.
+    return a.on && a.plan[0] >= 0 && !gMap.lane[(size_t)a.plan[0]].link && gMap.lane[(size_t)a.plan[0]].road == road;
+  }
   int before() const {  // drivers on this street who have the wall in front of them, or had, if it stood there
     int n = 0;
     for (const Traffic::Agent &a : traffic.ag) {
-      if (!a.on || gMap.lane[(size_t)a.plan[0]].link || gMap.lane[(size_t)a.plan[0]].road != road) continue;
+      if (!in(a)) continue;
       const vec3 e = norm(flat(gMap.lane[(size_t)a.plan[0]].p.back() - gMap.lane[(size_t)a.plan[0]].p[0]));
       n += dot(at - a.p, e) > 0;
     }
@@ -66,7 +75,7 @@ struct ClosedTest {
   }
   int street() const {
     int n = 0;
-    for (const Traffic::Agent &a : traffic.ag) n += a.on && !gMap.lane[(size_t)a.plan[0]].link && gMap.lane[(size_t)a.plan[0]].road == road;
+    for (const Traffic::Agent &a : traffic.ag) n += in(a);
     return n;
   }
   int moving() const {
@@ -77,7 +86,7 @@ struct ClosedTest {
   // So many seconds; the average of drivers before the wall, and of those who move elsewhere.
   float all = 0;   // drivers on the whole street, on the average of the last run
   int past = 0;    // and how many drove past the place of the wall
-  std::map<uint32_t, bool> side;
+  std::map<std::pair<uint32_t, size_t>, vec3> side;  // two cars that have left the same parking place have the same number
   void run(float seconds, float &here, float &there) {
     here = there = all = 0;
     past = 0;
@@ -104,15 +113,21 @@ struct ClosedTest {
       for (const Traffic::Agent &a : traffic.ag)
         if (a.on) {
           now[a.gen] = a.p;
-          if (!gMap.lane[(size_t)a.plan[0]].link && gMap.lane[(size_t)a.plan[0]].road == road) {
-            const bool beyond = dot(a.p - at, d) > 0;
-            const auto q = side.insert({a.gen, beyond}).first;
-            past += q->second != beyond;
-            q->second = beyond;
+          if (in(a)) {
+            const auto q = side.insert({{a.gen, (size_t)(&a - &traffic.ag[0])}, a.p}).first;  // (a new driver is not in his place in his first moment)
+            past += (dot(a.p - at, d) > 0) != (dot(q->second - at, d) > 0) && len(a.p - q->second) < 3;
+            q->second = a.p;
           }
           int &s = state[a.gen];
           if (a.st == Traffic::T_LEAVE && s != Traffic::T_LEAVE) (a.turnTo >= 0 ? turned : backed)++;
           s = a.st;
+          if (a.st == Traffic::T_LEAVE && f % 4 == 0) {
+            const bool in = into(a, a.p, a.dir);
+            const auto q = deep.insert({a.gen, {in, a.p, a.dir}}).first;
+            if (in && !q->second.in) into(a, q->second.p, q->second.f) ? hit++ : rams++;  // had he stood still, would the other be in him all the same?
+            q->second = {in, a.p, a.dir};
+          } else if (a.st != Traffic::T_LEAVE)
+            deep.erase(a.gen);
           if (a.st == Traffic::T_LEAVE)
             for (int id : ids)
               if (const Edit *e = gLevel.find(id))
@@ -126,9 +141,22 @@ struct ClosedTest {
           if (!was.count(q.first) && !stood.count(q.first) && len(flat(q.second - post)) < 150 && f > 3 && inView(q.second) && len(flat(q.second - post)) > 1)
             if (born++ < 4) printf("  %.1f s: one has appeared %.0f m away\n", f / 60.f, len(q.second - post));
       }
+      for (auto q = side.begin(); q != side.end();)
+        q = traffic.ag[q->first.second].on && traffic.ag[q->first.second].gen == q->first.first ? std::next(q) : side.erase(q);
       seen = gone;
       was.swap(now);
     }
+  }
+  static bool into(const Traffic::Agent &a, vec3 at, vec3 dir) {  // would he, standing there, be more than 20 cm in another vehicle?
+    const vec3 h = VEH[a.kind].half;
+    auto meet = [&](vec3 p, vec3 f, float hx, float hz, float less) {
+      return len(flat(p - at)) < 12 && fabsf(p.y - at.y) < 3 && boxesMeet(at, dir, h.x - less, h.z - less, p, f, hx, hz);
+    };
+    for (const Traffic::Agent &o : traffic.ag)
+      if (o.on && &o != &a && meet(o.p, o.dir, VEH[o.kind].half.x, VEH[o.kind].half.z, .22f)) return true;
+    for (const Vehicle &c : cars.v)
+      if (c.on && c.gen != a.gen && c.mode != VM_RAIL && meet(c.p, norm(flat(c.fwd())), c.s().half.x, c.s().half.z, .22f)) return true;
+    return false;
   }
   int seen = -1;
   vec3 look0;
@@ -224,6 +252,7 @@ struct ClosedTest {
     check(all > std::min(1.f, usual * .35f) && (past || !through),
           what + fmt(": and it fills again: %.1f cars before, %.1f after, %d and %d drove past", usual, all, through, past));
     check(!vanished && !born, what + fmt(": nobody vanishes (%d) or appears (%d) where he looks", vanished, born));
+    check(!rams && !hit, what + fmt(": nobody who turns or backs drives into others (%d), nor they into him (%d)", rams, hit));
     check(!meets, what + fmt(": nobody backs or turns into the wall (%d)", meets));
     printf("%s: %.1f cars, %d when it was closed, %.1f after a minute, %.1f in the next, %.1f when open again (%d drove past, %d before); "
            "%d turned round, %d backed out\n", what.c_str(), n0, had, n1,

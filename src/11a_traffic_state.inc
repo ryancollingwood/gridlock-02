@@ -214,6 +214,9 @@ struct Traffic {
   bool trapped(const Agent &a) const;
   bool clean(const Agent &a) const { return a.car < 0 || (!cars.v[a.car].mission && !cars.v[a.car].stolen); }
   bool circle(int i, int foe) const;
+  bool fits(int i, vec3 c, vec3 f, float pad) const;
+  bool bumps(int i, vec3 from, vec3 was) const;
+  void backStep(Agent &a, float ds) const;
   int wayBack(const Agent &a, bool &free) const;
   bool leave(int i);
   void leaving(int i, float dt);
