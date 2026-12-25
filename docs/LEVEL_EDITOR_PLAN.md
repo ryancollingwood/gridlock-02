@@ -477,6 +477,8 @@ Differences from the plan, and what is open:
 
 - The warning "This blocks the street" still looks at one thing at a time. Several things that close a street together do close it, but bring no warning.
 - Wide vehicles do not count by themselves: where a car gets through and a bus does not, the bus waits until nobody looks.
+- **It does not always work out.** The scene `harness closed` fails in 5 of 50 streets that were tried. In two, a player watches and the last car does not get out for good, because the queue beside it hardly moves (Melbourne 10, New York 4). In one, cars that turn round overlap others by slightly more than 20 cm (New York 33). In two, the street empties but has not filled again a while after it was opened (Melbourne 16 and 48). Only Melbourne 10 and 16 were looked into, and neither is solved.
+- A wedged car may put a wheel up to 80 cm over the kerb while it turns. Somebody should look whether that seems right.
 - A jump is named JUMP 1, JUMP 2 and so on. Another name can only be written into the file.
 - Where the city has a jump of its own at the same place, that one is counted first, and the one of the level the next time.
 - A jump of a level pays $250, and all of them $1000 more: these sums are a suggestion.
