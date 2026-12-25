@@ -29,8 +29,18 @@ static void testShapeKeys(int seed) {
     for (int i = 0; i < 40 && strcmp(k.now().name, name); i++) T.tap(K_CAM);
     check(!strcmp(k.now().name, name), std::string("there is a tool called ") + name);
   };
-  auto settle = [&] {
-    for (int i = 0; i < 400 && !mapRoom.todo.empty(); i++) T.frames(1);
+  float patience = 60;  // seconds
+  auto settle = [&] {  // a change waits until no worker reads the map, and on a busy computer that takes more pictures than usual
+    const auto from = std::chrono::steady_clock::now();
+    while (!mapRoom.todo.empty()) {
+      if (std::chrono::duration<float>(std::chrono::steady_clock::now() - from).count() > patience) {
+        check(false, fmt("the change of the map is done within %.0f s", patience));
+        patience = 1;  // it will not get better
+        return;
+      }
+      T.frames(1);
+      if (!mapRoom.todo.empty()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
     T.frames(3);
   };
   auto ground = [&](vec3 p) { return vec3{p.x, m.land(p.x, p.z), p.z}; };
