@@ -802,7 +802,7 @@
       vec3 d0, d1;
       at(0, &d0);
       at(L, &d1);
-      const float s0 = rim(rd.a, d0) + 3.4f, s1 = L - rim(rd.b, d1) - 3.4f;
+      const float s0 = rim(g.n0, d0) + 3.4f, s1 = L - rim(g.n1, d1) - 3.4f;
       if (s1 - s0 > 6) {
         for (float s = s0; s + 2 < s1; s += rd.tram ? 2.f : 6.f) {
           vec3 d, e;
@@ -823,10 +823,10 @@
           }
       }
       for (int e = 0; e < 2; e++) {  // where people cross, and where traffic waits
-        const Junction &j = gMap.node[e ? rd.b : rd.a];
+        const Junction &j = gMap.node[e ? g.n1 : g.n0];
         if (!j.signal || L < 20) continue;
         vec3 d;
-        const float s = e ? L - rim(rd.b, d1) : rim(rd.a, d0), k = e ? -1.f : 1.f;
+        const float s = e ? L - rim(g.n1, d1) : rim(g.n0, d0), k = e ? -1.f : 1.f;
         const vec3 a = at(s + k * .7f, &d), r{-d.z, 0, d.x};
         if (!in(a)) continue;
         for (float o : {0.f, 2.5f})
@@ -878,7 +878,7 @@
           if (fabsf(t.x - p.x) < 1.2f && fabsf(t.z - p.z) < 1.2f) return false;
         return true;
       };
-      Rng r((int)id * 131 + 7);
+      Rng r(rd.id * 131 + 7);
       int n = 0;
       for (float s = s0 + 5; s < s1 - 3; s += 13, n++) {
         const float q = r.f(), turn = r.f();
