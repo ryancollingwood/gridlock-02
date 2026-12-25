@@ -801,7 +801,7 @@ struct Pacer {
   }
 };
 
-#include "23a_touch.inc"
+#include "23b_touch.inc"
 
 #ifndef GAME_TEST
 // ---- the window, whatever the system: see platform.h ----

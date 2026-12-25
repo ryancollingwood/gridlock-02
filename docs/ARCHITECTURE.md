@@ -62,6 +62,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 23 | Front end | [`23_front.inc`](../src/23_front.inc) |  | `Tally`, `Front front` |
 | 22d | Changing a building | [`22d_house_tool.inc`](../src/22d_house_tool.inc) |  | `HouseTool`: what the keys of the editor make of a building of the city |
 | 23a | Editor | [`23a_editor.inc`](../src/23a_editor.inc) |  | `Editor editor`: building a level. It changes nothing itself: it asks `building`, which decides at once or asks the host |
+| 23b | Touch | [`23b_touch.inc`](../src/23b_touch.inc) |  | `Touch touch`: a stick and buttons on the glass, which press the keys of a keyboard. Included by 24 |
 | 24 | Game loop and window | [`24_game.inc`](../src/24_game.inc) |  | `Game game`, `Pacer`, `Window window`, `main` |
 
 The first three are **layers with a header**. Everything numbered may use all of them. The rest keep the numbers of the original file; 1 and 4 went into the layers, and so did some parts, so a few numbers are missing.

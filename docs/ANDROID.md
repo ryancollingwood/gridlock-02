@@ -24,7 +24,7 @@ The plan for running the game on Android phones and tablets, and how far it is.
 2. **OpenGL ES.** Shader header, texture formats, and a way round what ES lacks: depth clamp, clip distance, `glMultiDrawArrays`, the GPU's clock.
 3. **Lettering.** `platform/lettering_plain.inc` offers the fifty functions of Core Graphics and Core Text that the game uses. It can be built on a Mac with `-DGRIDLOCK_PLAIN_TYPE`, where the result can be compared with the original.
 4. **Android project.** `android/`, a script that fetches SDL, saves in the app's own folder, pausing, and changing cities.
-5. **Controls and HUD.** Touch in `23a_touch.inc`, the layout for fingers in `20_hud.inc` (`ink.glass`), gamepad in `platform/sdl.inc`.
+5. **Controls and HUD.** Touch in `23b_touch.inc`, the layout for fingers in `20_hud.inc` (`ink.glass`), gamepad in `platform/sdl.inc`.
 6. **Weight.** Half-size sign pages and shadow maps, a lower resolution, and the light version of the renderer to begin with.
 7. **Proof.** Build the APK, play it in the emulator, run every test on the Mac again.
 

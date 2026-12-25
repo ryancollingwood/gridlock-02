@@ -1,5 +1,5 @@
 // ============================================================================
-//  23a. TOUCH
+//  23b. TOUCH
 //      A stick and buttons on the glass. They press the same keys as a
 //      keyboard does, so the rules know nothing of them. The left thumb steers
 //      wherever it lands, the right one looks around or presses. What there is

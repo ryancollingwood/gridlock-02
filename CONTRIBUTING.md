@@ -69,7 +69,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 - `src/platform/gl_es.inc` puts right what OpenGL ES does otherwise. Shaders must compile as `#version 310 es`: no implicit conversion from whole numbers, no `gl_ClipDistance`. `gradle assembleDebug -PglTalk=1` writes what the driver complains about to `adb logcat`.
 - `src/platform/lettering_plain.inc` has the functions of Core Graphics and Core Text that the game uses. A new one needs adding there. The fonts are in `fonts/`; `PLAIN_FONTS` says which stands in for which, and `tools/fonts.cpp` measures how much to stretch them. To see the signs as on Android without a phone, build the SDL version on a Mac with `-DGRIDLOCK_PLAIN_TYPE`, without the frameworks for lettering, and start it from the project folder.
-- `src/23a_touch.inc` has the buttons. A finger presses the same keys as a keyboard, so the rules need nothing new. `ink.glass` tells the HUD to keep the lower corners free.
+- `src/23b_touch.inc` has the buttons. A finger presses the same keys as a keyboard, so the rules need nothing new. `ink.glass` tells the HUD to keep the lower corners free.
 - `GRIDLOCK_SMALL` halves the pages of signs and the shadow maps.
 - What goes to `stderr` ends up in `files/log.txt`: `adb shell run-as game.gridlock02 cat files/log.txt`.
 
