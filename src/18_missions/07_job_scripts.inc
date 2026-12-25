@@ -935,7 +935,7 @@ void Job::script(float dt) {
         if (!goons.empty() && near2(jobAt(JP_LIMO), gSeat->hero.p, 13, 3) && num[6] == 0) {
           num[6] = 1;
           police.rouse(goons[0], "It's the skateboard guy! GET him!");
-          police.rouse(goons[1], "Mr. Lott! He's touching the MINTS!");
+          if (goons.size() > 1) police.rouse(goons[1], "Mr. Lott! He's touching the MINTS!");
         }
         if (aboard(0)) next();
       } else if (st >= 2 && st <= 4) {
