@@ -162,7 +162,7 @@ static void testMade(int seed, int players) {
   MadeTest T;
   T.players = players;
   gLevel = Level();
-  gLevel.on = true, gLevel.id = 0x3ade, gLevel.name = "NEW JOBS", gLevel.city = melbourne();
+  gLevel.on = true, gLevel.id = 0x3ade, gLevel.name = "NEW JOBS", isHere(gLevel);
   srand((unsigned)seed);
   if (!readyCity()) return;
   gStory = false;

@@ -104,6 +104,7 @@ struct Host {
 
   bool open(const std::string &who, int port = NET_PORT) {
     shut();
+    if (gCity == OWN_MAP) return false;  // nobody else has that map yet
     name = plainName(who);
     if (!door.open(port)) return false;
     if (!udp.open(port)) {

@@ -47,6 +47,16 @@ static std::unique_ptr<CellMap> writtenAndRead() {
     if (FILE *q = fopen(f, "wb")) fwrite(s.data(), 1, s.size(), q), fclose(q);
   return o;
 }
+#ifdef GRIDLOCK_LEVEL_MAPS
+// A map as the menu begins it, by way of its file. SIZE: its side in metres.
+static void freshFromFile() {
+  const char *const size = getenv("SIZE");
+  auto o = std::make_unique<CellMap>();
+  std::string why;
+  check(MapFile::read(MapFile::write(freshMap(0x5e1f, "NEW TOWN", size ? atoi(size) : 512)), *o, why), "a fresh map can be read: " + why);
+  useMap(OWN_MAP, std::move(o));
+}
+#endif
 // 128 x 128 m around a crossing, with something of every kind: small, so that it can be damaged thousands of times.
 static CellMap smallMap(const CellMap &a) {
   const int N = 128, i0 = 600, j0 = 920;  // Princes Bridge

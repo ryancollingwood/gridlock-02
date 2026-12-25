@@ -73,15 +73,18 @@ struct Front {
     toNote = say;
     quit = travel = true;
   }
+  // The city of the program that he is in. A map that somebody has made leads back to the one that he came from.
+  static City here() { return gCity == OWN_MAP ? Saves::base : gCity; }
   // ---- levels ----
   std::string toLevel;                         // start again with this one
   bool toEdit = false;                         // and build there
   std::string fresh = "NEW LEVEL";             // the name of the next new one
   std::vector<LevelFiles::Entry> levels;       // as they were when the page was opened
-  void open(const std::string &path, int city, bool edit) {
+  std::vector<MapFiles::Entry> maps;
+  void open(const std::string &path, bool edit) {  // the level says where it lies
     toLevel = path;
     toEdit = edit;
-    again(city, "", "");
+    again(here(), "", "");
   }
   bool quit = false, title = true, direct = false, asked = false;
   Tally tally;  // asked: QUIT in the middle of a game wants a second press. direct: the map was opened from the game and closes back into it
@@ -203,7 +206,7 @@ struct Front {
   };
   std::vector<Spot> spots;  // spots: what the mouse can hit, as drawn last
   std::vector<std::pair<const char *, int>> items() const {
-    const char *const TO = gCity == NEW_YORK ? "FLY TO MELBOURNE" : "FLY TO NEW YORK";
+    const char *const TO = here() == NEW_YORK ? "FLY TO MELBOURNE" : "FLY TO NEW YORK";
     if (!title)
       return {{"RESUME", 0},   {"MAP", 1},   {"MULTIPLAYER", 9}, {"LEVELS", 11},
               {"CONTROLS", 2}, {"STATS", 3}, {"OPTIONS", 4},
@@ -248,7 +251,7 @@ struct Front {
       if (gLevel.on) r.push_back({R_MAY, 0, "In this level the others may", MAY[building.may]});
       return r;
     }
-    std::vector<Row_> r = {{R_NAME, 0, "Your name", name}, {R_OPEN, 0, fmt("Open your %s to others", cityDef().name), "HOST"}};
+    std::vector<Row_> r = {{R_NAME, 0, "Your name", name}, {R_OPEN, 0, fmt("Open your %s to others", cityDef().name), gCity == OWN_MAP ? "NOT YET" : "HOST"}};
     if (!title) return r;
     for (int i = 0; i < (int)finder.found.size(); i++) {
       const FoundS &f = finder.found[(size_t)i].f;
@@ -286,18 +289,22 @@ struct Front {
       if (who ? c >= 32 && c < 127 && to.size() < 14 : ((c >= '0' && c <= '9') || c == '.' || c == ':') && to.size() < 21) to += c;
   }
   // ---- the page for levels ----
-  enum { L_NAME, L_FRESH, L_NEW, L_BUILD, L_LEAVE, L_FILE };
+  enum { L_NAME, L_FRESH, L_NEW, L_NEWMAP, L_COPY, L_MAP, L_BUILD, L_LEAVE, L_FILE };
   static bool built() { return gLevel.on && saves.off; }  // he has built here, so nothing is kept until the game starts again
   std::vector<Row_> levelRows() const {
     if (gOnline) return {};
     std::vector<Row_> r;
     if (gLevel.on) r = {{L_NAME, 0, "The name of this level", gLevel.name}, {L_BUILD, 0, "Build here (Y or 0 in the street)", "BUILD"}, {L_LEAVE, 0, "Back to the city as it was", "LEAVE"}};
     r.push_back({L_FRESH, 0, "The name of a new one", fresh});
-    r.push_back({L_NEW, 0, fmt("Begin it in %s", cityDef().name), "BEGIN"});
+    r.push_back({L_NEW, 0, fmt("Begin it in %s", CITIES[here()].name), "BEGIN"});
+    r.push_back({L_NEWMAP, 0, "Begin it on a new, empty map", "NEW MAP"});
+    r.push_back({L_COPY, MELBOURNE, "Begin it on a copy of Melbourne", "COPY"});
+    if (gCity == OWN_MAP) r.push_back({L_COPY, OWN_MAP, fmt("Begin it on a copy of %s", cityDef().name), "COPY"});
+    for (int i = 0; i < (int)maps.size(); i++) r.push_back({L_MAP, i, "Begin it on " + maps[(size_t)i].name, "BEGIN"});
     for (int i = 0; i < (int)levels.size(); i++) {
       const LevelFiles::Entry &e = levels[(size_t)i];
       const bool here = gLevel.on && e.path == levelFiles.path;
-      r.push_back({L_FILE, i, e.name + (e.why.empty() ? fmt(",  %s,  %d things", cityName(e.city), e.size) : ""),
+      r.push_back({L_FILE, i, e.name + (e.why.empty() ? fmt(",  %s,  %d things", e.where.c_str(), e.size) : ""),
                    !e.why.empty() ? "DAMAGED" : here && !built() ? "YOU ARE HERE" : "PLAY"});
     }
     return r;
@@ -306,6 +313,16 @@ struct Front {
     gLevel.name = Level::plain(gLevel.name);
     if (gLevel.name.empty()) gLevel.name = "NEW LEVEL";
     if (gLevel.on && workshop.dirty && !levelFiles.save()) notice = "The level cannot be written to the disk.";
+  }
+  // An empty level on the map with that id, or in a city if there is none. fresh_: the map was made for it, and goes if the level cannot be written.
+  void begin(City city, uint64_t map, bool fresh_ = false) {
+    const std::string f = LevelFiles::create(fresh, city, map);
+    if (!f.empty()) {
+      if (gLevel.on) levelName();
+      return open(f, true);
+    }
+    notice = "The level cannot be written to the disk.";
+    if (fresh_) disk::drop(MapFiles::folder() + "/" + MapFiles::name(map));
   }
   Act levelSteer(int dy, bool ok, bool esc, bool mv, bool ck, int at) {
     const auto r = levelRows();
@@ -335,23 +352,35 @@ struct Front {
       case L_FRESH:
         opt++;
         break;
-      case L_NEW: {
-        const std::string f = LevelFiles::create(fresh, (int)gCity);
-        if (f.empty())
-          notice = "The level cannot be written to the disk.";
+      case L_NEW:
+        begin(here(), 0);
+        break;
+      case L_NEWMAP:
+        if (const uint64_t id = MapFiles::create(fresh))
+          begin(OWN_MAP, id, true);
         else
-          open(f, (int)gCity, true);
+          notice = "The map cannot be written to the disk.";
+        break;
+      case L_COPY: {
+        std::string why;
+        if (const uint64_t id = MapFiles::copy(q.i, cellMap().id, fresh, why))
+          begin(OWN_MAP, id, true);
+        else
+          notice = "There is no copy: " + why + ".";
       } break;
+      case L_MAP:
+        begin(OWN_MAP, maps[(size_t)q.i].id);
+        break;
       case L_BUILD:
         levelName();
         if (title) {
-          open(levelFiles.path, (int)gCity, true);
+          open(levelFiles.path, true);
           break;
         }
         return BUILD;
       case L_LEAVE:
         levelName();
-        again((int)gCity, "", "");
+        again(here(), "", "");
         break;
       case L_FILE: {
         const LevelFiles::Entry &e = levels[(size_t)q.i];
@@ -359,21 +388,22 @@ struct Front {
           notice = "It cannot be opened: " + e.why + ".";
         else if (!gLevel.on || e.path != levelFiles.path || built()) {
           if (gLevel.on) levelName();
-          open(e.path, e.city, false);
+          open(e.path, false);
         }
       }
     }
     return NOTHING;
   }
-  static const int L_SHOWN = 8;  // so many rows fit; the others come when he goes there
+  int levelsShown() const { return title ? 6 : 8; }  // so many rows fit; the others come when he goes there
   void levelPage(float x, float y, float w) {
     const auto r = levelRows();
     ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "CITIES OF YOUR OWN");
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
     const float vw = 260, vx = x + w - vw - 30;
-    const int n = (int)r.size(), first = std::max(0, std::min(opt - L_SHOWN / 2, n - L_SHOWN));
+    const int n = (int)r.size(), shown = levelsShown(), first = std::max(0, std::min(opt - shown / 2, n - shown));
+    if (n > shown) ink.text(FN_CAPS, 15, x + 44 + ink.width(FN_STEN, 25, "CITIES OF YOUR OWN"), y + 33, C(Ink::PAPER, .8f), fmt("%d / %d", opt + 1, n));
     float yy = y + 92;
-    for (int i = first; i < n && i < first + L_SHOWN; i++, yy += 42) {
+    for (int i = first; i < n && i < first + shown; i++, yy += 42) {
       const Row_ &q = r[(size_t)i];
       const bool on = i == opt, field = q.kind <= L_FRESH;
       if (on) ink.box(x + 18, yy - 19, w - 36, 38, 8, C(0x34313b));
@@ -412,7 +442,7 @@ struct Front {
     name = plainName(name);
     netFile(true);
     if (gLevel.on) {  // he leaves the level behind: his things in the normal game are another matter
-      again((int)gCity, a.text() + fmt(":%d", a.port()), "");
+      again(here(), a.text() + fmt(":%d", a.port()), "");
       return NOTHING;
     }
     return JOIN;
@@ -453,6 +483,10 @@ struct Front {
         opt++;
         break;
       case R_OPEN:
+        if (gCity == OWN_MAP) {
+          notice = "A map of your own cannot be played with others yet.";
+          break;
+        }
         name = plainName(name);
         netFile(true);
         if (!host.open(name)) {
@@ -547,6 +581,7 @@ struct Front {
     if (p == LEVELS) {
       notice.clear();
       levels = LevelFiles::all();
+      maps = MapFiles::all();
     }
     page = p;
     pageT = 0;
@@ -667,7 +702,7 @@ struct Front {
             if (gLevel.on) opt = 1;
             break;
           case 10:
-            if (asked) again((int)gCity, "", "");
+            if (asked) again(here(), "", "");
             asked = true;
             break;
           case 8:
@@ -794,7 +829,7 @@ struct Front {
     const float bx = 392, bw = std::min(W_ - bx - 44, 900.f), by = title ? 262 : 160,
                 bh = std::min(H - by - 74, page == OPTIONS ? 98 + OPT_N * 48 - 14.f
                                            : page == STATS ? 404.f
-                                           : page == LEVELS ? 92 + std::min(L_SHOWN, (int)levelRows().size()) * 42 + 30.f
+                                           : page == LEVELS ? 92 + std::min(levelsShown(), (int)levelRows().size()) * 42 + 30.f
                                            : page == NET ? 98 + rows().size() * 48 + 40 + (gOnline ? (playing() + 1) / 2 * 34 + (gGuest ? 34 : 0) : 0) + 4.f
                                                            : 999.f);
     if (title) {

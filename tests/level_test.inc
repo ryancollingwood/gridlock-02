@@ -17,6 +17,14 @@ static Edit anyEdit(Rng &r, vec3 around, float R) {
   }
   return e;
 }
+static void isHere(Level &l) {  // it lies in the city that is loaded
+#ifdef GRIDLOCK_LEVEL_MAPS
+  l.city = gCity;
+  if (gCity == OWN_MAP) l.map = cellMap().id;
+#else
+  l.city = melbourne();
+#endif
+}
 // The list, its file and its rules, without a city.
 static void testLevels(int seed) {
   static_assert(PICK_KINDS == PU_N && PU_CASH == 7 && PU_FOOD == 1, "names of pickups in a level file");
@@ -574,7 +582,7 @@ static void testEditor(int seed) {
   check(!T.dir.empty(), "a temporary folder can be made");
   // The level is a file, as when somebody opens it.
   Level first;
-  first.id = 0x51ed, first.name = "TEST SPOT", first.city = melbourne();
+  first.id = 0x51ed, first.name = "TEST SPOT", isHere(first);
   check(LevelFiles::folder().empty() && LevelFiles::create("no", 0).empty(), "a test cannot write into the folder of a player");
   const std::string path = T.dir + "/levels/spot.txt";
   std::string why;
@@ -920,7 +928,11 @@ static void testEditor(int seed) {
   check(!Saves::read(T.dir + "/" + Saves::normal(), s), "and there is no normal game that anything could have got into");
   const std::string text = gLevel.text();
   check(levelFiles.open(path, why) && gLevel.text() == text && gLevel.list.size() == 3, "the next day all of it is there: " + why);
+#ifdef GRIDLOCK_LEVEL_MAPS
+  const std::string f1 = LevelFiles::create("test spot", (int)gCity, gLevel.map);
+#else
   const std::string f1 = LevelFiles::create("test spot", (int)gCity);
+#endif
   check(f1 != path && !f1.empty() && LevelFiles::all().size() == 2, "a new level gets a file of its own");
   snd.stop();
   W.shut();
@@ -937,7 +949,7 @@ static void testFinds(int seed) {
   const std::string normal = Saves::text(usual), file = dir + "/" + Saves::normal();
   check(Saves::write(dir, Saves::normal(), normal), "the normal game can be written");
   Level first;
-  first.id = 0xf1d5, first.name = "THREE TAPES", first.city = melbourne();
+  first.id = 0xf1d5, first.name = "THREE TAPES", isHere(first);
   std::string why;
   check(LevelFiles::write(path, first.text()) && levelFiles.open(path, why), "the level can be opened: " + why);
   srand((unsigned)seed);

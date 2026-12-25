@@ -118,16 +118,38 @@ struct MapFile {
   }
 
   // ---- reading ----
-  // Puts the map of a file into to. When it fails, why says what is wrong, and to is as it was.
-  static bool read(const std::string &s, CellMap &to, std::string &why) {
-    auto no = [&](const std::string &t) { return why = t, false; };
-    size_t at = s.find('\n');
+  // Whether the file is whole, by its first line only; at: where that ends.
+  static bool intact(const std::string &s, size_t &at, std::string &why) {
+    auto no = [&](const char *t) { return why = t, false; };
+    at = s.find('\n');
     if (s.size() > (size_t)SIZE) return no("the file is too large");
     if (s.compare(0, 13, "gridlock-map ") || at == std::string::npos || at > 64) return no("this is not a map");
     if (atoi(s.c_str() + 13) != VERSION) return no("another version of the game has made this map");
     char sum[16];
     snprintf(sum, sizeof sum, " %08x", (unsigned)crc32((const uint8_t *)s.data() + at + 1, s.size() - at - 1));
     if (s.compare(0, at, "gridlock-map " + std::to_string(VERSION) + sum)) return no("the file is damaged");
+    return true;
+  }
+  // For a list of maps: only what it is called, which is far quicker than reading all of it.
+  static bool head(const std::string &s, uint64_t &id, std::string &name, std::string &why) {
+    size_t at;
+    if (!intact(s, at, why)) return false;
+    CellMap m;
+    Reader r(m);
+    for (int i = 0; i < 2; i++) {
+      const size_t from = ++at;
+      at = std::min(s.size(), s.find('\n', from));
+      Words w(s.substr(from, std::min<size_t>(at - from, 100)));
+      const std::string verb = w.word();
+      if (verb != (i ? "name" : "id") || r.line(verb, w)) return why = "its name is damaged", false;
+    }
+    return id = m.id, name = m.name, true;
+  }
+  // Puts the map of a file into to. When it fails, why says what is wrong, and to is as it was.
+  static bool read(const std::string &s, CellMap &to, std::string &why) {
+    auto no = [&](const std::string &t) { return why = t, false; };
+    size_t at;
+    if (!intact(s, at, why)) return false;
     CellMap m;
     Reader r(m);
     size_t raw = 0, zip = 0, raw2 = 0, zip2 = 0;
@@ -488,6 +510,12 @@ static MapPlaces placesOf(const CityDef &d) {
   list(o.mark, d.mark), list(o.stand, d.stand), list(o.flight, d.flight);
   return o;
 }
+// Melbourne as a map, whichever city is loaded. Without its quests, pickups and tapes, which are not part of a map.
+static inline CellMap copyOfMelbourne() {
+  CellMap m = melbourneCells();
+  m.place = placesOf(CITIES[MELBOURNE]);
+  return m;
+}
 // The city that is loaded as a map that can be changed or written: only for one that is made of cells. Give it an id and a name before writing it.
 static inline CellMap copyOfMap() {
   CellMap m = cellMap();
@@ -498,7 +526,17 @@ static struct MapInUse {
   std::unique_ptr<CellMap> cells;
   CityDef def;
   std::string caps;
+  Flight flight[2];
 } gMapInUse;
+// What is behind the title when a map does not say it: around the place where the game begins, by day and in the evening.
+static void flightsAround(const CellMap &m, vec3 home, Flight (&f)[2]) {
+  auto at = [&](float x, float z, float up) {
+    x = clampf(home.x + x, (float)m.X0 + 2, (float)(m.X0 + m.GX) - 2), z = clampf(home.z + z, (float)m.Z0 + 2, (float)(m.Z0 + m.GZ) - 2);
+    return vec3{x, std::max(m.land(x, z), home.y) + up, z};
+  };
+  f[0] = {at(-150, 130, 55), at(110, 120, 38), at(-20, 0, 4), at(20, -20, 4), .92f, 17.6f, 13};
+  f[1] = {at(120, -110, 30), at(-60, -120, 46), at(0, 0, 4), at(0, 30, 4), .95f, 19.3f, 13};
+}
 // To be called whenever the places or the name of the map in use have changed: cityDef() has only pointers to them.
 static void mapChanged() {
   MapInUse &u = gMapInUse;
@@ -522,7 +560,12 @@ static void mapChanged() {
   d.chart = q.chart, d.river = q.river, d.garden = q.garden, d.district = q.district.data();
   d.hospital = q.hospital, d.police = q.police, d.paint = q.paint, d.stall = q.stall, d.flat = q.flat;
   d.zone = q.zone, d.trades = q.trades, d.trail = q.trail, d.tram = q.tram, d.mark = q.mark, d.stand = q.stand;
-  if (!q.flight.empty()) d.flight = q.flight;
+  if (!q.flight.empty())
+    d.flight = q.flight;
+  else {
+    flightsAround(m, q.home, u.flight);
+    d.flight = u.flight;
+  }
   u.def = d;
   gMapDef = &u.def;
 }

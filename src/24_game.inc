@@ -582,7 +582,7 @@ struct Game {
     gSeat->in.any = false;
     gSeat->in.mx = gSeat->in.my = 0;
     guest.hear([] {});
-    if (guest.state == Guest::OVER && !front.quit) front.again((int)gCity, "", guest.why);  // his own city is gone: the program starts afresh
+    if (guest.state == Guest::OVER && !front.quit) front.again(Front::here(), "", guest.why);  // his own city is gone: the program starts afresh
     guest.show(shown, dt);
     if (!front.shake) shown.shake = gSeat->sk8->shake = 0;
     Hero me = gSeat->hero;
@@ -1091,15 +1091,12 @@ int main(int n, char **arg) {
   }
   for (int i = 1; i + 1 < n && front.toHost.empty(); i++)  // whoever goes to somebody else's city leaves his level behind
     if (std::string why; !strcmp(arg[i], "--level") || !strcmp(arg[i], "--edit")) {
-      if (levelFiles.open(arg[i + 1], why))
-        gCity = gLevel.city ? MELBOURNE : NEW_YORK;
-      else
-        front.notice = "That level cannot be opened: " + why + ".";
+      if (!levelFiles.begin(arg[i + 1], Saves::folder() + "/maps", why)) front.notice = "That level cannot be opened: " + why + ".";
     }
   Desk::Pool pool;
   window.run();
   if (front.travel) {
-    const std::string to = (front.toCity < 0 ? gCity == NEW_YORK : front.toCity == (int)MELBOURNE) ? "melbourne" : "newyork";
+    const std::string to = (front.toCity < 0 ? Front::here() == NEW_YORK : front.toCity == (int)MELBOURNE) ? "melbourne" : "newyork";
     if (front.toCity < 0) Saves::write(Saves::folder(), "city.txt", to + "\n");
     std::vector<std::string> args = {"--city", to};
     if (!front.toLevel.empty())

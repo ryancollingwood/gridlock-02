@@ -31,6 +31,7 @@
 //   harness together 0|1|2 [port] [seconds]    a host and two guests: one has his car painted, then all do a job and run a race
 //   harness shaping [seed]                      land, roads and blocks of houses of 50 random maps, without the game
 //   harness building [seed]                     several people change one level: who may, who holds what, undo for each
+//   harness own [seed]                          a level on a map that somebody has made: its files, the menu, starting, shifts
 //   harness builders 0|1|2 [port]               the same over a network, a host and two guests: 500 changes, and the second guest comes in the middle
 //
 // A last argument `melbourne` plays there instead of in New York; `jobs` are then the eight quests, twice each.
@@ -39,6 +40,8 @@
 //
 // With TRACE=file in the environment, a fingerprint of the world, the sound and the picture is written twice a second. The same program with the same seed
 // always writes the same file, so two versions of the game can be compared exactly: see tests/compare.sh. Not for `audio`, whose threads keep no order.
+//
+// A last argument `fresh` plays on a new, nearly empty map instead (SIZE=metres in the environment, 512 without it), and MAP=small on a very small one.
 //
 // With MAP=1, Melbourne is written to a map file and read again before the scene begins. Everything has to be the same as without.
 #include <map>
@@ -1356,6 +1359,10 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #ifdef GRIDLOCK_CITIES
       if (melbourne())
         jumpTo({r.r(-560, 290), 0, r.r(-450, 900)}, 60);
+#ifdef GRIDLOCK_LEVEL_MAPS
+      else if (const Area e = cityEdge(); gCity == OWN_MAP)
+        jumpTo({r.r(e.x0, e.x1), 0, r.r(e.z0, e.z1)}, 60);
+#endif
       else
 #endif
         jumpTo({r.r(-1700, 1800), 0, r.r(-1300, 1000)}, 60);
@@ -1465,6 +1472,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #include "building_test.inc"
 #include "together_test.inc"
 #include "made_test.inc"
+#include "own_test.inc"
 #ifdef GRIDLOCK_MAPS
 #include "map_test.inc"
 #endif
@@ -1487,6 +1495,10 @@ int main(int c, char **v) {
   }
   if (const char *m = getenv("MAP"); m && !strcmp(m, "small"))  // is a map of one's own fit to play on? For step 12 of the plan
     useMap(OWN_MAP, std::make_unique<CellMap>(smallMap(cellMap())));
+#ifdef GRIDLOCK_LEVEL_MAPS
+  else if ((c > 4 && !strcmp(v[c - 1], "fresh")) || (m && !strcmp(m, "fresh")))  // a map as the menu begins it, by way of its file
+    freshFromFile();
+#endif
   else if (gCity == MELBOURNE && m)
     useMap(MELBOURNE, writtenAndRead()), printf("Melbourne comes from a file\n");
 #endif
@@ -1522,6 +1534,10 @@ int main(int c, char **v) {
     testShaping(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "building")
     testBuilding(c > 2 ? atoi(v[2]) : 1);
+#ifdef GRIDLOCK_LEVEL_MAPS
+  else if (mode == "own")
+    testOwn(c > 2 ? atoi(v[2]) : 1);
+#endif
   else if (mode == "builders" && c > 3)
     testBuilders(atoi(v[2]), atoi(v[3]));
   else if (mode == "menu")
