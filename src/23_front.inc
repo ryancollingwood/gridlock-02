@@ -1151,7 +1151,7 @@ void Saves::anew() {
   if (cityDef().quests) missions.seed = 1 + arc4random_uniform(999999);  // another game, other errands
   start(false);
 }
-std::array<long, 10> Saves::marks() const {
+std::array<long, 11> Saves::marks() const {
   long w = 0;
   for (int k : missions.wanted) w |= 1L << k;
   long rounds = 0;
@@ -1165,7 +1165,8 @@ std::array<long, 10> Saves::marks() const {
           w,
           (long)places.my().tape.id.size(),
           (long)places.my().jump.id.size(),
-          places.my().spent};
+          places.my().spent,
+          (long)missions.madeList.size()};
 }
 SaveData Saves::take() const {
   SaveData d;

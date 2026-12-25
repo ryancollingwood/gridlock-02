@@ -201,6 +201,7 @@ static void testMade(int seed, int players) {
   check(__builtin_popcount(T.of()->crew) == players, "with all of them");
   std::vector<long> cash;
   for (Seat &s : seats()) cash.push_back(s.hero.cash);
+  const long marks = saves.marks().back();
   uint32_t seen = 0;
   int last = -1;
   const Edit change = *gLevel.find(T.stage[3]);
@@ -218,6 +219,7 @@ static void testMade(int seed, int players) {
   check(over && T.said("JOB DONE"), fmt("it is played to its end, and not only to stage %d of 13", last));
   check((seen & 0xbf8) == 0xbf8, fmt("stage by stage (%x)", seen));
   check(missions.madeDone(T.first) && missions.madeOpen(*missions.madeJob(T.second)), "it is done, and the second one is open");
+  check(saves.marks().back() == marks + 1, "which is worth saving at once");
   for (Seat &s : seats()) check(s.hero.cash >= cash[(size_t)s.no()] + 400, fmt("player %d is paid", s.no()));
   workshop.undo(), workshop.undo();
   playOn(2);
