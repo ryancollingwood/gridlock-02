@@ -40,6 +40,13 @@ struct DeskOwner {
   ~DeskOwner() = default;
 };
 
+// What the help calls the key for full screen.
+#if defined(GRIDLOCK_SDL) && !defined(__APPLE__)
+static constexpr const char *FULL_KEY = "F11";
+#else
+static constexpr const char *FULL_KEY = "CMD F";
+#endif
+
 // The one window.
 struct Desk {
   DeskOwner *owner = nullptr;

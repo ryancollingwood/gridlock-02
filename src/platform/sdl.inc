@@ -252,15 +252,15 @@ void Desk::pump() {
       case SDL_EVENT_KEY_UP: {
         const bool down = e.type == SDL_EVENT_KEY_DOWN;
         const SDL_Scancode s = e.key.scancode;
-        const bool alt = e.key.mod & SDL_KMOD_ALT, enter = s == SDL_SCANCODE_RETURN && alt;
+        const bool alt = e.key.mod & SDL_KMOD_ALT, full_ = (s == SDL_SCANCODE_RETURN && alt) || s == SDL_SCANCODE_F11;
         d.glass = s == SDL_SCANCODE_AC_BACK;
-        d.cmd = (e.key.mod & SDL_KMOD_GUI) || enter || (alt && s == SDL_SCANCODE_F4);
+        d.cmd = (e.key.mod & SDL_KMOD_GUI) || full_ || (alt && s == SDL_SCANCODE_F4);
         d.again = e.key.repeat;
         d.code = sdl::code(s);
         d.kind = sdl::modifier(s) ? DeskEvent::SHIFTS : down ? DeskEvent::KEY_DOWN : DeskEvent::KEY_UP;
         if (down && d.cmd && !d.again) {
           if (s == SDL_SCANCODE_F4 || s == SDL_SCANCODE_Q || s == SDL_SCANCODE_W) sdl::shortcut = now();
-          if (enter || s == SDL_SCANCODE_F) {  // CMD F as on the Mac, ALT ENTER as elsewhere
+          if (full_ || s == SDL_SCANCODE_F) {  // CMD F as on the Mac, F11 or ALT ENTER as elsewhere
             turn(true);
             if (!SDL_SetWindowFullscreen(sdl::win, !full())) turn(false);
           }

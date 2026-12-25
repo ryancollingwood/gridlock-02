@@ -27,7 +27,7 @@
 //    E ............... talk, buy, answer the phone, grab a bumper on the board
 //    Z ............... cinematic replay of the last trick, stunt or crash
 //    H horn, siren     B radio, music     V look back     C camera     R back on the wheels
-//    M city map        P or ESC pause     CMD F full screen
+//    M city map        P or ESC pause     CMD F full screen (F11 on Windows)
 //
 //  SECTIONS, in this order. Each is a file in src/; the large ones list their parts there.
 //    First three layers with a header that says what they offer: core (maths, time,

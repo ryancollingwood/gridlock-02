@@ -29,7 +29,7 @@ static const KeySheet &keySheet(int g) {  // with one row more while others play
                                  {"Z", "Replay"},
                                  {"C", "Camera"},
                                  {"B", "Music on / off"},
-                                 {"CMD F", "Full screen"}}},
+                                 {FULL_KEY, "Full screen"}}},
                         DIAL = {"GAME",
                                 {{"M", "City map"},
                                  {"TAB", "This list"},
@@ -37,7 +37,7 @@ static const KeySheet &keySheet(int g) {  // with one row more while others play
                                  {"Z", "Replay"},
                                  {"C", "Camera"},
                                  {"B", "Next radio station"},
-                                 {"CMD F", "Full screen"}}};
+                                 {FULL_KEY, "Full screen"}}};
   static const std::vector<KeySheet> S = {
       {"ON FOOT",
        IC_WALK,
