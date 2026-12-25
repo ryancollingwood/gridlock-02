@@ -20,7 +20,7 @@ class Kind(enum.IntEnum):
 
 
 class Cover(enum.IntEnum):
-    """What lies on a cell of land. The numbers are those of enum MelCover in the game."""
+    """What lies on a cell of land. The numbers are those of enum LandCover in the game."""
     NONE = 0
     ROAD = 1
     WALK = 2

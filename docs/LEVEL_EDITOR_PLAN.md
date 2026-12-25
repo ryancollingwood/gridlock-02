@@ -251,33 +251,34 @@ Melbourne is not laid out by code. It is data, and most of what turns this data 
 
 | Part | Made from | Works for another map |
 | --- | --- | --- |
-| Ground, water, collision (`MelLand`, `World::groundMel`) | A grid of 1 m cells: height, and what covers it | Yes |
-| Lanes, junctions, signals (`RoadMap::buildMelbourne`) | A list of nodes and roads | Yes, but for one rule that counts nodes (`i < 21`) |
-| Footways and crossings (`WalkNet::buildMelbourne`) | The roads | Yes. Its paths through gardens and lanes are a table of places |
+| Ground, water, collision (`CellMap`, `World::groundMel`) | A grid of 1 m cells: height, and what covers it | Yes |
+| Lanes, junctions, signals (`RoadMap::lay`) | A list of nodes and roads | Yes |
+| Footways and crossings (`WalkNet::buildMelbourne`) | The roads | Yes. Its paths through gardens and lanes are in its `CityDef` |
 | Ordinary buildings (`melHouse`) | An outline, a height, colours | Yes |
 | Radar and city plan (`Chart::buildMelbourne`) | Cells, houses, roads | Yes |
 | Parking spaces, traffic, crowd | Roads and footways | Yes |
 | Landmarks (`melWalls`) | Columns of blocks from Minecraft | Yes, but nobody wants to build them cell by cell |
-| Trams (`tramLines`) | Names of streets, in the code | No: needs a list of lines |
-| Districts, home, hospitals, police stations, paint shops, quests | Tables in the code | No: they have to come from the map or the level |
+| Trams (`tramLines`) | Names of streets | Yes: the map lists the streets of each line |
+| Districts, home, hospitals, police stations, paint shops | Tables of its `CityDef` | Yes |
+| Quests, pickups, tapes, stunt jumps, trick spots | Tables in the code | No: they have to come from the level |
 
-What stands in the way is that the game asks "is this Melbourne?" in 39 files. That one question means at least four things: which side they drive on, whether the land is a grid of cells, which tables of places count, and how things look and are called.
+What stood in the way until step 11 was that the game asked "is this Melbourne?" in 39 files. That one question meant at least four things: which side they drive on, whether the land is a grid of cells, which tables of places count, and how things look and are called.
 
 ### A map file
 
-`maps/<id>.map` in the folder of the saved games. The start is text: name, side of the road, where home is, roads, houses, districts, tram lines. Then follow the cells, packed as in `00_melbourne_data.inc`.
+`maps/<id>.map` in the folder of the saved games. The start is text: name, side of the road, where home is, roads, houses, districts, tram lines. Then follow the cells, packed as in `00_melbourne_data.inc`. The exact format is described at the top of `src/city/05c_map_file.inc`.
 
 - `id` works like that of a level. A level names its map by it: `city newyork`, `city melbourne` or `city 6f1c...`.
-- `Inflate` can unpack. **Something that packs is missing;** a simple one in the same format is enough. Melbourne's 8 MB of cells take 443 KB, so sending a map to a guest is no problem.
+- `Inflate` unpacks and `Deflate` packs. Melbourne's 8 MB of cells take 443 KB, so sending a map to a guest is no problem.
 - **Size:** 512 x 512 m to begin with, and up to that of Melbourne, 1088 x 1626 m. The collision grid of `World` ends at about 4096 x 2720 m.
 - Maps come from others, like levels: check sizes before memory is taken, every number, every index from a road to a node, and what `Inflate` returns.
 
 ### Land
 
-Tools with a round brush: raise, lower, flatten, smooth, ramp between two points, and paint what covers the ground (`MelCover`: road, footway, plaza, grass, earth, water and so on). Painting water lowers the ground to its bed.
+Tools with a round brush: raise, lower, flatten, smooth, ramp between two points, and paint what covers the ground (`LandCover`: road, footway, plaza, grass, earth, water and so on). Painting water lowers the ground to its bed.
 
 - A change of cells rebuilds their tiles, and the neighbour's when it reaches the edge. The tiles of Melbourne take 28 ms on average, on a worker thread. While the button is held only a simple grid under the brush is drawn.
-- **The workers read the cells while they build.** Today `MelLand` is constant, so nothing protects it. Each worker needs a copy of the cells of its tile with a border, made on the main thread before it starts. `tests/run.sh tsan` has to cover this.
+- **The workers read the cells while they build.** Today `CellMap` is constant, so nothing protects it. Each worker needs a copy of the cells of its tile with a border, made on the main thread before it starts. `tests/run.sh tsan` has to cover this.
 - Everything that stands on the ground (trees, houses, roads, objects of the level) moves up or down with it, as part of the same edit.
 - There is one ground and one deck above it, and all decks together lie in one rectangle. So bridges come after ordinary roads. Tunnels and caves are left out.
 
@@ -471,6 +472,17 @@ Without any change to be seen, in small commits:
 3. Let `MelLand`, its nodes, roads and houses be filled from a file as well as from the program, and rename them, for they are no longer Melbourne's alone.
 
 **Done when** `tests/compare.sh` says `same` in both cities; Melbourne written to a file and read again gives the same `worldSum` and the same comparison; and damaged files are refused under the memory checker.
+
+**Built.** `CityDef` is in `src/city/00_city_def.inc`, the two cities in `01a_cities.inc`, the land in `00b_cell_map.inc`, the packing in `00a_packing.inc` and the file in `05c_map_file.inc`. The scene is `harness maps`; `MAP=1` plays any other scene on a Melbourne that comes from a file. Differences from the plan, and what it left open:
+
+- The first line of a file has a checksum of all the rest. So a file cannot be changed with a text editor, but any damage is noticed. The limits hold all the same, for a file whose checksum fits.
+- Melbourne takes 572 KB: 91 KB of text, and 481 KB of cells, where zlib needs 443 KB.
+- Nodes, roads and houses have permanent numbers, from one counter (`next`). A road names its junctions by them.
+- A road that is too short for its junctions, or that folds back, is refused by laying its lanes on trial.
+- Pickups, tapes, stunt jumps and trick spots are not part of a map. On a map of one's own they come from the level.
+- Jobs and quests still ask `melbourne()`: they belong to one of the two cities, and `CityDef` says which has them (`jobs`, `quests`). Most of `18_missions` takes everything that is not Melbourne for New York, so step 12 has to switch the jobs off on a map of one's own.
+- Lanes and signals go to the right side of the road if the map says `drive right`. Trams still keep left there.
+- Nothing protects the cells from being changed while others read them. That is step 13.
 
 ### 12. Beginning a map
 

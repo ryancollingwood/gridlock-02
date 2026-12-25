@@ -122,23 +122,36 @@ In `24_game.inc`; `Desk` and `Speaker` are in `src/platform/`, once for Cocoa an
 
 Metres; x is east, z is south, y is up. 47th Street is z = 0. Manhattan covers 34th to 60th Street and 12th to 1st Avenue; New Jersey is at negative x.
 
-In Melbourne the origin is the crossing of Swanston and Collins Streets, and the Yarra lies at about y = -2.2. The land is not flat there: ask `W.ground` or `MelLand::floor` for a height instead of assuming 0.
+In Melbourne the origin is the crossing of Swanston and Collins Streets, and the Yarra lies at about y = -2.2. The land is not flat there: ask `W.ground` or `CellMap::floor` for a height instead of assuming 0.
 
 ## The second city
 
-`gCity` is `NEW_YORK` or `MELBOURNE`, chosen by `Saves::city` from `--city` or `city.txt`. What differs:
+`gCity` is `NEW_YORK` or `MELBOURNE`, chosen by `Saves::city` from `--city` or `city.txt`. `OWN_MAP` is for a map from a file; nothing in the game offers one yet.
+
+What is true of one city only is in its `CityDef` (`city/00_city_def.inc`): the side of the road, how it looks, its name and texts, and tables of its places. `cityDef()` is that of the city that is loaded. Ask it, or `keepLeft()` and `cellLand()`, and not for the name of the city; only the jobs and quests do that. The two cities of the program are in `city/01a_cities.inc`.
+
+There are two kinds of land:
+
+- **New York follows rules** that are code: `RoadMap::build`, `terrainY`, `blockAt`, and most of `05_world`. No other city can use them.
+- **Everything else is a `CellMap`** (`city/00b_cell_map.inc`): a grid of one-metre cells with nodes, roads, houses and places. It owns all it holds. Each node, road and house has a number that is never given to another. `cellMap()` is the one that is loaded.
+
+`MapFile` (`city/05c_map_file.inc`) writes a `CellMap` to a file and reads it; the format is described there. `useMap` takes one into use. It has to be called on the main thread before the city is built, because everybody reads the cells without a lock.
+
+What differs:
 
 | What | Where |
 | --- | --- |
 | Land, deck, buildings and trees, as compressed data | `city/00_melbourne_data.inc`, **generated**: do not edit it |
-| Reading that data (`MelLand`), roads and districts | `city/00_melbourne_land.inc`, `city/01_map.inc` |
+| Reading that data into a `CellMap` | `city/00c_melbourne.inc` |
+| Places, districts, names on the map, footpaths, tram lines | `city/01a_cities.inc` |
+| Lanes and junctions from the roads | `RoadMap::lay` |
 | Ground, landmarks, rails and street furniture of a tile, shape of a tram | `05_world/46a_melbourne.inc` |
 | Trams: tracks, stops and junctions | `city/08_tram_lines.inc` |
 | Trams: running them, drawing them | `16_traffic/09_trams.inc`, `18a_drawing/12_trams.inc` |
 | Ordinary buildings: styles, shop names, verandahs | `05_world/46b_melbourne_houses.inc` |
-| Keeping left | `Streets::hand()`: +1 in New York, -1 in Melbourne |
+| Keeping left | `keepLeft()`; `Streets::hand()`: +1 on the right, -1 on the left |
 | Pavements and paths | `WalkNet::buildMelbourne` |
-| Pickups, tapes, shops, jumps, trick spots | tables of type `Both`, one list for each city |
+| Pickups, tapes, jumps, trick spots | tables of type `Both`, one list for each city |
 | Map and radar | `Chart::buildMelbourne` |
 | Quests: people and texts | `18_missions/03a_melbourne_quests.inc` |
 | Quests: what the seed decides, stages | `18_missions/08a_melbourne_scripts.inc` |
@@ -174,7 +187,7 @@ To add a rule, write a dataclass that derives from `Rule`, with a `table` and an
 - One block counts as one metre.
 - The land has two layers at most: the ground, and a deck over it. `Bridges` finds those of the bridges and tunnels named in `city.toml`. `Underpasses` finds the other ways below the street by itself, if one can walk into them. A third layer is left out, and rooms at street level are filled in.
 - Roads are not found: their courses have to be traced by hand in `city.toml`.
-- The game reads the data of Melbourne only. Another city needs its own reading code, as in `city/00_melbourne_land.inc`.
+- `pack.py` writes C++ for Melbourne only. The packed part is the same as in a map file, so it can write one of those instead: step 12 of the [plan for the editor](LEVEL_EDITOR_PLAN.md).
 
 ### Quests
 

@@ -1,4 +1,4 @@
-"""Writes a city as C++ data. The game unpacks it in city/00_melbourne_land.inc, so both have to change together."""
+"""Writes a city as C++ data. The game unpacks it in city/00c_melbourne.inc and CellMap::unpack (city/00b_cell_map.inc), so they have to change together."""
 import re
 import zlib
 
