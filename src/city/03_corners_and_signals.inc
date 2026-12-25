@@ -153,7 +153,7 @@ struct CityPlan {
   static std::vector<MelPole> melPoles(int node) {
     std::vector<MelPole> o;
     const Junction &j = gMap.node[node];
-    const MelLand &g = melLand();
+    const CellMap &g = cellMap();
     std::vector<int> seen;
     for (int id : j.in) {
       const Lane &q = gMap.lane[id];

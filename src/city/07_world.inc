@@ -149,7 +149,7 @@ struct World {
     return g;
   }
   Ground groundMel(float x, float z, float yMax) const {  // the same for Melbourne, whose bridge deck is a second layer of land
-    const MelLand &l = melLand();
+    const CellMap &l = cellMap();
     const float d = l.deck(x, z);
     const bool up = d > -100 && d <= yMax;
     auto h = [&](float a, float b) {
@@ -238,7 +238,7 @@ struct World {
       vec3 p = o + d * s;
       if (p.y < terrainY(p.x, p.z)) return s;
       if (cellLand())
-        if (const float q = melLand().deck(p.x, p.z); p.y < q && p.y > q - 1) return s;
+        if (const float q = cellMap().deck(p.x, p.z); p.y < q && p.y > q - 1) return s;
     }
     return t;
   }

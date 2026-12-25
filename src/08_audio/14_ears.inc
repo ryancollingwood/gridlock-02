@@ -509,7 +509,7 @@ struct Ears {
   }
   // How far it is to the Yarra; 0 over the water.
   static float yarra(vec3 p) {
-    const MelLand &l = melLand();
+    const CellMap &l = cellMap();
     for (float r = 0; r < 180; r += 15)
       for (float s : {-1.f, 1.f})
         if (const float w = l.water(p.x, p.z + s * r); w > -100 && w < -2) return r;

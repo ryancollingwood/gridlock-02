@@ -194,7 +194,7 @@ inline void Traffic::survey() {
 }
 // Melbourne has no blocks to ask for its kerbs. Cars stand along every street that has a lane's width to spare and nothing built on it.
 inline void Traffic::melKerbs() {
-  const MelLand &land = melLand();
+  const CellMap &land = cellMap();
   for (const Road &q : gMap.road) {
     if (q.hw < 4.9f || q.fwd.empty() || q.back.empty()) continue;
     const float outer = fabsf(q.fwd.back()), off = q.hw - 1.08f;

@@ -32,6 +32,7 @@ struct Area {
   bool has(float x, float z) const { return x > x0 && x < x1 && z > z0 && z < z1; }
 };
 static const float ANY = 1e6f;  // for a side of an Area that has no end
+static const int DISTRICTS = 12, PAINT = 3;  // see enum District; the most paint shops of a city, because messages have room for so many shutters
 struct Booth {
   const char *name;
   vec3 p;

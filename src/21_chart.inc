@@ -107,7 +107,7 @@ struct Chart {
 
   // Melbourne, drawn from its cells two metres at a time: equal ones side by side become one rectangle.
   void buildMelbourne() {
-    const MelLand &l = melLand();
+    const CellMap &l = cellMap();
     const int S = 2, NX = l.GX / S, NZ = l.GZ / S, BLK = 64;
     enum { OUT, WALK_, ROAD_, GRASS, WET, B0, B1, B2, PLAZA, KINDS };
     const vec4 col[KINDS] = {Ink::C(0x3f3d44), Ink::C(WALK),     Ink::C(ROAD),     Ink::C(GREEN),  Ink::C(WATER),
@@ -117,7 +117,7 @@ struct Chart {
       for (int i = 0; i < NX; i++) {
         const int a = i * S, b = j * S, c = b * l.GX + a;
         float top = 0;
-        for (uint32_t n = l.stand.first[c]; n < l.stand.first[c + 1]; n++) top = std::max(top, MEL_Y0 + l.stand.run[n].b * .5f - l.y[c]);
+        for (uint32_t n = l.stand.first[c]; n < l.stand.first[c + 1]; n++) top = std::max(top, l.Y0 + l.stand.run[n].b * .5f - l.y[c]);
         const int v = l.coverAt(a, b);
         k[j * NX + i] = (uint8_t)(l.deckAt(a, b)                            ? (l.deckCover(a, b) == MC_ROAD || l.deckCover(a, b) == MC_TRACK ? ROAD_ : WALK_)
                                   : v == MC_WET                             ? WET
@@ -128,20 +128,20 @@ struct Chart {
                                   : v == MC_PLAZA                           ? PLAZA
                                                                             : WALK_);
       }
-    for (const MelHouse &h : MEL_HOUSE) {
+    for (const MapHouse &h : l.house) {
       Poly p;
       vec2 lo{1e9f, 1e9f}, hi{-1e9f, -1e9f};
-      for (int i = 0; i < h.n; i++) {
-        const MelCorner &c = MEL_CORNER[h.corner + i];
+      for (const MapCorner &c : h.corner) {
         p.push_back({c.x, c.z});
         lo = {std::min(lo.x, c.x), std::min(lo.y, c.z)};
         hi = {std::max(hi.x, c.x), std::max(hi.y, c.z)};
       }
-      for (int j = (int)(lo.y - MEL_Z0) / S; j <= (int)(hi.y - MEL_Z0) / S; j++)
-        for (int i = (int)(lo.x - MEL_X0) / S; i <= (int)(hi.x - MEL_X0) / S; i++)
-          if (i >= 0 && j >= 0 && i < NX && j < NZ && CityPlan::inside(p, {MEL_X0 + (i + .5f) * S, MEL_Z0 + (j + .5f) * S})) k[j * NX + i] = (uint8_t)(h.h > 70 ? B2 : h.h > 28 ? B1 : B0);
+      for (int j = (int)(lo.y - l.Z0) / S; j <= (int)(hi.y - l.Z0) / S; j++)
+        for (int i = (int)(lo.x - l.X0) / S; i <= (int)(hi.x - l.X0) / S; i++)
+          if (i >= 0 && j >= 0 && i < NX && j < NZ && CityPlan::inside(p, {l.X0 + (i + .5f) * S, l.Z0 + (j + .5f) * S}))
+            k[j * NX + i] = (uint8_t)(h.h > 70 ? B2 : h.h > 28 ? B1 : B0);
     }
-    const float FAR = 4200, X0 = (float)MEL_X0, Z0 = (float)MEL_Z0, X1 = X0 + NX * S;
+    const float FAR = 4200, X0 = (float)l.X0, Z0 = (float)l.Z0, X1 = X0 + NX * S;
     auto flat_ = [&](float x0, float z0, float x1, float z1, vec4 c) {
       const vec2 q[4] = {{x0, z0}, {x1, z0}, {x1, z1}, {x0, z1}};
       for (int i : {0, 1, 2, 0, 2, 3}) put(q[i], {0, 0}, 0, 0, 0, c);
@@ -957,7 +957,7 @@ struct Chart {
     }
     // cursor, and what lies under it
     vec2 w = eye.back(cur);
-    vec3 w3{w.x, cellLand() ? melLand().floor(w.x, w.y, 99) + .5f : w.x < NJ_SHORE ? NJ_Y : 0, w.y};
+    vec3 w3{w.x, cellLand() ? cellMap().floor(w.x, w.y, 99) + .5f : w.x < NJ_SHORE ? NJ_Y : 0, w.y};
     for (int i = 0; i < 4; i++) {
       vec2 d{i == 0 ? 1.f : i == 1 ? -1.f : 0.f, i == 2 ? 1.f : i == 3 ? -1.f : 0.f};
       ink.line(cur + d * 7.f, cur + d * 20.f, 4.4f, Ink::C(Ink::NIGHT, .9f));

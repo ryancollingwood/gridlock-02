@@ -364,7 +364,7 @@ static void testPlans() {
       vec3 last = missions.post[q];
       for (vec3 p : a.at) {
         check(q == Q_SKATE || gMap.route(last, p).size() > 1, at + " can be driven");
-        check(len2(flat(p)) < 1000 * 1000 && melLand().water(p.x, p.z) < p.y, at + " stays in town and dry");
+        check(len2(flat(p)) < 1000 * 1000 && waterY(p.x, p.z) < p.y, at + " stays in town and dry");
         last = p;
       }
     }

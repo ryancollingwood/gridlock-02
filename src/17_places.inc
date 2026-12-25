@@ -135,7 +135,7 @@ static const Pick PICKS_MEL[] = {
 static const Both<Pick> PICKS(PICKS_NY, PICKS_MEL);
 
 static const Here<Booth> SPRAY{&CityDef::paint}, STALL{&CityDef::stall};
-static const int SPRAY_N = 3;  // the most that a city may have: messages have room for so many shutters
+static const int SPRAY_N = PAINT;
 static const Booth &safeHouse() { return cityDef().flat[0]; }
 static const Booth WANTED{"ADOPTION LIST", {-1221, NJ_LOW, 604}, 0}, MOTORS{"MURRAY'S MOTORS", {-77, 1, 31.5f}, PI};
 

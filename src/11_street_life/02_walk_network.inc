@@ -201,20 +201,20 @@ struct WalkNet {
   // ---- Melbourne: a pavement along either side of every road, joined at the corners, and walks through squares, lanes and gardens ----
   // Is there room for a person whose feet are at p?
   static bool open(vec3 p) {
-    const MelLand &l = melLand();
+    const CellMap &l = cellMap();
     for (int k = 0; k < 5; k++) {
       const int i = l.cx(p.x + (k == 1 ? .4f : k == 2 ? -.4f : 0)), j = l.cz(p.z + (k == 3 ? .4f : k == 4 ? -.4f : 0));
       if (!l.on(i, j) || l.outsideAt(i, j)) return false;
       const bool deck = l.deckAt(i, j) && fabsf(l.deckY(i, j) - p.y) < 1.5f;
       if (!deck && l.coverAt(i, j) == MC_WET) return false;
       const int c = j * l.GX + i;
-      for (const MelLand::Columns *o : {&l.stand, &l.thin})
+      for (const CellMap::Columns *o : {&l.stand, &l.thin})
         for (uint32_t n = o->first[c]; n < o->first[c + 1]; n++)
-          if (MEL_Y0 + o->run[n].b * .5f > p.y + .45f && MEL_Y0 + o->run[n].a * .5f < p.y + 1.9f) return false;
+          if (l.Y0 + o->run[n].b * .5f > p.y + .45f && l.Y0 + o->run[n].a * .5f < p.y + 1.9f) return false;
     }
     return true;
   }
-  static vec3 onto(float x, float z, float h) { return {x, melLand().level(x, z, h) + .02f, z}; }
+  static vec3 onto(float x, float z, float h) { return {x, cellMap().level(x, z, h) + .02f, z}; }
   static bool way(vec3 a, vec3 b) {
     const vec3 e = b - a;
     const int n = std::max(1, (int)ceilf(len(flat(e))));
@@ -238,7 +238,7 @@ struct WalkNet {
         bool ok = true;
         for (float t : {.1f, .3f, .5f, .7f, .9f}) {
           const vec3 q = p + e * t + r * ((s ? 1 : -1) * (w + .3f));
-          ok &= fabsf(melLand().level(q.x, q.z, q.y) - q.y) < .4f && open(onto(q.x, q.z, q.y));
+          ok &= fabsf(cellMap().level(q.x, q.z, q.y) - q.y) < .4f && open(onto(q.x, q.z, q.y));
         }
         if (!ok) break;
         w += .3f;
@@ -337,7 +337,7 @@ struct WalkNet {
         if (v.size() < 3 || e.right == e.left) continue;
         const vec3 p = node[e.right].p, w = node[e.left].p - p;
         bool dry = true;
-        for (float t = 0; t <= 1; t += .1f) dry &= fabsf(melLand().level(p.x + w.x * t, p.z + w.z * t, p.y + w.y * t) - p.y - w.y * t) < .8f;
+        for (float t = 0; t <= 1; t += .1f) dry &= fabsf(cellMap().level(p.x + w.x * t, p.z + w.z * t, p.y + w.y * t) - p.y - w.y * t) < .8f;
         if (!dry) continue;
         const int l = join(e.right, e.left, CROSS, -1.5f, 1.5f);
         if (l >= 0)

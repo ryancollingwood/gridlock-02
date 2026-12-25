@@ -229,6 +229,12 @@ static const CityDef CITIES[] = {
      true, true, false, true, LOOK_MELBOURNE, .3f, 60,
      {21.5f, 9.4f, 316}, -PI / 2, {-760, 520, -560, 1020}, {10, 480}, {-ANY, ANY, 180, 560},
      MEL_DISTRICT, MEL_HOSPITAL, MEL_POLICE, MEL_PAINT, MEL_STALL, MEL_FLAT, MEL_ZONE, MEL_TRADES, MEL_TRAIL, MEL_TRAM, MEL_MARK, MEL_STAND, MEL_FLIGHT},
+    // What a map does not say itself. Without one, OWN_MAP is an empty city: see useMap.
+    {"A new map", "A NEW MAP", "A NEW MAP", "SOMEWHERE NEW.  ANY SET OF WHEELS.", "Every jump on the map", "map",
+     true, true, false, false, LOOK_MELBOURNE, 1, 0,
+     {}, 0, {-256, 256, -256, 256}, {ANY, ANY}, {},
+     MEL_DISTRICT, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, MEL_FLIGHT},
 };
-static const CityDef &cityDef() { return CITIES[gCity]; }
+static const CityDef *gMapDef = nullptr;  // of a map from a file, or none
+static const CityDef &cityDef() { return gMapDef ? *gMapDef : CITIES[gCity]; }
 static const char *cityName(int c) { return c >= 0 && c < GRIDLOCK_CITIES ? CITIES[c].name : "another city"; }

@@ -30,7 +30,8 @@ static const float TRAM_L = 7, TRAM_W = 1.3f;  // half the length and width of a
 static const std::vector<TramLine> &tramLines() {
   static const std::vector<TramLine> all = [] {
     std::vector<TramLine> o;
-    const auto &road = melRoads();
+    const CellMap &map = cellMap();
+    const auto &road = map.road;
     for (const TramWay &names : cityDef().tram) {
       TramLine t;
       std::vector<vec3> way;
@@ -40,19 +41,20 @@ static const std::vector<TramLine> &tramLines() {
         for (auto &r : road) {
           if (!r.tram || strcmp(r.name, name)) continue;
           if (nodes.empty())
-            nodes.push_back({r.a, 0});
-          else if (nodes.back().first != r.a)
+            nodes.push_back({CellMap::find(map.node, r.a), 0});
+          else if (nodes.back().first != CellMap::find(map.node, r.a))
             continue;
           for (vec3 q : r.p) {
             if (!way.empty()) L += len(q - way.back());
             way.push_back(q);
           }
-          nodes.push_back({r.b, L});
+          nodes.push_back({CellMap::find(map.node, r.b), L});
         }
       if (way.size() < 2) continue;
       auto rim = [&](int n, vec3 d) { return fabsf(d.x) > fabsf(d.z) ? gMap.node[n].rx : gMap.node[n].rz; };
       const float from = rim(nodes[0].first, way[1] - way[0]) + 7, to = L - rim(nodes.back().first, way.back() - way[way.size() - 2]) - 7;
       const int n = (int)((to - from) / TramRun::STEP);
+      if (n < 60) continue;  // it needs room to cross over at both ends
       size_t k = 1;
       float d0 = 0;
       for (int i = 0; i <= n; i++) {
@@ -70,7 +72,7 @@ static const std::vector<TramLine> &tramLines() {
           vec3 d = norm(flat(t.mid[c] - t.mid[b])) * (w ? -1.f : 1.f);
           const float side = lerp(1.f, -1.f, smooth(TramRun::STAND, TramRun::STAND + TramRun::CROSS, i * TramRun::STEP));  // they keep left, once they are over
           vec3 q = t.mid[a] + vec3{-d.z, 0, d.x} * (TramRun::OFF * side);
-          q.y = melLand().level(q.x, q.z, t.mid[a].y);
+          q.y = cellMap().level(q.x, q.z, t.mid[a].y);
           if (fabsf(q.y - t.mid[a].y) > .3f) q.y = t.mid[a].y;  // the bank next to the end of a bridge
           r.p.push_back(q);
         }

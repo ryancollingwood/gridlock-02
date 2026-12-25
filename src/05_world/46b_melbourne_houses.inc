@@ -61,15 +61,15 @@
                                           {'m', "MELBOURNE LOCKSMITHS", "KEYS * SAFES * 24 HOURS", 0xf5c518, 0xb3141b, 0x111111, 0, 0}};
     return f;
   }
-  static Lot melLot(const MelHouse &h) {
+  static Lot melLot(const MapHouse &h) {
     Lot o;
     Rng r(h.b * 37 + 5);
     auto pick = [&](std::initializer_list<unsigned> l) { return *(l.begin() + r.i((int)l.size())); };
     int fronts = 0;
     o.main = false;
     vec2 was{0, 0};
-    for (int i = 0; i < h.n; i++) {
-      const MelCorner &c = MEL_CORNER[h.corner + i], &e = MEL_CORNER[h.corner + (i + 1) % h.n];
+    for (size_t i = 0; i < h.corner.size(); i++) {
+      const MapCorner &c = h.corner[i], &e = h.corner[(i + 1) % h.corner.size()];
       const vec2 d = norm(vec2{e.x - c.x, e.z - c.z});
       o.p.push_back({c.x, c.z});
       o.face.push_back(c.face);
@@ -131,7 +131,7 @@
   }
   // A verandah: a flat roof hung from the wall over the footway, as far as the footway goes.
   void melVerandah(MB &m, const Lot &l, vec2 a, vec2 r, float x0, float x1) {
-    const MelLand &g = melLand();
+    const CellMap &g = cellMap();
     const vec2 n{-r.y, r.x};
     float d = 3.2f;
     for (float x = x0 + .5f; x < x1; x += 2)
@@ -163,7 +163,7 @@
     for (int i = 0; i < k; i++) m.box({lerp(x0, x1, (i + .5f) / k), y - .012f, d * .5f}, {.55f, .012f, .07f}, 0);
     hold(m, {x0, y, 0}, {x1, y + .3f, d}, SF_METAL);
   }
-  void melHouse(const MelHouse &h) {
+  void melHouse(const MapHouse &h) {
     const Lot l = melLot(h);
     const size_t v0 = mesh.v.size(), g0 = glass.v.size(), s0 = sol.size(), r0 = rails.size(), e0 = emit.size(), l0 = lights.size(), p0 = props.size();
     raise(l, h.b);
@@ -206,9 +206,9 @@
     for (size_t i = p0; i < props.size(); i++) props[i].p.y += up;
   }
   void melHouses(float x0, float x1, float z0, float z1) {
-    for (const MelHouse &h : MEL_HOUSE) {
+    for (const MapHouse &h : cellMap().house) {
       vec2 c{0, 0};
-      for (int i = 0; i < h.n; i++) c = c + vec2{MEL_CORNER[h.corner + i].x, MEL_CORNER[h.corner + i].z} * (1.f / h.n);
+      for (const MapCorner &q : h.corner) c = c + vec2{q.x, q.z} * (1.f / (int)h.corner.size());
       if (c.x >= x0 && c.x < x1 && c.y >= z0 && c.y < z1) melHouse(h);
     }
   }
