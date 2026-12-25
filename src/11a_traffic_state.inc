@@ -168,6 +168,7 @@ struct Traffic {
   void init();
   void step(float dt);  // around all players
   void relay();  // the roads are others now: everybody who was on them has gone, and the streets fill anew
+  bool respot();  // the land beside the roads is another now: relay() if there are other places to park, for they are known by their numbers
   void heed() {  // closes and opens lanes at once after a change of the level, for whoever asks before the next tick
     if (ready && (gLevel.on || !fixed.empty())) placed();
   }

@@ -60,7 +60,13 @@ struct MapRoom {
   }
   // Once per frame, before the tiles are looked after.
   void step(float dt) {
-    if (walkT > 0 && todo.empty() && (walkT -= dt) <= 0) life.relay();
+    if (walkT > 0 && todo.empty() && (walkT -= dt) <= 0) {
+      life.relay();
+      if (traffic.respot()) {  // as for somebody who comes now and lays out all of it
+        if (laid) laid();
+        recd.forget();
+      }
+    }
     if (todo.empty()) return;
     W.hush = true;
     if (!W.still()) return;

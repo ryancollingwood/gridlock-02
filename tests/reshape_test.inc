@@ -134,6 +134,30 @@ static void testReshape(int seed) {
   check(again == back && T::same(T::map(), after, what), fmt("%d taken back, %d done again: ", back, again) + what);
   playOn(60);
   T::sound("at the end");
+  // Whoever comes now lays out lanes, walks and parked cars on the land as it is. Those who were here have the same, also where only the land has changed.
+  int others = 0, moved = 0;
+  const auto rest = [] {
+    for (int i = 0; i < 70; i++) mapRoom.step(1 / 60.f);
+  };
+  rest();
+  for (int i = 0; i < 40; i++) {
+    MapStep q;
+    if (i % 4 || traffic.spot.empty())
+      q = T::any(r, 5000 + i);
+    else {
+      Stroke k;  // under the street there is water, or land again: nobody parks on a bridge
+      k.tool = Stroke::PAINT, k.cover = moved % 2 ? (int)MC_GRASS : (int)MC_WET, k.p = k.q = traffic.spot[(size_t)r.i((int)traffic.spot.size())].p, k.R = 14, k.amount = 1;
+      q.id = 5000 + i, q.dab = {k};
+    }
+    const size_t spots = traffic.spot.size();
+    T::now(q), rest();
+    moved += traffic.spot.size() != spots;
+    const uint32_t old = worldSum();
+    traffic.relay(), life.relay();
+    others += worldSum() != old;
+  }
+  check(!others, fmt("%d times somebody who comes later would have other places to park or to walk", others));
+  printf("%d times there were more or fewer places to park\n", moved);
   check(glGetError() == GL_NO_ERROR, "no OpenGL error");
   W.shut();
 }

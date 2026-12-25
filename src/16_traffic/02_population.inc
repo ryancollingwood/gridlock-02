@@ -214,6 +214,19 @@ inline void Traffic::relay() {
   fixedAt = -1;
   reset();
 }
+inline bool Traffic::respot() {
+  if (!ready || !cellLand()) return false;
+  std::vector<Spot> now;
+  const auto stopped = stops;
+  now.swap(spot);
+  melKerbs();
+  now.swap(spot);
+  stops = stopped;
+  if (std::equal(now.begin(), now.end(), spot.begin(), spot.end(), [](const Spot &a, const Spot &b) { return a.kind == b.kind && a.p.x == b.p.x && a.p.z == b.p.z; }))
+    return false;
+  relay();
+  return true;
+}
 // The player has been moved: start again around the new place, with queues at the lights as if it had always been there.
 inline void Traffic::reset() {
   if (gLevel.on) placed();
