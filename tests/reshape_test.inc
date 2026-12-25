@@ -31,6 +31,21 @@ struct ReshapeTest {
       if (a.house[i].y != b.house[i].y) return why = "how high a house stands", false;
     return true;
   }
+  static MapStep any(Rng &r, int pull) {
+    MapStep s;
+    const int k = r.i(10);
+    if (k < 6) {
+      s.id = pull;
+      for (int i = 1 + r.i(4); i > 0; i--) s.dab.push_back(ShapingTest::anyStroke(r, map()));
+    } else if (k < 8) {
+      s.what = r.i(5) ? MapStep::ROAD : MapStep::PATH, s.type = r.i(ROAD_TYPE_N);
+      s.p = ShapingTest::anyLine(r, map());
+    } else if (k == 8 && map().road.size() > 10)
+      s.what = MapStep::RUB_ROAD, s.id = map().road[(size_t)r.i((int)map().road.size())].id;
+    else
+      s.what = r.i(4) ? MapStep::FILL : MapStep::CLEAR, s.type = r.i(CH_N), s.id = pull, s.p = {{r.r(-200, 200), r.r(-200, 200)}};
+    return s;
+  }
   static bool now(const MapStep &s, std::string *why = nullptr) {
     bool done = false;
     mapRoom.ask(0, s, [&](bool ok, const std::string &w) {

@@ -8,7 +8,7 @@
 //      in the same order, so that all have the same map.
 // ============================================================================
 struct MapStep {
-  enum What { STROKES, ROAD, RUB_ROAD, PATH, RUB_PATH, FILL, CLEAR, BACK, AGAIN, WHATS };
+  enum What { STROKES, ROAD, RUB_ROAD, PATH, RUB_PATH, FILL, CLEAR, BACK, AGAIN, FORGET, WHATS };  // FORGET: nobody can take back anything any more
   static const int DABS = 40, POINTS = 60;
   int what = STROKES, id = 0, type = 0;  // id: STROKES that belong together, and are taken back together; which road goes; chance for the houses
   std::vector<Stroke> dab;
@@ -42,6 +42,7 @@ struct MapRoom {
   float walkT = 0;
   bool dirty = false;      // something is not in the file yet
   double worst = 0;        // milliseconds that a step took, for tests
+  std::function<void()> laid;  // called when lanes, links and parked cars have other numbers now
   std::function<void(int seat, const MapStep &)> told;  // called after every step that was done: the host passes it on
 
   static bool can() { return gCity == OWN_MAP && gMapInUse.cells; }
@@ -81,6 +82,30 @@ struct MapRoom {
       step(0);
       if (!todo.empty()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
+  }
+
+  // The same number on two computers: they have the same land, roads and houses.
+  static uint32_t sum() {
+    const CellMap &m = cellMap();
+    const std::string t = MapFile::text(m);
+    const std::vector<uint8_t> c = m.pack(), b = m.base.empty() ? std::vector<uint8_t>() : m.packBase();
+    return crc32((const uint8_t *)t.data(), t.size()) ^ crc32(c.data(), c.size()) * 3 ^ crc32(b.data(), b.size()) * 5;
+  }
+  // Another state of the map in use, from the host. False if it is not that map.
+  bool replace(CellMap to) {
+    CellMap &m = *gMapInUse.cells;
+    if (!can() || to.id != m.id || to.GX != m.GX || to.GZ != m.GZ || to.X0 != m.X0 || to.Z0 != m.Z0) return false;
+    const Stands old = stands();
+    m = std::move(to);
+    mapChanged();
+    version++, net = ++nets;
+    forget();
+    const CellRect all{0, 0, m.GX - 1, m.GZ - 1};
+    lift(old, all);
+    places.stand();
+    W.reland((float)m.X0, (float)m.X0 + m.GX, (float)m.Z0, (float)m.Z0 + m.GZ);
+    relay();
+    return true;
   }
 
   // ---- one step ----
@@ -153,8 +178,9 @@ struct MapRoom {
     return o;
   }
   bool apply(int seat, const MapStep &s, std::string &why) {
-    CellMap &m = *gMapInUse.cells;
     if (!can()) return why = "this city cannot be changed", false;
+    if (s.what == MapStep::FORGET) return forget(), true;
+    CellMap &m = *gMapInUse.cells;
     if (s.what < 0 || s.what >= MapStep::WHATS || s.dab.size() > (size_t)MapStep::DABS || s.p.size() > (size_t)MapStep::POINTS) return why = "that is no step", false;
     for (vec2 q : s.p)
       if (!(fabsf(q.x) < 4000 && fabsf(q.y) < 4000)) return why = "that is outside the map", false;
@@ -263,7 +289,7 @@ struct MapRoom {
     return true;
   }
   // Roads, houses or paths are others now.
-  static void relay() {
+  void relay() {
     gMap = RoadMap();
     gMap.build();
     layTramLines();
@@ -274,6 +300,7 @@ struct MapRoom {
     life.relay();
     signalArt.relay();
     chart.relay();
+    if (laid) laid();
     recd.forget();  // it knows people far away by the walks they are on
   }
 };

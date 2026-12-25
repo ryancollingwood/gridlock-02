@@ -36,7 +36,7 @@ struct SorryS {
 };
 template <class IO>
 static void pass(IO &io, SorryS &s) {
-  io.whole(s.why, 1, 0, SORRY_BUSY);
+  io.whole(s.why, 1, 0, SORRY_MAP);
   io.whole(s.city, 1, 0, 100);
 }
 struct NamesS {
@@ -82,6 +82,7 @@ struct Host {
     std::string tricks;
     const char *bubble[NPC_ALL] = {};
     Pace pace, edits;
+    double mapAt = -9;  // when he was sent all of the map
     bool ready = true;            // false: he comes into a level, and has not said yet what he has there
     bool stays = false;           // he has done with building, but keys from before may still arrive
     std::vector<int> own;         // what he has found of the level, as far as he has been told
@@ -104,7 +105,7 @@ struct Host {
 
   bool open(const std::string &who, int port = NET_PORT) {
     shut();
-    if (gCity == OWN_MAP) return false;  // nobody else has that map yet
+    if (tooLarge()) return false;
     name = plainName(who);
     if (!door.open(port)) return false;
     if (!udp.open(port)) {
@@ -113,6 +114,11 @@ struct Host {
     }
     id = arc4random();
     on = gOnline = true;
+    mapRoom.told = [this](int seat, const MapStep &s) { step(seat, s); };
+    mapRoom.laid = [this] {  // parked cars have other numbers now
+      spots.clear(), spotWas.clear();
+      for (auto &p : peers) p->spots = 0;
+    };
     workshop.open = gLevel.on;
     workshop.news.clear();
     gSeats[0].name = name;
@@ -123,6 +129,7 @@ struct Host {
       if (p->seat) standUp(gSeats[p->seat]);
     for (int i = 1; i < SEATS; i++) building.left(i);
     workshop.open = false;
+    mapRoom.told = nullptr, mapRoom.laid = nullptr;
     peers.clear();
     door.shut();
     udp.shut();
@@ -130,6 +137,43 @@ struct Host {
     on = false;
   }
   int port = NET_PORT;
+
+  // ---- a map that somebody has made ----
+  static const size_t MAP_MOST = 6 << 20;  // less than what may wait to go out to somebody
+  double stepAt = 0;                       // when it was changed last, until the others have been told what it has to be like
+  static std::string mapFile() { return MapFile::write(cellMap()); }
+  static bool tooLarge() { return gCity == OWN_MAP && mapFile().size() > MAP_MOST; }
+  static void sendMap(Peer &p) {
+    const std::string s = mapFile();
+    if (s.size() > MAP_MOST) return p.line.shut();
+    MapPartS q;
+    q.id = cellMap().id, q.parts = (int)((s.size() + MapPartS::MOST - 1) / MapPartS::MOST);
+    for (; q.part < q.parts; q.part++) {
+      q.bytes = s.substr((size_t)q.part * MapPartS::MOST, MapPartS::MOST);
+      p.line.say(MSG_MAP, packed(q));
+    }
+  }
+  void step(int seat, const MapStep &s) {  // it has been done here: everybody does the same, in the same order
+    stepAt = netNow();
+    StepS q{seat, s};
+    for (auto &p : peers)
+      if (p->seat) p->line.say(MSG_STEP, packed(q));
+  }
+  // Whoever gets the whole map cannot know what others may take back: so from now on nobody can.
+  void whole(Peer &p) {
+    mapRoom.forget();
+    MapStep s;
+    s.what = MapStep::FORGET;
+    step(0, s);
+    sendMap(p);
+  }
+  void landed() {  // after a while without a step they are told how it has to look
+    if (!stepAt || netNow() - stepAt < 1.5) return;
+    stepAt = 0;
+    LandS q{MapRoom::sum()};
+    for (auto &p : peers)
+      if (p->seat) p->line.say(MSG_LAND, packed(q));
+  }
 
   // ---- what comes in ----
   void hear(bool playing_) {
@@ -200,6 +244,10 @@ struct Host {
     Reader r(b.data(), b.size());
     pass(r, q);
     if (r.bad || r.left()) return;
+    if (q.what == WANT_LAND) {
+      if (MapRoom::can() && now - p.mapAt > 5) p.mapAt = now, whole(p);
+      return;
+    }
     AnswerS a = building.decide(p.seat, q, [this, key = p.key, no = q.no](int id, const std::string &why) {
       AnswerS a;
       a.no = no, a.id = id, a.why = why;
@@ -263,8 +311,15 @@ struct Host {
     r = Reader(b.data(), b.size());
     pass(r, h);
     if (r.bad || r.left()) return p.line.shut();
+    if (gCity == OWN_MAP && !playing_) return sorry(p, SORRY_BUSY);
+    if (gCity == OWN_MAP && (h.city != OWN_MAP || h.map != cellMap().id)) {  // he starts again with it
+      sendMap(p);
+      sorry(p, SORRY_MAP);
+      p.since = netNow();
+      return;
+    }
     if (h.city != (int)gCity) return sorry(p, SORRY_CITY);
-    if (h.world != worldSum()) return sorry(p, SORRY_VERSION);
+    if (gCity != OWN_MAP && h.world != worldSum()) return sorry(p, SORRY_VERSION);  // that of a map changes all the time: he gets it below
     if (!playing_) return sorry(p, SORRY_BUSY);
     Seat *s = sitDown(gSeats[0].player->well);
     if (!s) return sorry(p, SORRY_FULL);
@@ -286,6 +341,7 @@ struct Host {
     p.marked = std::max(0L, fx.marked - 1500);
     WelcomeS w{p.key, p.seat, gTime, s->hero.p, gLevel.on ? gLevel.id : 0, gLevel.on ? gLevel.name : ""};
     p.line.say(MSG_WELCOME, packed(w));
+    if (gCity == OWN_MAP) p.mapAt = netNow(), whole(p);
     if (gLevel.on) {
       SharedS now = building.shared();
       p.line.say(MSG_SHARED, p.shared = packed(now));
@@ -567,6 +623,7 @@ struct Host {
       building.step();
       any ? spread() : workshop.news.clear();
     }
+    landed();
     if (!any) return;
     paint(s);
     SharedS who = building.shared();

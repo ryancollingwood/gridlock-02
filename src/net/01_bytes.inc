@@ -28,6 +28,7 @@ struct Writer {
     put(n, 2);
     b.insert(b.end(), s.begin(), s.begin() + (long)n);
   }
+  void raw(std::string &s, size_t most) { text(s, most); }
 };
 struct Reader {
   static const bool READS = true;
@@ -65,7 +66,7 @@ struct Reader {
   }
   void num(float &v, float lo, float hi) { v = lo + (hi - lo) * (std::min((float)get(2), 65534.f) / 65534); }
   void small(float &v, float lo, float hi) { v = lo + (hi - lo) * (std::min((float)get(1), 254.f) / 254); }
-  void text(std::string &s, size_t most) {
+  void raw(std::string &s, size_t most) {  // bytes as they are
     const size_t n = (size_t)get(2);
     if (n > most || n > left()) {
       bad = true;
@@ -75,6 +76,9 @@ struct Reader {
     }
     s.assign((const char *)p, n);
     p += n;
+  }
+  void text(std::string &s, size_t most) {
+    raw(s, most);
     for (char &c : s)
       if ((uint8_t)c < 32 || (uint8_t)c > 126) c = '?';  // the game's lettering has nothing else
   }

@@ -77,6 +77,26 @@ struct MapFiles {
     return id;
   }
 
+  // A copy of the map in use, under an id of its own. 0: it cannot be written.
+  static uint64_t another(const CellMap &of) {
+    CellMap m = of;
+    m.id = newId();
+    return keep(m);
+  }
+  // The map of a host, for as long as his guest needs it. It does not go among the maps of his own, one of which may be an older state of the same.
+  static std::string visit(const std::string &file) {
+    const std::string to = folder().empty() ? "" : saves.dir + "/visit";
+    return !to.empty() && Saves::write(to, "host.map", file) ? to + "/host.map" : "";
+  }
+  static bool visited(const std::string &path, std::string &why) {
+    std::string s;
+    auto m = std::make_unique<CellMap>();
+    if (!readFile(path, MapFile::SIZE, s)) return why = "the file cannot be read", false;
+    if (!MapFile::read(s, *m, why)) return false;
+    useMap(OWN_MAP, std::move(m));
+    return true;
+  }
+
  private:
   static uint64_t keep(const CellMap &m) { return save(m) ? m.id : 0; }
   static std::string title(const std::string &s) {

@@ -19,8 +19,8 @@ static void pass(IO &io, ChangeS &c) {
   io.whole(c.saw, 4);
   io.text(c.line, Level::LINE);
 }
-// What somebody wants. HOLD: nobody else may change that thing until he lets go. ARRIVE: he has done with building and wants to stand there. TRY: a new job. MAP: land, roads or houses.
-enum Want { WANT_CHANGE, WANT_UNDO, WANT_REDO, WANT_HOLD, WANT_FREE, WANT_ARRIVE, WANT_TRY, WANT_MAP, WANT_N };
+// What somebody wants. HOLD: nobody else may change that thing until he lets go. ARRIVE: he has done with building and wants to stand there. TRY: a new job. MAP: land, roads or houses. LAND: all of the map, his own is another.
+enum Want { WANT_CHANGE, WANT_UNDO, WANT_REDO, WANT_HOLD, WANT_FREE, WANT_ARRIVE, WANT_TRY, WANT_MAP, WANT_LAND, WANT_N };
 struct AskS {
   static const int MOST = 32;
   int no = 0, what = WANT_CHANGE, id = 0, from = 0;
@@ -62,6 +62,22 @@ static void pass(IO &io, AskS &q) {
   angle(io, q.yaw);
   list(io, q.change, AskS::MOST, 11);
   if (q.what == WANT_MAP) pass(io, q.step);
+}
+struct StepS {  // the host has done this, for that seat
+  int seat = 0;
+  MapStep step;
+};
+template <class IO>
+static void pass(IO &io, StepS &q) {
+  io.whole(q.seat, 1, 0, SEATS - 1);
+  pass(io, q.step);
+}
+struct LandS {
+  uint32_t sum = 0;
+};
+template <class IO>
+static void pass(IO &io, LandS &q) {
+  io.whole(q.sum, 4);
 }
 struct AnswerS {
   int no = 0, id = 0;  // id: of the last thing, or 0: it was refused
@@ -282,7 +298,7 @@ struct Building {
         a.id = q.id;
         return a;
     }
-    return no_("that is not possible");
+    return no_("that is not possible");  // WANT_LAND: Host::wish knows what to do
   }
   // Puts whoever has his turn into the street.
   static void arrive(vec3 p, float yaw) {

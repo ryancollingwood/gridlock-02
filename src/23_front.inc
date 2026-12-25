@@ -66,6 +66,7 @@ struct Front {
   Addr dest;                                     // whom to call when steer() says JOIN
   int toCity = -1;                               // where to start again: -1 for the other city, which is then remembered
   std::string toHost, toNote;                    // and there: call this address, say this
+  std::string toMap;                             // the file of the map that the host is on
   bool sent = false, netRead = false;            // sent: this program was started to join somebody, and is not sent on once more
   void again(int city, const std::string &host_, const std::string &say) {
     toCity = city;
@@ -251,7 +252,7 @@ struct Front {
       if (gLevel.on) r.push_back({R_MAY, 0, "In this level the others may", MAY[building.may]});
       return r;
     }
-    std::vector<Row_> r = {{R_NAME, 0, "Your name", name}, {R_OPEN, 0, fmt("Open your %s to others", cityDef().name), gCity == OWN_MAP ? "NOT YET" : "HOST"}};
+    std::vector<Row_> r = {{R_NAME, 0, "Your name", name}, {R_OPEN, 0, fmt("Open your %s to others", cityDef().name), "HOST"}};
     if (!title) return r;
     for (int i = 0; i < (int)finder.found.size(); i++) {
       const FoundS &f = finder.found[(size_t)i].f;
@@ -483,14 +484,10 @@ struct Front {
         opt++;
         break;
       case R_OPEN:
-        if (gCity == OWN_MAP) {
-          notice = "A map of your own cannot be played with others yet.";
-          break;
-        }
         name = plainName(name);
         netFile(true);
         if (!host.open(name)) {
-          notice = "The network cannot be used. Is another GRIDLOCK '02 open on this Mac?";
+          notice = Host::tooLarge() ? "This map is too large to be sent to others." : "The network cannot be used. Is another GRIDLOCK '02 open on this Mac?";
           break;
         }
         notice.clear();
@@ -505,7 +502,9 @@ struct Front {
         building.may = (building.may + 1) % MAY_N;
         break;
       case R_KEEP: {
-        const std::string f = LevelFiles::fresh(gLevel);
+        Level mine = gLevel;
+        if (gCity == OWN_MAP) mine.map = MapFiles::another(cellMap());  // with the map as it is now
+        const std::string f = gCity == OWN_MAP && !mine.map ? "" : LevelFiles::fresh(mine);
         notice = f.empty() ? "The copy cannot be written." : "You have a copy now. LEVELS in the menu shows it when you are at home.";
         break;
       }
@@ -515,7 +514,7 @@ struct Front {
           notice = "Both Macs need the same version of the game.";
           break;
         }
-        if (g.f.city != (int)gCity) {
+        if (g.f.city != (int)gCity && g.f.city != OWN_MAP) {  // a map comes from the host when he is called
           name = plainName(name);
           netFile(true);
           again(g.f.city, g.at.text() + fmt(":%d", g.at.port()), "");

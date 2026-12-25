@@ -103,13 +103,9 @@ static void ownMenu() {
   front.travel = front.toEdit = false;
   front.toLevel.clear(), front.toCity = -1;
 
-  front.go(Front::NET);
-  const auto r = front.rows();
-  for (front.opt = 0; front.opt < (int)r.size() && r[(size_t)front.opt].kind != Front::R_OPEN;) front.opt++;
-  const bool stays = front.netSteer(0, true, false, false, false, -1) == Front::NOTHING && !gOnline;
-  check(stays && front.notice.find("cannot be played with others") != std::string::npos,
-        "it cannot be opened to others, and the page says so: " + front.notice);
-  check(!host.open("SOMEBODY", 27999) && !gOnline, "not in any other way either");
+  check(host.open("SOMEBODY", 27999) && gOnline, "it can be opened to others");
+  host.shut();
+  check(!gOnline && !mapRoom.told, "and closed again");
   front.notice.clear();
 }
 // A minute of driving a cab, and a minute with the police: he drives himself, and is lifted to where he wants to go when that takes him too long.

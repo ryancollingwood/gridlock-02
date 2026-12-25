@@ -554,6 +554,14 @@ struct Game {
     if (!gGuest) {
       if (guest.state != Guest::OVER) return;
       front.notice = guest.why;
+      if (guest.newMap && !front.sent) {
+        front.toMap = MapFiles::visit(guest.land);
+        if (front.toMap.empty())
+          front.notice = "Their map cannot be written to the disk.";
+        else
+          front.again(Front::here(), guest.addr.text() + fmt(":%d", guest.addr.port()), "");
+        return;
+      }
       if (guest.wrongCity >= 0 && guest.wrongCity != (int)gCity && guest.wrongCity <= (int)MELBOURNE && !front.sent)
         front.again(guest.wrongCity, guest.addr.text() + fmt(":%d", guest.addr.port()), "");
       return;
@@ -1095,6 +1103,8 @@ int main(int n, char **arg) {
     if (std::string why; !strcmp(arg[i], "--level") || !strcmp(arg[i], "--edit")) {
       if (!levelFiles.begin(arg[i + 1], Saves::folder() + "/maps", why)) front.notice = "That level cannot be opened: " + why + ".";
     }
+  for (int i = 1; i + 1 < n && !front.toHost.empty(); i++)
+    if (std::string why; !strcmp(arg[i], "--map") && !MapFiles::visited(arg[i + 1], why)) front.notice = "Their map cannot be opened: " + why + ".";
   Desk::Pool pool;
   window.run();
   if (front.travel) {
@@ -1103,9 +1113,10 @@ int main(int n, char **arg) {
     std::vector<std::string> args = {"--city", to};
     if (!front.toLevel.empty())
       args.insert(args.end(), {front.toEdit ? "--edit" : "--level", front.toLevel});
-    else if (!front.toHost.empty())
+    else if (!front.toHost.empty()) {
       args.insert(args.end(), {"--join", front.toHost});
-    else if (!front.toNote.empty())
+      if (!front.toMap.empty()) args.insert(args.end(), {"--map", front.toMap});
+    } else if (!front.toNote.empty())
       args.insert(args.end(), {"--note", front.toNote});
     Desk::again(args);
   }

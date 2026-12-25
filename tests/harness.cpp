@@ -23,6 +23,7 @@
 //   harness reshape [seed]                      a map is changed a thousand times while somebody rides across it, and all of it taken back
 //   harness networks [seed] [maps] [seconds]    traffic and people on roads drawn at random
 //   harness shapekeys [seed]                    land, roads and houses with the keys of the editor
+//   harness town [0 to 3] [port]                a host, two guests and somebody from another city make a map together, in real time
 //   harness maps [seed] [times]                map files: Melbourne written and read again, and so many damaged ones
 //   harness build [seed]                        a level changes round a player, who rides on what is taken away
 //   harness placed [seed] [seconds] [empty]     cars and trams with a ramp and boxes in their way, or for comparison without
@@ -1486,6 +1487,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #include "shaping_test.inc"
 #include "reshape_test.inc"
 #include "shape_keys_test.inc"
+#include "town_test.inc"
 #include "houses_test.inc"
 int main(int c, char **v) {
 #ifdef _WIN32
@@ -1563,6 +1565,8 @@ int main(int c, char **v) {
   else if (mode == "own")
     testOwn(c > 2 ? atoi(v[2]) : 1);
 #endif
+  else if (mode == "town" && c > 3)
+    testTown(atoi(v[2]), atoi(v[3]));
   else if (mode == "builders" && c > 3)
     testBuilders(atoi(v[2]), atoi(v[3]));
   else if (mode == "menu")
