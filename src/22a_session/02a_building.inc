@@ -257,31 +257,13 @@ struct Building {
       }
       case WANT_UNDO:
       case WANT_REDO: {
-        workshop.as(seat);
-        const auto &from = q.what == WANT_UNDO ? workshop.done : workshop.undone;
-        if (MapRoom::can()) {  // whichever he did last: something of the level, or of the map
-          const auto &v = q.what == WANT_UNDO ? mapRoom.done[seat] : mapRoom.undone[seat];
-          const long last = std::max(mapRoom.waiting(seat), v.empty() ? 0 : v.back().at);
-          if (last && (from.empty() || last > from.back().at)) {
-            workshop.as(0);
-            MapStep s;
-            s.what = q.what == WANT_UNDO ? MapStep::BACK : MapStep::AGAIN;
-            mapRoom.ask(seat, s, [later](bool ok, const std::string &why) {
-              if (later) later(ok, why);
-            });
-            a.later = true;
-            return a;
-          }
-        }
-        std::string w;
-        if (!from.empty())
-          for (const auto &s : from.back().was)
-            if (w.empty()) w = free(s.first.id, seat, false);
-        workshop.why = nullptr;
-        if (w.empty()) a.id = q.what == WANT_UNDO ? workshop.undo() : workshop.redo();
-        a.why = !w.empty() ? w : workshop.why ? workshop.why : "";
-        workshop.as(0);
-        held[seat] = 0;
+        const long at = ++Workshop::steps;
+        if (!mapRoom.waiting(seat)) return takeBack(seat, q, at, false, later);
+        mapRoom.after([this, seat, q, at, later] {  // only then is it known what he did last
+          const AnswerS a = takeBack(seat, q, at, true, later);
+          if (later && !a.later) later(a.id, a.why);
+        }, seat);
+        a.later = true;
         return a;
       }
       case WANT_ARRIVE: {
@@ -301,6 +283,38 @@ struct Building {
         return a;
     }
     return no_("that is not possible");  // WANT_LAND: Host::wish knows what to do
+  }
+  // Undo or redo of whichever he did last before he asked (at): something of the level, or of the map. first: nothing that waits comes before it.
+  AnswerS takeBack(int seat, const AskS &q, long at, bool first, const Then &later) {
+    AnswerS a;
+    a.no = q.no;
+    const bool undo = q.what == WANT_UNDO;
+    workshop.as(seat);
+    const auto &from = undo ? workshop.done : workshop.undone;
+    const long thing = from.empty() || from.back().at > at ? 0 : from.back().at;  // what he has put there since does not count
+    const auto &v = undo ? mapRoom.done[seat] : mapRoom.undone[seat];
+    if (MapRoom::can() && !v.empty() && v.back().at > thing) {
+      workshop.as(0);
+      MapStep s;
+      s.what = undo ? MapStep::BACK : MapStep::AGAIN;
+      const Then t = [later](bool ok, const std::string &why) {
+        if (later) later(ok, why);
+      };
+      first ? mapRoom.next(seat, s, t, at) : mapRoom.ask(seat, s, t);
+      a.later = true;
+      return a;
+    }
+    std::string w;
+    if (thing)
+      for (const auto &s : from.back().was)
+        if (w.empty()) w = free(s.first.id, seat, false);
+    workshop.why = nullptr;
+    if (thing && w.empty()) a.id = undo ? workshop.undo() : workshop.redo();
+    if (a.id) (undo ? workshop.undone : workshop.done).back().at = at;  // what he asks for next counts from when he asked for this
+    a.why = !w.empty() ? w : workshop.why ? workshop.why : "";
+    workshop.as(0);
+    held[seat] = 0;
+    return a;
   }
   // Puts whoever has his turn into the street.
   static void arrive(vec3 p, float yaw) {

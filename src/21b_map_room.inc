@@ -48,12 +48,10 @@ struct MapRoom {
 
   static bool can() { return gCity == OWN_MAP && gMapInUse.cells; }
   void ask(int seat, MapStep s, Then t = nullptr) { todo.push_back({seat, std::move(s), std::move(t), nullptr, ++Workshop::steps}); }
-  void after(std::function<void()> f) { todo.push_back({0, {}, nullptr, std::move(f), 0}); }
-  long waiting(int seat) const {  // when he asked for the last step that is still to come, or 0
-    long at = 0;
-    for (const Wish &w : todo)
-      if (w.seat == seat && !w.also) at = w.at;
-    return at;
+  void next(int seat, MapStep s, Then t, long at) { todo.push_front({seat, std::move(s), std::move(t), nullptr, at}); }  // before all that wait
+  void after(std::function<void()> f, int seat = -1) { todo.push_back({seat, {}, nullptr, std::move(f), 0}); }
+  bool waiting(int seat) const {  // is something that he asked for still to come?
+    return std::any_of(todo.begin(), todo.end(), [&](const Wish &w) { return w.seat == seat; });
   }
   void forget() {
     for (int i = 0; i < SEATS; i++) done[i].clear(), undone[i].clear();

@@ -194,9 +194,32 @@ static void testShapeKeys(int seed) {
     building.want(WANT_UNDO);
     mapRoom.flush();
     check(gLevel.list.empty() && mapRoom.done[0].size() == before + 1, "what he did last is taken back first");
+    building.want(WANT_REDO);
+    check(gLevel.list.size() == 1, "and can be done again");
+    building.want(WANT_UNDO);
     building.want(WANT_UNDO);
     mapRoom.flush();
-    check(mapRoom.done[0].size() == before, "and then the land");
+    check(gLevel.list.empty() && mapRoom.done[0].size() == before, "and then the land");
+    // land, ramp, land; and three times back before a worker is ready
+    s.id += 10;
+    mapRoom.ask(0, s), mapRoom.flush();
+    ramp.id = 0;
+    check(workshop.set(ramp), "a ramp again");
+    s.id += 10;
+    mapRoom.ask(0, s);
+    if (!late) mapRoom.flush();
+    building.want(WANT_UNDO), building.want(WANT_UNDO);
+    mapRoom.flush();
+    check(gLevel.list.empty() && mapRoom.done[0].size() == before + 1, "twice back: the land, then the ramp");
+    building.want(WANT_UNDO);
+    mapRoom.flush();
+    check(mapRoom.done[0].size() == before, "three times: all of it");
+    building.want(WANT_REDO), building.want(WANT_REDO);
+    mapRoom.flush();
+    check(gLevel.list.size() == 1 && mapRoom.done[0].size() == before + 1, "twice again: the land, then the ramp");
+    building.want(WANT_UNDO), building.want(WANT_UNDO);
+    mapRoom.flush();
+    check(gLevel.list.empty() && mapRoom.done[0].size() == before, "and both back");
   }
   T.frames(2);
   // While others shape the land and he plays, it is written once they pause; and he is told when that cannot be done.
