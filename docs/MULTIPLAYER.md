@@ -17,7 +17,7 @@ The plan for 8 or more people in one shared city: free roam first, then races an
 | Races | Free for all, not together. Paid by finishing place |
 | Places | Some jobs have a limit: a race has four, the size of its grid. When all are taken the countdown ends and the job begins. When nobody else has joined by its end, whoever asked does the job alone |
 | Jobs and the police | Whoever is wanted has to lose the police before starting or joining a job |
-| Personal jobs | Skate spots and shifts: later |
+| Personal jobs | Skate spots, cab shifts and police shifts are for one player each. Nobody is asked, and any number can run beside a shared job |
 | Next (2026-12-24) | 1. police for everybody, each with a wanted level of their own; 2. fuller streets; 3. global jobs |
 | Progress | Everyone brings their own money and weapons, and keeps what they earn |
 
@@ -89,7 +89,7 @@ Each one leaves a working game.
    - [x] Crowd. `Life` keeps a `Circle` for each player. Everybody deals with the nearest player; players who stand together share one crowd.
    - [x] `unseen()` and the other questions about sight ask everybody.
    - [x] Police. `Police::hunt` keeps what is known about each player: where he was last seen, the search, the reports. Every officer, car and helicopter has a `prey` and acts during that player's turn, so `gSeat` is the one he is after and `his()` what is known about him.
-   - [x] Places. What lies about, dropped money and the paint shops are shared: what one player takes is gone for all until it comes back. `Places::visitor` keeps what belongs to each: tapes, unique jumps, the paint job he is in, bonuses for damage, and the dip to black (`Places::dip`), so it can be dark around several at once. `harness shops` and `harness dips` try it.
+   - [x] Places. What lies about, dropped money and the paint shops are shared: what one player takes is gone for all until it comes back. `Places::visitor` keeps what belongs to each: tapes, unique jumps, cleared skate spots, the paint job he is in, bonuses for damage, and the dip to black (`Places::dip`), so it can be dark around several at once. `harness shops` and `harness dips` try it.
    - [x] Wreckage. Loose pieces stay for four minutes, as long as any player is within 190 m, through the air (`awayFromSeats`). `harness around` tries this and the pigeons.
    - [x] Pigeons. There are 20 (`BIRD_N`), and every player or group of players who stand together gets the same part of them (`Life::shareBirds`). A bird that changes hands goes there when nobody can see it, and flies off first if somebody does.
 4. [x] Limits. The lists have a fixed length, and `vehicleSlots()`, `personSlots()`, `figureSlots()` and `Traffic::agents()` say how much of them is in use: for one player as before, and more for each other one. With eight: 156 vehicles, 156 passers-by, 600 distant figures and 980 drivers. More than 999 drivers need other numbers in `Traffic::Ob::who`.
@@ -126,12 +126,13 @@ It works between two real Macs. **Open: playing for longer, and judging how driv
 | `22a_session/04_guest.inc` | `Finder` looks for open cities. `Guest` keeps what it hears and shows it a moment later, smoothly between two reports |
 
 - **Order in a picture.** Host: `host.hear`, ticks, `host.tell`. Guest: `Game::lookOn` instead of ticks.
-- **What must arrive** goes by TCP: joining, messages on the screen, sounds, effects, clothes, dents, things knocked over.
+- **What must arrive** goes by TCP: joining, chat, messages on the screen, sounds, effects, clothes, dents, things knocked over.
+- **Chat** ([`20a_chat.inc`](../src/20a_chat.inc)). Y opens a line, ENTER sends it, ESC closes it. While it is open, `talk` in `24_game.inc` takes the keys before the game sees them, and whatever was held down is let go. The mouse still works. A guest sends `MSG_SAY`, which holds only the text. The host adds seat and name and tells everybody, the sender too, with `MSG_CHAT`. A message has up to 100 plain letters. A player's own game lets him send four in ten seconds, and the host takes no more than eight from each guest. Besides `MSG_HELLO`, this is all that a guest can say by TCP.
 - **To send something new,** add it to a struct that has a `pass`, with its limits, and raise `NET_VERSION`.
 - **People of the story** have `CAST_N` = 76 slots: eight for each of eight jobs, and twelve who offer work. An empty slot sends nothing. Somebody who walks within 160 m costs about 0.35 KB/s for each guest. The 52 slots that came with several jobs cost the host about 0.3 µs for each guest and tick while they are empty.
 - **Leaving.** The city of a guest's own computer is gone while he visits, so his program starts again afterwards, with `--note` to say why. `--join <address>` joins at once.
 - **Pausing** only opens the menu. Replays and sleeping are off. Time and weather are the host's.
-- **Saving.** Guests keep money, weapons, armour, trick scores, tapes and unique jumps, saved every five seconds or so on their own Mac. Jobs done count for the host.
+- **Saving.** Guests keep money, weapons, armour, trick scores, tapes, unique jumps and the skate spots they have cleared, saved every five seconds or so on their own Mac. Jobs done count for the host.
 - **In the background** host and guest go on without drawing.
 
 **Safety.** Only addresses of a home network are let in or called. There is no password: anybody in the same network can join an open city. Nothing is encrypted. Every value is checked, and `harness rubbish` feeds damaged messages to both sides under the memory checker.
@@ -147,7 +148,7 @@ It works between two real Macs. **Open: playing for longer, and judging how driv
 Open:
 
 - [ ] Two real Macs over Wi-Fi for 30 minutes. Does driving feel right? If not, first show less late (`Clock`), then predict walking and skating on the guest.
-- [ ] Chat.
+- [x] Chat. Nobody has tried it in a real window yet.
 
 **Then stop and play**, before the port and the other modes.
 
@@ -185,21 +186,35 @@ The rules are in `18_missions/10_jobs_together.inc`:
 - **Asking.** Whoever stands beside somebody with a job presses E. Everybody is asked, and 30 seconds run. T joins, T again leaves. `placesIn` says how many can join; when all places are taken it begins at once. The place of whoever asked is kept while the police are after him. When the time is up and nobody else has joined, he does it alone.
 - **The police.** Whoever is wanted can neither propose nor join, and an acceptance is void as soon as he is wanted. Once he has lost them he can press T again.
 - **The start.** Those who have accepted are taken there. The place is loaded while the countdown runs.
-- **Several at once.** `Missions::jobs` has room for one job for each player, and nobody is in two. At most one of them is `shared`. It stops being shared when only one player is left in it, and never is again: he goes on alone, at the same stage and with the same cars, and somebody else can propose the next one. A job that nobody has joined is not shared from the start. The same job does not run twice, and is not on offer while somebody does it.
+- **Several at once.** `Missions::jobs` has room for one job for each player, and nobody is in two. At most one of them is `shared`. It stops being shared when only one player is left in it, and never is again: he goes on alone, at the same stage and with the same cars, and somebody else can propose the next one. While one is shared nobody is asked: whoever has nothing to do begins the next job or race by himself, with E or T, as soon as its streets are loaded (`Missions::byHimself`). A job that nobody has joined is not shared from the start. The same job does not run twice, and is not on offer while somebody does it.
+- **What one does alone.** Skate spots, cab shifts and police shifts begin with E, for whoever presses it and at once (`Missions::personal`). They run in a `Job` of their own, like the others. Only the invitation to a shared job comes first: while it is open, none of them is offered. Two can skate the same spot. Two drivers do not get the same fare, each officer has a suspect of his own, and neither appears in front of another player (`othersSee`).
 - **Changing over.** Those who are alone in a job are asked to join, too. They are told that they would give theirs up. What a shift has earned stays theirs.
 - **What jobs share.** The streets are as empty as the job that wants them emptiest asks for (`traffic.ease`), and thinner around everybody in a race (`traffic.thin`). Trams have no power while anybody does the quest that needs that. Gangsters are after the players in the job that hired them: `band` is its number, and `Police::marked` says who that is. Lights carry the players who see them (`beacons.who`). Messages to the pager, a job to try again and the rest between two jobs belong to each player: `Missions::Worker`.
-- **The job.** Everything that belongs to one is in a `Job`, with the scripts as its members; `Missions` keeps what belongs to the city. `missions.job` is the first of them, and the only one as long as somebody plays alone. The scripts were written for one player: with several they speak to the `boss` of the moment, who is whoever sits in the car that the job is about, or else whoever is clearly nearest to the goal. So each of them can move it on. `tellAll` passes tasks, goals and messages on to the others. When points for tricks count, the boss stays the same. Races have no boss: see milestone 5.
-- **The end.** Everybody in it gets the full pay. Whoever is killed or arrested is out. If it was about to get dark around him for the next step of the job, that step is done to one of the others. When nobody is left the job has failed, and those who were in it last can press T to ask everybody again.
+- **The job.** Everything that belongs to one is in a `Job`, with the scripts as its members; `Missions` keeps what belongs to the city. `missions.job` is the first of them, and the only one as long as somebody plays alone. The scripts were written for one player: with several they speak to the `boss` of the moment, who is whoever sits in the car that the job is about, or else whoever is clearly nearest to the goal. So each of them can move it on. `tellAll` passes tasks, goals and messages on to the others. Races have no boss: see milestone 5.
+- **What the others do.** Only players in the job count for it, not whoever happens to be there. Everybody in it reads the same count, time and meter.
+  - Block Party and Council Approved: anyone does the flip and the rail, and the points of all add up (`Job::tricked`). They count from the moment the target is set, and only at the place of the job; whoever is elsewhere is told so. What somebody has scored stays when he is killed or leaves. The job is over when nobody has been at the place for 15 seconds, not when one player rolls away. This stays so when the others have left the city.
+  - Zoom Zoom and Flat White, Run: a blue light and a blue dot on the map show the stop after the current one, as long as there are two players in the job (`Job::nextStop`). Whoever is at the current stop delivers, also without the BMX. In Zoom Zoom everybody gets the tip for the time left.
+  - Lost Property: anyone finds a tourist, also two at the same time in different places.
+  - The Bickie Bandit: every car beside the hatchback wears it down, so two are twice as fast. Anyone can find it. Here and in the other jobs with ramming, only crashes of players in the job count (`Job::rammed`).
+- **The end.** Everybody in it gets the full pay, or a quarter each when the job was not in its turn. Whoever is killed or arrested is out. If it was about to get dark around him for the next step of the job, that step is done to one of the others. When nobody is left the job has failed, and those who were in it last can press T to ask everybody again, or to try by themselves while others share a job.
+- **Nothing vanishes in view.** People whom a job has left behind stay while somebody looks at them (`unseen`), however far away he is, up to 260 m. The next job takes a place with nobody left in it, or else with nobody whom a player sees (`Missions::vacant`). So the running job is not always the first one in `Missions::jobs`. Whoever has work again walks back to his place from where he stands (`Missions::comesBack`). A car that the computer drives for a job glides along its route when it is stuck. With several players it waits until nobody sees that, but at most 15 seconds, so that no job hangs (`Driver::PATIENCE`).
 - Conversations do not stop anybody: they are heard on the way. If somebody comes to town in the middle of one, so is the rest of it.
 - The story belongs to the host: jobs done count in the host's saved game.
+- **What is open** (`Missions::offered`, `questOpen`, `racesOpen`). Alone, the jobs come in the order of the story. While more than one player is in the city:
+  - In New York all jobs are open from the start, except The Lot, which still needs the three before it. The street races are open, too, and count as always.
+  - A job before its turn pays a quarter and is not ticked off. It comes back in its turn, with its call and for full pay. A job that is done can be done again for a quarter, The Lot as well. Whoever stands there, and everybody who is asked, is told about the quarter.
+  - `Job::early` and `Job::repeat` are decided when the job begins, so nobody who comes, goes or finishes another job changes them.
+  - Murray has two jobs at the same place, and so has Mina. One of the two is shown, first the one that the story waits for. T brings the other. They do not run at the same time.
+  - In Melbourne everything but Last Tram Home is open from the start, and counts.
+  - When one player is left, the order of the story is back. A job that he is in goes on under the terms it began with.
+  - Murray's Motors and Lorraine's yard wait for the story.
 
-`harness crew` plays the rules of one job, `harness solo` those of several at once, and `harness jobs <seed> <seconds> 4` every job and quest with four players.
+`harness crew` plays the rules of one job, `harness solo` those of several at once, `harness early` what is open in a new game and what the story counts, `harness eyes` what must not vanish or glide while somebody looks, `harness share` what everybody can do for a job, `harness shifts` a whole evening with six players (three jobs, a skater, a cab and two officers), and `harness jobs <seed> <seconds> 4` every job and quest with four players.
 
 Open:
 
-- [ ] Personal jobs, which one player does alone: skate spots, cab and police shifts. With several players they are not offered yet.
-- [ ] Reviewing the scripts one by one: what could the others do meanwhile?
-- [ ] The host's story jobs that need a first job done: today a new game offers only the block party.
+- [x] Reviewing the scripts one by one: what could the others do meanwhile? The five in which only the leader counted are changed: see "What the others do" above. In the rest they ram, escort, draw the police or race.
+- [x] The host's story jobs that need a first job done: with several players nearly all are open in a new game. See "What is open" above.
 
 ## Tests
 
@@ -207,7 +222,7 @@ Open:
 | --- | --- |
 | Every commit | `tests/run.sh`, and `tests/compare.sh` identical for one player |
 | Milestones 1 and 2 | Also `asan` and `tsan`, and `party` with a time limit |
-| Anything about the network | `tests/net.sh`, after `tests/run.sh`: hosts and guests on one Mac, with and without delay and loss. `net_compare.py` checks that guests see the host's positions, money and wanted levels. The test moves players about, and the host is silent while it loads the new place: for a moment after that, guests may be late by as long as the silence, but never show a place where nobody was. Also the menu page, and damaged messages. It takes one minute |
+| Anything about the network | `tests/net.sh`, after `tests/run.sh`: hosts and guests on one Mac, with and without delay and loss. `net_compare.py` checks that guests see the host's positions, money and wanted levels. The test moves players about, and the host is silent while it loads the new place: for a moment after that, guests may be late by as long as the silence, but never show a place where nobody was. The same goes when drawing holds the host up for more than 0.1 s, which `net_compare.py` adds up. `net_busy.py` says when no processor core was free: such a run counts for nothing. `harness together` plays a paint job, a shared job and a street race with two guests, who press keys and drive by what they are told. Host and guests also write to each other, and `harness chat` tries the keys and limits of that. Also the menu page, and damaged messages. It takes one minute |
 | By hand | One player after each milestone; two Macs after milestone 3; all three systems after milestone 4 |
 
 ## Risks

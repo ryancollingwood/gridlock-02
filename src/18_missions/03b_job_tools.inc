@@ -7,6 +7,7 @@ struct JobTools {
   };
   static constexpr int RACE_M = 100, PIT = RACE_M + 4, GRID = 4;  // so many can start in a race
   static bool isRace(int m) { return m >= RACE_M || (melbourne() ? m == Q_RACE : m == 4 || m == 9); }
+  static bool several() { return playing() > 1; }
   static int placesIn(int m) { return std::min(playing(), isRace(m) ? (int)GRID : SEATS); }  // how many can join
   static inline Rng r{2002};  // one for the whole city: what each job draws depends on what the others have drawn
 
@@ -64,6 +65,12 @@ struct JobTools {
     return gSeat->hero.riding() && gSeat->hero.mode == PM_CAR ? cars.v[gSeat->hero.veh].at(cars.v[gSeat->hero.veh].s().seat + vec3{0, .72f, 0})
            : gSeat->hero.mode == PM_BOARD              ? gSeat->sk8->sk.j[J_HEAD]
                                                 : gSeat->player->sk.j[J_HEAD];
+  }
+  // Whether somebody else is looking there: nothing may appear in front of him only because another player's job needs it.
+  static bool othersSee(vec3 p) {
+    for (const Seat &s : seats())
+      if (&s != gSeat && !unseenBy(s.hero, p, 30)) return true;
+    return false;
   }
   static void gridClear(const vec3 *p);
   static vec3 kerb(vec3 c, float r0, float r1);

@@ -129,7 +129,7 @@ void Job::taxi(float dt) {
       float way = 1e9f;
       for (int k = 0; k < 8; k++) {
         const vec3 q = kerb(gSeat->hero.p, 45, 125);
-        if (q.y < -1e5f) continue;
+        if (q.y < -1e5f || othersSee(q) || missions.waits(q)) continue;
         float l = 0;
         const auto w = gMap.route(gSeat->hero.p, q, c->fwd());
         for (size_t i = 1; i < w.size(); i++) l += len(w[i] - w[i - 1]);
@@ -148,7 +148,7 @@ void Job::taxi(float dt) {
       return;
     }
     float d = len(flat(a.p - gSeat->hero.p));
-    if (d > 260) {
+    if (d > 260 && !othersSee(a.p)) {
       a.on = false;
       return;
     }
@@ -257,7 +257,7 @@ void Job::vigil(float dt) {
         if (gMap.lane[l].link || gMap.lane[l].len < 30) continue;
         vec3 d, p = gMap.at(l, gMap.lane[l].len * .5f, &d);
         float D = len(p - gSeat->hero.p);
-        if (D < 60 || D > 135 || cars.nearest(p, 6) >= 0) continue;
+        if (D < 60 || D > 135 || cars.nearest(p, 6) >= 0 || othersSee(p)) continue;
         static const int kd[] = {VK_SEDAN, VK_COMPACT, VK_MUSCLE, VK_VAN, VK_SUV, VK_SPORT};
         if (Vehicle *q = need(0, kd[r.i(6)], p + vec3{0, .5f, 0}, atan2f(d.z, d.x))) {
           q->driver = DR_GANG;
@@ -281,6 +281,13 @@ void Job::vigil(float dt) {
     gSeat->dash.countMax = 0;
     if (!q) {
       next(0);
+      return;
+    }
+    if (isPlayer(q->driver)) {  // another player has pulled him out: the car is his now
+      q->mission = false;
+      car[0] = Slot();
+      gSeat->dash.talk("DISPATCH", "Somebody has taken his car. That is a different form. Next one.");
+      next(2);
       return;
     }
     nurse(.5f);
@@ -433,12 +440,12 @@ void Job::tricks(float dt) {
   noGoal("Skate or ride: bank the points before the time is up");
   beacons.add(onLand(d.p), .6f, 0xff8ad0, false);
   if (got >= d.score) {
-    bool first = !(missions.beaten >> cnt & 1);
-    missions.beaten |= 1u << cnt;
+    bool first = !(places.my().beaten >> cnt & 1);
+    places.my().beaten |= 1u << cnt;
     long p = first ? d.pay : d.pay / 4;
     places.pay(p);
-    gSeat->dash.say("SPOT CLEARED", fmt("%s  %d/%d  $%s", d.name, __builtin_popcount(missions.beaten), SPOTS.n(), commas(p).c_str()), 0xff8ad0, 4);
-    if (first && __builtin_popcount(missions.beaten) == SPOTS.n()) places.pay(5000, melbourne() ? "Every spot in town" : "Every spot in two states");
+    gSeat->dash.say("SPOT CLEARED", fmt("%s  %d/%d  $%s", d.name, __builtin_popcount(places.my().beaten), SPOTS.n(), commas(p).c_str()), 0xff8ad0, 4);
+    if (first && __builtin_popcount(places.my().beaten) == SPOTS.n()) places.pay(5000, melbourne() ? "Every spot in town" : "Every spot in two states");
     snd.play(SX_CHEER, .8f);
     quit("");
   } else if (len(flat(gSeat->hero.p - d.p)) > d.r)

@@ -117,6 +117,7 @@ struct Guest {
     h.best = d.combo;
     h.tapes = (uint64_t)d.tapes;
     h.jumps = (uint64_t)d.jumps;
+    h.beaten = (uint32_t)d.spots;
     line.say(MSG_HELLO, packed(h));
   }
   void end(const std::string &because) {
@@ -175,6 +176,10 @@ struct Guest {
     keys.mouse = playing_ && (in.mx != 0 || in.my != 0);
     keys.eye = eye;
     keys.look = look;
+  }
+  void say(const std::string &text) {
+    SayS q{text};
+    if (state == IN) line.say(MSG_SAY, packed(q));
   }
   void send(double now) {
     if (state != IN || now - sentAt < 1 / 130.) return;
@@ -237,7 +242,7 @@ struct Guest {
     }
     if (line.lost)
       end(state == CALLING ? "Nobody answers there." : "The host has left.");
-    else if (now - heard > (state == CALLING ? 6 : 8))
+    else if (now - heard > (state == CALLING ? 6 : gWeather.patience))
       end(state == CALLING ? "Nobody answers there." : "The connection to the host was lost.");
   }
   static bool fineP(vec3 p) { return fabsf(p.x) + fabsf(p.y) + fabsf(p.z) < 2e4f; }
@@ -359,6 +364,12 @@ struct Guest {
         Dash::Line q{};
         pass(r, q);
         if (!r.bad) d.talk(q.who, q.text, q.dur);
+        break;
+      }
+      case MSG_CHAT: {
+        ChatS q;
+        pass(r, q);
+        if (!r.bad) chat.add(q.seat, q.who, q.text);
         break;
       }
       case MSG_WISH: {
@@ -529,3 +540,16 @@ struct Guest {
   }
 };
 static Guest guest;
+
+// The player in front of this screen says something to all the others. False: he has just said so much that this has to wait.
+static bool speak(const std::string &s) {
+  static Pace pace;
+  const std::string text = plainText(s, Chat::LONGEST);
+  if (text.empty()) return true;
+  if (!pace.may(netNow(), 4)) return false;
+  if (gGuest)
+    guest.say(text);
+  else if (host.on)
+    host.spread(0, text);
+  return true;
+}

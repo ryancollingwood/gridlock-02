@@ -846,7 +846,7 @@ struct Front {
     auto left = [&](const char *n, int a, int b) { row(n, a >= b ? "all of them!" : fmt("%d of %d", a, b)); };
     left("Lost tapes", places.my().tapes, TAPE_N);
     left("Stunt jumps", places.my().jumps, JUMPS.n());
-    left("Skate spots", __builtin_popcount(missions.beaten), SPOTS.n());
+    left("Skate spots", __builtin_popcount(places.my().beaten), SPOTS.n());
     left("Street races", __builtin_popcount(missions.raced), RACE_N);
     left("Murray's Motors", missions.bought, STOCK_N);
     if (!missions.wanted.empty()) left("Adoption list", LIST_N - (int)missions.wanted.size(), LIST_N);
@@ -923,6 +923,7 @@ struct Front {
     if (play) {
       saves.mark();
       hud.ending();
+      chat.draw(dt);
     }
     if (tape) hud.tape(replay, dt);
     if (!play && !tape) draw(s, dt);
@@ -969,7 +970,7 @@ std::array<long, 10> Saves::marks() const {
   return {(long)missions.done + rounds,
           missions.bought,
           (long)missions.owns.size(),
-          (long)missions.beaten,
+          (long)places.my().beaten,
           (long)missions.raced,
           (long)(missions.best * 100),
           w,
@@ -1000,7 +1001,7 @@ SaveData Saves::take() const {
   d.asked = M.pitched;
   for (int k : M.wanted) d.list |= 1ull << k;
   d.races = M.raced;
-  d.spots = M.beaten;
+  d.spots = places.my().beaten;
   d.lap = M.best;
   d.tapes = places.my().tapeBits();
   d.jumps = places.my().jumpBits();
@@ -1049,6 +1050,7 @@ void Saves::apply(const SaveData &d) {
     w.call.clear();
     w.failed = -1;
     w.failT = w.restT = 0;
+    w.soon = -1;
   }
   M.callT = 2.5f;
   M.awake = 0;
@@ -1061,7 +1063,6 @@ void Saves::apply(const SaveData &d) {
   M.bought = d.bought;
   M.pitched = d.asked;
   M.raced = (uint32_t)d.races;
-  M.beaten = (uint32_t)d.spots;
   M.best = d.lap;
   M.wanted.clear();
   for (auto &q : LIST)
@@ -1076,6 +1077,7 @@ void Saves::apply(const SaveData &d) {
   {
     Visitor v;
     v.found(d.tapes, d.jumps);
+    v.beaten = (uint32_t)d.spots;
     v.hues = places.my().hues;
     v.spent = places.my().spent;
     v.earned = places.my().earned;

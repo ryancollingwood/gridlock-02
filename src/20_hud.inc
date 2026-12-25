@@ -21,7 +21,7 @@ struct KeySheet {
   std::vector<KeyRow> brief;
   std::vector<KeyGroup> all;
 };  // brief: the strip at the foot of the screen, most important first
-static const KeySheet &keySheet(int g) {
+static const KeySheet &keySheet(int g) {  // with one row more while others play
   static const KeyGroup GAME = {"GAME",
                                 {{"M", "City map"},
                                  {"TAB", "This list"},
@@ -38,7 +38,7 @@ static const KeySheet &keySheet(int g) {
                                  {"C", "Camera"},
                                  {"B", "Next radio station"},
                                  {"CMD F", "Full screen"}}};
-  static const KeySheet S[GU_N] = {
+  static const std::vector<KeySheet> S = {
       {"ON FOOT",
        IC_WALK,
        {{"W A S D", "Move"}, {"SHIFT", "Sprint"}, {"SPACE", "Jump"}, {"F", "Take a ride"}, {"G", "Skateboard"}, {"J", "Punch"}, {"M", "Map"}},
@@ -136,7 +136,12 @@ static const KeySheet &keySheet(int g) {
        IC_TAPE,
        {{"Z", "New angles"}, {"SPACE", "Back"}},
        {{"TAPE", {{"Z C", "New camera angles"}, {"SPACE P", "Back to the game"}, {"B", "Music on / off"}, {"TAB", "This list"}}}}}};
-  return S[g];
+  static const std::vector<KeySheet> TOGETHER = [] {
+    std::vector<KeySheet> s = S;
+    for (int i = 0; i < GU_TAPE; i++) s[(size_t)i].all.back().row.insert(s[(size_t)i].all.back().row.begin(), {"Y", "Write to the others"});
+    return s;
+  }();
+  return (gOnline ? TOGETHER : S)[(size_t)g];
 }
 
 struct Hud {

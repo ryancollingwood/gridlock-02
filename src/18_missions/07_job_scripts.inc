@@ -15,7 +15,7 @@ void Job::script(float dt) {
   nurse(cur == 11 ? .18f : cur == 4 || cur == 9 ? .3f : .45f);
   switch (cur) {
     case 0:  // skate the block: a flip, the rail, a combo
-      if (len(flat(gSeat->hero.p)) > 170) {
+      if (offSpot(dt)) {
         say(C_MINA, "Dex? DEX? He just rolled off. We'll be here!");
         clean();
         cur = -1;
@@ -31,27 +31,31 @@ void Job::script(float dt) {
           num[0] = (float)gSeat->sk8->score;
         }
         task("Show Mina a kickflip: SPACE to jump, then J");
-        if (gSeat->hero.mode != PM_BOARD) task("Press G to get on the board");
+        if (!anyone([] { return gSeat->hero.mode == PM_BOARD; })) task("Press G to get on the board");
         static const char *flips[] = {"flip", "Flip", "hove", "mpossible"};
-        bool f = false;
-        for (auto &n : gSeat->sk8->cb.names)
-          for (auto *w : flips) f |= n.find(w) != std::string::npos;
-        if (f) next();
+        auto flip = [&] {
+          bool f = false;
+          for (auto &n : gSeat->sk8->cb.names)
+            for (auto *w : flips) f |= n.find(w) != std::string::npos;
+          return f && onSpot();
+        };
+        if (anyone(flip)) next();
       } else if (st == 1) {
         if (fresh) {
           phone(C_MINA, "He wrote something down! Now something with metal. The blue rail, right in front of you.");
           snd.play(SX_CHEER, .4f);
         }
         goal({-23.5f, 1, 1.2f}, "Grind the blue rail: roll alongside, hold and release SPACE", 1.2f);
-        if (gSeat->sk8->st == SK_GRIND || (gSeat->hero.mode == PM_BIKE && gSeat->sk8->st == SK_GRIND)) next();
+        if (anyone([&] { return gSeat->sk8->st == SK_GRIND && onSpot(); })) next();
       } else {
         if (fresh) {
           phone(C_MINA, "He's tapping his foot, Dex. String a few together. Big finish!");
           num[0] = (float)gSeat->sk8->score;
+          countTricks();
         }
         noGoal("Bank 800 points of tricks. Chain them for a multiplier");
         gSeat->dash.countName = "POINTS";
-        gSeat->dash.count = (int)(gSeat->sk8->score - (Big)num[0]);
+        gSeat->dash.count = (int)tricked(num[0]);
         gSeat->dash.countMax = 800;
         if (gSeat->dash.count >= 800) {
           phone(C_MINA, "He stamped it! He stamped my HAND, but it counts!", 1);
@@ -206,6 +210,7 @@ void Job::script(float dt) {
                                                 {C_LORRAINE, "My board by the crane says what else needs a home. Any time."}},
                [this] {
                  long cut = (long)((1 - num[2]) * 1500);
+                 if (early || repeat) cut /= 4;  // like the pay, or he would have to pay for the work
                  if (cut > 40) {
                    gSeat->hero.spend(std::min(gSeat->hero.cash, cut));
                  }
@@ -247,12 +252,14 @@ void Job::script(float dt) {
                                     "To Madison Avenue: people who sell weather", "To Park Avenue: somebody's fourth divorce",
                                     "To 57th Street: this envelope is ticking. It is a watch. Probably"};
         goal(DROPS[cnt], who[cnt], 3);
+        if (cnt + 1 < N) nextStop(DROPS[cnt + 1]);
+        if (fresh && crew & (crew - 1)) hint_("The blue light is the stop after this one. Somebody can wait there", 7);
         if (num[0] <= 0) {
           fail("Late. The lawyers are billing you for the wait.");
           return;
         }
         if (num[0] < 10 && num[0] + dt >= 10) say(C_MO, "Ten seconds! Pedal like it's downhill!");
-        if (at(DROPS[cnt], 4.2f)) {
+        if (anyone([&] { return at(DROPS[cnt], 4.2f); })) {  // not only whoever has the BMX
           cnt++;
           snd.play(SX_TAPE, .8f, 0, 1.5f);
           if (cnt < N) {
@@ -261,7 +268,7 @@ void Job::script(float dt) {
           }
           if (cnt == N) {
             long tip = (long)num[0] * 10;
-            gSeat->hero.earn(tip);
+            each([&] { gSeat->hero.earn(tip); });
             phone(C_MO, "All five! With time left! I'm putting your picture on the wall. Do you have a picture?", 1.5f);
             pass();
           } else

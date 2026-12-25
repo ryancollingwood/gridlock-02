@@ -44,19 +44,15 @@ template <class IO>
 static void pass(IO &io, NamesS &n) {
   for (auto &s : n.name) io.text(s, 16);
 }
-static std::string plainName(std::string s) {  // what the game's lettering can show, and never empty
-  std::string o;
-  for (char c : s)
-    if (c >= 32 && c < 127 && o.size() < 14) o += c;
-  while (!o.empty() && o.back() == ' ') o.pop_back();
-  while (!o.empty() && o[0] == ' ') o.erase(0, 1);
+static std::string plainName(const std::string &s) {  // what the game's lettering can show, and never empty
+  const std::string o = plainText(s, 14);
   return o.empty() ? "PLAYER" : o;
 }
 
 // ---- the host ----
 // hear() before the ticks of a picture, tell() after them.
 struct Host {
-  static constexpr double PATIENCE = 8, EVERY = 1 / 75.;  // seconds without a word until a guest is taken for lost; between two tellings
+  static constexpr double EVERY = 1 / 75.;  // seconds between two tellings
   struct Peer {
     Tcp line;
     Addr addr;
@@ -80,6 +76,7 @@ struct Host {
     std::vector<uint8_t> dash, names;
     std::string tricks;
     const char *bubble[NPC_ALL] = {};
+    Pace pace;
   };
   bool on = false;
   std::string name = "PLAYER";
@@ -143,9 +140,12 @@ struct Host {
       p.line.fill();
       int type;
       while (p.line.hear(type, b))
-        if (type == MSG_HELLO && !p.seat) hello(p, b, playing_);
+        if (type == MSG_HELLO && !p.seat)
+          hello(p, b, playing_);
+        else if (type == MSG_SAY && p.seat)
+          listen(p, b, now);
       p.line.flush();
-      if (p.line.lost || now - (p.seat ? p.heard : p.since) > PATIENCE) {
+      if (p.line.lost || now - (p.seat ? p.heard : p.since) > gWeather.patience) {
         farewell(p);
         peers.erase(peers.begin() + (long)i);
       } else
@@ -159,10 +159,25 @@ struct Host {
     standUp(s);
     for (Seat &q : seats()) q.dash.say(who + " HAS LEFT", "", MAN_COL[p.seat], 3);
   }
+  // A guest has said something. His own game lets him do so four times in ten seconds; twice that, because what he said may have been held up and come at once.
+  void listen(Peer &p, const std::vector<uint8_t> &b, double now) {
+    if (!p.pace.may(now, 8)) return;
+    SayS q;
+    Reader r(b.data(), b.size());
+    pass(r, q);
+    if (!r.bad && !r.left()) spread(p.seat, q.text);
+  }
+  void spread(int seat, const std::string &text) {  // to everybody, and back to him who said it
+    ChatS q{seat, gSeats[seat].name, plainText(text, Chat::LONGEST)};
+    if (q.text.empty()) return;
+    chat.add(seat, q.who, q.text);
+    for (auto &p : peers)
+      if (p->seat) p->line.say(MSG_CHAT, packed(q));
+  }
   void sorry(Peer &p, int why) {
     SorryS s{why, (int)gCity};
     p.line.say(MSG_SORRY, packed(s));
-    p.since = std::min(p.since, netNow() - PATIENCE + 1);  // long enough to read it
+    p.since = std::min(p.since, netNow() - gWeather.patience + 1);  // long enough to read it
   }
   void hello(Peer &p, const std::vector<uint8_t> &b, bool playing_) {
     HelloS h;
@@ -189,6 +204,7 @@ struct Host {
     s->sk8->best = h.best;
     places.visitor[s->no()] = Visitor();
     places.visitor[s->no()].found(h.tapes, h.jumps);
+    places.visitor[s->no()].beaten = h.beaten & ((1u << SPOTS.n()) - 1);
     p.seat = s->no();
     do arc4random_buf(&p.key, sizeof p.key);
     while (!p.key);
@@ -423,7 +439,7 @@ struct Host {
       p.line.say(MSG_LABEL, packed(l));
     }
     auto b = packed(q);
-    if (b == p.dash) return;
+    if (b == p.dash && d.tipT <= 0) return;  // a tip that is given again and again looks the same each time, but at his screen it runs out
     p.line.say(MSG_DASH, b);
     p.dash.swap(b);
     p.dashT = now;

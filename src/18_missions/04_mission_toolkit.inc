@@ -34,6 +34,12 @@ struct Job : JobTools {
   int with = 0;
   std::function<void()> after;
   bool own = false, rerun = false, face = false;  // rerun: a second try, which skips the opening scene. face: the camera is about to turn to the next goal
+  // How it stands in the story, decided as it begins, so that nobody who comes or goes changes it. early: before its turn, so the story does not count it.
+  // repeat: done already. Both pay a quarter
+  bool early = false, repeat = false;
+  // points for tricks: what each has scored since they count, and his score when that was last looked at. offT: so long nobody has been where they count
+  Big got[SEATS] = {}, scoreWas[SEATS] = {};
+  float offT = 0;
   // a shift
   long shift = 0;
   int streak = 0, level = 0;
@@ -53,8 +59,26 @@ struct Job : JobTools {
         f();
       }
   }
+  template <class F>
+  bool anyone(F &&f) {  // whether it is true of somebody in the job, in his turn
+    bool b = false;
+    each([&] { b |= f(); });
+    return b;
+  }
   void pay(long d, const char *why = nullptr) {  // the same for everybody in the job
     each([&] { places.pay(d, gSeat->no() == boss ? why : nullptr); });
+  }
+  // With several in the job: where it goes on after this stop, so that somebody can wait there.
+  void nextStop(vec3 p) {
+    if (!(crew & (crew - 1))) return;
+    gSeat->dash.blip(p, 0x7ad0ff, BI_DOT, true, "The stop after this one");
+    beacons.add(onLand(p), .8f, 0x7ad0ff, false);
+  }
+  Seat &nearestIn(vec3 p) {  // of those in the job
+    Seat *b = gSeat;
+    for (Seat &s : seats())
+      if (in(s) && len2(s.hero.p - p) < len2(b->hero.p - p)) b = &s;
+    return *b;
   }
   void rest(float t);  // so long nobody in it is offered anything else
   void dip(std::function<void()> f) { places.dip(std::move(f), this); }  // its next step, done in the dark unless the job is over before
@@ -82,6 +106,11 @@ struct Job : JobTools {
   // with several players
   void together(float dt);
   void chooseBoss();
+  bool trickSpot(vec3 &p, float &R) const;
+  bool onSpot() const;
+  bool offSpot(float dt);
+  void countTricks();
+  Big tricked(float start);
   void raceBegin(int m, uint32_t who);
   void raceTogether(float dt);
   void raceOver();
@@ -116,7 +145,7 @@ struct Job : JobTools {
       float fd = 60;
       for (auto &c : cars.v)
         if (c.on && !c.mission && !Player::anyone(c.id) && c.driver != DR_COP) {
-          float d = len(c.p - gSeat->hero.p);
+          float d = awayFromSeats(c.p);
           if (d > fd) {
             fd = d;
             far = c.id;
@@ -145,12 +174,17 @@ struct Job : JobTools {
       if (len2(q.p - gSeat->hero.p) < len2(b - gSeat->hero.p)) b = q.p;
     return b;
   }
-  // How hard the player ran into mission car k in this tick, m/s. Ramming hurts these more than it hurts the rest of the city.
+  // How hard somebody in the job ran into mission car k in this tick, m/s. Ramming hurts these more than it hurts the rest of the city.
   float rammed(int k) const {
     float m = 0;
+    auto theirs = [&](int c) {  // the car of somebody in the job
+      for (const Seat &s : seats())
+        if (in(s) && s.hero.veh == c && (c >= 0 || gTaken == 1)) return true;
+      return false;
+    };
     if (veh(k))
       for (auto &e : gEvents.last)
-        if (e.type == EV_CRASH && ((e.who == car[k].i && isPlayer(e.by)) || (e.who == gSeat->hero.veh && len2(flat(e.p - cars.v[car[k].i].p)) < 16)))
+        if (e.type == EV_CRASH && ((e.who == car[k].i && isPlayer(e.by) && in(seatOf(e.by))) || (theirs(e.who) && len2(flat(e.p - cars.v[car[k].i].p)) < 16)))
           m = std::max(m, e.mag);
     return m;
   }

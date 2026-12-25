@@ -594,7 +594,7 @@ static Game game;
 // ---- what the window needs besides the system, kept apart so that it can be tried without one ----
 // Everything that can be held down: the places of keys 0-127 as in DeskEvent, then shift, control and the two mouse buttons.
 enum { SRC_SHIFT = 128, SRC_CTRL, SRC_LEFT, SRC_RIGHT, SRC_N };
-static int mapKey(int code) {
+static int mapKey(int code) {  // 16, Y, is Chat::KEY
   static const std::pair<int, int> k[] = {
       {13, K_UP},         {126, K_UP},        {1, K_DOWN},       {125, K_DOWN}, {0, K_LEFT},   {123, K_LEFT}, {2, K_RIGHT},  {124, K_RIGHT},
       {49, K_OLLIE},      {38, K_KICK},       {40, K_HEEL},      {37, K_SHOVE}, {32, K_TRE},   {34, K_HARD},  {31, K_IMP},   {45, K_INDY},
@@ -627,6 +627,14 @@ struct Held {
     in.mx = in.my = 0;
   }
 };
+// Writing to the others; true when the event belongs to that. Whatever is held down when the line opens is let go.
+static bool talk(const DeskEvent &e, Held &held, Input &in) {
+  const bool was = chat.open;
+  const Chat::Took q = chat.event(e);
+  if (chat.open && !was) held.none(in);
+  if (q == Chat::ENTER) speak(chat.draft) ? chat.shut() : void(chat.hurry = 2);
+  return q != Chat::NOT_MINE;
+}
 // The time between two pictures as the game should see it, and how often to show one. The clock is read at odd moments, but pictures appear on the beat of the
 // screen, so a step close to a whole number of beats becomes one; what was cut off is paid back little by little, so the game never runs fast or slow. A screen
 // with more than 90 beats a second gets a picture on every beat only while the work fits with room to spare: an even 60 looks better than a 120 that stumbles.
@@ -739,6 +747,7 @@ struct Window final : DeskOwner {
     held.none(gSeat->in);
     front.press = false;
     if (turning) return;
+    chat.shut();
     grab(false);
     if (ready && game.mode == Game::PLAY) {
       game.mode = Game::PAUSE;
@@ -818,6 +827,7 @@ struct Window final : DeskOwner {
       if (c == 51 || c == 117) return front.type("", true), true;
       if (c != 36 && c != 76 && c != 53 && c != 125 && c != 126) return front.type(e.text ? e.text : "", false), true;
     }
+    if (gOnline && game.mode == Game::PLAY && talk(e, held, in)) return e.kind != E::SHIFTS;
     if (e.kind == E::TEXT) {
       if (menu && !e.cmd) front.type(e.text ? e.text : "", false);
       return true;
@@ -948,7 +958,7 @@ struct Window final : DeskOwner {
     desk.live(true);
     while (!quit && !front.quit) {
       Desk::Pool pool;
-      desk.typing((game.mode == Game::TITLE || game.mode == Game::PAUSE) && front.typing());
+      desk.typing((game.mode == Game::TITLE || game.mode == Game::PAUSE) ? front.typing() : chat.open);
       desk.pump();
       const bool m0 = menus;
       menus = game.mode == Game::TITLE || game.mode == Game::PAUSE;

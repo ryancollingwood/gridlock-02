@@ -1,5 +1,6 @@
-// Somebody at the wheel of a mission car. Far from the player, where the streets are not loaded, the car glides along its route instead of being simulated, and
-// one that is stuck out of sight gets free the same way.
+// Somebody at the wheel of a mission car. Far from every player, where the streets are not loaded, the car glides along its route instead of being simulated, and
+// one that is stuck out of sight gets free the same way. With several players somebody may be watching from farther than one player would be: then a stuck car
+// waits until nobody sees it, but not for ever, because a job may depend on it.
 struct Driver {
   Pilot ai;
   std::vector<vec3> way;
@@ -8,6 +9,7 @@ struct Driver {
   float v = 0, ghostT = 0, still = 0;
   int tick = 0;
   bool land = true;
+  static constexpr float PATIENCE = 15;
   static bool loaded(vec3 p) {
     for (auto &t : W.tile)
       if (t->state == Tile::LIVE && t->dist(p) <= 0) return true;
@@ -18,7 +20,7 @@ struct Driver {
       c.in = VehCtl();
       return;
     }
-    float d = len(c.p - gSeat->hero.p);
+    float d = awayFromSeats(c.p);  // nobody may see him glide
     if (tick++ % 20 == 0) land = loaded(c.p) && loaded(c.p + c.fwd() * 12);
     if (c.health < .15f) c.health = .15f;
     if (!ghost) {
@@ -27,7 +29,9 @@ struct Driver {
       c.in = ai.drive(c, goal, goalV, top, rude, dt);
       still = fabsf(c.speed()) < 1.2f && top > 3 ? still + dt : 0;
       bool flipped = c.up().y < .3f;
-      if (d > 175 || !land || (still > 5 && d > 40) || (flipped && d > 30 && still > 2)) {
+      bool stuck = (still > 5 && d > 40) || (flipped && d > 30 && still > 2);
+      if (stuck && gTaken > 1 && still < PATIENCE) stuck = tick % 10 == 0 && unseen(c.p);
+      if (d > 175 || !land || stuck) {
         ghost = true;
         ghostT = still > 2 ? 2.5f : 0;
         way = gMap.route(c.p, goal, c.fwd());

@@ -10,6 +10,8 @@ void Job::begin(int m, bool place, bool again) {
   rerun = again;
   auto go_ = [this, m] {
     cur = m;
+    early = gTaken > 1 && !missions.open(m);
+    repeat = missions.done >> m & 1;
     story = true;
     st = 0;
     t = total = 0;
@@ -17,6 +19,7 @@ void Job::begin(int m, bool place, bool again) {
     cnt = 0;
     shift = 0;
     streak = 0;
+    offT = 0;
     each([] { missions.my().failed = -1, missions.my().failT = 0; });  // or T would still offer a job that is no longer there
     for (auto &n : num) n = 0;
     for (int i = 1; i < 8; i++) act[i].on = false;
@@ -59,13 +62,14 @@ void Job::pass(const char *last) {
   save.m = -1;
   const Def &d = DEF[cur];
   int m = cur;
-  bool again = missions.done >> m & 1;
-  missions.done |= 1u << m;
-  pay(again ? d.pay / 4 : d.pay);
-  gSeat->dash.say("JOB DONE", std::string(d.name) + (again ? "  (again)  $" : "  $") + commas(again ? d.pay / 4 : d.pay), 0xffc020, 5);
+  const bool again = repeat, less = early || repeat;
+  if (!early) missions.done |= 1u << m;
+  pay(less ? d.pay / 4 : d.pay);
+  const char *how = again ? "  (again)  $" : early ? "  (before its turn)  $" : "  $";
+  gSeat->dash.say("JOB DONE", std::string(d.name) + how + commas(less ? d.pay / 4 : d.pay), 0xffc020, 5);
   snd.play(SX_PASSED, .75f);
   if (last) say(d.who, last);
-  if (m == 11 && !again) missions.finale();
+  if (m == 11 && !less) missions.finale();
   clean();
   cur = -1;
   story = false;
@@ -109,12 +113,14 @@ void Job::sideBegin(int kind, int n) {
   clean();
   cur = kind;
   story = false;
+  early = repeat = false;
   st = 0;
   t = total = 0;
   enter = true;
   cnt = n;
   shift = 0;
   streak = 0;
+  offT = 0;
   for (auto &q : num) q = 0;
   for (auto &a : act) a.on = false;
   race = Race();
