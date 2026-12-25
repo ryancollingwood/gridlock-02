@@ -2,7 +2,7 @@
 //  4a. WHICH CITY, AND THE LAND OF MELBOURNE
 //      The game knows two cities. New York is laid out by rule in 01_map.inc;
 //      Melbourne is a model made of one-metre cells, packed into
-//      00_melbourne_data.inc by tools/melbourne. This file unpacks it once and
+//      00_melbourne_data.inc by tools/minecraft. This file unpacks it once and
 //      answers questions about it. Nothing here is touched in New York.
 // ============================================================================
 

@@ -130,7 +130,7 @@ struct Booth {
 static const Booth SPRAY_NY[] = {{"NO QUESTIONS AUTO PAINT", {-298.6f, CURB, -52}, 0},
                               {"NO QUESTIONS, SOUTH", {312, CURB, 649.5f}, PI / 2},
                               {"NO QUESTIONS, NEW JERSEY", {-1724.4f, NJ_Y, 177}, 0}};
-static const Booth SPRAY_MEL[] = {{"NO WORRIES PANEL & PAINT", {20.5f, 8.41f, 47.5f}, PI},
+static const Booth SPRAY_MEL[] = {{"NO WORRIES PANEL & PAINT", {20.5f, 8.44f, 47.5f}, PI},
                                   {"NO WORRIES, SOUTHBANK", {-222.5f, 2.5f, 605.5f}, PI / 2},
                                   {"NO WORRIES, FLINDERS ST", {236.5f, 10.09f, 251.5f}, -PI / 2}};
 static const Both<Booth> SPRAY(SPRAY_NY, SPRAY_MEL);

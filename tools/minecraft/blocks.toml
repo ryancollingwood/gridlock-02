@@ -1,0 +1,133 @@
+# What each kind of block is. This holds for every world. A city can put a list of its own in place of any of these, in its table [blocks].
+# Patterns are compared with the name of a block (stained_glass) and with the name and its states (concrete|color=red). * stands for anything.
+
+# ---- what a block is for: the first list that fits counts, and what fits none is solid ----
+water = ["water", "flowing_water", "*kelp*", "*seagrass*"]
+nothing = [
+    "air", "*_air", "*barrier*", "*light_block*", "*carpet*", "*rail*", "*button*", "*wire*", "*Wire*", "*lever*", "*web*", "*plate*", "*flower*", "*tallgrass*",
+    "*double_plant*", "*sapling*", "*sign*", "*torch*", "*ladder*", "*vine*", "*waterlily*", "*banner*", "*skull*", "*reeds*", "*deadbush*", "*fire*",
+    "*frame*", "*daylight*", "*repeater*", "*comparator*", "*snow_layer*", "*coral*", "*chain*",
+]
+leaves = ["*leaves*"]
+logs = ["log", "log2", "wood", "stripped*"]
+glass = ["*glass*"]
+thin = ["*fence*", "*bars*", "*_wall*", "*trapdoor*", "*end_rod*", "*cauldron*", "*hopper*"]
+clay = ["*clay*"]
+
+# ---- what a block is made of: exceptions, then dyes, then looks. The first pattern that fits counts, and what fits none is stone ----
+exceptions = [
+    ["*leaves*", "hedge"], ["log", "brown"], ["log2", "brown"], ["wood", "brown"], ["stripped*", "brown"],
+    ["*iron_bars*", "black"], ["*iron_trapdoor*", "black"], ["*_wall*", "stone"],
+    ["*fence*", "brown"], ["*bars*", "brown"], ["*trapdoor*", "brown"], ["*end_rod*", "brown"], ["*cauldron*", "brown"], ["*hopper*", "brown"],
+    ["*lamp*", "lamp"], ["*glowstone*", "lamp"], ["*antern*", "lamp"],
+    ["concrete|color=black", "dark"], ["wool|color=black", "dark"],
+]
+looks = [
+    ["*quartz*", "white"], ["*snow*", "white"], ["*bone*", "cream"], ["*end_stone*", "cream"], ["*end_brick*", "cream"],
+    ["*red_sandstone*", "clay"], ["*sandstone*", "cream"], ["*diorite*", "silver"], ["*andesite*", "stone"], ["*granite*", "clay"],
+    ["*stonebrick*", "stone"], ["*stone_brick*", "stone"], ["*red_nether*", "brick"], ["*nether*", "brown"], ["*brick*", "brick"],
+    ["*hardened_clay*", "clay"], ["*dark_oak*", "brown"], ["*spruce*", "brown"], ["*birch*", "tan"], ["*oak*", "wood"], ["*jungle*", "wood"],
+    ["*acacia*", "clay"], ["*planks*", "wood"], ["*wooden*", "wood"], ["*iron*", "metal"], ["*anvil*", "black"], ["*coal*", "dark"],
+    ["*ice*", "blue"], ["*prismarine*", "cyan"], ["*diamond*", "cyan"], ["*emerald*", "olive"], ["*gold*", "yellow"],
+    ["*brown_mushroom*", "tan"], ["*red_mushroom*", "red"], ["*sponge*", "yellow"], ["*clay*", "silver"], ["*dirt*", "brown"], ["*grass*", "hedge"],
+    ["*sand*", "sand"], ["*obsidian*", "black"], ["*silver_glazed*", "silver"], ["*glazed*", "yellow"], ["*cobble*", "stone"],
+    ["*noteblock*", "brown"], ["*jukebox*", "brown"], ["*gravel*", "stone"], ["*smooth_stone*", "silver"],
+]
+
+# ---- the materials of the game, in the order of its enum ----
+# wall: colour of an ordinary building made of it. tint: the material is glass, and an ordinary building gets windows of this style.
+materials = [
+    { name = "core" },  # what nobody sees
+    { name = "shop" },
+    { name = "dark", tint = 3 },
+    { name = "blue", tint = 5 },
+    { name = "teal", tint = 0 },
+    { name = "grey", tint = 2 },
+    { name = "bronze", tint = 1 },
+    { name = "green", tint = 4 },
+    { name = "white", wall = 0xd6d2c6 },
+    { name = "cream", wall = 0xd2c49e },
+    { name = "silver", wall = 0xb0b2ae },
+    { name = "stone", wall = 0x9a968c },
+    { name = "slate", wall = 0x6a6e70 },
+    { name = "black", wall = 0x3a3c40 },
+    { name = "brick", wall = 0x8a4634 },
+    { name = "clay", wall = 0xa06a4c },
+    { name = "brown", wall = 0x6a4a3a },
+    { name = "tan", wall = 0xb49a78 },
+    { name = "wood", wall = 0x9a7a56 },
+    { name = "yellow", wall = 0xc8b070 },
+    { name = "navy", wall = 0x4a5470 },
+    { name = "olive", wall = 0x6e7450 },
+    { name = "sky", wall = 0x9ab0b8 },
+    { name = "cyan", wall = 0x7a9c9a },
+    { name = "orange", wall = 0xb47a50 },
+    { name = "red", wall = 0x94483a },
+    { name = "pink", wall = 0xb89088 },
+    { name = "metal", wall = 0x9aa0a2 },
+    { name = "lamp" },
+    { name = "hedge" },
+    { name = "bluestone", wall = 0x5e6266 },
+    { name = "sand", wall = 0xc4b48c },
+]
+
+# ---- the material of a dyed block, for each dye ----
+[dyes.glass]
+white = "grey"
+silver = "grey"
+gray = "dark"
+black = "dark"
+cyan = "teal"
+light_blue = "blue"
+blue = "blue"
+green = "green"
+lime = "green"
+yellow = "bronze"
+orange = "bronze"
+red = "bronze"
+brown = "bronze"
+magenta = "bronze"
+pink = "bronze"
+purple = "blue"
+
+[dyes.clay]
+white = "cream"
+silver = "tan"
+gray = "brown"
+black = "dark"
+cyan = "slate"
+light_blue = "silver"
+blue = "slate"
+green = "olive"
+lime = "olive"
+yellow = "orange"
+orange = "clay"
+red = "brick"
+brown = "brown"
+magenta = "brick"
+pink = "clay"
+purple = "brick"
+
+[dyes.other]
+white = "white"
+silver = "silver"
+gray = "slate"
+black = "black"
+cyan = "cyan"
+light_blue = "sky"
+blue = "navy"
+green = "olive"
+lime = "olive"
+yellow = "yellow"
+orange = "orange"
+red = "red"
+brown = "brown"
+magenta = "pink"
+pink = "pink"
+purple = "pink"
+
+# ---- what a block is when it lies on the ground: the paving of the city, then these. What fits none is footway ----
+[covers]
+grass = ["grass", "moss_block", "mycel*"]
+dirt = ["dirt", "podzol", "sand", "gravel", "farmland", "grass_path", "soul_sand"]
+plaza = ["*granite*", "*brick*", "*sandstone*", "*hardened_clay*", "*planks*", "*wooden*"]

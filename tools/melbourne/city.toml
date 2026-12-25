@@ -1,0 +1,154 @@
+# What tools/minecraft/convert.py has to know about the Mini-Melbourne world. Each table but [map] holds the settings of the rule of that name in
+# tools/minecraft/rules, where every setting is explained; those that are not here keep their defaults.
+# Places are [x, z] and boxes [west, north, east, south], in blocks, x to the east and z to the south, counted from the corner of what world.py decoded.
+# Levels are the y of a block.
+
+[map]
+source = "the Mini-Melbourne world"
+prefix = "Mel"
+area = [0, 150, 880, 1568]
+levels = [20, 238]  # up to the ceiling of barrier blocks
+origin = [567, 628]  # the crossing of Swanston and Collins Streets
+sea = 33.2  # the river lies at -2.2 m
+
+[blocks]
+paving = [
+    { block = "concretePowder", colours = ["gray", "black"], cover = "road" },
+    { block = "concretePowder", cover = "track" },
+    { block = "wool", colours = ["silver", "white"], cover = "track" },
+    { block = "concrete", colours = ["green", "lime"], cover = "grass" },
+]
+
+# ---- the land ----
+[ground]
+top = 66
+road_top = 60
+steep = [{ box = [470, 875, inf, inf], rise = 6.5 }]  # the steps and banks along the river
+
+[water]
+river = { top = 33, bed = 26 }
+
+[bridges]
+bridges = [{ name = "Princes Bridge", box = [548, 1012, 592, 1114], above = 34 }]
+tunnels = [{ name = "Alexandra Avenue under St Kilda Road", box = [505, 1200, 603, 1285] }]
+
+[surroundings]
+floor = 34.5
+river = [
+    [[342, 994], [-110, 925], [-110, 1035], [4, 1068], [150, 1052], [342, 1006]],
+    [[805, 1115], [990, 1160], [990, 1246], [828, 1181]],
+]
+
+# ---- the buildings ----
+[buildings]
+landmarks = [
+    { name = "St Paul's Cathedral", box = [583, 745, 652, 846] },
+    { name = "Town Hall", box = [578, 536, 640, 618] },
+    { name = "Scots' Church", box = [742, 556, 788, 612] },
+    { name = "Manchester Unity Building", box = [522, 586, 560, 620] },
+    { name = "City Square", box = [578, 632, 616, 744] },
+    { name = "Eureka Tower", box = [135, 1130, 212, 1245] },
+    { name = "Arts Centre and Hamer Hall", box = [436, 1040, 640, 1560] },
+    { name = "National Gallery and its garden", box = [380, 1390, 470, 1560] },
+]
+square = [{ box = [344, 168, 792, 853], avenues = ["south"] }]  # between Elizabeth, Russell, Lonsdale and Flinders Streets
+angled = [[0, 1050, 470, 1530]]  # Southbank
+
+# ---- beyond the edge of the model ----
+[backdrop]
+seed = 3051
+lines = [
+    [[330, 163], [338, 1003]],
+    [[3, 1068], [81, 1286]],
+    [[81, 1286], [131, 1356]],
+    [[131, 1356], [326, 1487]],
+    [[326, 1487], [446, 1552]],
+    [[446, 1552], [601, 1556]],
+    [[807, 1118], [799, 164]],
+    [[799, 164], [330, 163]],
+]
+free = [[-inf, 905, 335, 1075], [800, 1090, inf, 1270], [612, 1180, inf, inf]]  # the river and the gardens
+grass = [[595, 1170, inf, inf]]  # the gardens east of St Kilda Road
+
+# ---- the roads, traced from above. The order of nodes and roads is that of the data in the game ----
+[roads]
+roads = [
+    { name = "LONSDALE ST", through = ["E0", "S0", "R0"], half_width = 6 },
+    { name = "LITTLE BOURKE ST", through = ["E1", "S1", "R1"], half_width = 3, traffic = "one_way" },
+    { name = "BOURKE ST", through = ["E2", "S2", "R2"], half_width = 8.5, traffic = "tram_street", tram = true },
+    { name = "LITTLE COLLINS ST", through = ["R3", "S3", "E3"], half_width = 3, traffic = "one_way" },
+    { name = "COLLINS ST", through = ["E4", "S4", "R4"], half_width = 9, traffic = "tram_street", tram = true },
+    { name = "FLINDERS LANE", through = ["E5", "S5", "R5"], half_width = 3, traffic = "one_way" },
+    { name = "FLINDERS ST", through = ["E6", "S6", "R6"], half_width = 10.5, traffic = "tram_street", tram = true },
+    { name = "ELIZABETH ST", through = ["E0", "E1"], half_width = 6 },
+    { name = "SWANSTON ST", through = ["S0", "S1"], half_width = 8.5, traffic = "tram_street", tram = true },
+    { name = "RUSSELL ST", through = ["R0", "R1"], half_width = 6.5 },
+    { name = "ELIZABETH ST", through = ["E1", "E2"], half_width = 6 },
+    { name = "SWANSTON ST", through = ["S1", "S2"], half_width = 8.5, traffic = "tram_street", tram = true },
+    { name = "RUSSELL ST", through = ["R1", "R2"], half_width = 6.5 },
+    { name = "ELIZABETH ST", through = ["E2", "E3"], half_width = 6 },
+    { name = "SWANSTON ST", through = ["S2", "S3"], half_width = 8.5, traffic = "tram_street", tram = true },
+    { name = "RUSSELL ST", through = ["R2", "R3"], half_width = 6.5 },
+    { name = "ELIZABETH ST", through = ["E3", "E4"], half_width = 6 },
+    { name = "SWANSTON ST", through = ["S3", "S4"], half_width = 8.5, traffic = "tram_street", tram = true },
+    { name = "RUSSELL ST", through = ["R3", "R4"], half_width = 6.5 },
+    { name = "ELIZABETH ST", through = ["E4", "E5"], half_width = 6 },
+    { name = "SWANSTON ST", through = ["S4", "S5"], half_width = 8.5, traffic = "tram_street", tram = true },
+    { name = "RUSSELL ST", through = ["R4", "R5"], half_width = 6.5 },
+    { name = "ELIZABETH ST", through = ["E5", "E6"], half_width = 6 },
+    { name = "SWANSTON ST", through = ["S5", "S6"], half_width = 8.5, traffic = "tram_street", tram = true },
+    { name = "RUSSELL ST", through = ["R5", "R6"], half_width = 6.5 },
+    { name = "PRINCES BRIDGE", through = ["S6", [565.5, 885], [568.8, 1010], "SKS"], half_width = 10, traffic = "tram_street", tram = true },
+    { name = "ST KILDA RD", through = ["SKS", [568.5, 1500], "BLV"], half_width = 12, traffic = "tram_street", tram = true },
+    { name = "SOUTHBANK BLVD", through = ["NW", "QUAY", [62, 1215], [87, 1275], "CITYW", [120, 1318], "FAWW", "KAVW", "STUS", [445, 1536], [470, 1542], "BLV"], half_width = 6, snap = true },
+    { name = "RIVERSIDE QUAY", through = ["QUAY", "RND"], half_width = 6, snap = true },
+    { name = "SOUTHGATE AV", through = ["SGN", "RND", "SOU"], half_width = 6, snap = true },
+    { name = "CITY RD", through = ["CITYW", "SOU", "CON", "STU"], half_width = 8, snap = true },
+    { name = "ALEXANDRA AV", through = ["STU", [505, 1232], [545, 1236], [604, 1254], [650, 1277], [710, 1317], "ALEX"], half_width = 6, snap = true, low = true },
+    { name = "FAWKNER ST", through = ["FAWW", "FAWE"], half_width = 4, snap = true },
+    { name = "KAVANAGH ST", through = ["KAVW", [290, 1399], "KAVE", "KST"], half_width = 5, snap = true },
+    { name = "FANNING ST", through = ["CON", "FAWE", "KAVE"], half_width = 4, snap = true },
+    { name = "STURT ST", through = ["STU", [440, 1290], [428, 1340], "KST"], half_width = 6, snap = true },
+    { name = "STURT ST", through = ["KST", "STUS"], half_width = 8, snap = true },
+]
+
+[roads.nodes]
+# E, S, R: Elizabeth, Swanston and Russell Street, crossing 0 Lonsdale Street to 6 Flinders Street
+E0 = [335.6005, 168]
+S0 = [565.5, 168]
+R0 = [797.5, 168]
+E1 = [336.5525, 280]
+S1 = [565.5, 280]
+R1 = [797.5, 280]
+E2 = [337.54275, 396.5]
+S2 = [565.5, 396.5]
+R2 = [797.5, 396.5]
+E3 = [338.5245, 512]
+S3 = [565.5, 512]
+R3 = [797.5, 512]
+E4 = [339.51475, 628.5]
+S4 = [565.5, 628.5]
+R4 = [797.5, 628.5]
+E5 = [340.505, 745]
+S5 = [565.5, 745]
+R5 = [797.5, 745]
+E6 = [341.49525, 861.5]
+S6 = [565.5, 861.5]
+R6 = [797.5, 861.5]
+BLV = [566.5, 1541]
+QUAY = [40, 1168]
+RND = [269, 1173]
+SGN = [270, 1112]
+CITYW = [103, 1294]
+SOU = [272, 1262]
+STU = [478, 1236]
+CON = [394, 1247]
+FAWW = [164, 1356]
+FAWE = [357, 1321]
+KAVW = [250, 1425]
+KAVE = [322, 1382]
+KST = [412, 1366]
+STUS = [344, 1475]
+NW = [24, 1105]
+ALEX = [768, 1366]
+SKS = [568.5, 1160]
