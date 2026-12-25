@@ -291,7 +291,8 @@ struct Building {
     const bool undo = q.what == WANT_UNDO;
     workshop.as(seat);
     const auto &from = undo ? workshop.done : workshop.undone;
-    const long thing = from.empty() || from.back().at > at ? 0 : from.back().at;  // what he has put there since does not count
+    const auto old = std::find_if(from.rbegin(), from.rend(), [&](const Workshop::Step &s) { return s.at < at; });  // what he has put there since does not count
+    const long thing = old == from.rend() ? 0 : old->at;
     const auto &v = undo ? mapRoom.done[seat] : mapRoom.undone[seat];
     if (MapRoom::can() && !v.empty() && v.back().at > thing) {
       workshop.as(0);
@@ -304,8 +305,8 @@ struct Building {
       a.later = true;
       return a;
     }
-    std::string w;
-    if (thing)
+    std::string w = thing && old != from.rbegin() ? "you have put something there since" : "";
+    if (thing && w.empty())
       for (const auto &s : from.back().was)
         if (w.empty()) w = free(s.first.id, seat, false);
     workshop.why = nullptr;

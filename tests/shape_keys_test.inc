@@ -220,6 +220,18 @@ static void testShapeKeys(int seed) {
     building.want(WANT_UNDO), building.want(WANT_UNDO);
     mapRoom.flush();
     check(gLevel.list.empty() && mapRoom.done[0].size() == before, "and both back");
+    // land, ramp, land; twice back, and then another ramp, before a worker is ready
+    s.id += 10;
+    mapRoom.ask(0, s), mapRoom.flush();
+    const int first = workshop.set(ramp);
+    s.id += 10;
+    mapRoom.ask(0, s);
+    building.want(WANT_UNDO), building.want(WANT_UNDO);
+    const int second = workshop.set(ramp);
+    mapRoom.flush();
+    check(gLevel.find(first) && gLevel.find(second) && mapRoom.done[0].size() == before + 1, "what lies below the new ramp is not taken from under it");
+    for (int i = 0; i < 3; i++) building.want(WANT_UNDO), mapRoom.flush();
+    check(gLevel.list.empty() && mapRoom.done[0].size() == before, "one after the other all of it goes");
   }
   T.frames(2);
   // While others shape the land and he plays, it is written once they pause; and he is told when that cannot be done.
