@@ -1,4 +1,4 @@
-// ---- the block brush: adding and erasing ------------------------------------------------
+// ---- the block brush: adding, erasing and painting ------------------------------------------------
 #ifdef GRIDLOCK_LEVEL_MAPS
 // On a copy of Melbourne. LOOK=<folder>: pictures.
 struct BlocksTest {
@@ -81,11 +81,12 @@ struct BlocksTest {
     }
     const CellMap start = m();
     std::vector<uint32_t> sums{MapRoom::sum()};  // before the first, and after each one that was done
-    int did[2] = {}, refused = 0, spared = 0;
-    for (int n = 0; n < 80; n++) {
+    int did[3] = {}, refused = 0, spared = 0;
+    for (int n = 0; n < 110; n++) {
       const vec3 p = near[(size_t)r.i((int)near.size())] + vec3{r.r(-9, 9), 0, r.r(-9, 9)};
-      const bool rub = r.chance(.4f), boxed = r.chance(.6f);
-      const int what = rub ? MapStep::RUB : MapStep::ADD, stuff = 1 + r.i(MM_COUNT - 1), foot = half(p.y);
+      const bool boxed = r.chance(.6f);
+      const int kind = r.i(3), what = kind == 0 ? MapStep::ADD : kind == 1 ? MapStep::RUB : MapStep::TINT, stuff = 1 + r.i(MM_COUNT - 1), foot = half(p.y);
+      const bool rub = kind == 1, add = kind == 0;
       MapStep s;
       if (boxed) {
         Blocks::Region q;
@@ -120,13 +121,13 @@ struct BlocksTest {
             const float up = m().Y0 + h * .5f;
             if (a[e] != b[e]) {
               changed++;
-              bad += !in(i, j, h) || (rub ? b[e] != 0 : a[e] != 0 || b[e] != stuff + 1);
-              if (!rub) bad += (cover == MC_ROAD || cover == MC_TRACK || cover == MC_WALK) && up + .5f > land && up < land + (cover == MC_WALK ? 3 : 6);
-            } else if (ok && in(i, j, h) && (rub ? a[e] != 0 : a[e] == 0))
-              left++, bad += rub || (up + .5f > land && !Blocks::free(Shaping(const_cast<CellMap &>(m())), i, j, h, h + 1) && !plan.spared);
+              bad += !in(i, j, h) || (rub ? b[e] != 0 : add ? a[e] != 0 || b[e] != stuff + 1 : !a[e] || b[e] != stuff + 1 + a[e] / 101 * 100);
+              if (add) bad += (cover == MC_ROAD || cover == MC_TRACK || cover == MC_WALK) && up + .5f > land && up < land + (cover == MC_WALK ? 3 : 6);
+            } else if (ok && in(i, j, h) && (add ? a[e] == 0 : rub ? a[e] != 0 : a[e] && a[e] % 100 != stuff + 1 && !(boxed && a[e] == MM_CORE + 1)))
+              left++, bad += !add || (up + .5f > land && !Blocks::free(Shaping(const_cast<CellMap &>(m())), i, j, h, h + 1) && !plan.spared);
           }
         }
-      check(!bad, fmt("job %d (%s, %s): %d half metres are not as they should be", n, rub ? "erase" : "add", boxed ? "box" : "spots", (int)bad));
+      check(!bad, fmt("job %d (%s, %s): %d half metres are not as they should be", n, rub ? "erase" : add ? "add" : "paint", boxed ? "box" : "spots", (int)bad));
       check(changed == (ok ? plan.blocks : 0), fmt("job %d: as many blocks as it was said: %d, %d", n, (int)changed, (int)plan.blocks));
       check(!wrong(), fmt("job %d: every column is in order", n));
       if (!ok) {
@@ -134,7 +135,7 @@ struct BlocksTest {
         check(MapRoom::sum() == sum, "what is refused changes nothing");
         continue;
       }
-      did[rub]++, spared += left > 0 && !rub;
+      did[kind]++, spared += left > 0 && add;
       const uint32_t then = MapRoom::sum();
       sums.push_back(then);
       if (r.chance(.7f)) {
@@ -142,16 +143,16 @@ struct BlocksTest {
         check(now(redo) && MapRoom::sum() == then, fmt("job %d can be done again: ", n) + why);
       }
     }
-    printf("%d times added, %d erased, %d refused, %d times a part stayed free\n", did[0], did[1], refused, spared);
-    check(did[0] > 20 && did[1] > 10 && refused > 0 && spared > 0, "all of it happened");
+    printf("%d times added, %d erased, %d painted, %d refused, %d times a part stayed free\n", did[0], did[1], did[2], refused, spared);
+    check(did[0] > 15 && did[1] > 10 && did[2] > 10 && refused > 0 && spared > 0, "all of it happened");
     CellMap back;
     check(MapFile::read(MapFile::write(m()), back, why) && back.H2 == m().H2 && same(back.stand, m().stand) && same(back.thin, m().thin),
           "saved and opened it is the same map: " + why);
     int taken = 0;
     while (now(undo)) taken++;
-    check(taken == std::min(did[0] + did[1], (int)MapRoom::KEEP), fmt("%d of them could be taken back", taken));
+    check(taken == std::min(did[0] + did[1] + did[2], (int)MapRoom::KEEP), fmt("%d of them could be taken back", taken));
     check(MapRoom::sum() == sums[sums.size() - 1 - (size_t)taken], "which gives the map as it was before them");
-    if (taken < did[0] + did[1]) mapRoom.replace(start);  // it does not keep more
+    if (taken < did[0] + did[1] + did[2]) mapRoom.replace(start);  // it does not keep more
   }
 
   // Exactly as before, joined to what was there, refused where it must not be.
@@ -191,6 +192,47 @@ struct BlocksTest {
     check(!now(MapStep::blocks(MapStep::ADD, box({m().X0 + 1.5f, 5, m().Z0 + 1.5f}, 1, 2, 1), MM_BRICK)), "nor at the edge of the map: " + why);
     check(!now(MapStep::blocks(MapStep::ADD, box({m().X0 - 90.f, 5, 0}, 9, 2, 9), MM_BRICK)), "nor outside: " + why);
     check(MapRoom::sum() == sum2, "and nothing has changed");
+  }
+
+  // One material for another, everywhere.
+  static std::array<size_t, MM_COUNT> amounts() {  // half metres of each, where somebody can get to
+    std::array<size_t, MM_COUNT> o{};
+    for (const CellMap::Columns *c : {&m().stand, &m().thin})
+      for (size_t k = 0; k + 1 < c->first.size(); k++)
+        if (!m().outsideAt((int)(k % m().GX), (int)(k / m().GX)))
+          for (uint32_t e = c->first[k]; e < c->first[k + 1]; e++) o[c->run[e].m] += (size_t)(c->run[e].b - c->run[e].a);
+    return o;
+  }
+  void everywhere() {
+    const uint32_t sum0 = MapRoom::sum();
+    const auto a = amounts();
+    const CellMap was = m();
+    int from = MM_CORE + 1, to = MM_CORE + 1, none = 0;
+    for (int i = MM_CORE + 1; i < MM_COUNT; i++) {
+      if (a[i] > a[from]) from = i;
+      if (a[i] && a[i] < a[to]) to = i;
+      if (!a[i]) none = i;
+    }
+    mapRoom.worst = 0;
+    check(now(MapStep::swap(from, to)), "the most common material becomes the rarest: " + why);
+    const double t = mapRoom.worst;
+    const auto b = amounts();
+    check(!b[from] && b[to] == a[from] + a[to] && !wrong(), "all of it has changed");
+    for (int i = 0; i < MM_COUNT; i++) check(i == from || i == to || a[i] == b[i], "and nothing else");
+    auto filled = [](const CellMap::Columns &c) {
+      size_t n = 0;
+      for (const CellMap::Run &e : c.run) n += (size_t)(e.b - e.a);
+      return n;
+    };
+    check(filled(m().stand) == filled(was.stand) && filled(m().thin) == filled(was.thin), "no block has come or gone");
+    const size_t bytes = mapRoom.done[0].back().kept->bytes();
+    mapRoom.worst = 0;
+    check(now(undo) && MapRoom::sum() == sum0 && same(m().stand, was.stand), "one step takes it back: " + why);
+    printf("  %d blocks of %s everywhere: %.1f ms, taken back in %.1f ms, which needs %.1f MB\n", (int)a[from], Blocks::name(from), t, mapRoom.worst, bytes / 1048576.);
+    check(now(redo) && now(undo) && MapRoom::sum() == sum0, "and again: " + why);
+    check(!now(MapStep::swap(from, from)) && !now(MapStep::swap(MM_CORE, to)) && !now(MapStep::swap(from, MM_CORE)) && !now(MapStep::swap(-1, 900)), "but not the filling of walls, or what does not exist");
+    if (none) check(!now(MapStep::swap(none, to)), "nor what there is none of: " + why);
+    check(MapRoom::sum() == sum0, "and nothing has changed");
   }
 
   // Whoever is there.
@@ -241,6 +283,8 @@ struct BlocksTest {
     no("a box into the sky", [](MapStep &s) { s.id = 40 | 1000 << 10; });
     no("nothing at all", [](MapStep &s) { s.p.clear(); });
     for (int t : {-1, 0, (int)MM_COUNT, 250}) no("a material that does not exist", [&](MapStep &s) { s.type = t; });
+    for (int t : {-1, 0, (int)MM_COUNT}) no("painting with a material that does not exist", [&](MapStep &s) { s.what = MapStep::TINT, s.type = t; });
+    no("painting air", [](MapStep &s) { s.what = MapStep::TINT; });
     no("spots outside", [](MapStep &s) { s.p.clear(), s.spot = {{-1, 5, 5}, {5, -9, 5}, {99999, 5, 5}, {200, 200, -3}, {200, 200, CellMap::HIGHEST}}; });
     no("too many spots", [&](MapStep &s) { s.p.clear(), s.spot.assign(MapStep::SPOTS + 1, {m().cx(p.x), m().cz(p.z), half(p.y)}); });
     int read = 0;
@@ -281,14 +325,16 @@ struct BlocksTest {
       MapStep s;
       if (r.chance(.35f))
         s = r.chance(.7f) ? undo : redo;
+      else if (r.chance(.05f))
+        s = MapStep::swap(1 + r.i(9), 1 + r.i(9));
       else if (r.chance(.5f))
-        s = MapStep::blocks(r.chance(.6f) ? MapStep::ADD : MapStep::RUB, box(p + vec3{(float)r.i(20) - 10, 0, (float)r.i(20) - 10}, 1 + r.i(6), 1 + r.i(5), 1 + r.i(6)), 1 + r.i(9));
+        s = MapStep::blocks(r.chance(.5f) ? MapStep::ADD : r.chance(.5f) ? MapStep::RUB : MapStep::TINT, box(p + vec3{(float)r.i(20) - 10, 0, (float)r.i(20) - 10}, 1 + r.i(6), 1 + r.i(5), 1 + r.i(6)), 1 + r.i(9));
       else if (r.chance(.2f))
         s = MapStep::cut(box(p + vec3{(float)r.i(20) - 10, 0, (float)r.i(20) - 10}, 1 + r.i(9), 2 + r.i(5), 1 + r.i(9)));
       else {
         std::vector<Blocks::Spot> v;
         for (int k = 1 + r.i(9); k > 0; k--) v.push_back({m().cx(p.x) + r.i(20) - 10, m().cz(p.z) + r.i(20) - 10, half(p.y) + r.i(8)});
-        s = MapStep::blocks(r.chance(.7f) ? MapStep::ADD : MapStep::RUB, v, r.chance(.5f), 1000 + n / 4, 1 + r.i(9));
+        s = MapStep::blocks(r.chance(.6f) ? MapStep::ADD : r.chance(.5f) ? MapStep::RUB : MapStep::TINT, v, r.chance(.5f), 1000 + n / 4, 1 + r.i(9));
       }
       Writer w;  // rounded, as Building::decide does it
       pass(w, s);
@@ -348,6 +394,8 @@ struct BlocksTest {
     Blocks::Region big = box(p + vec3{70, 0, 0}, 80, 200, 80);
     big.hi = CellMap::HIGHEST;
     const double b = one("the largest box", [&](int) { check(now(MapStep::blocks(MapStep::ADD, big, MM_BRICK)), "the largest box is added: " + why); }, 1);
+    one("painted", [&](int) { check(now(MapStep::blocks(MapStep::TINT, big, MM_STONE)), "and painted: " + why); }, 1);
+    one("taken back", [&](int) { now(undo); }, 1);
     one("erased", [&](int) { check(now(MapStep::blocks(MapStep::RUB, big)), "and erased: " + why); }, 1);
     one("taken back", [&](int) { now(undo); }, 1);
     one("taken back", [&](int) { now(undo); }, 1);
@@ -385,6 +433,7 @@ static void testBlocks(int seed) {
   auto end = [&](const char *what) { check(MapRoom::sum() == sum, std::string("after ") + what + " the map is as it was"); };
   B.rules(), end("jobs by chance");
   B.cases(p), end("single cases");
+  B.everywhere(), end("a material for another");
   B.people(p), end("whoever stood there");
   B.rubbish(p), end("rubbish");
   B.together(p), end("several people");

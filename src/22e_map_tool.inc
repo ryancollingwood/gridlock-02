@@ -8,11 +8,11 @@
 // ============================================================================
 
 struct MapTool {
-  enum { BRUSH, PAINT, LINE, BLOCK, CUT, DYE, ADD };  // kinds of tools. BLOCK: houses for one; from there on all are about what stands on the land
+  enum { BRUSH, PAINT, LINE, BLOCK, CUT, DYE, ADD, TINT, SWAP };  // kinds of tools. BLOCK: houses for one; from there on all are about what stands on the land
   static const int PUDDLES = MC_COUNT;  // a PAINT that is no cover of its own
   struct Tool {
     const char *name;
-    int kind, type;  // type: Stroke::Tool, LandCover, number in ROAD_TYPES or -1 for a path, Character, 1 for a round cut, MM_..., or for ADD 0 single blocks, 1 a box, 2 something round
+    int kind, type;  // type: Stroke::Tool, LandCover, number in ROAD_TYPES or -1 for a path, Character, 1 for a round cut, MM_..., or for ADD and TINT 0 single blocks, 1 a box, 2 something round
     float sign;
   };
   static const std::vector<Tool> &tools() {
@@ -25,6 +25,8 @@ struct MapTool {
       o.push_back({"Footpath", LINE, -1, 0});
       o.push_back({"Single blocks", ADD, 0, 0}), o.push_back({"Add a box", ADD, 1, 0}), o.push_back({"Add a round", ADD, 2, 0});
       o.push_back({"Cut a box", CUT, 0, 0}), o.push_back({"Cut a round", CUT, 1, 0});
+      o.push_back({"Paint blocks", TINT, 0, 0}), o.push_back({"Paint a box", TINT, 1, 0}), o.push_back({"Paint a round", TINT, 2, 0});
+      o.push_back({"Everywhere on the map", SWAP, 0, 0});
       for (int i = MM_CORE + 1; i < MM_COUNT; i++) o.push_back({Blocks::name(i), DYE, i, 0});
       for (int i = 0; i < CH_N; i++) o.push_back({CHARACTERS[i], BLOCK, i, 0});
       return o;
@@ -117,9 +119,10 @@ struct MapTool {
   // ---- single blocks ----
   int stuff = MM_BRICK;  // the material
   bool half = false;     // half a metre high, not a whole one
-  bool boxy() const { return now().kind == CUT || (now().kind == ADD && now().type); }
-  bool single() const { return now().kind == ADD && !now().type; }
-  bool stuffed() const { return now().kind == ADD; }  // it has a material, which [ and ] change
+  bool boxy() const { return now().kind == CUT || ((now().kind == ADD || now().kind == TINT) && now().type); }
+  bool single() const { return (now().kind == ADD || now().kind == TINT) && !now().type; }
+  bool paints() const { return now().kind == TINT || now().kind == SWAP; }
+  bool stuffed() const { return now().kind == ADD || paints(); }  // it has a material, which [ and ] change
   // What the cross points to: a block, or else the ground. add: where a new one goes, on that side of it.
   struct Target {
     bool on = false, block = false;
@@ -188,7 +191,7 @@ struct MapTool {
   }
   // One pull: it goes on in the plane where he began, so that a wall can be drawn.
   struct Pull {
-    bool on = false, erase = false;
+    bool on = false, erase = false, paint = false;
     Target begin;
     int tall = 2;
     vec2 last{0, 0};                 // in the plane, in blocks
@@ -203,14 +206,14 @@ struct MapTool {
   }
   Blocks::Spot spotAt(vec2 q) const {
     const Target &b = pullOf.begin;
-    const Blocks::Spot &s = pullOf.erase ? b.hit : b.add;
+    const Blocks::Spot &s = pullOf.erase || pullOf.paint ? b.hit : b.add;
     if (b.axis == 1) return {(int)floorf(q.x), (int)floorf(q.y), s.lo};
     const int lo = s.lo + pullOf.tall * (int)floorf((q.y - s.lo) / pullOf.tall);
     return b.axis == 0 ? Blocks::Spot{s.i, (int)floorf(q.x), lo} : Blocks::Spot{(int)floorf(q.x), s.j, lo};
   }
   Blocks::Job jobOf(std::vector<Blocks::Spot> v, bool erase) const {
     Blocks::Job t;
-    t.work = erase ? Blocks::Job::RUB : Blocks::Job::ADD, t.to = stuff, t.tall = pullOf.on ? pullOf.tall : half ? 1 : 2, t.spot = std::move(v);
+    t.work = paints() ? Blocks::Job::TINT : erase ? Blocks::Job::RUB : Blocks::Job::ADD, t.to = stuff, t.tall = pullOf.on ? pullOf.tall : half ? 1 : 2, t.spot = std::move(v);
     return t;
   }
   // Once per picture. add, erase: that button is down. Returns why nothing can be done where he began, or nullptr.
@@ -230,12 +233,13 @@ struct MapTool {
     if (!p.on && !add && !erase) return p.t = 0, nullptr;
     if (!p.on && p.t < 0) return nullptr;  // he has begun where nothing can be done, and still holds the button
     if (!p.on) {
-      if (!target.on || (erase && !target.block)) return p.t = -1, erase ? "the cross points to no block" : "the cross points to nothing";
+      const bool there = erase || paints();  // it is about the block at the cross, and not the place beside it
+      if (!target.on || (there && !target.block)) return p.t = -1, there ? "the cross points to no block" : "the cross points to nothing";
       p = Pull();
-      p.on = true, p.erase = erase, p.begin = target, p.tall = half ? 1 : 2, pull++;
+      p.on = true, p.erase = erase, p.paint = paints(), p.begin = target, p.tall = half ? 1 : 2, pull++;
       p.last = across(target, from + way * planeAt());
-      if (const Blocks::Spot s = spotAt(p.last), b = erase ? target.hit : target.add; !(s == b)) p.last = across(target, middle(b));
-      put(erase ? target.hit : target.add);
+      if (const Blocks::Spot s = spotAt(p.last), b = there ? target.hit : target.add; !(s == b)) p.last = across(target, middle(b));
+      put(there ? target.hit : target.add);
     } else if (const float t = planeAt(); (p.erase ? erase : add) && t > 0 && t < 200) {
       const vec2 q = across(p.begin, from + way * t);
       const int n = (int)ceilf(std::max(fabsf(q.x - p.last.x), fabsf(q.y - p.last.y)) * 2);
@@ -246,7 +250,7 @@ struct MapTool {
     p.t -= dt;
     if (!p.next.empty() && (over || p.t <= 0 || p.next.size() >= (size_t)MapStep::SPOTS)) {
       for (size_t i = 0; i < p.next.size(); i += MapStep::SPOTS)
-        ask(MapStep::blocks(p.erase ? MapStep::RUB : MapStep::ADD,
+        ask(MapStep::blocks(p.paint ? MapStep::TINT : p.erase ? MapStep::RUB : MapStep::ADD,
                             {p.next.begin() + (long)i, p.next.begin() + (long)std::min(p.next.size(), i + MapStep::SPOTS)}, p.tall == 1, pull, stuff));
       p.next.clear(), p.t = SEND;
     }
@@ -269,6 +273,19 @@ struct MapTool {
     return stuff = target.m, nullptr;
   }
   void nextStuff(int d) { stuff = 1 + (stuff - 1 + d + MM_COUNT - 1) % (MM_COUNT - 1); }
+  // One material for another, everywhere: the first click only asks.
+  int swapping = 0;     // the material that is to go, or 0
+  size_t swapN = 0;     // how many blocks that is, half a metre high each
+  int swapAt = -1;      // counted for this version of the map
+  void count() {
+    if (!swapping || swapAt == mapRoom.version) return;
+    const CellMap &m = cellMap();
+    swapAt = mapRoom.version, swapN = 0;
+    for (const CellMap::Columns *c : {&m.stand, &m.thin})
+      for (size_t k = 0; k + 1 < c->first.size(); k++)
+        for (uint32_t n = c->first[k]; n < c->first[k + 1]; n++)
+          if (c->run[n].m == swapping && !m.outsideAt((int)(k % (size_t)m.GX), (int)(k / (size_t)m.GX))) swapN += (size_t)(c->run[n].b - c->run[n].a);
+  }
   // What the box would do, worked out again only when it or the map has changed.
   struct Tally {
     size_t blocks = 0;
@@ -278,9 +295,9 @@ struct MapTool {
   mutable MapStep tallyOf;
   mutable int tallyAt = -1;
   const Tally &tally(vec3 at) const {
-    const MapStep s = MapStep::blocks(MapStep::ADD, region(at), stuff);
+    const MapStep s = MapStep::blocks(paints() ? MapStep::TINT : MapStep::ADD, region(at), stuff);
     auto same = [](vec2 a, vec2 b) { return a.x == b.x && a.y == b.y; };
-    if (tallyAt == mapRoom.version && s.id == tallyOf.id && s.type == tallyOf.type && std::equal(s.p.begin(), s.p.end(), tallyOf.p.begin(), tallyOf.p.end(), same)) return tally_;
+    if (tallyAt == mapRoom.version && s.what == tallyOf.what && s.id == tallyOf.id && s.type == tallyOf.type && std::equal(s.p.begin(), s.p.end(), tallyOf.p.begin(), tallyOf.p.end(), same)) return tally_;
     tallyAt = mapRoom.version, tallyOf = s;
     const Blocks::Plan p = Blocks::plan(Shaping(const_cast<CellMap &>(cellMap())), s.job());
     return tally_ = {p.blocks, p.no, p.spared};
@@ -294,7 +311,7 @@ struct MapTool {
     pulling = false;
     if (!boxy()) set = false;
     if (now().kind == DYE) stuff = now().type;
-    pullOf = Pull();
+    pullOf = Pull(), swapping = 0;
     if (now().kind != had || had != LINE || now().type < 0) p.clear();  // another width for the same road
   }
   void shape(int which, float d) {  // 0: wider, 1: stronger
@@ -352,9 +369,15 @@ struct MapTool {
     } else if (now().kind == CUT) {
       ask(MapStep::cut(region(at_)));
       set = false;
-    } else if (now().kind == ADD) {
-      ask(MapStep::blocks(MapStep::ADD, region(at_), stuff));
+    } else if (now().kind == ADD || now().kind == TINT) {
+      ask(MapStep::blocks(paints() ? MapStep::TINT : MapStep::ADD, region(at_), stuff));
       set = false;
+    } else if (now().kind == SWAP) {
+      if (swapping) return ask(MapStep::swap(swapping, stuff)), swapping = 0, nullptr;
+      if (!target.block) return "Point to a block that has the old material.";
+      if (target.m <= MM_CORE) return "That is only the filling of the walls.";
+      if (target.m == stuff) return "It has that material already. [ and ] choose another.";
+      swapping = target.m, swapAt = -1, count();
     } else if (now().kind == DYE) {
       if (over.kind != Structure::BLOCKS) return over.kind ? "This is a house, not blocks. X takes it away." : "Point to something that came with the map.";
       s.what = MapStep::DYE, s.type = now().type, s.id = std::max(0, (int)lroundf((overAt.y - cellMap().Y0) * 2)), s.p = {{overAt.x, overAt.z}};
@@ -408,6 +431,7 @@ struct MapTool {
     const Shaping k(const_cast<CellMap &>(m));
     s = MapStep();
     if (now().kind == ADD) return s = MapStep::blocks(MapStep::RUB, region(at)), boxy();  // the same brush, the other way round
+    if (paints()) return false;
     s.p = {{at.x, at.z}};
     if (over.kind && !(now().kind == BLOCK && ownHouse())) {  // a wall under the cross comes first, whatever the tool
       s.what = MapStep::TAKE, s.p = {{overAt.x, overAt.z}}, s.id = std::max(0, (int)lroundf((overAt.y - m.Y0) * 2));
@@ -573,8 +597,8 @@ struct MapTool {
       if (pullOf.on)
         for (size_t i = pullOf.all.size() > 60 ? pullOf.all.size() - 60 : 0; i < pullOf.all.size(); i++) cube(pullOf.all[i], pullOf.tall, false);
       else if (target.on) {
-        cube(target.add, half ? 1 : 2, false);
-        if (target.block) cube(target.hit, half ? 1 : 2, true);  // what X would take
+        if (!paints()) cube(target.add, half ? 1 : 2, false);
+        if (target.block) cube(target.hit, half ? 1 : 2, !paints());  // what X would take, or what is painted
       }
       return;
     }

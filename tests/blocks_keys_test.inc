@@ -1,4 +1,12 @@
 // With the keys and the mouse of a player, inside struct BlocksTest.
+void ware(const char *name) {
+  tabKey(true), T.frames(1);
+  const auto goods = editor.goods();
+  for (size_t i = 0; i < goods.size(); i++)
+    if (goods[i].name == name) check(clickOn(T, Tray::GOODS + (int)i), std::string("a click on ") + name);
+  tabKey(false), T.frames(1);
+  check(editor.chosenName() == name, std::string("the catalogue has ") + name);
+}
 void drag(Key key, vec3 a, vec3 b, vec3 from, int n) {  // the button goes down at a, and the cross moves to b
   T.aim(a, from);
   const vec3 eye = editor.eye;
@@ -18,14 +26,6 @@ void keys(vec3 p) {
   check(game.mode == Game::EDIT, "he builds");
   T.tool(Editor::BLOCKS);
   check(editor.mapping() && k.single() && editor.chosenName() == "Single blocks", "7 begins with single blocks: " + editor.chosenName());
-  auto ware = [&](const char *name) {
-    tabKey(true), T.frames(1);
-    const auto goods = editor.goods();
-    for (size_t i = 0; i < goods.size(); i++)
-      if (goods[i].name == name) check(clickOn(T, Tray::GOODS + (int)i), std::string("a click on ") + name);
-    tabKey(false), T.frames(1);
-    check(editor.chosenName() == name, std::string("the catalogue has ") + name);
-  };
   auto offers = [&](const char *key) {
     const Panel q = editor.panel();
     return std::any_of(q.strip.begin(), q.strip.end(), [&](const KeyRow &s) { return !strcmp(s.k, key); });
@@ -145,8 +145,11 @@ void keys(vec3 p) {
   T.stroke(44, "?"), T.look("blocks-8-keys"), T.stroke(44, "?");
   while (now(undo)) {}
   check(MapRoom::sum() == sum0, "all of it can be taken back");
+  paint(p);
+  check(MapRoom::sum() == sum0, "and nothing is left of the painting");
   // Into a street: he is told why not.
-  ware("Single blocks");
+  for (int n = 0; n < 60 && editor.chosenName() != "Single blocks"; n++) T.tap(K_CAM);  // round the shelf with C
+  check(k.single() && !k.paints(), "C comes round to the first tool again: " + editor.chosenName());
   const MapRoad &road = m().road[0];
   const vec3 way = lerp(road.p[0], road.p[1], .5f);
   wait(way);
@@ -155,6 +158,83 @@ void keys(vec3 p) {
   check(MapRoom::sum() == sum0 && editor.say.find("street") != std::string::npos, "nothing is built into a street, and he is told: " + editor.say);
   repair();
   check(MapRoom::sum() == sum0, "and nothing is left of that either");
+}
+// A wall is built, and painted in each of the ways.
+void paint(vec3 p) {
+  MapTool &k = editor.map;
+  const int i0 = m().cx(p.x), j0 = m().cz(p.z), foot = half(p.y);
+  const float y0 = m().Y0 + foot * .5f;
+  Blocks::Region q = box(p, 1, 4, 9);
+  check(now(MapStep::blocks(MapStep::ADD, q, MM_BRICK)), "a wall to be painted: " + why);
+  wait(p);
+  const CellRect all = CellRect{i0, j0, i0, j0}.wider(12).on(m());
+  const std::vector<uint8_t> was = grid(all);
+  auto painted = [&](int stuff) {  // how many half metres have it now; -1: something else has changed too
+    const std::vector<uint8_t> is = grid(all);
+    int n = 0;
+    for (size_t e = 0; e < is.size(); e++)
+      if (is[e] != was[e]) {
+        if (was[e] != MM_BRICK + 1 || is[e] != stuff + 1) return -1;
+        n++;
+      }
+    return n;
+  };
+  auto choose = [&](int stuff) {
+    for (int n = 0; n < 40 && k.stuff != stuff; n++) T.stroke(30);
+    check(k.stuff == stuff, "the material can be chosen");
+  };
+  auto back = [&](const char *what) {
+    const size_t had = mapRoom.done[0].size();
+    T.tap(K_T), settle();
+    check(!painted(0) && mapRoom.done[0].size() + 1 == had, std::string("T takes back at once ") + what);
+  };
+  ware("Paint blocks");
+  choose(MM_STONE);
+  const vec3 face{p.x - .5f, y0 + 2.4f, p.z}, from{-8, 2, 2};
+  T.aim(face, from);
+  T.tap(K_FIRE), settle();
+  check(painted(MM_STONE) == 2, fmt("a click paints one block: %d; ", painted(MM_STONE)) + editor.say);
+  T.tap(K_X), settle();
+  check(painted(MM_STONE) == 2 && editor.say.find("only paints") != std::string::npos, "X takes nothing away with this tool: " + editor.say);
+  back("one block");
+  drag(K_FIRE, face - vec3{0, 0, 3}, face + vec3{0, 0, 3}, from, 14);
+  check(painted(MM_STONE) == 14, fmt("a pull paints a stripe: %d of 14", painted(MM_STONE)));
+  wait(p);
+  T.look("paint-1-stripe");
+  back("the stripe");
+  T.aim({p.x + 5, y0, p.z}, {-9, 14, 0}), T.tap(K_FIRE), settle();
+  check(!painted(MM_STONE), "on the ground there is nothing to paint: " + editor.say);
+  ware("Paint a box");
+  k.cut = {3, 1, 3}, k.cutLift = 0, k.cutYaw = 0;
+  T.aim(face, from);
+  const Panel panel = editor.panel();
+  check(std::any_of(panel.row.begin(), panel.row.end(), [](const PanelRow &r) { return r.name.find("To paint") == 0 && r.value == "6"; }), "the inspector says how many blocks get paint");
+  T.look("paint-2-box");
+  T.tap(K_FIRE), settle();
+  check(painted(MM_STONE) == 6, fmt("a box paints what is in it: %d of 6", painted(MM_STONE)));
+  back("the box");
+  ware("Everywhere on the map");
+  choose(MM_STONE);
+  const auto a = amounts();
+  T.aim(face, from), T.tap(K_FIRE), settle();
+  check(!painted(MM_STONE) && k.swapping == MM_BRICK && k.swapN == a[MM_BRICK], fmt("the first click only asks, and says how many: %d of %d", (int)k.swapN, (int)a[MM_BRICK]));
+  check(editor.panel().worry.find("Click again") != std::string::npos, "it says so: " + editor.panel().worry);
+  T.look("paint-3-everywhere");
+  T.tap(K_AIM);
+  check(!k.swapping && editor.mapping() && k.now().kind == MapTool::SWAP, "the right button leaves it");
+  T.tap(K_FIRE), T.tap(K_FIRE), settle();
+  const auto b = amounts();
+  check(painted(MM_STONE) == 72 && !b[MM_BRICK] && b[MM_STONE] == a[MM_STONE] + a[MM_BRICK], fmt("the second does it: %d of 72; ", painted(MM_STONE)) + editor.say);
+  wait(p);
+  T.look("paint-4-done");
+  back("the whole map");
+  ware("Stone");
+  T.aim(face, from), T.tap(K_FIRE), settle();
+  check(painted(MM_STONE) == 72, fmt("and all that touch, as before: %d of 72; ", painted(MM_STONE)) + editor.say);
+  back("all that touch");
+  tabKey(true), T.frames(2), T.photo("paint-5-catalogue"), tabKey(false), T.frames(1);
+  check(now(undo), "the wall goes: " + why);
+  wait(p);
 }
 // A wall of the city itself: a hole is made in it, and closed as a player does it, from the outside, with the material of the wall.
 void repair() {

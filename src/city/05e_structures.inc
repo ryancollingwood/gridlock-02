@@ -266,8 +266,8 @@ struct Blocks {
     bool operator==(const Spot &o) const { return i == o.i && j == o.j && lo == o.lo; }
   };
   struct Job {
-    enum Work { ADD, RUB };
-    int work = ADD, to = 0;  // to: the material
+    enum Work { ADD, RUB, TINT, SWAP };  // TINT: another material for what is there. SWAP: for all of one material, wherever it is
+    int work = ADD, to = 0, from = 0;    // the material, and for SWAP the one that goes
     bool boxed = false;      // what is in q; otherwise the spots, each so many half metres high
     Region q;
     std::vector<Spot> spot;
@@ -331,9 +331,23 @@ struct Blocks {
     const CellMap &m = k.m;
     Plan o;
     auto no = [&](const char *s) { return o.no = s, o; };
-    if (t.work == Job::ADD && (t.to <= MM_CORE || t.to >= MM_COUNT)) return no("there is no such material");
+    auto real = [](int q) { return q > MM_CORE && q < MM_COUNT; };
+    if ((t.work != Job::RUB && !real(t.to)) || (t.work == Job::SWAP && !real(t.from))) return no("there is no such material");
+    const bool paint = t.work == Job::TINT || t.work == Job::SWAP;
     std::vector<Range> todo;
-    if (t.boxed) {
+    if (t.work == Job::SWAP) {
+      if (t.from == t.to) return no("it has that material already");
+      for (int j = 0; j < m.GZ; j++)
+        for (int i = 0; i < m.GX; i++) {
+          if (m.outsideAt(i, j)) continue;
+          const size_t at = (size_t)j * (size_t)m.GX + (size_t)i;
+          bool any = false;
+          for (const Columns *c : {&m.stand, &m.thin})
+            for (uint32_t n = c->first[at]; n < c->first[at + 1] && !any; n++) any = c->run[n].m == t.from;
+          if (any) todo.push_back({i, j, 0, CellMap::HIGHEST});
+        }
+      if (todo.empty()) return no("there is none of that material");
+    } else if (t.boxed) {
       if (const char *s = t.q.no()) return no(s);
       const CellRect r = t.q.cells(m);
       for (int j = r.j0; j <= r.j1; j++)
@@ -378,6 +392,24 @@ struct Blocks {
           }
           continue;
         }
+        if (paint) {
+          for (auto &v : a.run) {
+            std::vector<Piece> all;
+            for (const CellMap::Run &r : v) {
+              const int lo = std::max<int>(r.a, q.a), hi = std::min<int>(r.b, q.b);
+              if (lo >= hi || r.m == t.to || (t.work == Job::SWAP ? r.m != t.from : t.boxed && r.m == MM_CORE)) {  // a box does not reach the filling of the walls
+                all.push_back({r, false});
+                continue;
+              }
+              if (r.a < lo) all.push_back({{r.a, (int16_t)lo, r.m}, false});
+              all.push_back({{(int16_t)lo, (int16_t)hi, (uint8_t)t.to}, true});
+              if (r.b > hi) all.push_back({{(int16_t)hi, r.b, r.m}, false});
+              changed += (size_t)(hi - lo);
+            }
+            v.clear(), join(all, v);
+          }
+          continue;
+        }
         if (m.Y0 + q.b * .5f <= m.y[at]) continue;  // nobody would ever see it
         std::vector<Range> air;
         int up = q.a;
@@ -405,7 +437,7 @@ struct Blocks {
       o.blocks += changed, had += before, has += a.run[0].size() + a.run[1].size();
       now.push_back({at, std::move(a)});
     }
-    if (!o.blocks) return no(o.spared ? o.spared : t.work == Job::RUB ? "nothing out of blocks stands there" : "there is no air to be filled");
+    if (!o.blocks) return no(o.spared ? o.spared : t.work == Job::RUB ? "nothing out of blocks stands there" : paint ? "no block there needs that material" : "there is no air to be filled");
     if (has > had && m.stand.run.size() + m.thin.run.size() + (has - had) > (size_t)MOST) return no("the map has as many blocks as it can hold");
     // The ground below was never seen, so where it shows now it is paved: see Structure::take.
     std::map<uint32_t, uint8_t> paved;

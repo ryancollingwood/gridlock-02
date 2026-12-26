@@ -171,6 +171,10 @@ struct Building {
       if (q.tool == Stroke::RAMP) o.add({q.q.x, q.q.z}, q.R);
     }
     for (const Blocks::Spot &q : s.spot) o.add({cellMap().X0 + q.i + .5f, cellMap().Z0 + q.j + .5f}, 2);
+    if (s.what == MapStep::SWAP) {  // anywhere
+      const float x = (float)cellMap().X0, z = (float)cellMap().Z0;
+      return o.lo = {x, z}, o.hi = {x + cellMap().GX, z + cellMap().GZ}, o;
+    }
     if (s.what == MapStep::CUT || s.blocky()) return s.p.size() == 3 ? o.add(s.p[0], std::min(60.f, len(s.p[1]))), o : o;
     for (vec2 q : s.p) o.add(q, 12);
     if (s.what == MapStep::DRAIN || s.what == MapStep::SURFACE)  // all of the pond

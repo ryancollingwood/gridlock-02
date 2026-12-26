@@ -12,8 +12,8 @@ struct MapStep {
   // all of one surface. SURFACE: it stands at another height, which is in id. From BACK on they are the host's: no guest can ask for them, see Building::decide.
   // FORGET: nobody can take back anything any more. LAID: layOut(). DROP: his last step (id: of those he has taken back) can no longer be taken back, and is
   // forgotten
-  // ADD: blocks of a material (type) where there is air. RUB: they go. Both either in a Blocks::Region or at some spots, see job().
-  enum What { STROKES, ROAD, RUB_ROAD, PATH, RUB_PATH, FILL, CLEAR, TAKE, CUT, DYE, DRAIN, SURFACE, ADD, RUB, BACK, AGAIN, FORGET, LAID, DROP, WHATS };
+  // ADD: blocks of a material (type) where there is air. RUB: they go. TINT: they get that material. SWAP: all of one material (id) on the map do. The others either in a Blocks::Region or at some spots, see job().
+  enum What { STROKES, ROAD, RUB_ROAD, PATH, RUB_PATH, FILL, CLEAR, TAKE, CUT, DYE, DRAIN, SURFACE, ADD, RUB, TINT, SWAP, BACK, AGAIN, FORGET, LAID, DROP, WHATS };
   static const int DABS = 40, POINTS = 60, SPOTS = 64;
   int what = STROKES, id = 0, type = 0;  // id: STROKES that belong together, and are taken back together; which road goes; chance for the houses;
                                          // TAKE, DYE: how high the point is, in half metres above CellMap::Y0; CUT: from where to where, 10 bits each
@@ -29,11 +29,11 @@ struct MapStep {
   }
   Blocks::Region region() const {
     Blocks::Region q;
-    if ((what != CUT && what != ADD && what != RUB) || p.size() != 3) return q;
+    if ((what != CUT && what != ADD && what != RUB && what != TINT) || p.size() != 3) return q;
     q.round = what == CUT ? type == 1 : id >> 20 & 1, q.at = p[0], q.half = p[1], q.yaw = p[2].x, q.lo = id & 1023, q.hi = id >> 10 & 1023;
     return q;
   }
-  // ADD and RUB: p as for a CUT, and in id also whether it is round. Or the spots; then id says in its last bit whether they are half a metre high and not a
+  // ADD, RUB and TINT: p as for a CUT, and in id also whether it is round. Or the spots; then id says in its last bit whether they are half a metre high and not a
   // whole one, and in the others which pull of the brush they belong to: what one pull has done is taken back together.
   static MapStep blocks(int what, const Blocks::Region &q, int material = 0) {
     MapStep s = cut(q);
@@ -45,10 +45,16 @@ struct MapStep {
     s.what = what, s.type = material, s.id = (pull & 0xffffff) << 1 | (int)half, s.spot = std::move(v);
     return s;
   }
-  bool blocky() const { return what == ADD || what == RUB; }
+  static MapStep swap(int from, int to) {
+    MapStep s;
+    s.what = SWAP, s.id = from, s.type = to;
+    return s;
+  }
+  bool blocky() const { return what == ADD || what == RUB || what == TINT || what == SWAP; }
   Blocks::Job job() const {
     Blocks::Job t;
-    t.work = what == RUB ? Blocks::Job::RUB : Blocks::Job::ADD, t.to = type;
+    t.work = what == RUB ? Blocks::Job::RUB : what == TINT ? Blocks::Job::TINT : what == SWAP ? Blocks::Job::SWAP : Blocks::Job::ADD, t.to = type;
+    if (what == SWAP) return t.from = id, t;
     t.boxed = spot.empty(), t.q = region(), t.spot = spot, t.tall = id & 1 ? 1 : 2;
     if (p.size() != 3 && t.boxed) t.q.half = {0, 0};  // it has no place
     return t;

@@ -1023,11 +1023,13 @@ struct Editor {
     if (map.single()) {
       map.half = map.pullOf.on ? map.pullOf.tall == 1 : in.down[K_MANUAL];
       const int was = map.pull;
-      const char *no = map.lay(in.down[K_FIRE], in.down[K_X], dt, ask);
+      const char *no = map.lay(in.down[K_FIRE], in.down[K_X] && !map.paints(), dt, ask);
       if (map.pull != was && !no) snd.play(SX_LAND, .3f);
       if (no) refuse(no);
-      in.hit[K_FIRE] = in.hit[K_X] = false;
+      in.hit[K_FIRE] = false;
+      if (!map.paints()) in.hit[K_X] = false;
     }
+    map.count();
     if (map.boxy()) {
       const int d[4] = {in.down[K_IMP] - in.down[K_TRE], in.down[K_HARD] - in.down[K_HEEL], in.down[K_METHOD] - in.down[K_INDY], in.down[K_HORN] - in.down[K_BOARD]};
       if (const int i = map.resize(d, in.down[K_MANUAL], dt); i >= 0) light(i == 3 ? (int)PK_LIFT : i);
@@ -1062,11 +1064,11 @@ struct Editor {
     map.brush(in.down[K_FIRE] || map.wiping, hit, at, dt, ask);
     const char *no = hit && in.hit[K_FIRE] ? map.spared(at) : nullptr;
     if (hit_(K_FIRE) && (map.line() || map.now().kind >= MapTool::BLOCK))
-      no = hit || (map.set && map.boxy()) ? map.click(at, ask) : "Point to the ground.";
+      no = hit || (map.set && map.boxy()) || map.swapping ? map.click(at, ask) : "Point to the ground.";
     if (map.stuffed() && hit_(K_ENTER)) no = map.pick(), light(PK_INK);
     else if (hit_(K_ENTER)) no = map.pours() ? map.stand(hit, at, ask) : map.finish(ask);
     if (hit_(K_AIM)) {
-      if (map.set) return void(map.set = false);
+      if (map.set || map.swapping) return void((map.set = false, map.swapping = 0));
       if (map.p.empty()) return group = last, drop();
       map.p.pop_back();
     }
@@ -1078,7 +1080,7 @@ struct Editor {
         shapeMap(s, false);
       else
         no = map.over.large ? "That is too large to be taken away at once."
-             : map.now().kind == MapTool::LINE ? "There is no road here that can go." : "T takes back what you did to the land.";
+             : map.now().kind == MapTool::LINE ? "There is no road here that can go." : map.paints() ? "This tool only paints. T takes it back." : "T takes back what you did to the land.";
     }
     if (no) tell(no);
   }
@@ -1284,9 +1286,10 @@ struct Editor {
       if (w.kind == ED_DECAL && (!i || strcmp(::DECALS[w.what].group, ::DECALS[w.what - 1].group))) g.head = ::DECALS[w.what].group;
       if (mapping() && group == LAND && (!i || MapTool::tools()[(size_t)w.what].kind != MapTool::tools()[(size_t)shelf(group)[(size_t)i - 1].what].kind))
         g.head = MapTool::tools()[(size_t)w.what].kind == MapTool::PAINT ? "Paint" : "Shape";
-      if (mapping() && group == BLOCKS && (!i || MapTool::tools()[(size_t)w.what].kind != MapTool::tools()[(size_t)shelf(group)[(size_t)i - 1].what].kind)) {
+      if (mapping() && group == BLOCKS && (!i || MapTool::tools()[(size_t)w.what].kind != MapTool::tools()[(size_t)shelf(group)[(size_t)i - 1].what].kind) &&
+          MapTool::tools()[(size_t)w.what].kind != MapTool::SWAP) {
         const int k = MapTool::tools()[(size_t)w.what].kind;
-        g.head = k == MapTool::BLOCK ? "Houses for a block" : k == MapTool::ADD ? "Add" : k == MapTool::CUT ? "Take away" : "Paint all blocks that touch";
+        g.head = k == MapTool::BLOCK ? "Houses for a block" : k == MapTool::ADD ? "Add" : k == MapTool::TINT || k == MapTool::SWAP ? "Paint" : k == MapTool::CUT ? "Take away" : "Paint all blocks that touch";
       }
       if (group == AMBIENT) g.head = AmbientTool::head(i);
       if (group == SCENE && (!i || i == Setting::CARS)) g.head = i ? "In the picture" : "Time of day";
@@ -1541,9 +1544,20 @@ struct Editor {
       } else if (map.single()) {
         o.about = map.half ? "Half a metre high" : "1 m high, with SHIFT half of it";
         stuff();
-        if (map.pullOf.on) row(-1, map.pullOf.erase ? "Erased" : "Added", fmt("%d", (int)map.pullOf.all.size()), -1, nullptr, nullptr);
+        if (map.pullOf.on) row(-1, map.pullOf.paint ? "Painted" : map.pullOf.erase ? "Erased" : "Added", fmt("%d", (int)map.pullOf.all.size()), -1, nullptr, nullptr);
         else if (map.target.block) row(-1, "At the cross", Blocks::name(map.target.m), -1, nullptr, nullptr);
-        key("CLICK", "Hold to build"), key("X", "Hold to erase"), key("F", "This material");
+        key("CLICK", map.paints() ? "Hold to paint" : "Hold to build");
+        if (!map.paints()) key("X", "Hold to erase");
+        key("F", "This material");
+      } else if (t.kind == MapTool::SWAP) {
+        o.about = "One material for another";
+        stuff();
+        if (map.swapping) {
+          row(-1, "Instead of", Blocks::name(map.swapping), -1, nullptr, nullptr), row(-1, "Blocks (0.5 m)", fmt("%d", (int)map.swapN), -1, nullptr, nullptr);
+          o.worry = fmt("All %s on the map becomes %s. Click again to do it.", Blocks::name(map.swapping), Blocks::name(map.stuff));
+        } else if (map.target.block)
+          row(-1, "At the cross", Blocks::name(map.target.m), -1, nullptr, nullptr);
+        key("CLICK", map.swapping ? "Do it" : "Change this material"), key(map.swapping ? "RMB" : "F", map.swapping ? "Leave it" : "This material");
       } else if (map.boxy()) {
         const bool cut = t.kind == MapTool::CUT;
         o.about = map.set ? "Stays here" : "At the cross";
@@ -1557,11 +1571,11 @@ struct Editor {
         row(PK_TURN, "Direction", fmt("%d deg", degrees(map.cutYaw)), degrees(map.cutYaw) / 360.f, "J", "L");
         if (!cut && (hit || map.set)) {
           const MapTool::Tally &q = map.tally(at);
-          row(-1, "New blocks (0.5 m)", fmt("%d", (int)q.blocks), -1, nullptr, nullptr);
+          row(-1, map.paints() ? "To paint (0.5 m)" : "New blocks (0.5 m)", fmt("%d", (int)q.blocks), -1, nullptr, nullptr);
           o.bad = q.no;
           if (q.no || q.spared) o.worry = q.no ? std::string("Nothing: ") + q.no + "." : std::string("A part stays free: ") + q.spared + ".";
         }
-        key("CLICK", cut ? "Cut it out" : "Fill the air in it"), key("SPACE", map.set ? "Move it with the mouse" : "Keep it here");
+        key("CLICK", cut ? "Cut it out" : map.paints() ? "Paint what is in it" : "Fill the air in it"), key("SPACE", map.set ? "Move it with the mouse" : "Keep it here");
       } else if (t.kind == MapTool::DYE) {
         o.about = "Another material for blocks";
         key("CLICK", "Paint all that touch");
@@ -1759,7 +1773,12 @@ struct Editor {
            {"X", "Water away; wipe puddles"}, {"F", "Water: pond to that height"}});
     if (group == ROADS) add({{"CLICK", "Set a point"}, {"F", "Build the road"}, {"RMB", "Point back; select"}, {"X", "Road away"}});
     if (group == BLOCKS && map.now().kind == MapTool::BLOCK) add({{"CLICK", "Fill the block"}, {"J L", "Other houses"}, {"RMB", "Select"}, {"X", "Houses away"}});
-    if (group == BLOCKS && map.single())
+    if (group == BLOCKS && map.now().kind == MapTool::SWAP)
+      add({{"CLICK", "Change this material"}, {"[ ]", "New material"}, {"F", "Material at the cross"}, {"RMB", "Leave it; select"}});
+    if (group == BLOCKS && map.now().kind == MapTool::TINT)
+      add({{"CLICK", map.single() ? "Paint; hold and draw" : "Paint what is in it"}, {"[ ]", "Material"}, {"F", "Material at the cross"}});
+    if (group == BLOCKS && map.now().kind == MapTool::TINT && map.single()) add({{"SHIFT", "Half a metre high"}, {"RMB", "Select"}});
+    if (group == BLOCKS && map.now().kind == MapTool::ADD && map.single())
       add({{"CLICK", "Build; hold and draw"}, {"X", "Erase; hold and draw"}, {"SHIFT", "Half a metre high"}, {"[ ]", "Material"}, {"F", "Material at the cross"},
            {"RMB", "Select"}});
     if (group == BLOCKS && map.now().kind == MapTool::ADD && map.boxy())

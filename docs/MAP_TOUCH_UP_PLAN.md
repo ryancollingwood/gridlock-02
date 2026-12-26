@@ -2,7 +2,7 @@
 
 A map that came out of Minecraft has holes, leftovers and simplified parts. The editor can take blocks away today: **X** removes a building, **7** cuts a box or a round piece out of it and gives blocks another material. It could not add a block. This plan closes that gap and the others that a touch-up runs into.
 
-**Built so far: steps 0 and 1.**
+**Built so far: steps 0, 1 and 2.**
 
 Decided on 2026-12-27: the block brush comes first. Where this page says *suggested*, whoever builds it may choose otherwise and says so here.
 
@@ -11,7 +11,7 @@ Decided on 2026-12-27: the block brush comes first. Where this page says *sugges
 | | Today | Step |
 | --- | --- | --- |
 | Adding blocks | **Built:** single blocks, a box, something round | 1 |
-| Painting | All touching blocks of one material at once | 2 |
+| Painting | **Built:** single blocks, an area, everywhere. Before, only all touching blocks of one material | 2 |
 | Copying and moving parts of a building | Not possible | 3 |
 | Finding leftovers and closing holes | Only by eye | 4 |
 | Trees that came with the map | Only a road that is drawn through them removes them. New ones can be planted as props | 5 |
@@ -111,6 +111,16 @@ How long a step takes on a copy of Melbourne, on the main thread (`MapRoom::wors
 - *Not now:* one face of a block. A run has one material for all its sides, so this would need a new map file.
 
 **Done when** each of the four can be taken back as one action, and only what was outlined has changed.
+
+**Built.** The catalogue has the heading Paint with Paint blocks, Paint a box, Paint a round and Everywhere on the map; all that touch keeps its own heading, with a ware for each material. What is different or was open:
+
+- The keys are those of step 1: **[ ]** and **F** for the material, **Shift** for half a metre, and a pull paints a stripe in the plane where it began. **X** does nothing with these tools, so that nobody erases by mistake.
+- **Everywhere:** the first click takes the material under the cross and says how many blocks have it, the second does it. The right button or another tool leaves it.
+- A box leaves the filling of the walls as it is, and so does Everywhere. Single blocks of it can be painted where a cut has laid it open.
+- What lies outside the playable area is not changed.
+- It is two more steps, `TINT` and `SWAP`. `NET_VERSION` stays 17, as step 1 was not published before.
+
+Measured like step 1: the largest box takes 2.6 ms to be painted. The most common material of Melbourne, 1,121,000 blocks of half a metre, takes 21 ms everywhere, 11 ms to take back, and 1.7 MB of memory for that. How long it takes until the whole city shows it was not measured.
 
 ### 3. Copy and move
 
