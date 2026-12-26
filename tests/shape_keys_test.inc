@@ -1,5 +1,40 @@
 // ---- shaping a map with the keys of a player --------------------------------------
 #ifdef GRIDLOCK_LEVEL_MAPS
+// F12: the text says where the camera is, and the picture is a PNG that has every point of what was seen.
+static void testPostcard(EditTest &T) {
+  const int w = 41, h = 23;  // no multiple of anything
+  auto shot = [](int W_, int H_) {
+    std::vector<uint8_t> px((size_t)W_ * H_ * 4);
+    for (size_t i = 0; i < px.size(); i++) px[i] = (uint8_t)(i * 7 + i / 90);
+    return px;
+  };
+  const std::vector<uint8_t> px = shot(w, h);
+  std::string path, again, file;
+  const std::string s = Postcard::make(T.v, "building", px, w, h, path), t = Postcard::make(T.v, "playing", shot(4000, 30), 4000, 30, again);
+  printf("%s", s.c_str());
+  check(!path.empty() && path[0] == '/' && path != again && s.find("Screenshot: " + path + "\n") != std::string::npos, "the text has the whole path: " + path);
+  check(s.find("Camera: " + Postcard::at(T.v.eye)) != std::string::npos && s.find(MapFiles::name(77)) != std::string::npos, "and the camera and the map");
+  auto num = [&](size_t i) {
+    uint32_t v = 0;
+    for (int k = 0; k < 4; k++) v = v << 8 | (uint8_t)file[i + k];
+    return v;
+  };
+  check(readFile(again, 1 << 24, file) && num(16) == 1333 && num(20) == 10, "a wide picture is made smaller");
+  if (!readFile(path, 1 << 24, file) || file.size() < 60) return check(false, "the picture is there");
+  const size_t n = num(33);  // of the packed data, after the 8 bytes of every PNG and the 25 of its head
+  check(!file.compare(0, 8, "\x89PNG\r\n\x1a\n") && num(16) == (uint32_t)w && num(20) == (uint32_t)h, "it is a PNG of that size");
+  if (file.size() != 33 + 12 + n + 12) return check(false, "of nothing but the picture");
+  check(num(41 + n) == crc32((const uint8_t *)file.data() + 37, n + 4), "with the right sum");
+  const Inflate in((const uint8_t *)file.data() + 43, n - 6, (size_t)h * (w * 3 + 1));
+  int wrong = 0;
+  for (int y = 0; y < h && in.ok; y++)
+    for (int x = 0, left[3] = {}; x < w; x++)
+      for (int c = 0; c < 3; c++) {
+        left[c] = (left[c] + in.out[(size_t)y * (w * 3 + 1) + 1 + x * 3 + c]) & 255;
+        wrong += left[c] != px[((size_t)(h - 1 - y) * w + x) * 4 + c];
+      }
+  check(in.ok && !wrong, fmt("it unpacks, and %d colours are wrong", wrong));
+}
 // LOOK=<folder>: pictures.
 static void testShapeKeys(int seed) {
   EditTest T;
@@ -350,9 +385,10 @@ static void testShapeKeys(int seed) {
   check(!rename((T.dir + "/away").c_str(), (T.dir + "/maps").c_str()), "the folder is back");
   check(editor.save() && there_(), "and now it can be written: " + why);
   host.shut();
+  testPostcard(T);
   check(glGetError() == GL_NO_ERROR, "no OpenGL error");
   W.shut();
-  for (const char *d : {"/levels", "/maps", ""}) {
+  for (const char *d : {"/levels", "/maps", "/snapshots", ""}) {
     for (const std::string &f : disk::list(T.dir + d)) disk::drop(T.dir + d + "/" + f);
     remove((T.dir + d).c_str());
   }

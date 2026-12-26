@@ -193,4 +193,5 @@ using std::min;
 #include "src/22f_editor_panels.inc"
 #include "src/23_front.inc"
 #include "src/23a_editor.inc"
+#include "src/23c_postcard.inc"
 #include "src/24_game.inc"

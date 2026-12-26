@@ -686,9 +686,11 @@ struct Game {
     fx.step(shown, dt);
     return v;
   }
+  View seen;  // the last picture
+  const char *doing() const { return mode == EDIT ? "building" : mode == PLAY ? "playing" : mode == REPLAY ? "watching a replay" : "in the menu"; }
   void frame(float dt, GLuint fb, int pw, int ph, float scale) {
     dt = std::min(dt, .05f);
-    View v = advance(dt);
+    const View v = seen = advance(dt);
     mix();
     draw(v, dt, fb, pw, ph, scale);
   }
@@ -736,6 +738,7 @@ static Game game;
 // Everything that can be held down: the places of keys 0-127 as in DeskEvent, then shift, control and the two mouse buttons.
 enum { SRC_SHIFT = 128, SRC_CTRL, SRC_LEFT, SRC_RIGHT, SRC_N };
 static const int BUILD_KEY = 29;  // 0
+static const int CARD_KEY = 111;  // F12: see Postcard
 static int mapKey(int code) {  // 16, Y, is Chat::KEY
   static const std::pair<int, int> k[] = {
       {13, K_UP},         {126, K_UP},        {1, K_DOWN},       {125, K_DOWN}, {0, K_LEFT},   {123, K_LEFT}, {2, K_RIGHT},  {124, K_RIGHT},
@@ -876,6 +879,7 @@ struct Window final : DeskOwner {
   Held held;
   Pacer pace;
   bool quit = false, ready = false, fresh = true, grabbed = false, busy = false, menus = true, loose = true, turning = false;
+  bool card = false;  // a Postcard is wanted of the picture that comes next
   int pw = 1, ph = 1;
   float scale = 1;
   double hidden = 0, touched = 0;  // fresh: the picture's place on the screen has changed; busy: a picture is being made; turning: on the way to or from full
@@ -974,6 +978,7 @@ struct Window final : DeskOwner {
     typedef DeskEvent E;
     touched = now();
     if (!ready) return e.kind == E::KEY_DOWN && !e.cmd;
+    if (e.kind == E::KEY_DOWN && e.code == CARD_KEY) return card |= !e.again, true;  // everywhere, also while he writes
     Input &in = gSeat->in;
     const bool menu = game.mode == Game::TITLE || game.mode == Game::PAUSE;
     const int c = e.code;
@@ -1103,6 +1108,19 @@ struct Window final : DeskOwner {
     desk.flip();
     pace.shown(t, now());
   }  // the graphics chip gets its work before the wait, so that the picture is finished when its turn comes
+  void postcard() {  // of the picture that is finished and not shown yet
+    card = false;
+    std::vector<uint8_t> px((size_t)pw * ph * 4);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glReadPixels(0, 0, pw, ph, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+    std::string path;
+    const bool copied = desk.copy(Postcard::make(game.seen, game.doing(), px, pw, ph, path));
+    const char *s = !copied ? "The clipboard cannot be used." : path.empty() ? "Copied, but the picture cannot be written." : "Snapshot: copied, ready to paste.";
+    if (game.mode == Game::EDIT)
+      editor.tell(s, copied && !path.empty() ? 0x7dff9a : Ink::CAB);
+    else
+      gSeat->dash.hint(s, 4);
+  }
   void picture() {
     if (busy) return;
     busy = true;
@@ -1121,6 +1139,7 @@ struct Window final : DeskOwner {
       ink.inL = ink.inR = 0;
     game.frame(dt, 0, pw, ph, scale * R.scale);
     touch.paint(0, pw, ph);
+    if (card) postcard();
 #ifdef GRIDLOCK_GL_TALK
     static double from = now();
     static int many = 0;

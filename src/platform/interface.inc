@@ -56,6 +56,7 @@ struct Desk {
   void pump();                                 // hands everything that has happened to the owner
   void live(bool on);                          // from now on redraw() may be called
   void grab(bool on);                          // hold the pointer still and hide it
+  bool copy(const std::string &text);          // to the clipboard
   void typing(bool on);                        // whether letters are wanted as text
   void nap(bool may);                          // whether the system may slow the program down when nobody looks
   void come();                                 // to the front

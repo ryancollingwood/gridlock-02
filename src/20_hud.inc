@@ -53,6 +53,7 @@ static const KeySheet &keySheet(int g) {  // with one row more while others play
                                  {"Z", "Replay"},
                                  {"C", "Camera"},
                                  {"B", "Next radio station"},
+                                 {"F12", "Copy a snapshot"},
                                  {FULL_KEY, "Full screen"}}};
   static const std::vector<KeySheet> S = {
       {"ON FOOT",

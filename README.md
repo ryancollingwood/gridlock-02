@@ -54,6 +54,10 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 
 Progress is saved in `~/Library/Application Support/GRIDLOCK 02/save.txt`.
 
+## Showing somebody a spot
+
+**F12** takes a snapshot of what you see, everywhere in the game. The picture goes into the folder `snapshots` beside your saved games, and a text is copied to the clipboard: which map and level, where you are, where the camera is and how it is turned, what the middle of the picture shows, and the full path of the picture. Paste it to whoever should have a look. On a Mac you may have to hold **fn** as well.
+
 ## With others
 
 Up to eight Macs in the same home network can share one city. One player chooses **Multiplayer** on the title page, or in the pause menu, and opens the city. The others find it on the same page, or type the address shown there. All need the same version of the game.

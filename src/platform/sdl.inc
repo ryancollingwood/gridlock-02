@@ -47,6 +47,7 @@ static int code(SDL_Scancode s) {  // the number a Mac gives to the key in this 
     case SDL_SCANCODE_AC_BACK:  // the way back on a phone
     case SDL_SCANCODE_ESCAPE: return 53;
     case SDL_SCANCODE_TAB: return 48;
+    case SDL_SCANCODE_F12: return 111;
     case SDL_SCANCODE_SPACE: return 49;
     case SDL_SCANCODE_SLASH: return 44;
     case SDL_SCANCODE_BACKSPACE: return 51;
@@ -333,6 +334,7 @@ void Desk::live(bool on) {
     SDL_RemoveEventWatch(sdl::watch, this);
 }
 void Desk::grab(bool on) { SDL_SetWindowRelativeMouseMode(sdl::win, on); }
+bool Desk::copy(const std::string &text) { return SDL_SetClipboardText(text.c_str()); }
 void Desk::typing(bool on) {
   if (on == SDL_TextInputActive(sdl::win)) return;
   if (on)
