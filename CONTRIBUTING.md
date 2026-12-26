@@ -47,14 +47,16 @@ Optional test dependencies (for `tests/run.sh` and `tests/net.sh`):
 - [Git for Windows](https://git-scm.com/download/win) (Git Bash)
 - [Python 3](https://www.python.org/downloads/windows/) (`python` on `PATH`)
 
-In PowerShell, `tools/install-windows-deps.ps1` checks and installs these dependencies (via `winget` and the official SDL 3 release zip, SHA-256 verified):
+In PowerShell, `tools/install-windows-deps.ps1` checks and installs these dependencies (via `winget` and the official SDL 3 release zip, SHA-256 verified). Windows does not run scripts by default; `-ExecutionPolicy Bypass` allows this one, this time:
 
 ```powershell
-.\tools\install-windows-deps.ps1                  # build dependencies (LLVM, VS Build Tools, SDL 3.4.22)
-.\tools\install-windows-deps.ps1 -WithTestDeps    # also Git for Windows and Python 3
-.\tools\install-windows-deps.ps1 -CheckOnly       # report what is installed without changing anything
-.\tools\install-windows-deps.ps1 -SkipToolchain   # fetch/verify SDL 3 only
+powershell -ExecutionPolicy Bypass -File tools\install-windows-deps.ps1                 # build dependencies (LLVM, VS Build Tools, SDL 3.4.22)
+powershell -ExecutionPolicy Bypass -File tools\install-windows-deps.ps1 -WithTestDeps   # also Git for Windows and Python 3
+powershell -ExecutionPolicy Bypass -File tools\install-windows-deps.ps1 -CheckOnly      # report what is installed without changing anything
+powershell -ExecutionPolicy Bypass -File tools\install-windows-deps.ps1 -SkipToolchain  # fetch/verify SDL 3 only
 ```
+
+If it says that `clang++` is not on `PATH`, do what it prints: the build command below needs it there.
 
 In PowerShell, with the version you have:
 

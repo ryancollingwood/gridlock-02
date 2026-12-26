@@ -1,4 +1,6 @@
 # Installs or checks the dependencies needed to build (and optionally test) GRIDLOCK '02 on Windows.
+# Windows does not run scripts by default. This runs it once, without changing that:
+#   powershell -ExecutionPolicy Bypass -File tools\install-windows-deps.ps1
 # Usage:
 #   .\tools\install-windows-deps.ps1                 # check/install LLVM, VS Build Tools and SDL 3
 #   .\tools\install-windows-deps.ps1 -CheckOnly      # report what is installed without changing anything
@@ -23,6 +25,7 @@ $sdlDir = Join-Path $sdlRoot "SDL3-$sdlVersion"
 $hasWinget = [bool](Get-Command winget -ErrorAction SilentlyContinue)
 $missing = New-Object System.Collections.Generic.List[string]
 $results = New-Object System.Collections.Generic.List[object]
+$clangOffPath = $null
 
 function Add-Result {
   param([string]$Name, [string]$Status, [string]$Detail)
@@ -48,6 +51,31 @@ function Find-Clang {
   $default = "C:\Program Files\LLVM\bin\clang++.exe"
   if (Test-Path $default) { return $default }
   return $null
+}
+
+# Whether a new shell will find clang++: an installer changes the saved PATH, not that of this shell.
+function Test-ClangOnSavedPath {
+  foreach ($scope in @("Machine", "User")) {
+    $saved = [Environment]::GetEnvironmentVariable("Path", $scope)
+    if (-not $saved) { continue }
+    foreach ($dir in $saved.Split(";")) {
+      $dir = [Environment]::ExpandEnvironmentVariables($dir.Trim().Trim('"'))
+      if ($dir -and (Test-Path -LiteralPath ($dir.TrimEnd("\") + "\clang++.exe"))) { return $true }
+    }
+  }
+  return $false
+}
+
+function Add-ClangResult {
+  param([string]$Path, [string]$Status)
+  if (Get-Command clang++ -ErrorAction SilentlyContinue) {
+    Add-Result "LLVM Clang (clang++)" $Status $Path
+  } elseif (Test-ClangOnSavedPath) {
+    Add-Result "LLVM Clang (clang++)" $Status "$Path (open a new shell to use it)"
+  } else {
+    $script:clangOffPath = Split-Path -Parent $Path
+    Add-Result "LLVM Clang (clang++)" "NOT ON PATH" $Path
+  }
 }
 
 function Find-VsBuildTools {
@@ -92,7 +120,7 @@ function Find-Python3 {
 if (-not $SkipToolchain) {
   $clangPath = Find-Clang
   if ($clangPath) {
-    Add-Result "LLVM Clang (clang++)" "OK" $clangPath
+    Add-ClangResult $clangPath "OK"
   } elseif ($CheckOnly) {
     $missing.Add("LLVM Clang (clang++)")
     Add-Result "LLVM Clang (clang++)" "MISSING" "Install from https://releases.llvm.org or winget id LLVM.LLVM"
@@ -101,7 +129,7 @@ if (-not $SkipToolchain) {
     if (Install-WingetPackage "LLVM.LLVM") {
       $clangPath = Find-Clang
       if ($clangPath) {
-        Add-Result "LLVM Clang (clang++)" "INSTALLED" "$clangPath (restart your shell if PATH was updated)"
+        Add-ClangResult $clangPath "INSTALLED"
       } else {
         Add-Result "LLVM Clang (clang++)" "INSTALLED" "Restart your shell to pick up clang++ on PATH"
       }
@@ -202,7 +230,15 @@ if ($WithTestDeps) {
 
 $results | Format-Table -AutoSize
 
+if ($clangOffPath) {
+  Write-Host "clang++ is installed but not on PATH, so the build command will not find it."
+  Write-Host "For this shell only, run:"
+  Write-Host "  `$env:Path += ';$clangOffPath'"
+  Write-Host "To keep it, add that folder to Path under 'Edit environment variables for your account'."
+}
 if ($missing.Count -gt 0) {
   Write-Host ("Missing dependencies: " + ($missing -join ", "))
+}
+if ($clangOffPath -or $missing.Count -gt 0) {
   exit 1
 }
