@@ -269,7 +269,12 @@ struct Ground {
 struct Emitter {
   int kind;
   vec3 p;
-};  // 0 hydrant, 1 fountain, 2 steam, 3 food cart smoke, 4 plain fountain plume, 5 lantern, 6 street lamp bulb, 7 foot of a fall
+  // Of a level only, see 05g_ambient.inc. id: its number there, 0: the city has put it here. from, to: hours; hue: as in HUES
+  int id = 0, from = 0, to = 0, hue = 0;
+  float yaw = 0, strength = 1, radius = 0;
+  bool now() const;  // whether its hours are on
+};  // 0 hydrant, 1 fountain, 2 steam, 3 food cart smoke, 4 plain fountain plume, 5 lantern, 6 street lamp bulb
+enum { EM_FALL = 7, EM_SMOKE, EM_LEAVES, EM_LIGHT };  // the foot of a fall, which a map has; the others only a level has
 struct Shop {
   const char *name, *sub;
   unsigned bg, fg, trim;

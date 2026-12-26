@@ -322,8 +322,38 @@ inline void World::drop(Tile &t) {
 }
 inline void World::relist() {
   emit.clear();
+  std::vector<const Edit *> off;  // effects of the city that the level switches off
+  for (const Edit &e : gLevel.list)
+    if (e.kind == ED_HIDE_AMBIENT) off.push_back(&e);
   for (auto &t : tile)
     if (t->state == Tile::LIVE) emit.insert(emit.end(), t->emit.begin(), t->emit.end());
+  if (!off.empty())
+    emit.erase(std::remove_if(emit.begin(), emit.end(),
+                              [&](const Emitter &q) { return std::any_of(off.begin(), off.end(), [&](const Edit *e) { return hidesEffect(*e, q, SAME); }); }),
+               emit.end());
+  cityEmits = emit.size();
+  std::vector<Edit> now;
+  for (const Edit &e : gLevel.list)
+    if (e.kind == ED_AMBIENT) now.push_back(e);
+  if (!(now == ambient)) {
+    ambient.swap(now), ambients++;
+    areas.clear();
+    for (const Edit &e : ambient)
+      if (AMBIENTS[e.what].group == AG_AREA) areas.push_back(e);
+  }
+  relight();
+}
+inline void World::relight() {
+  emit.resize(cityEmits);
+  for (const Edit &e : ambient)
+    if (AMBIENTS[e.what].emits >= 0 && !(heldOn && held.id == e.id)) emit.push_back(emitterOf(e));
+  if (heldOn && AMBIENTS[held.what].emits >= 0) emit.push_back(emitterOf(held));
+}
+inline void World::inHand(const Edit *e) {
+  if (e ? heldOn && held == *e : !heldOn) return;
+  heldOn = e;
+  if (e) held = *e;
+  relight();
 }
 
 // ---- levels --------------------------------------------------------------------
@@ -361,6 +391,7 @@ inline void World::change(const Edit *was, const Edit *now) {
       }
     return;
   }
+  if ((was && was->ambient()) || (now && now->ambient())) return relist();  // no tile is built for these
   if ((was && was->kind == ED_DECAL) || (now && now->kind == ED_DECAL)) {
     for (auto &t : tile) {
       const Edit *a = was && sticks(*t, *was) ? was : nullptr, *b = now && sticks(*t, *now) ? now : nullptr;

@@ -15,13 +15,14 @@
     bool fresh = jump > 30;
     if (fresh) reset();
     if (fresh || ((W.version != seenVer || len(flat(me - seenAt)) > 28) && tick % 12 == 0)) survey();
-    if (fresh || len(flat(me - poolAt)) > 14) poll();
+    if (fresh || len(flat(me - poolAt)) > 14 || areasAnew()) poll();
     hear(dt, bailed);
     if (tick % 3 == 0) threats(dt * 3);
     if (fresh)
       fill();
     else
       populate(dt);
+    if (placedFor != W.ambients || (!newly.empty() && tick % 15 == 0)) groups(false);  // whoever builds sees at once what he has put down
     hushT -= dt;
     fightT -= dt;
     chatter();

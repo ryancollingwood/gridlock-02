@@ -114,6 +114,6 @@
           float was = 0;
           bool d2 = false;
           const bool first = k & 1 ? !drop(i - 1, j, k, was, d2) : !drop(i, j - 1, k, was, d2);
-          if (H > .3f && (first || (k & 1 ? i : j) % 3 == 0)) emit.push_back({7, c + o * out + vec3{0, low, 0}});
+          if (H > .3f && (first || (k & 1 ? i : j) % 3 == 0)) emit.push_back({EM_FALL, c + o * out + vec3{0, low, 0}});
         }
   }

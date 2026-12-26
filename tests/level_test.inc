@@ -802,13 +802,18 @@ static void testCatalogue(EditTest &T) {
   editor.yaw = yaw, editor.pitch = pitch, editor.eye = eye;
   T.frames(2);
 }
-// The scene: another hour, a clear sky and empty streets, in the picture of the editor and nowhere else. eight: it is the last of eight tools, not of six.
-static void testScene(EditTest &T, bool eight) {
+// The scene: another hour, a clear sky and empty streets, in the picture of the editor and nowhere else. map: on a map of somebody's own.
+static void testScene(EditTest &T, bool map) {
   Setting &s = editor.scene;
   auto digit = [](int code) {
     DeskEvent e;
     e.kind = DeskEvent::KEY_DOWN, e.code = code;
     return editor.event(e);
+  };
+  static const int CODE[] = {26, 28, 25, 27};  // 7 8 9 -
+  auto itsKey = [&] {  // the last one on the rail; 1 to 6 are keys of the game, the others are not
+    const int i = Editor::place(Editor::SCENE);
+    i < 6 ? T.tap((Key)(K_1 + i)) : (void)digit(CODE[i - 6]);
   };
   auto light = [&] {  // how bright the picture is, and what stands in it
     game.draw(T.v, 1 / 60.f, T.fb, PW, PH, 1);
@@ -821,21 +826,20 @@ static void testScene(EditTest &T, bool eight) {
   };
   const Env sky = gEnv;
   const int before = editor.last;
-  static const int CODE[] = {26, 28, 25, 27};  // 7 8 9 -
   for (int i = Editor::tools(); i < 10; i++) check(!digit(CODE[i - 6]), "a key without a tool does nothing");
-  T.tool(Editor::SCENE);
+  itsKey();
   check(editor.group == Editor::SCENE && !editor.full && !editor.mapping() && !editor.under.on, "the last tool is the scene");
   check(editor.last == before && !s.any(), "at first it is as in the game");
   gEnv.hour = 23.5f, gEnv.rain = gEnv.wet = gEnv.fog = 1;
   T.frames(2);
   const double dark = light();
-  T.photo(eight ? "scene-map-night" : "scene-night");
+  T.photo(map ? "scene-map-night" : "scene-night");
   T.tap(K_CAM);
   check(s.still && s.hour == Setting::entry(Setting::NOON).hour, "C goes to the next hour of the list");
   T.tap(K_BOARD);
   check(s.clear, "G clears the sky");
   const double day = light();
-  T.photo(eight ? "scene-map-day" : "scene-day");
+  T.photo(map ? "scene-map-day" : "scene-day");
   check(day > dark * 1.5, fmt("and it is brighter (%.1f, %.1f)", dark, day));
   check(gEnv.hour > 23.4f && gEnv.rain > .9f, "the clock and the weather of the game are what they were");
   const float h = gEnv.hour;
@@ -887,7 +891,7 @@ static void testScene(EditTest &T, bool eight) {
     check(clickOn(T, Tray::GOODS + i), std::string("a click on ") + Setting::entry(i).name);
     check(i <= Setting::CLOCK ? s.on(i) : s.on(i) != on, "does what it says");
   }
-  T.photo(eight ? "scene-map-tab" : "scene-tab");
+  T.photo(map ? "scene-map-tab" : "scene-tab");
   tabKey(false);
   check(s.any() && !s.about().empty(), "a snapshot tells what is not as in the game");
   T.tap(K_1);
@@ -895,7 +899,7 @@ static void testScene(EditTest &T, bool eight) {
   T.swap();
   check(game.mode == Game::PLAY && !game.builds(), "he plays");
   T.swap();
-  T.tool(Editor::SCENE);
+  itsKey();
   T.tap(K_FIRE), T.tap(K_ENTER);
   check(!editor.full && editor.group == Editor::SCENE, "a click takes nothing");
   T.tap(K_X);

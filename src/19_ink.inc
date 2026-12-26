@@ -57,6 +57,7 @@ enum Icon {
   IC_LAND,
   IC_ROAD,
   IC_BLOCK,
+  IC_AMBIENT,
   IC_SCENE,
   IC_KEY,
   IC_N
@@ -597,6 +598,10 @@ struct Ink {
         break;
       case IC_BLOCK:
         for (int k = 0; k < 4; k++) p.fill(W_, k % 2 ? 53 : 7, k / 2 ? 53 : 7, 36, 36);
+        break;
+      case IC_AMBIENT:  // a bird above two puffs of steam
+        p.poly(W_, {{14, 78}, {30, 92}, {46, 80}, {46, 70}, {30, 80}}), p.poly(W_, {{46, 80}, {64, 92}, {82, 78}, {62, 80}, {46, 70}});
+        for (float x : {30.f, 60.f}) bar(x, 6, x + 9, 22, 9), bar(x + 9, 22, x, 38, 9), bar(x, 38, x + 9, 54, 9);
         break;
       case IC_SCENE:  // half sun, half moon
         p.disc(W_, 48, 48, 25);

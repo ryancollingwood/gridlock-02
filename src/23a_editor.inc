@@ -10,7 +10,7 @@ struct Editor {
   enum Act { NOTHING, PLAY, PAUSE };
   // The tools, by their keys from 1. A city has buildings to change; a map that somebody has made has land, roads and blocks instead.
   // What follows them is in both, so its place on the rail is not always its number.
-  enum { SKATE, PROP, FIND, JOBS, HOUSES, LAND = HOUSES, ROADS, BLOCKS, DECALS, SCENE, TOOLS };
+  enum { SKATE, PROP, FIND, JOBS, HOUSES, LAND = HOUSES, ROADS, BLOCKS, DECALS, AMBIENT, SCENE, TOOLS };
   static int tools() { return (int)rail().size(); }
   static int place(int tool) { return tool <= HOUSES || MapRoom::can() ? tool : tool <= BLOCKS ? tools() : tool - 2; }  // tools(): it is not there
   static int toolAt(int place) { return place <= HOUSES || MapRoom::can() ? place : place + 2; }
@@ -27,6 +27,7 @@ struct Editor {
       else
         o.push_back({"Houses", IC_HOUSE});
       o.push_back({"Decals", IC_SPRAY});
+      o.push_back({"Ambient", IC_AMBIENT});
       o.push_back({"Scene", IC_SCENE});
       return o;
     }();
@@ -59,6 +60,7 @@ struct Editor {
       else
         for (int u : HouseTool::uses()) o[HOUSES].push_back({ED_HOUSE, u, HouseTool::name(u)});
       for (int k = 0; k < DECAL_KINDS; k++) o[DECALS].push_back({ED_DECAL, k, ::DECALS[k].name});
+      for (int k = 0; k < AM_N; k++) o[AMBIENT].push_back({ED_AMBIENT, k, AMBIENTS[k].name});
       for (int k = 0; k < Setting::ENTRIES; k++) o[SCENE].push_back({ED_HOUSE, k, Setting::entry(k).name});
       return o;
     }();
@@ -134,6 +136,7 @@ struct Editor {
   Naming naming;
   MapTool map;
   DecalTool decals;
+  AmbientTool alive;  // effects, animals, people and sounds
   Setting scene;  // how he sees it while he builds. It stays with him whatever tool he takes
   float hourT = 0;  // until the clock goes on by itself
   bool own = false;  // something of the level stands at the building in his hand
@@ -313,7 +316,7 @@ struct Editor {
       if ((under.on = e)) under.e = *e;
       return;
     }
-    if (group >= HOUSES) {  // buildings alone
+    if (group >= HOUSES && group != AMBIENT) {  // buildings alone
       under = Under();
       if (mapping()) return map.look(hit, at, d);
       under.on = hit && houses.at(at + flat(d) * .15f, under.e);
@@ -352,8 +355,17 @@ struct Editor {
       for (const Edit *q : gLevel.pieces(s->of)) look(Level::placed(*s, *q), false, false, -1);
       return;
     }
+    if (group == AMBIENT) {  // marks alone, and nobody else sees those
+      for (const Edit &e : W.ambient) look(e, false, false, -1);
+      AmbientTool::eachCity(eye, [&](const Edit &e) { look(e, true, false, -1); });
+      if (!under.on)
+        for (const Edit &e : gLevel.list)
+          if (e.kind == ED_HIDE_AMBIENT) look(AmbientTool::shown(e), false, true, -1);
+      return;
+    }
     for (const Edit &e : gLevel.list)
-      if (!e.hides() && !e.jobs() && e.placed() && e.kind != ED_HOUSE && e.kind != ED_DECAL && (!e.made() || group == JOBS) && (e.kind != ED_JUMP || group == FIND))
+      if (!e.hides() && !e.jobs() && e.placed() && e.kind != ED_HOUSE && e.kind != ED_DECAL && !e.ambient() && (!e.made() || group == JOBS) &&
+          (e.kind != ED_JUMP || group == FIND))
         look(e, false, false, -1);
     for (const Pick &q : finds.pick)
       if (q.id < Finds::OWN) look(ofPick(q), true, false, q.id);
@@ -404,6 +416,7 @@ struct Editor {
   }
   // The edit that hides the thing of the city under the cross.
   Edit hides() const {
+    if (under.e.kind == ED_AMBIENT) return AmbientTool::off(under.e);
     Edit h;
     h.kind = under.e.kind == ED_PICK ? ED_HIDE_PICK : under.e.kind == ED_TAPE ? ED_HIDE_TAPE : ED_HIDE;
     h.what = under.no >= 0 ? under.no : under.e.what;
@@ -412,7 +425,7 @@ struct Editor {
   }
   // Hidden things of the city that are not there any more, in the part of it that is loaded: the file comes from another version of the game.
   static int lost() {
-    int n = HouseTool::lost();
+    int n = HouseTool::lost() + AmbientTool::lost();
     for (const Edit &e : gLevel.list) {
       if (e.kind == ED_DECAL) n += DecalTool::lost(e);
       if (e.kind != ED_HIDE) continue;
@@ -545,6 +558,7 @@ struct Editor {
       if (w.what == SG_FETCH) hand.who = C_FARE;
     } else if (w.kind == ED_STOP)
       hand.what = 0;
+    if (w.kind == ED_AMBIENT) lift = alive.usual(hand, w.what, y);
     full = true;
     city = false;
     if (hand.jobs()) lift = 0;
@@ -608,11 +622,13 @@ struct Editor {
       if (hand.kind == ED_PIECE) size[hand.what] = hand.size;
       if (hand.kind == ED_DECAL) decals.took(hand);
       shapes.ready = -1;
+      if (hand.kind == ED_AMBIENT) alive.keep(hand);
       city = new_;
       if (city) hide = away;
       if (copy) hand.id = 0;
       lift = 0;
-      if (hand.kind == ED_JUMP) lift = clampf(hand.p.y - W.ground(hand.p.x, hand.p.z, hand.p.y).y, 0, 30);  // one takes off in the air
+      // one takes off in the air
+      if (hand.kind == ED_JUMP || hand.kind == ED_AMBIENT) lift = clampf(hand.p.y - W.ground(hand.p.x, hand.p.z, hand.p.y).y, 0, 30);
       stays = false;
       full = true;
       pinned = !copy && hand.kind != ED_HOUSE;
@@ -1137,6 +1153,10 @@ struct Editor {
         lift = clampf(lift + step, -3, 30);
         continue;
       }
+      if (hand.kind == ED_AMBIENT) {
+        alive.shape(hand, i, h ? h : d, in.down[K_MANUAL], held > 1.5f);
+        continue;
+      }
       if (hand.kind == ED_PICK) {  // the same keys: what it costs, how long it stays away, what cash is worth
         const int s = (held > 2 ? 100 : 10) * (h ? h : d);
         if (i == 0) hand.price = std::max(0, std::min(100000, hand.price + s));
@@ -1256,6 +1276,7 @@ struct Editor {
         const int k = MapTool::tools()[(size_t)w.what].kind;
         g.head = k == MapTool::BLOCK ? "Houses for a block" : k == MapTool::CUT ? "Cut out of what came with the map" : "Paint what came with the map";
       }
+      if (group == AMBIENT) g.head = AmbientTool::head(i);
       if (group == SCENE && (!i || i == Setting::CARS)) g.head = i ? "In the picture" : "Time of day";
       g.off = mapping() || group == SCENE ? false : group == HOUSES ? !full : !usable(w);
       g.on = group == SCENE ? scene.on(i) : mapping() ? i == ware[group] : full && w.kind == hand.kind && w.what == (group == HOUSES ? hand.use : w.kind == ED_SHAPE ? shapes.ready : hand.what);
@@ -1317,7 +1338,7 @@ struct Editor {
     eye.y = clampf(eye.y, floorY(eye.x, eye.z, eye.y) + .4f, 390);
 
     shapeKeys(in, dt);
-    for (int i = 0; i < 6; i++)  // 7 and 8 come as a DeskEvent
+    for (int i = 0; i < 6; i++)  // 7 and more come as a DeskEvent
       if (hit_((Key)(K_1 + i)) && i < tools()) pick(toolAt(i));
     if (const int d = hit_(K_CAM) - hit_(K_REPLAY)) {
       const int n = group == SCENE ? (int)Setting::CLOCK : (int)shelf(group).size();
@@ -1347,7 +1368,9 @@ struct Editor {
     } else if (turn && full && hand.kind == ED_DECAL) {
       const float a = turn * (quick ? PI / 180 : PI / 12);  // L turns it with the clock, for him
       decals.turn -= a, hand.yaw = wrapPi(hand.yaw - a), light(PK_TURN);
-    } else if (turn && full && !stays)
+    } else if (turn && full && hand.kind == ED_AMBIENT && alive.turn(hand, turn))
+      light(PK_TURN);
+    else if (turn && full && !stays)
       hand.yaw += turn * (quick ? PI / 180 : PI / 12), light(PK_TURN);
     if (!lines.on && !brush.on) {
       shape(in, dt);
@@ -1635,7 +1658,8 @@ struct Editor {
       } else if (hand.kind == ED_JUMP) {
         row(PK_LONG, "Length", metres(hand.size.x), stays ? -1 : part(hand.size.x, 3, 300), stays ? nullptr : "U", stays ? nullptr : "O");
         row(-1, hand.size.y > 0 ? "Up" : "Down", metres(fabsf(hand.size.y)), -1, nullptr, nullptr);
-      }
+      } else if (hand.kind == ED_AMBIENT)
+        AmbientTool::rows(hand, row);
       if (hand.kind == ED_STAND) {
         if (!hand.of) o.title = objectFiles.all[(size_t)std::min(keptNow, (int)objectFiles.all.size() - 1)].name;
         row(-1, "Shapes in it", fmt("%d", hand.things), -1, nullptr, nullptr);
@@ -1643,7 +1667,8 @@ struct Editor {
       }
       if (!stays) {
         const int turn = degrees(hand.yaw);
-        if (hand.kind != ED_PICK && hand.kind != ED_TAPE) row(PK_TURN, "Direction", fmt("%d deg", turn), turn / 360.f, "J", "L");
+        if (hand.kind == ED_AMBIENT ? AMBIENTS[hand.what].turns : hand.kind != ED_PICK && hand.kind != ED_TAPE)
+          row(PK_TURN, "Direction", fmt("%d deg", turn), turn / 360.f, "J", "L");
         row(PK_LIFT, "Above ground", metres(lift), part(lift, -3, 30), "G", "H");
         row(-1, "Half metres", grid ? "On" : "Off", -1, nullptr, "V");
       }
@@ -1708,6 +1733,10 @@ struct Editor {
       add({{"CLICK", "Stick it on, or select"}, {"^ v < >", "Along the surface"}, {"SPACE", "Move it with the mouse"}, {"RMB", "Put away; take again"},
            {"F", "Write; copy at the cross"}, {"U O", "Smaller, larger"}, {"K I", "Lower, higher"}, {"N M", "Narrower, wider"}, {"J L", "Turn (or wheel)"},
            {"[ ]", "Colour"}, {";", "Outline of letters"}, {"G H", "Less, more worn"}, {", .", "Fainter, stronger"}, {"V", "Half metres"}, {"X", "Take away"}});
+    if (group == AMBIENT)
+      add({{"CLICK", "Put down, or select"}, {"^ v < >", "Move what is selected"}, {"SPACE", "Move it with the mouse"}, {"RMB", "Put away; take again"},
+           {"U O", "Smaller, larger"}, {"K I", "Less, more"}, {"J L", "Turn; colour (or wheel)"}, {"N M", "When it begins"}, {"SHIFT N M", "When it ends"},
+           {"G H", "Sink, raise"}, {"V", "Half metres"}, {"F", "Copy"}, {"X", "Off, on again"}});
     if (group < HOUSES) {
       add({{"CLICK", "Put down, or select"}, {"^ v < >", "Move what is selected"}, {"SPACE", "Move it with the mouse"}});
       add({{"RMB", "Put away; take again"}, {"J L", "Turn (or wheel)"}});
@@ -1723,6 +1752,11 @@ struct Editor {
   static const char *swapKey() { return gOnline ? "0" : "Y"; }
 
   // ---- how it looks ----
+  // What he sees of the effects of the level, with the one in his hand. To be called before anything is drawn. builds: he does.
+  void ambience(bool builds) {
+    gAmbientHour = !builds ? -1 : group == AMBIENT ? ANY_HOUR : scene.still ? scene.hour : -1;
+    W.inHand(builds && full && hand.kind == ED_AMBIENT && aims() ? &hand : nullptr);
+  }
   // What is in his hand, half transparent. To be called before the picture is made.
   void show() {
     decals.draw(aims() && hand.kind == ED_DECAL ? &hand : nullptr);
@@ -1801,6 +1835,7 @@ struct Editor {
     if (e.kind == ED_HOUSE) return HouseTool::about(e);
     if (e.kind == ED_JUMP) return e.text;
     if (e.kind == ED_DECAL) return ::DECALS[e.what].name + (e.text.empty() ? "" : ": " + e.text);
+    if (e.kind == ED_AMBIENT) return AMBIENTS[e.what].name;
     if (e.jobs() || (e.made() && e.id)) return JobMarks::name(e);
     if (e.made()) return e.kind == ED_MADE ? "A new job" : e.kind == ED_STAGE ? STAGES[e.what].name : "Another place";
     if (e.kind == ED_SHAPE) return ShapeTool::name(e);
@@ -1815,6 +1850,7 @@ struct Editor {
     if (e.kind == ED_STAND) return fmt(",  %d shapes", e.things);
     if (e.kind == ED_JUMP) return fmt(",  %.1f m far, %.1f m %s", e.size.x, fabsf(e.size.y), e.size.y > 0 ? "up" : "down");
     if (e.kind == ED_DECAL) return fmt(",  %.1f by %.1f m", e.size.x, e.size.y);
+    if (e.kind == ED_AMBIENT) return AmbientTool::sizes(e);
     if (e.kind != ED_PICK) return "";
     return (e.what == PU_CASH ? fmt(" of $%d", e.sum) : "") + (e.price ? fmt(",  costs $%d", e.price) : ",  free") + fmt(",  back after %d s", e.back);
   }
@@ -1897,6 +1933,28 @@ struct Editor {
       for (const Edit &e : gLevel.list)
         if (e.kind == ED_DECAL && len2(e.p - eye) < 90 * 90 && !(full && hand.id == e.id) && DecalTool::lost(e)) frame(l, e, 1.6f, Ink::C(0xffa24a, .8f));
     std::vector<vec2> tags;
+    if (group == AMBIENT) {
+      auto line = [&](vec3 a, vec3 b, float t, vec4 c) { edge(l, a, b, t, c); };
+      auto mark = [&](const Edit &e, bool ofCity, bool off) {
+        const float D = len(e.p - eye);
+        if (D > AmbientTool::SIGHT || (full && hand.id == e.id && !ofCity)) return;
+        const bool on = under.on && !full && under.e.kind == ED_AMBIENT && len(under.e.p - e.p) < .01f && under.e.what == e.what;
+        const unsigned c = off ? 0xff5a4a : AmbientTool::colour(e, ofCity);
+        AmbientTool::mark(e, on ? 2.4f : 1.4f, Ink::C(c, on ? .95f : openAt(e.from, e.to, scene.now()) ? ofCity ? .6f : .85f : .3f), line);
+        const vec3 top = e.p + vec3{0, 1.3f, 0};
+        if (D > 40 || on || l.depth(top) < .5f) return;
+        vec2 q = l.at(top);
+        for (const vec2 &o : tags)
+          if (fabsf(o.x - q.x) < 160 && fabsf(o.y - q.y) < 16) q.y = o.y - 16;
+        tags.push_back(q);
+        ink.text(FN_BODY, 14, q.x, q.y, Ink::C(off ? 0xff8a7a : Ink::PAPER, sat((40 - D) * .1f)), nameOf(e), 0, Hud::ol(2));
+      };
+      for (const Edit &e : W.ambient) mark(e, false, false);
+      AmbientTool::eachCity(eye, [&](const Edit &e) { mark(e, true, false); });
+      for (const Edit &e : gLevel.list)
+        if (e.kind == ED_HIDE_AMBIENT) mark(AmbientTool::shown(e), false, true);
+      if (aims()) AmbientTool::mark(hand, 2.4f, Ink::C(worry ? 0xffa24a : 0x7dff9a, .95f), line);
+    }
     if (group == JOBS)  // the way from stage to stage of the one he works on
       if (const Edit *last = gLevel.find(myJob))
         for (const Edit *e : gLevel.parts(myJob)) {
@@ -1927,12 +1985,12 @@ struct Editor {
       walls(hand, 2.4f, Ink::C(own ? 0xffa24a : 0x7dff9a, .95f));
     } else if (under.on && !full && under.e.kind == ED_HOUSE)
       walls(under.e, 2, Ink::C(under.e.use == CityPlan::US_EMPTY ? 0xff5a4a : under.city ? Ink::PAPER : Ink::CAB, .95f));
-    else if (under.on && !full)
+    else if (under.on && !full && under.e.kind != ED_AMBIENT)  // those have marks
       frame(l, under.e, 2, Ink::C(under.hidden ? 0xff5a4a : under.city ? Ink::PAPER : Ink::CAB, .95f));
     if (mapping())
       map.lines(hit, at, [&](vec3 a, vec3 b, bool faint) { edge(l, a, b, faint ? 1.2f : 2, Ink::C(faint ? Ink::PAPER : 0x7dff9a, faint ? .5f : .95f)); });
     const bool bad = worry & WO_TRACK;
-    if (aims() && !house) {
+    if (aims() && !house && hand.kind != ED_AMBIENT) {
       if (hand.kind == ED_JUMP) flight(l, hand, 3, Ink::C(0x7dff9a, .95f));
       if (hand.id)
         if (const Edit *q = self()) frame(l, *q, 1.2f, Ink::C(Ink::PAPER, .4f));
@@ -1984,7 +2042,8 @@ struct Editor {
     const float top = panels.level(gLevel.name, workshop.dirty || mapRoom.dirty, wrong, swapKey()) + 12;
     tray.spots.all.clear(), tray.size = {ink.W, ink.H};
     panels.rail(top, rail(), place(group), full || brush.on || mapping() || group == SCENE, tray);
-    const char *first = group == HOUSES && !mapping() && !full ? "Click a building first, then choose what it becomes." : "";
+    const char *first = group == HOUSES && !mapping() && !full ? "Click a building first, then choose what it becomes."
+                        : group == AMBIENT ? "Food carts, news stands, benches and bus stops are props. People come to them by themselves." : "";
     if (tray.open)
       panels.catalogue(top, rail()[(size_t)place(group)].name, goods(), first, group == JOBS, group, tray);
     else if (help && !chat.open) panels.keys(top, keys(), fmt("%d of %d things,  %d tapes", (int)gLevel.list.size(), (int)Level::MOST, finds.tapes(true)));

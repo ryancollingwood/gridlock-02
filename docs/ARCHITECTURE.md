@@ -33,7 +33,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 8 | Audio | [`08_audio.inc`](../src/08_audio.inc) | 14 | `Foley`, `Noises`, `Band`, `Radio`, `Mixer`, `Audio snd`, `Ears ears` |
 | 9 | Driving and crashing | [`09_crash.inc`](../src/09_crash.inc) | 12 | `Shell`, `Contacts`, `Crash crash`, `BikeSim` |
 | 10 | Computer drivers | [`10_drivers.inc`](../src/10_drivers.inc) |  | `Streets streets`, `Pilot` |
-| 11 | Street life | [`11_street_life.inc`](../src/11_street_life.inc) | 14 | `WalkNet`, `Life life` |
+| 11 | Street life | [`11_street_life.inc`](../src/11_street_life.inc) | 16 | `WalkNet`, `Life life` |
 | 11a | Traffic, declared | [`11a_traffic_state.inc`](../src/11a_traffic_state.inc) |  | `Traffic traffic`; its functions are in 16 |
 | 11b | Flat tyres | [`11b_flat_tyres.inc`](../src/11b_flat_tyres.inc) |  | `FlatTyres flats`, for every vehicle |
 | 12 | Police and armed people | [`12_police.inc`](../src/12_police.inc) |  | `Actor`, `Squad`, `Police police`; its functions are in 14a |
@@ -44,6 +44,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 14c | Parked lots | [`14c_parked_lots.inc`](../src/14c_parked_lots.inc) |  | `Lots` |
 | 14d | Punctures | [`14d_puncture.inc`](../src/14d_puncture.inc) |  | `FlatTyres::puncture` |
 | 14e | Beats | [`14e_beats.inc`](../src/14e_beats.inc) |  | `Beat`, `Moment`: what was worth seeing again |
+| 14f | Parked cars of a level | [`14f_placed_cars.inc`](../src/14f_placed_cars.inc) |  | `PlacedCars placedCars` |
 | 15 | Replay and camera | [`15_replay.inc`](../src/15_replay.inc) | 5 | `Replay replay`, `ChaseCam cam`, `ModeCam mcam` |
 | 15a | Stunts | [`15a_stunts.inc`](../src/15a_stunts.inc) | 3 | `Garage::people`, bike tricks, `Moments` |
 | 15b | Letting go | [`15b_letting_go.inc`](../src/15b_letting_go.inc) |  | skaters and bikes leave a rail or ramp that a level takes away |
@@ -65,6 +66,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 22f | Panels of the editor | [`22f_editor_panels.inc`](../src/22f_editor_panels.inc) |  | `EditorPanels`: draws the rail, the inspector, the strip of keys, the sizes at the thing and the catalogue. What they show is a `Panel`, which `Editor::panel` works out. `Tray` is the catalogue: what can be clicked while TAB is held |
 | 22g | Scene while building | [`22g_scene.inc`](../src/22g_scene.inc) |  | `Setting`: the time of day, the sky and what is left out in the picture of the editor. `Game::draw` puts it on for one picture and takes it off again: the game never sees it |
 | 22h | Shapes in the editor | [`22h_shape_tool.inc`](../src/22h_shape_tool.inc) |  | `ShapeTool`, `ShapeLines` (a shape that is open: corners, sides, profile), `Brush`, and `ObjectFiles`: the objects that are kept in `objects/`, beside the levels |
+| 22i | What makes a place alive | [`22i_ambient_tool.inc`](../src/22i_ambient_tool.inc) |  | `AmbientTool`: what the keys of the editor do to effects, animals, people, cars and sounds of a level, and their marks |
 | 22j | Decals in the editor | [`22j_decal_tool.inc`](../src/22j_decal_tool.inc) |  | `DecalTool`: what exactly the cross points to, how a decal follows its surface, its keys, and the warning when it hangs over an edge |
 | 23a | Editor | [`23a_editor.inc`](../src/23a_editor.inc) |  | `Editor editor`: building a level. It changes nothing itself: it asks `building`, which decides at once or asks the host |
 | 23b | Touch | [`23b_touch.inc`](../src/23b_touch.inc) |  | `Touch touch`: a stick and buttons on the glass, which press the keys of a keyboard, and say how far to lean on the board. Included by 24 |
@@ -257,6 +259,7 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 - A shape is an outline and a profile (`Shape`, `city/05f_shapes.inc`). `ShapeBody` makes of it the solids that one walks on and drives into, and `Kit::shape` the picture, from the same points. The solids have the type `SOL_ROOF`: a triangle or a box with a sloping plane on top. Everything under that plane is solid, so the underside of something that leans outwards is only as exact as its lowest edge.
 - An object (`ED_OBJECT`) is a name, its parts are shapes that name it (`of`), and each copy is an `ED_STAND`. Parts are counted from the middle of the copy: `Level::placed` puts one into the city, `Level::inside` goes the other way. Tiles never see copies: `Level::unfolded` hands them the shapes. Changing a part builds the tiles of all copies again.
 - A level changes a building by its name in `Houses` (`city/06b_houses.inc`), which is its place in the plan of the city without any level: so changing one building never changes another. The tile of the city is then built again, near and far. A worker finds the changes in `Tile::made`, never in `gLevel`. What must stay as it is says `neededHouse` in `18_missions/06d_needed_houses.inc`.
+- **What makes a place alive** (`ED_AMBIENT`, the kinds are `AMBIENTS` in `city/05g_ambient.inc`) needs no tile. `World::relist` puts the effects of the level behind those of the city in `W.emit`, where each has the number of its edit, and leaves out what the level switches off. Everybody's computer shows those for itself. Flocks, people and parked cars are run by the host out of the birds, people and vehicles that there are, so they reach guests like all others. They look at `W.ambients`, which changes whenever one of them does. Without a level the list is empty and no random number is drawn for it.
 
 ## Threads
 
@@ -303,6 +306,7 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 | Towers of Melbourne: which front a tower gets, podiums, the towers beyond the edge | `melTowerFront` and `melBackdropWall`, `05_world/46d_melbourne_towers.inc`; `melPodium`, `city/04a_melbourne_lots.inc` |
 | Verandahs and corner towers of Melbourne: which house gets one | `melVerandahKind` and `melHasTurret`, `05_world/46e_melbourne_ironwork.inc` |
 | What a building can become | `HOUSE_USE` in `city/06a_level.inc`, `Houses::remake`, and `CityPlan::dress` in `city/04_lot_plans.inc` |
+| What can make a place of a level alive | `AMBIENTS` in `city/05g_ambient.inc`. Effects: `07a_level_effects.inc`, `18a_drawing/01a_level_jets.inc` and `levelLights` in `05_world/50_lantern_lights.inc`; flocks and people: `11_street_life/12a_placed_flocks.inc` and `06a_placed_people.inc`; cars: `14f_placed_cars.inc`; sounds: `Ears::placed`; busier and quieter streets: `World::busy` |
 | Stunt jumps of a level | `Finds::leap`, `Places::note` and `Places::flying` in `17_places.inc`, and `Editor::flown` |
 | What can be put into a level | `PIECES` and `PROP_KEY`, `PICK_KEY` in `city/06a_level.inc`, `Kit` in `05_world/46f_level_pieces.inc`, and `Editor::shelf` in `23a_editor.inc` |
 | Decals of a level | `DECALS` in `city/05i_decals.inc` (names, sizes), `Kit::decals_` in `05_world/46i_decals.inc` (pictures, by the same names), and the part `P_DECAL` of `02_render/02_scene_shaders.inc` (how they age) |

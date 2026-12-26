@@ -95,12 +95,17 @@ struct EffectsArt {
       ta = t;
     }
   }
+#include "01a_level_jets.inc"  // inside struct EffectsArt: jets that a level has put somewhere
   void streams(const View &v, vec3 f) {
     for (auto &e : W.emit) {
       vec3 d = e.p - v.eye;
       float L = len(d);
       if (L > 110 || dot(d, f) < -5) continue;
       int hi = L < 30 ? 2 : 1;
+      if (e.id) {
+        if (e.now()) levelStream(v, f, e, hi);
+        continue;
+      }
       float T = gTime;
       if (e.kind == 0)
         for (int i = 0; i < 12; i++) {

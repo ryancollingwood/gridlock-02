@@ -174,6 +174,7 @@ struct Game {
       for (auto &j : missions.jobs)
         for (auto &q : j.car) is(q.i, q.gen);
       for (auto &q : lots.held) is(q.car, q.gen);
+      for (auto &q : placedCars.held) is(q.car, q.gen);
       if (own) {
         had[c.id] = c.gen;
         continue;
@@ -276,6 +277,7 @@ struct Game {
     traffic.step(DT);
     trams.step(DT);
     lots.step();
+    placedCars.step();
     police.step(DT);
     cars.step(DT);
     for (const Seat &s : seats()) life.fell[s.no()] = s.hero.mode == PM_BOARD && s.sk8->st == SK_BAIL;
@@ -499,6 +501,7 @@ struct Game {
     View v;
     bool was = mode == REPLAY;
     menu(dt);
+    fx.flies = mode == EDIT || (mode == PAUSE && back == EDIT), fx.from = editor.eye;
     if (mode == TITLE) knock();
     if (gGuest) return lookOn(dt);
     host.hear(mode == PLAY || mode == PAUSE || mode == EDIT);
@@ -704,8 +707,10 @@ struct Game {
     R.insts.clear();
     R.lights.clear();
     tellViewer();
+    editor.ambience(own);
     drawCity(v.eye, norm(v.at - v.eye));
     lanternLights(v.eye);
+    levelLights(v.eye);
     static Mesh m;
     m.clear();
     MB b(&m);

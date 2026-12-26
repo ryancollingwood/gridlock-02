@@ -29,6 +29,7 @@
 //   harness reshape [seed]                      a map is changed a thousand times while somebody rides across it, and all of it taken back
 //   harness networks [seed] [maps] [seconds]    traffic and people on roads drawn at random
 //   harness shapekeys [seed]                    land, roads and houses with the keys of the editor
+//   harness ambient [seed]                      effects, birds, people, cars and sounds that a level puts somewhere; also with `melbourne` and `fresh`
 //   harness town [0 to 3] [port]                a host, two guests and somebody from another city make a map together, in real time
 //   harness maps [seed] [times]                map files: Melbourne written and read again, and so many damaged ones
 //   harness build [seed]                        a level changes round a player, who rides on what is taken away
@@ -1530,6 +1531,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #include "solids_test.inc"
 #include "shapes_test.inc"
 #include "dome_test.inc"
+#include "ambient_test.inc"
 // ---- looks -------------------------------------------------------------------
 // The cities share the code of their buildings, so work on one can change the other unnoticed. A line per block: triangles near and far, then sums over
 // the corners of where they are, of their colours and of what they are made of. Built without a picture: the shaders are not part of it.
@@ -1716,6 +1718,8 @@ int main(int c, char **v) {
     testUnder(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "props")  // are the things in the street drawn where they stand?
     testProps(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "ambient")  // effects, birds, people, cars and sounds that a level puts somewhere
+    testAmbient(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "networks")
     testNetworks(c > 2 ? atoi(v[2]) : 1, c > 3 ? atoi(v[3]) : 10, c > 4 ? (float)atof(v[4]) : 60);
   else if (mode == "shapekeys")

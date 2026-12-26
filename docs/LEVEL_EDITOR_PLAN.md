@@ -84,10 +84,14 @@ change 1024 council closed
 jump 1025 52.10 9.30 316.00 yaw 1.571 far 14.200 fall 1.350 name OVER THE LANE
 decal 1026 text-block 40.20 10.10 318.00 face 0.000 0.000 1.000 turn 0.000 size 3.600 1.000 colour 3ad0e8 wear 20 edge dark text RAIL 427
 decal 1027 crack-long 44.00 8.30 322.00 face 0.000 1.000 0.000 turn 0.700 size 3.000 0.900 colour 18161a
+ambient 1030 steam 12.00 8.90 301.50 radius 0.400 amount 150 hours 18 6
+ambient 1031 light 14.00 11.20 301.50 radius 9.000 amount 100 colour pink
+ambient 1032 car 48.00 8.90 330.00 yaw 1.571 kind muscle
+hide-ambient 1033 hydrant 55.10 8.80 310.20
 end
 ```
 
-All of this is what `src/city/06a_level.inc` reads and writes. `size` is length, height and width. A `jump` begins where the player took off; `far` is how far he flew, and `fall` how much lower he came down. A `decal` has its middle on a surface; `face` is where that surface faces, `turn` its turn on it against the clock, `size` width and height. `colour`, `wear` (0 to 100), `fade` (100 is all there) and `edge` can be left out; `text` comes last and goes to the end of the line. The names are in `src/city/05i_decals.inc`.
+All of this is what `src/city/06a_level.inc` reads and writes. `size` is length, height and width. A `jump` begins where the player took off; `far` is how far he flew, and `fall` how much lower he came down. A `decal` has its middle on a surface; `face` is where that surface faces, `turn` its turn on it against the clock, `size` width and height. `colour`, `wear` (0 to 100), `fade` (100 is all there) and `edge` can be left out; `text` comes last and goes to the end of the line. The names are in `src/city/05i_decals.inc`. `ambient` makes a place alive: the kinds, with what each may have, are the table `AMBIENTS` in `src/city/05g_ambient.inc`. `hours` are full hours of the clock, from and to; without them it is always there. `hide-ambient` switches off steam, a hydrant or a fountain of the city.
 
 - Plain text, one edit on each line, sorted by ID, so that two versions can be compared.
 - `id` is drawn once and never changes. Finds are saved under it, so a level can be renamed or passed on. A copy that is developed further on its own gets a new one.
@@ -633,6 +637,18 @@ Building what no ready-made piece can be: a dome, a stand with a curved front, a
 - **Blocks of a map** can be cut and painted (tool 7). Those are steps of the map, like a stroke of the brush.
 
 What it cannot do: holes in a shape, something hollow, and an underside that leans, which is solid down to its lowest edge.
+
+### 18. What makes a place alive
+
+**Built.** The scene is `harness ambient`. The tool Ambient stands before the scene on the rail.
+
+- **Effects:** steam, smoke, a fountain, an open hydrant, falling leaves and light, with strength, radius, direction or colour. Steam, hydrants and fountains of the city can be switched off and changed.
+- **Living things:** pigeons, and people who talk, wait, watch, take pictures or dance. They are the birds and people that there are, not more of them.
+- **Parked cars** of every kind. Whoever sits in one keeps it when the edit is moved or taken away.
+- **Sounds,** and areas where the streets are **busier or quieter,** from empty to four times as many people. Cars become twice as many at most.
+- **Hours.** Each has an hour when it begins (N and M) and one when it ends (SHIFT with N and M). With the tool in hand the effects show at any hour.
+- **Limits of a level:** 200 in all and 16 in a tile, of these 24 people, 12 flocks, 40 cars, 40 lights and 20 areas.
+- **Not there:** musicians who are heard, smoke of food carts and light of lamps that can be switched off, and hours finer than a full one.
 
 ## Risks
 

@@ -45,13 +45,21 @@ static int worries(const Edit &e) {
     }
     return w;
   }
+  if (e.kind == ED_HIDE_AMBIENT || (e.kind == ED_AMBIENT && AMBIENTS[e.what].group >= AG_SOUND)) return 0;  // nothing stands there
   if (!e.solid()) {
     bool in = false;
     W.near(e.p.x, e.p.z, .1f, [&](int, const Solid &s) {
       float u, v;
       return in |= s.y0 < e.p.y + .9f && s.local(e.p.x, e.p.z, u, v) && s.top(u, v, nullptr) > e.p.y + .3f;
     });
-    return (in ? WO_WALL : 0) | (waterY(e.p.x, e.p.z) > e.p.y + .3f ? WO_WATER : 0);
+    bool road = false;
+    if (e.kind == ED_AMBIENT && e.what == AM_CAR) {
+      std::vector<int> lanes;
+      vec3 at;
+      gMap.around(e.p, 4, lanes);
+      for (int id : lanes) road |= nearWay(gMap.lane[id].p, e.p, 1.7f, at) && fabsf(at.y - e.p.y) < 2;
+    }
+    return (road ? WO_ROAD : 0) | (in ? WO_WALL : 0) | (waterY(e.p.x, e.p.z) > e.p.y + .3f ? WO_WATER : 0);
   }
   static const float UNDER = 3.6f, OVER = .13f, TRACK = TRAM_W + .1f;  // what everybody fits under, what a wheel rolls over
   const Edit::Box b = e.box();

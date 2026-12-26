@@ -279,7 +279,9 @@
       vec3 d = n.p - me;
       float L = len(flat(d));
       const bool hid = L > 24 && !seen(n.p);
-      if (L > rIn + 5 && demote(i))
+      if (n.edit) {  // he stays as long as he can be seen, however full the streets are
+        if (L > 110 || fabsf(d.y) > 40) drop(i), count--;
+      } else if (L > rIn + 5 && demote(i))
         count--;
       else if (L > rIn + 45 || fabsf(d.y) > 40 || (hid && (L > rIn + 8 || (spd > 7 && L > 45) || count > wantIn * share + 14 || n.downT > 40))) {
         drop(i);
@@ -337,6 +339,7 @@
     tick++;
     uint32_t fresh = 0;
     bool moved = false;
+    const bool anew = areasAnew();
     for (const Seat &s : seats()) {
       turnTo(s.no());
       if (len(s.hero.p - me) > 30) fresh |= 1u << s.no();
@@ -344,7 +347,7 @@
       mv = s.hero.v;
       spd = len(flat(mv));
       moved |= len(flat(me - seenAt)) > 28;
-      if (fresh >> s.no() & 1 || len(flat(me - poolAt)) > 14) poll();
+      if (fresh >> s.no() & 1 || len(flat(me - poolAt)) > 14 || anew) poll();
     }
     if (fresh) clearOut();
     if (fresh || ((W.version != seenVer || moved) && tick % 12 == 0)) {
@@ -381,6 +384,11 @@
       review(i);
     }
     figures(dt);
+    if (placedFor != W.ambients || (!newly.empty() && tick % 15 == 0))
+      for (const Seat &s : seats()) {
+        turnTo(s.no());
+        groups(false);
+      }
     turnTo(0);
     hushT -= dt;
     fightT -= dt;

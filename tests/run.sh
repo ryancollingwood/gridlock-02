@@ -39,6 +39,7 @@ runs=("saves" "looks" "looks 1 1 melbourne" "looks 1 1 copy" "looks 1 1 fresh" "
   "shaping 1" "shaping 2" "building 1" "building 2 0 0 melbourne" "houses 1" "houses 2 0 0 melbourne"
   "own 1" "taking 1" "under 1" "water 1" "solids 1" "shapes 1" "dome 1" "props 1" "props 2 0 0 melbourne" "play 1 60 fresh" "drive 3 60 fresh"
   "chase 4 60 fresh" "party 3 60 8 fresh"
+  "ambient 1" "ambient 2 0 0 melbourne" "ambient 3 0 0 fresh"
   "made 1 1 fresh")
 [ "$kind" = tsan ] && runs=("play 3 20" "chase 4 20" "audio 8 30" "party 3 20 8" "hunted 5 25 8" "crew 1 110" "race 1 230" "shops 1 30" "dips 1 16" "solo 1 45"
   "early 1 45" "eyes 1" "share 1" "shifts 1 120"

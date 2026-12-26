@@ -85,6 +85,20 @@ struct World {
   std::vector<std::unique_ptr<Tile>> tile;
   vec3 fountain{-17, 0, 18.5f};
   float fountainR = 3.7f, fountainY = .42f;
+  size_t cityEmits = 0;       // so many of emit are the city's; those of the level come after them
+  std::vector<Edit> ambient;  // every ED_AMBIENT of the level, for whoever runs what is no effect
+  int ambients = 0;           // changes whenever that does
+  std::vector<Edit> areas;    // those of them that make the streets around them busier or quieter
+  // How busy the streets are at p because of the level, 1: as always. A place in several areas has all of them.
+  float busy(vec3 p) const {
+    float k = 1;
+    for (const Edit &e : areas)
+      if (const float d = len(flat(e.p - p)); d < e.radius && fabsf(e.p.y - p.y) < 25 && openAt(e.from, e.to, gEnv.hour))
+        k *= lerp(1.f, (float)e.amount * .01f, smooth(e.radius, e.radius * .7f, d));
+    return std::min(k, 4.f);
+  }
+  Edit held;                  // the effect that somebody at this screen has in his hand shows, too: heldOn. The one that it is in the level does not meanwhile
+  bool heldOn = false;
   int version = 0;
   int live = 0;  // version changes whenever the loaded set does
 
@@ -373,6 +387,8 @@ struct World {
   static bool dim(const Tile &t) { return t.kind == TK_EDIT ? t.farGot != t.want : t.houses != t.housesFar; }  // it looks different from afar by now
   bool stale(const Tile &t) const { return t.want != t.got || t.next; }
   void relist();
+  void relight();             // the effects of the level alone
+  void inHand(const Edit *e);  // an effect in somebody's hand; nullptr: none
   void addTile(TileKind k, int a, int b, float x0, float x1, float z0, float z1);
   void listTiles();
 

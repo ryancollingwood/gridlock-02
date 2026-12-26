@@ -23,6 +23,8 @@ enum EditKind {
   ED_SHAPE,
   ED_OBJECT,
   ED_STAND,
+  ED_AMBIENT,
+  ED_HIDE_AMBIENT,
   ED_KINDS
 };
 // ED_GIVER to ED_CALL change jobs that the city has: where somebody stands who gives one, where it leads, its terms, and what he says when he calls. ED_MADE to
@@ -32,6 +34,8 @@ enum EditKind {
 // ED_DECAL sticks to a surface: p is its middle there, out where that faces, yaw its turn on it, size.x and size.y width and height: 05i_decals.inc.
 // ED_SHAPE is a body out of an outline and a profile: 05f_shapes.inc. ED_OBJECT is a name for several of them: those with its number as `of` are its parts, stand
 // nowhere themselves, and count their place from its middle. ED_STAND is a copy of it (of) that stands somewhere, as often as somebody likes.
+// ED_AMBIENT makes a place alive: what is an AmbientKind of 05g_ambient.inc, with amount, radius, car, from, to and hue. ED_HIDE_AMBIENT switches off an
+// effect that the city has: what it is, and p where exactly.
 enum PieceKind { PC_KICKER, PC_QUARTER, PC_BLOCK, PC_RAIL, PC_WALL, PC_DECK, PC_BARRIER, PC_N };
 // What can be built, for +x at yaw 0 like all street furniture. size: length along x, height, width along z, each with its smallest and largest value.
 struct PieceDef {
@@ -98,10 +102,12 @@ struct Edit {
   int things = 1;
   bool part() const { return kind == ED_SHAPE && of; }  // of an object
   bool placed() const { return kind != ED_OBJECT && !part(); }  // it has a place of its own in the city
+  int from = 0, to = 0, hue = 0;  // ED_AMBIENT: hours, the same twice: always; the colour of a light as in HUES
   bool hides() const { return kind >= ED_HIDE && kind <= ED_HIDE_TAPE; }
   bool jobs() const { return kind >= ED_GIVER && kind <= ED_CALL; }
   bool ofCity() const;  // the same, but not the call for a new job
   bool made() const { return kind >= ED_MADE && kind <= ED_STOP; }
+  bool ambient() const { return kind == ED_AMBIENT || kind == ED_HIDE_AMBIENT; }
   bool solid() const { return kind == ED_PIECE || kind == ED_PROP || (kind == ED_SHAPE && !of) || kind == ED_STAND; }
   bool operator==(const Edit &o) const {
     auto same = [](vec3 a, vec3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
@@ -109,7 +115,7 @@ struct Edit {
            sum == o.sum && pay == o.pay && needs == o.needs && closed == o.closed && text == o.text && std::equal(after, after + AFTER, o.after) &&
            of == o.of && order == o.order && car == o.car && who == o.who && time == o.time && amount == o.amount && radius == o.radius &&
            use == o.use && floors == o.floors && wall == o.wall && std::equal(in, in + 4, o.in) && shape == o.shape &&
-           same(out, o.out) && ink == o.ink && wear == o.wear && fade == o.fade && edge == o.edge;
+           same(out, o.out) && ink == o.ink && wear == o.wear && fade == o.fade && edge == o.edge && from == o.from && to == o.to && hue == o.hue;
   }
   // Its box: middle on the ground, half length and width, from where to where it reaches. Leaning parts of a prop do not count.
   struct Box {
@@ -126,6 +132,7 @@ struct Edit {
       const vec3 r = DecalFrame(p, out, yaw).reach(size.x, size.y);
       return {p, std::max(r.x, .05f), std::max(r.z, .05f), p.y - r.y, p.y + r.y};
     }
+    if (ambient()) return {p, .25f, .25f, p.y, p.y + 1};  // the post that the editor shows for it
     if (kind != ED_PIECE) {
       const PropDef &d = PROPS[kind == ED_PROP || kind == ED_HIDE ? what : PR_CONE];
       return {p, d.r, d.r, p.y, p.y + d.h};
@@ -145,6 +152,9 @@ struct Level {
   static const int SHAPES = 1500, SOLIDS = 2000;  // shapes in all, and the pieces of those in one tile: whoever walks there asks each of those nearby
   static const int PARTS = 30;      // of one object
   static constexpr float FAR_ = 40;  // so far from its middle a part may be
+  // in all, in a tile, per cent of effects in a tile, and of some kinds
+  static const int AMBIENT_MOST = 200, AMBIENT_CELL = 16, AMBIENT_SHARE = 1600, LIGHTS_MOST = 40, FLOCKS_MOST = 12, PEOPLE_MOST = 24, CARS_MOST = 40,
+      AREAS_MOST = 20;
   static constexpr float TILE = 64;
   bool on = false;
   uint64_t id = 0;  // drawn once: finds are saved under it
@@ -265,6 +275,8 @@ struct Level {
       if (e.of < OWN || e.of >= LAST || e.of == e.id) return "it belongs to nothing";
     if (e.part() && !(fabsf(e.p.x) <= FAR_ && fabsf(e.p.z) <= FAR_ && fabsf(e.p.y) <= FAR_)) return "it is too far from the rest of it";
     if (place && !(e.p.x > -2040 && e.p.x < 2016 && e.p.z > -1460 && e.p.z < 1220 && e.p.y > -30 && e.p.y < 400)) return "it is outside the city";
+    if (e.ambient()) return checkAmbient(e);
+    e.from = e.to = e.hue = 0;
     if (e.kind == ED_PIECE) {
       if (e.what < 0 || e.what >= PC_N) return "there is no such piece";
       const PieceDef &d = PIECES[e.what];
@@ -420,6 +432,52 @@ struct Level {
     e.solids = (int)o.size();
     return nullptr;
   }
+  // Only what counts for its kind is kept.
+  static const char *checkAmbient(Edit &e) {
+    if (e.what < 0 || e.what >= AM_N) return "there is no such thing";
+    const AmbientDef &d = AMBIENTS[e.what];
+    Edit o;
+    o.id = e.id, o.kind = e.kind, o.what = e.what, o.p = e.p;
+    if (e.kind == ED_HIDE_AMBIENT) {
+      if (!cityHas(e.what)) return "the city has none of these";
+      return e = o, nullptr;
+    }
+    if (d.hi && (e.amount < d.lo || e.amount > d.hi)) return "its numbers are out of range";
+    if (d.most > 0 && !(e.radius >= d.least - .0005f && e.radius <= d.most + .0005f)) return "its numbers are out of range";
+    if (e.from < 0 || e.from > 24 || e.to < 0 || e.to > 24) return "there is no such hour";
+    if (e.what == AM_LIGHT && (e.hue < 0 || e.hue >= HUE_N)) return "there is no such colour";
+    if (e.what == AM_CAR && (e.car < 0 || e.car >= CAR_KEYS)) return "there is no such car";
+    if (d.turns) o.yaw = e.yaw;
+    if (d.hi) o.amount = e.amount;
+    if (d.most > 0) o.radius = clampf(neat(e.radius), d.least, d.most);
+    if (e.what == AM_LIGHT) o.hue = e.hue;
+    if (e.what == AM_CAR) o.car = e.car;
+    o.from = e.from % 24, o.to = e.to % 24;
+    if (o.from == o.to) o.from = o.to = 0;
+    e = o;
+    return nullptr;
+  }
+  static bool cityHas(int what) { return what == AM_STEAM || what == AM_FOUNTAIN || what == AM_HYDRANT; }  // effects that stand by themselves in a city
+  // Everybody shares the particles, people and vehicles, so there is only so much of each. Counts one more and says what there is too much of.
+  struct AmbientSum {
+    int all = 0, hidden = 0, lights = 0, flocks = 0, people = 0, cars = 0, areas = 0;
+    std::unordered_map<int, std::pair<int, int>> cells;  // how many, and per cent of particles
+    const char *add(const Edit &e) {
+      if (!e.ambient()) return nullptr;
+      if (e.kind == ED_HIDE_AMBIENT) return ++hidden > FINDS ? "there are too many of these" : nullptr;
+      const AmbientDef &d = AMBIENTS[e.what];
+      auto &c = cells[cell(e.p)];
+      if (++all > AMBIENT_MOST) return "there are too many of these";
+      if (++c.first > AMBIENT_CELL) return "too much of this is here already";
+      if (d.group == AG_EFFECT && e.what != AM_LIGHT && (c.second += d.hi ? e.amount : 100) > AMBIENT_SHARE) return "too much of this is here already";
+      if (e.what == AM_LIGHT && ++lights > LIGHTS_MOST) return "there are too many lights";
+      if (e.what == AM_PIGEONS && ++flocks > FLOCKS_MOST) return "there are too many flocks";
+      if (e.what >= AM_TALK && e.what <= AM_DANCE && (people += e.amount) > PEOPLE_MOST) return "there are too many people";
+      if (e.what == AM_CAR && ++cars > CARS_MOST) return "there are too many cars";
+      if (d.group == AG_AREA && ++areas > AREAS_MOST) return "there are too many of these";
+      return nullptr;
+    }
+  };
   // Whether nobody could say which of two jumps he has made.
   static bool alike(const Edit &a, const Edit &b) {
     return a.kind == ED_JUMP && b.kind == ED_JUMP && len(a.p - b.p) < 3 && dot(yawDir(a.yaw), yawDir(b.yaw)) > .72f;
@@ -505,6 +563,12 @@ struct Level {
     if (e.kind == ED_JUMP && same >= JUMPS_MOST) return "there are too many of these";
     if (e.kind == ED_DECAL && same >= DECALS_MOST) return "there are too many of these";
     if (e.kind == ED_DECAL && stuck >= DECALS_CELL) return "too much sticks here already";
+    if (e.ambient()) {
+      AmbientSum sum;
+      for (const Edit &q : list)
+        if (q.id != e.id) sum.add(q);
+      return sum.add(e);
+    }
     return nullptr;
   }
   static std::string plain(const std::string &s) {  // a name that every font and file system can take
@@ -619,6 +683,18 @@ struct Level {
         return fmt("object %d ", e.id) + e.text;
       case ED_STAND:
         return fmt("stand %d %d", e.id, e.of) + at + fmt(" yaw %.3f", e.yaw);
+      case ED_AMBIENT: {
+        const AmbientDef &d = AMBIENTS[e.what];
+        std::string o = fmt("ambient %d %s", e.id, d.key) + at;
+        if (d.turns) o += fmt(" yaw %.3f", e.yaw);
+        if (d.most > 0) o += fmt(" radius %.3f", e.radius);
+        if (d.hi) o += fmt(" amount %d", e.amount);
+        if (e.what == AM_LIGHT) o += std::string(" colour ") + HUES[e.hue].key;
+        if (e.what == AM_CAR) o += std::string(" kind ") + CAR_KEY[e.car];
+        return e.from == e.to ? o : o + fmt(" hours %d %d", e.from, e.to);
+      }
+      case ED_HIDE_AMBIENT:
+        return fmt("hide-ambient %d %s", e.id, AMBIENTS[e.what].key) + at;
       default:
         break;
     }
@@ -675,7 +751,7 @@ struct Level {
   }
   static bool verb(const std::string &k) {  // whether a line that begins like this is an edit
     static const char *const V[] = {"put", "pick", "tape", "hide", "giver", "place", "change", "call", "job", "stage", "stop", "house", "jump", "decal", "shape",
-                                    "object", "stand"};
+                                    "object", "stand", "ambient", "hide-ambient"};
     return std::any_of(std::begin(V), std::end(V), [&](const char *v) { return k == v; });
   }
   // One line alone, as other players send it. Whether it fits into the level is another question: see room.
@@ -805,6 +881,36 @@ struct Level {
         } else if (f == "text" && Decals::lettering(e.what))
           e.text = w.rest();
         else
+          return false;
+      }
+      return w.ok;
+    }
+    if (verb == "ambient" || verb == "hide-ambient") {
+      e.kind = verb == "ambient" ? ED_AMBIENT : ED_HIDE_AMBIENT;
+      if ((e.what = ambientFind(k)) < 0) return false;
+      const AmbientDef &d = AMBIENTS[e.what];
+      e.p = w.place();
+      if (e.kind == ED_HIDE_AMBIENT) return w.ok && !w.more();
+      e.amount = d.amount, e.radius = d.radius;
+      if (e.what == AM_CAR) e.car = 1;
+      while (w.ok && w.more()) {
+        const std::string f = w.word();
+        if (f == "yaw" && d.turns)
+          e.yaw = (float)w.number();
+        else if (f == "radius" && d.most > 0)
+          e.radius = (float)w.number();
+        else if (f == "amount" && d.hi)
+          e.amount = w.whole();
+        else if (f == "hours")
+          e.from = w.whole(), e.to = w.whole();
+        else if (f == "kind" && e.what == AM_CAR) {
+          if ((e.car = index(CAR_KEY, w.word())) < 0) return false;
+        } else if (f == "colour" && e.what == AM_LIGHT) {
+          const std::string c = w.word();
+          e.hue = -1;
+          for (int i = 0; i < HUE_N; i++)
+            if (c == HUES[i].key) e.hue = i;
+        } else
           return false;
       }
       return w.ok;
@@ -1024,6 +1130,7 @@ struct Level {
     std::unordered_map<int, int> cells, solids, stuck;
     std::unordered_set<int> ids;
     int finds[2] = {}, jumps = 0, shapes = 0, decals = 0;
+    AmbientSum ambients;
     for (size_t i = 0; i < s.size() && !end;) {
       const size_t e = std::min(s.size(), s.find('\n', i));
       std::string q = s.substr(i, e - i);
@@ -1079,6 +1186,7 @@ struct Level {
         }
         if (d.kind == ED_DECAL && ++decals > DECALS_MOST) return bad("there are too many of these");
         if (d.kind == ED_DECAL && ++stuck[cell(d.p)] > DECALS_CELL) return bad("too much sticks here already");
+        if (const char *no = ambients.add(d)) return bad(no);
         l.list.push_back(d);
       } else {
         if (l.other.size() >= (size_t)MOST) return bad("the level is full");

@@ -92,26 +92,40 @@
       for (int i = 0; i < n; i++) far &= len(h[i] - p) > 9;
       if (far) h[n++] = p;
     }
+    const std::vector<const Edit *> placed = flocks();
     int mine = 0, nth = 0;
     for (const Bird &b : bird) mine += b.of == whose && b.next < 0;
     for (Bird &b : bird) {
       if (b.of != whose || b.next >= 0) continue;
+      const Edit *own = flockOf(placed, nth);
       const int i = nth++ * BIRD_N / mine;
+      const bool same = b.flock == (own ? own->id : 0) && (!own || len(flat(b.home - own->p)) < own->radius + .1f);
+      if (!same && ((b.st > 0 && len(b.p - me) < 60) || (b.st == 0 && !birdHidden(b))) && (own || n) && gEnv.night() <= .7f && gEnv.rain <= .6f) {
+        b.flock = own ? own->id : 0;  // somebody sees it: it flies there
+        b.home = own ? own->p : h[r.i(n)];
+        if (b.st == 0)
+          b.scare = r.r(.02f, .8f);
+        else
+          b.tgt = back(b);
+        continue;
+      }
       if (b.st > 0 && len(b.p - me) < 60) continue;
       if (gTaken > 1 && !birdHidden(b)) continue;
-      if (!n || gEnv.night() > .7f || gEnv.rain > .6f) {
+      if ((!n && !own) || gEnv.night() > .7f || gEnv.rain > .6f) {
         b.st = -1;
         continue;
       }
-      vec3 c = h[i < 10 ? 0 : i < 15 ? std::min(1, n - 1) : n - 1];
-      if (b.st == 0 && len(b.p - me) < 30 && len(b.home - c) < 60) continue;
+      vec3 c = own ? own->p : h[i < 10 ? 0 : i < 15 ? std::min(1, n - 1) : n - 1];
+      if (same && b.st == 0 && len(b.p - me) < 30 && len(b.home - c) < 60) continue;
       b = Bird();
       b.of = whose;
-      b.home = b.p = b.tgt = roost(c);
+      b.flock = own ? own->id : 0;
+      b.home = b.p = b.tgt = own ? roostIn(*own) : roost(c);
       b.yaw = r.r(0, 6);
       b.t = r.r(0, 5);
     }
     nestAt = me;
+    nestFor = flockSum();
   }
   void flock(float dt) {
     if (gTaken > 1 && tick % 60 == 0) shareBirds();
@@ -119,6 +133,7 @@
       if (!(keepers >> s.no() & 1)) continue;
       turnTo(s.no());
       if ((tick + s.no() * 15) % 120 == 0 && (len(me - nestAt) > 34 || birdsMissing())) nest();
+      if ((tick + s.no() * 15) % 20 == 0 && flockSum() != nestFor) nest();
     }
     bool scared = false;
     vec3 rise;
@@ -202,7 +217,7 @@
           b.v = {aw.x * 3.2f, r.r(3.6f, 5.2f), aw.z * 3.2f};
           b.st = 1;
           b.t = r.r(4.5f, 8.5f);
-          b.tgt = roost(b.home);
+          b.tgt = back(b);
           b.peck = 0;
           if (ds < 40) scared = true, rise = b.p;
           for (auto &o : bird)

@@ -43,8 +43,10 @@
 #include "city/05h_water.inc"  // Pond: all water of one surface, to take it away or to change its height
 #include "city/05f_shapes.inc"  // Shape: an outline and a profile; ShapeBody: its rings of points, and the solids that they make
 #include "city/05i_decals.inc"  // DECALS: what is flat and can be stuck to something; which way up it is there
+#include "city/05g_ambient.inc"  // AMBIENTS: the effects, animals, people and sounds that a level can add
 #include "city/06a_level.inc"  // struct Level gLevel: what somebody has added to the city, its limits and its file
 #include "city/06b_houses.inc"  // struct Houses: the buildings that a level can change, what an edit makes of one
+#include "city/06c_level_ambient.inc"  // what an ambient edit leaves in the city, and which effect of the city another one hides
 #include "city/07_world.inc"  // tiles, World: queries, props, what loading offers
 #include "city/08_tram_lines.inc"  // tramLines(): tracks, stops and junctions of the trams of Melbourne
 #include "city/09_level_edits.inc"  // struct Workshop: changing the level, with undo
