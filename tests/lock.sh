@@ -4,10 +4,13 @@
 # Without lockf, as in Git Bash on Windows, nothing waits: run one at a time there.
 if [ -z "$GRIDLOCK_TEST_LOCK" ] && command -v lockf >/dev/null; then
   exec 9>>"${TMPDIR:-/tmp}/gridlock-tests.lock" || exit 1
-  if ! lockf -s -t 0 9; then
+  lockf -s -t 0 9
+  got=$?
+  if [ $got = 75 ]; then  # 75: somebody else has it
     echo "waiting: another test run is using this computer ($(tail -n 1 "${TMPDIR:-/tmp}/gridlock-tests.lock"))"
-    until lockf -s -t 0 9; do sleep 3; done  # left to wait by itself, lockf keeps a whole processor core busy, and so disturbs the very run it waits for
+    while [ $got = 75 ]; do sleep 3; lockf -s -t 0 9; got=$?; done  # left to wait by itself, lockf keeps a whole processor core busy, and so disturbs the very run it waits for
   fi
+  [ $got = 0 ] || echo "lockf does not work here ($got), so nothing waits: run one test at a time" >&2
   echo "$PWD, process $$" >"${TMPDIR:-/tmp}/gridlock-tests.lock"
   export GRIDLOCK_TEST_LOCK=$$
 fi

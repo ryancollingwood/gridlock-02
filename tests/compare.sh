@@ -29,6 +29,9 @@ build . "$out/b" & b=$!
 wait $a && wait $b || exit 1
 
 # Every section of the program, code and data; the identity stamp is not in a section.
+for v in a b; do
+  objdump -s "$out/$v" 2>/dev/null | tail -n +3 | grep -q . || { echo "objdump cannot read the programs, so they cannot be compared" >&2; exit 2; }
+done
 contents() { objdump -s "$1" | tail -n +3 | shasum; }
 if [ "$(contents "$out/a")" = "$(contents "$out/b")" ]; then
   echo "the compiled programs are identical"

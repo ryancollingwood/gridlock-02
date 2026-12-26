@@ -3,6 +3,7 @@
 #   tests/run.sh            optimised build
 #   tests/run.sh asan       address and undefined-behaviour sanitizers
 #   tests/run.sh tsan       thread sanitizer
+#   MOST=8 tests/run.sh     no more than eight scenes at a time (at least 1)
 cd "$(dirname "$0")" || exit 1
 . ./system.sh
 kind=${1:-release}
@@ -42,7 +43,7 @@ runs=("saves" "looks" "looks 1 1 melbourne" "looks 1 1 copy" "looks 1 1 fresh" "
   "around 1 230 2" "build 1" "build 2 0 0 melbourne" "editor 1" "finds 2 0 0 melbourne" "houses 1" "houses 2 0 0 melbourne" "reshape 1" "shapekeys 1")
 pids=()
 for i in "${!runs[@]}"; do
-  while [ "$(jobs -rp | wc -l)" -ge "$most" ]; do wait -n; done
+  while [ "$(jobs -rp | wc -l)" -ge "$most" ]; do wait -n 2>/dev/null || sleep .2; done  # the bash of macOS does not know wait -n
   # shellcheck disable=SC2086  # the words of a run are separate arguments
   "./$bin" ${runs[$i]} >"build/$kind-$i.log" 2>&1 &
   pids+=($!)

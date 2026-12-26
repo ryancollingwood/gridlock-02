@@ -108,10 +108,10 @@ cd android && gradle assembleDebug -PglTalk=1 -PtestHook=1
 cd .. && python3 tests/android.py --headless
 ```
 
-- `tests/android.py` reuses an attached `arm64-v8a` device or starts the `pixel_api35` AVD (`-gpu host -feature GuestAngle`), installs the APK, and clears app data. On a real device that has the game it asks first, because the saved games go too; `--wipe` answers yes.
+- `tests/android.py` reuses an attached `arm64-v8a` device or starts the `pixel_api35` AVD (`-gpu host -feature GuestAngle`), installs the APK, and clears app data. With several devices attached, name one with `--serial`. On a real device that has the game it asks first, because the saved games go too; `--wipe` answers yes.
 - It drives the game with real `adb shell input` taps, swipes and back/home keys, and uses the hook's `files/test_state.txt` telemetry and `files/test_cmd.txt` multi-touch commands (routed through `Window::event()`) for simultaneous stick and button gestures.
 - It verifies title menu entries (and that `MULTIPLAYER` and `LEVELS` stay hidden), on-foot walking/jumping/punching/camera drag, skateboarding and a kickflip, approaching and stealing a car, driving with horn and braking, two-finger map pinch zoom, VHS replay, background save and force-stop reload (`CONTINUE`), flying to Melbourne, Melbourne walking/skating and save persistence, and flying back to New York.
-- It fails on non-zero OpenGL errors, `Game::sane` rescues, crashes, ANRs or shader errors in `adb logcat` or `files/log.txt`, and writes screenshots and logs to `tests/build/android/`.
+- It fails on non-zero OpenGL errors, `Game::sane` rescues, crashes and ANRs of the game in `adb logcat`, or shader errors in `files/log.txt`, and writes screenshots and logs to `tests/build/android/`. After a failure the whole log of the device is there as `logcat_failed.log`.
 
 [docs/ANDROID.md](docs/ANDROID.md) says why things are as they are.
 
@@ -137,15 +137,15 @@ cd .. && python3 tests/android.py --headless
 | Structure, but not behaviour | `tests/compare.sh`, then `tests/run.sh asan` | World, sound and picture `same` in every scene |
 | Behaviour, on purpose | `tests/run.sh` and `tests/run.sh asan`, then play the part you changed | All `ok` |
 | Threads, tile loading or audio hand-over | `tests/run.sh tsan` as well | All `ok` |
-| Anything that other players see, or the network | `tests/run.sh asan`, which ends with `tests/net.sh asan`; then `tests/net.sh release` | All `ok` |
+| Anything that other players see, or the network | `tests/run.sh asan`, which ends with `tests/net.sh asan`; then `tests/run.sh`: `tests/net.sh release` alone would play a harness built before the change | All `ok` |
 
 Every `tests/run.sh` begins with three quick checks. `tests/headers.sh` fails if a layer header no longer compiles alone. `tests/layers.py` fails if a file uses something from a layer above its own; a new section needs an entry at the top of that script. `tests/ownership.py` fails if code outside `Hero`, `Police` and `Player` changes the player's state directly, or if gameplay draws or uses the recorder, the replay or a camera. The top of that file says what to use instead.
 
 Sixteen scenes are about levels, and can be run alone with a seed, for example `tests/build/harness-release editor 1`: `levels` (files, also damaged ones), `moved` (every job in a level that has moved it, `moved 5 90`), `made` (a new job with every kind of stage; `made 2 4` with four players), `build` (things come and go around a player), `placed` (traffic goes round them), `closed` (a wall across a street empties it), `leaps` (a stunt jump of a level), `editor` (the keys of somebody who builds), `houses` (buildings of the city are changed), `building` (several people change one level), `finds` (tapes, pickups and saved games), `own` (a level on a map that somebody has made), `shaping` (how a map is changed), `reshape` (the same while somebody rides across it), `networks` (traffic on roads drawn at random; with `melbourne` a yardstick) and `shapekeys` (the keys for that). `town` needs four programs at once and is part of `tests/net.sh`. With `LOOK=<folder>`, `editor`, `houses`, `own` and `shapekeys` save pictures of what they see there. The last word `fresh` plays a scene on a new, nearly empty map, for example `play 1 60 fresh`, the last word `copy` on a copy of Melbourne, and `MAP=<file>.map` on the map in that file.
 
-`tests/run.sh` takes one to three minutes, depending on the build. `tests/compare.sh` takes under two minutes, or just the time of two builds when the programs are identical.
+`tests/run.sh` takes one to three minutes, depending on the build. `tests/compare.sh` takes under two minutes, or just the time of two builds when the programs are identical. On a Mac all scenes start at once; `MOST=6 tests/run.sh asan` plays no more than six at a time, which `asan` needs on most computers, as 80 of them together want far more memory than there is.
 
-Only one of `tests/run.sh`, `tests/net.sh` and `tests/compare.sh` runs at a time on a computer, in all worktrees together: the network tests run in real time, and fail if something else keeps the processor busy. A second one says that it is waiting, and starts by itself.
+Only one of `tests/run.sh`, `tests/net.sh` and `tests/compare.sh` runs at a time on a computer, in all worktrees together: the network tests run in real time, and fail if something else keeps the processor busy. A second one says that it is waiting, and starts by itself. On Windows nothing waits: run one at a time yourself.
 
 ### Comparing two versions
 
