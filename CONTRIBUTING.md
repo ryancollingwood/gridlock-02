@@ -168,6 +168,8 @@ Only one of `tests/run.sh`, `tests/net.sh` and `tests/compare.sh` runs at a time
 
 ## Debugging
 
+Somebody shows you an odd spot with a snapshot (**F12** in the game)? `harness spot <text file> <picture.png>` looks at it again, with the same map and level. [`.claude/skills/snapshot/SKILL.md`](.claude/skills/snapshot/SKILL.md) says how to read the text and where to look in the code. Claude Code uses it by itself when such a text is pasted.
+
 **Your own saved game.** A build from here reads and writes the same save as the game you play. Before you start one, copy the folder:
 
 ```sh

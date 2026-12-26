@@ -23,6 +23,7 @@
 //   harness around [seed] [seconds] [players]  wreckage and pigeons around players who are far apart, and together
 //   harness hunted [seed] [seconds] [players]  the same, and all but one are wanted by the police
 //   harness levels [seed]                       level files: round trip, damaged ones, limits, undo
+//   harness spot <text> <picture>               the spot of a snapshot (F12) once more: writes a PNG and lists what is there
 //   harness under [seed]                        bridges of every height, and whoever walks or swims against them
 //   harness reshape [seed]                      a map is changed a thousand times while somebody rides across it, and all of it taken back
 //   harness networks [seed] [maps] [seconds]    traffic and people on roads drawn at random
@@ -1512,6 +1513,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #include "shaping_test.inc"
 #include "reshape_test.inc"
 #include "under_test.inc"
+#include "spot_test.inc"
 #include "shape_keys_test.inc"
 #include "taking_test.inc"
 #include "town_test.inc"
@@ -1698,6 +1700,8 @@ int main(int c, char **v) {
     testShaping(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "reshape")
     testReshape(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "spot" && c > 3)
+    testSpot(v[2], v[3]);
   else if (mode == "under")
     testUnder(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "networks")

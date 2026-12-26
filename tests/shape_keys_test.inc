@@ -14,6 +14,11 @@ static void testPostcard(EditTest &T) {
   printf("%s", s.c_str());
   check(!path.empty() && path[0] == '/' && path != again && s.find("Screenshot: " + path + "\n") != std::string::npos, "the text has the whole path: " + path);
   check(s.find("Camera: " + Postcard::at(T.v.eye)) != std::string::npos && s.find(MapFiles::name(77)) != std::string::npos, "and the camera and the map");
+  Spot back;  // what `harness spot` makes of it
+  back.text = s;
+  vec3 eye;
+  check(back.at("Camera", eye) && len(eye - T.v.eye) < .02f && back.file("Map") == MapFiles::folder() + "/" + MapFiles::name(77) && back.file("Level") == levelFiles.path,
+        "and it can be read again");
   auto num = [&](size_t i) {
     uint32_t v = 0;
     for (int k = 0; k < 4; k++) v = v << 8 | (uint8_t)file[i + k];
