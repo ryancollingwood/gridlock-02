@@ -676,6 +676,11 @@
     static const unsigned c[] = {0x4a6a2c, 0x587a34, 0x3f5c2a, 0x64803a, 0x52703a};
     return c[r.i(5)];
   }
+  // One of the trees of a map, i its place among them: how it looks depends on that alone.
+  void melTree(int i, float x, float y, float z, float high, bool fine) {
+    Rng r((i + 1) * 71);
+    grove(x, y, z, high, melLeaf(r), (i + 1) * 13 + 5, fine);
+  }
   // A tram, 14 m long, in green and cream, its middle on the rails and +x along it: a lamp and a number at each end. lit: lamps on inside. The doors in the
   // middle of both sides are open holes; melTramDoor covers one.
   void melTram(int k, bool lit) {
@@ -941,9 +946,8 @@
     int id = 0;
     for (auto &t : l.tree) {
       id++;
-      if (t.x < x0 || t.x >= x1 || t.z < z0 || t.z >= z1 || Lying::drowned(l, t.x, t.z)) continue;
-      Rng r(id * 71);
-      grove(t.x, l.land(t.x, t.z), t.z, std::max(t.h, t.r * 2.2f), melLeaf(r), id * 13 + 5, true);
+      if (t.gone() || t.x < x0 || t.x >= x1 || t.z < z0 || t.z >= z1 || Lying::drowned(l, t.x, t.z)) continue;
+      melTree(id - 1, t.x, l.land(t.x, t.z), t.z, t.size(), true);
     }
     for (auto &b : l.box)
       if (b.x >= x0 && b.x < x1 && b.z >= z0 && b.z < z1) solid(SOL_BOX, {b.x, 0, b.z}, {b.hx, 0, b.hz}, b.yaw, b.y - 8, b.y + b.h, b.y + b.h, SF_CONCRETE);
@@ -963,9 +967,8 @@
     int id = 0;
     for (auto &t : l.tree) {
       id++;
-      if (t.x < x0 || t.x >= x1 || t.z < z0 || t.z >= z1 || Lying::drowned(l, t.x, t.z)) continue;
-      Rng r(id * 71);
-      grove(t.x, l.land(t.x, t.z), t.z, std::max(t.h, t.r * 2.2f), melLeaf(r), id * 13 + 5, false);
+      if (t.gone() || t.x < x0 || t.x >= x1 || t.z < z0 || t.z >= z1 || Lying::drowned(l, t.x, t.z)) continue;
+      melTree(id - 1, t.x, l.land(t.x, t.z), t.z, t.size(), false);
     }
   }
   // The river, the land around the model and the made-up city on it.

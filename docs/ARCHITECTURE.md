@@ -316,6 +316,9 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 | Adding, erasing and painting single blocks or an area | `Blocks::plan`, `run` and `back` there, the steps `ADD`, `RUB`, `TINT` and `SWAP`; the brush is `MapTool::lay` in `22e_map_tool.inc` |
 | Copying, moving, turning and keeping parts out of blocks | `BlockPart` in `city/05k_block_parts.inc`, the steps `COPY`, `MOVE`, `GIVE` and `PUT`; `PartHand` and `PartFiles` in `22k_block_parts.inc`, the keys in `Editor::partKeys` |
 | Finding blocks that hang in the air, and closing holes | `LooseBlocks` and `BlockHole` in `city/05k_block_parts.inc`; `LooseList` in `22k_block_parts.inc` goes from one to the next |
+| The trees of a map, one at a time | `Trees` in `city/05l_trees.inc`, the step `TREE` of `MapStep`, `TreeTool` in `22l_tree_tool.inc`. How one looks depends on its place in `CellMap::tree`, so nothing in that list ever moves up |
+| One house of a map | `Homes` in `city/05m_homes.inc`, the step `HOUSE` of `MapStep`, `HomeTool` in `22m_home_tool.inc`. What the numbers of a `MapHouse` look like is up to `CityPlan::melLot`; a wall with `MapHouse::PAINTED` keeps exactly its colour |
+| Streets and bridges that came with a map | `Adopt` and `Decks` in `city/05n_streets.inc`, the steps `ADOPT` and `DECK` of `MapStep`, `DeckTool` in `22n_deck_tool.inc`. A street that was taken over is a `MapRoad` with `made` and its old number; `Shaping::derive` works out its ground, and lays no footway over streets that are still the city's |
 | Water and puddles that somebody has painted | `Shaping::stroke` in `city/05d_shaping.inc`, `Pond` in `city/05h_water.inc` and `Lying` in `city/05h_puddles.inc`; drawn by `melWaters`, `05_world/46g_melbourne_waters.inc`, and `lain` in `02_render/02_scene_shaders.inc` |
 | Radio stations | `ST_NAME` and `Band` in `08_audio/08_station_tunes.inc` |
 

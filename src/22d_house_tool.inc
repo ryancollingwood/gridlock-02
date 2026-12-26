@@ -84,14 +84,18 @@ struct HouseTool {
     }
     return take(hand, e);
   }
-  static const char *colour(Edit &hand, int d) {
-    static const int K[] = {-1,       0x7a3c2e, 0x9a5a40, 0xa8765a, 0xb89a78, 0xc0ae94, 0xd4d0c4, 0xf0ece0, 0x9ea09c, 0x5c6064, 0x2c2e32,
+  static const std::vector<int> &colours() {  // -1: as it was
+    static const std::vector<int> K = {-1,       0x7a3c2e, 0x9a5a40, 0xa8765a, 0xb89a78, 0xc0ae94, 0xd4d0c4, 0xf0ece0, 0x9ea09c, 0x5c6064, 0x2c2e32,
                             0x3a5a78, 0x4a7a8a, 0x3a5a4a, 0x7a9a6a, 0xc8a84a, 0xc87038, 0xa83028, 0xc88a90, 0x5a3a5a};
-    const int n = sizeof K / sizeof *K;
+    return K;
+  }
+  static const char *colour(Edit &hand, int d) {
+    const std::vector<int> &K = colours();
+    const int n = (int)K.size();
     int i = 0;
-    while (i < n - 1 && K[i] != hand.wall) i++;
+    while (i < n - 1 && K[(size_t)i] != hand.wall) i++;
     Edit e = hand;
-    e.wall = K[(i + d + n) % n];
+    e.wall = K[(size_t)((i + d + n) % n)];
     return take(hand, e);
   }
   static const char *become(Edit &hand, int use) {

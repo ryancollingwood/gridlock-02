@@ -51,7 +51,7 @@ static const char *const CHARACTERS[CH_N] = {"Old town", "Offices", "Suburb", "D
 
 struct Shaping {
   static constexpr float KERB = .15f, SLOPE = .1f, BANK = .5f, ROUND = 9.5f, REACH = 46,
-                         TALL = 3;  // ROUND: where a road ends; TALL: more air than that makes a bridge
+                         TALL = 3, TRACK = 3.25f;  // TRACK: so far from the middle of a street lie its tram tracks. ROUND: where a road ends; TALL: more air than that makes a bridge
   static const int EDGE = 30, NODE_MOST = 4;
   CellMap &m;
   std::string why;  // it was refused
@@ -216,8 +216,8 @@ struct Shaping {
     r = r.wider(2).on(m);
     const int W = r.i1 - r.i0 + 1, H = r.j1 - r.j0 + 1;
     struct Near {
-      float w = 0, h = 0, kerb = 1e9f, walk = 1e9f, side = 1e9f;
-    };  // weights, heights by weight; metres to the nearest kerb, below 0 on the road; to the far edge of the footway, and which way it was
+      float w = 0, h = 0, kerb = 1e9f, walk = 1e9f, track = 1e9f;
+    };  // weights, heights by weight; metres to the nearest kerb, below 0 on the road; to the far edge of the footway; to the middle of a street with trams
     std::vector<Near> at((size_t)W * H);
     std::vector<vec3> deck;  // cells of bridges: i, height, j
     for (const MapRoad &q : m.road) {
@@ -256,6 +256,7 @@ struct Shaping {
           kerb = std::min(kerb, len(vec2{mid(r.i0 + (int)(c % (size_t)W)) - round[k].x, mid(r.j0 + (int)(c / (size_t)W), true) - round[k].z}) - ROUND);
         n.kerb = std::min(n.kerb, kerb);
         n.walk = std::min(n.walk, kerb - walk);
+        if (q.tram) n.track = std::min(n.track, d);
       }
     }
     const CellRect all = r;
@@ -263,6 +264,8 @@ struct Shaping {
     auto spans = [&](int i, int j) {
       const Near &n = near(i, j);
       const int c = j * m.GX + i;
+      if (const CellMap::Decks &o = m.deckBase; i >= o.bx && j >= o.bz && i < o.bx + o.bw && j < o.bz + o.bh)
+        if (const size_t k = (size_t)(j - o.bz) * o.bw + (i - o.bx); o.over[k] && fabsf(o.dy[k] - n.h / n.w) < 1.5f) return true;  // it runs over a bridge that is there
       if ((m.under[c] & 15) == MC_WET && m.own((size_t)c)) return n.h / n.w > m.surface((size_t)c) / (float)CellMap::WET + KERB;  // however deep it is
       const float air = n.h / n.w - m.base[c];
       return air > TALL || ((m.under[c] & 15) == MC_WET && air > CellMap::POOL);  // water that is higher than the road gives way to it
@@ -276,6 +279,9 @@ struct Shaping {
         m.y[c] = m.base[c];
         m.flag[c] = m.under[c];
         if (n.w <= 0 || !bare(i, j)) continue;
+        const int city = m.under[c] & 15;
+        if (n.kerb > 0 && (city == MC_ROAD || city == MC_TRACK) && !spans(i, j)) continue;  // no footway across a street that came with the map
+        const bool track = city == MC_TRACK || n.track < TRACK;
         const float road = n.h / n.w, top = road + (n.kerb > 0 ? KERB : 0);
         const bool wet = (m.under[c] & 15) == MC_WET;
         const int keep = wet ? ~(15 | CellMap::CLEAR) : ~15;
@@ -286,11 +292,11 @@ struct Shaping {
               for (int a = std::max(all.i0, i - 1); a <= std::min(all.i1, i + 1); a++) end |= lies(a, b);
             if (end) m.y[c] = grain(top) - 1 / 32.f, m.flag[c] = (uint8_t)((m.under[c] & keep) | MC_STONE);
             deck.push_back({(float)i, grain(top), (float)j});
-            deck.back().x += n.kerb > 0 ? .5f : 0;  // half: a footway
+            deck.back().x += n.kerb > 0 ? .5f : n.track < TRACK ? .25f : 0;  // half: a footway; a quarter: tracks
             continue;
           }
           m.y[c] = grain(top);
-          m.flag[c] = (uint8_t)((m.under[c] & keep) | (n.kerb > 0 ? MC_WALK : MC_ROAD));
+          m.flag[c] = (uint8_t)((m.under[c] & keep) | (n.kerb > 0 ? MC_WALK : track ? MC_TRACK : MC_ROAD));
         } else if (!wet && road - m.base[c] <= TALL + n.walk * BANK)  // a bank up or down to the land; below a bridge it stays as it is
           m.y[c] = grain(clampf(m.base[c], top - n.walk * BANK, top + n.walk * BANK));
       }
@@ -321,7 +327,10 @@ struct Shaping {
     const CellMap::Decks &o = m.deckBase;
     CellRect all;
     if (m.bw) all.add(m.bx, m.bz), all.add(m.bx + m.bw - 1, m.bz + m.bh - 1);
+    if (o.bw) all.add(o.bx, o.bz), all.add(o.bx + o.bw - 1, o.bz + o.bh - 1);
     bool touched = !add.empty();
+    for (int j = std::max(r.j0, o.bz); j <= std::min(r.j1, o.bz + o.bh - 1) && !touched; j++)
+      for (int i = std::max(r.i0, o.bx); i <= std::min(r.i1, o.bx + o.bw - 1) && !touched; i++) touched = o.over[(size_t)(j - o.bz) * o.bw + (i - o.bx)];
     for (int j = std::max(r.j0, all.j0); j <= std::min(r.j1, all.j1) && !touched; j++)
       for (int i = std::max(r.i0, all.i0); i <= std::min(r.i1, all.i1) && !touched; i++) touched = m.deckAt(i, j);
     if (!touched) return;
@@ -344,7 +353,7 @@ struct Shaping {
       }
     for (vec3 c : add) {
       const size_t to = (size_t)((int)c.z - all.j0) * w + ((int)c.x - all.i0);
-      dy[to] = c.y, over[to] = c.x > floorf(c.x) ? MC_WALK : MC_ROAD;
+      dy[to] = c.y, over[to] = c.x > floorf(c.x) + .3f ? MC_WALK : c.x > floorf(c.x) ? MC_TRACK : MC_ROAD;
     }
     m.bx = all.i0, m.bz = all.j0, m.bw = w, m.bh = h, m.dy = std::move(dy), m.over = std::move(over);
     m.rimDeck();
@@ -605,7 +614,7 @@ struct Shaping {
     const RoadType &t = ROAD_TYPES[type];
     const Net was = net();
     if (put(p, t, type)) return true;
-    restore(was);
+    restore(was, net());
     return false;
   }
   bool put(std::vector<vec2> p, const RoadType &t, int type) {
@@ -695,7 +704,7 @@ struct Shaping {
       net->lay(m);
       if (!net->sound()) return no("cars would find no way through it");
     }
-    lights();
+    lights(mine);
     fell(mine);
     derive(all);
     return true;
@@ -704,17 +713,24 @@ struct Shaping {
     for (int id : roads) {
       const MapRoad &r = m.road[(size_t)CellMap::find(m.road, id)];
       const float edge = r.hw + walkOf(r) - 1;
-      m.tree.erase(std::remove_if(m.tree.begin(), m.tree.end(),
-                                  [&](const CellMap::Tree &t) {
-                                    for (size_t k = 1; k < r.p.size(); k++)
-                                      if (apart({t.x, t.z}, {r.p[k - 1].x, r.p[k - 1].z}, {r.p[k].x, r.p[k].z}) < edge) return true;
-                                    return false;
-                                  }),
-                   m.tree.end());
+      for (CellMap::Tree &t : m.tree)
+        for (size_t k = 1; k < r.p.size() && !t.gone(); k++)
+          if (apart({t.x, t.z}, {r.p[k - 1].x, r.p[k - 1].z}, {r.p[k].x, r.p[k].z}) < edge) t = m.felled();
     }
+    trim();
   }
-  void lights() {  // signals where three streets meet and one of them is wide, or four of any kind but lanes
+  void trim() {  // holes at the end of the list of trees say nothing
+    while (!m.tree.empty() && m.tree.back().gone()) m.tree.pop_back();
+  }
+  void lights(const std::vector<int> &roads) {  // signals at the ends of those roads, where three streets meet and one of them is wide, or four of any kind but lanes
+    std::vector<int> ends;  // the others keep theirs: a street that was taken over has the signals that its city gave it
+    for (int id : roads)
+      if (const int i = CellMap::find(m.road, id); i >= 0) ends.push_back(m.road[(size_t)i].a), ends.push_back(m.road[(size_t)i].b);
+    signals(ends);
+  }
+  void signals(const std::vector<int> &nodes) {
     for (MapNode &n : m.node) {
+      if (std::find(nodes.begin(), nodes.end(), n.id) == nodes.end()) continue;
       int all = 0, wide = 0;
       bool made = false;
       for (const MapRoad &r : m.road)
@@ -729,14 +745,17 @@ struct Shaping {
     own();
     if (!m.road[(size_t)i].made) dig(m.road[(size_t)i]);
     const CellRect r = box(m.road[(size_t)i], REACH + m.road[(size_t)i].hw);
+    const std::vector<int> ends{m.road[(size_t)i].a, m.road[(size_t)i].b};
     m.road.erase(m.road.begin() + i);
     m.node.erase(std::remove_if(m.node.begin(), m.node.end(), [&](const MapNode &n) { return !ways(n.id); }), m.node.end());
-    lights();
+    signals(ends);
     derive(r);
     return true;
   }
-  void dig(const MapRoad &r) {  // a street of the city leaves a bare strip of ground behind
-    const float edge = r.hw + 5;
+  // A street of the city leaves a bare strip of ground behind. open: only what the same street covers when it is
+  // laid here, and nothing under poles and stops: the rest of its footway stays as it was.
+  void dig(const MapRoad &r, bool open = false) {
+    const float edge = r.hw + (open ? walkOf(r) : 5);
     const CellRect b = box(r, edge);
     auto far = [&](const MapRoad &q, vec2 p) {
       float d = 1e9f;
@@ -750,7 +769,7 @@ struct Shaping {
       for (int i = b.i0; i <= b.i1; i++) {
         uint8_t &u = m.under[(size_t)j * m.GX + i];
         const vec2 p{mid(i), mid(j, true)};
-        if (((u & 15) != MC_ROAD && (u & 15) != MC_WALK && (u & 15) != MC_TRACK) || far(r, p) > edge) continue;
+        if (((u & 15) != MC_ROAD && (u & 15) != MC_WALK && (u & 15) != MC_TRACK) || far(r, p) > edge || (open && !bare(i, j))) continue;
         if (std::none_of(near.begin(), near.end(), [&](const MapRoad *q) { return far(*q, p) < q->hw + 5; })) u = (uint8_t)((u & ~15) | MC_PLAZA);
       }
   }
@@ -944,6 +963,14 @@ struct Shaping {
     }
     return true;
   }
+  // a, b: its front, along the street; sg: on which side of that it is, and hw how wide the street
+  static std::vector<MapCorner> outline(vec2 a, vec2 b, vec2 back, float deep, float sg, float hw) {
+    const uint8_t f = hw > 7 ? CityPlan::FC_AVENUE : CityPlan::FC_STREET;
+    const vec2 d = b + back * deep, e = a + back * deep;
+    // walls run so that the street is on the right of the first one, seen from above with x to the right and z down
+    if (sg > 0) return {{b.x, b.y, f}, {a.x, a.y, CityPlan::FC_REAR}, {e.x, e.y, CityPlan::FC_REAR}, {d.x, d.y, CityPlan::FC_REAR}};
+    return {{a.x, a.y, f}, {b.x, b.y, CityPlan::FC_REAR}, {d.x, d.y, CityPlan::FC_REAR}, {e.x, e.y, CityPlan::FC_REAR}};
+  }
   void house(vec2 a, vec2 b, vec2 back, float deep, float sg, int character, float hw, Rng &r) {
     static const unsigned OLD[] = {0xb87a5c, 0x9c5a44, 0xc4a888, 0xd2c49e, 0xa8694a, 0xd6d2c6}, OFF[] = {0xb4b6b6, 0x94928c, 0xd6d2c6, 0x5c6064},
                           SUB[] = {0xd8cba8, 0xe6e4de, 0xa8694a, 0xb8c0b4}, DOCK[] = {0x8a4632, 0x94928c, 0x5e4638, 0x6f8f78};
@@ -957,19 +984,14 @@ struct Shaping {
     q.wall = character == CH_OLD ? OLD[r.i(6)] : character == CH_OFFICES ? OFF[r.i(4)] : character == CH_SUBURB ? SUB[r.i(4)] : DOCK[r.i(4)];
     q.b = q.id;
     q.made = true;
-    const uint8_t f = hw > 7 ? CityPlan::FC_AVENUE : CityPlan::FC_STREET;
-    const vec2 d = b + back * deep, e = a + back * deep;
-    // walls run so that the street is on the right of the first one, seen from above with x to the right and z down
-    if (sg > 0)
-      q.corner = {{b.x, b.y, f}, {a.x, a.y, CityPlan::FC_REAR}, {e.x, e.y, CityPlan::FC_REAR}, {d.x, d.y, CityPlan::FC_REAR}};
-    else
-      q.corner = {{a.x, a.y, f}, {b.x, b.y, CityPlan::FC_REAR}, {d.x, d.y, CityPlan::FC_REAR}, {e.x, e.y, CityPlan::FC_REAR}};
+    q.corner = outline(a, b, back, deep, sg, hw);
     const vec2 p = front(q);
     q.y = m.land(p.x, p.y);
     m.house.push_back(q);
   }
   // What the other walls look at: a neighbour, another street, or a yard.
-  void faces(size_t first) {
+  void faces(size_t first) { faces(first, first); }
+  void faces(size_t first, size_t near) {  // of the houses from first on; the neighbours that count are those from near on
     for (size_t n = first; n < m.house.size(); n++) {
       MapHouse &h = m.house[n];
       for (size_t i = 1; i < h.corner.size(); i++) {
@@ -978,7 +1000,7 @@ struct Shaping {
         int wall = 0, road = 0;
         for (float t : {.2f, .5f, .8f}) {
           const vec2 p = a + (b - a) * t;
-          for (size_t k = first; k < m.house.size(); k++)
+          for (size_t k = near; k < m.house.size(); k++)
             if (k != n && inside(m.house[k], p + out * .5f)) {
               wall++;
               break;
@@ -1019,8 +1041,19 @@ struct Shaping {
     int next;
   };
   Net net() const { return {m.node, m.road, m.house, m.tree, m.place, m.next}; }
-  void restore(const Net &n) {
-    m.node = n.node, m.road = n.road, m.house = n.house, m.tree = n.tree, m.place = n.place, m.next = n.next;
+  // had: as it was left. A tree or the look of a house that somebody has changed since stays as it is now.
+  void restore(const Net &n, const Net &had) {
+    std::vector<MapHouse> house = n.house;
+    for (MapHouse &h : house) {
+      const int now = CellMap::find(m.house, h.id), then = CellMap::find(had.house, h.id);
+      if (now >= 0 && then >= 0 && !m.house[(size_t)now].alike(had.house[(size_t)then])) h.wear(m.house[(size_t)now]);
+    }
+    m.node = n.node, m.road = n.road, m.house = std::move(house), m.place = n.place, m.next = n.next;
+    auto at = [&](const std::vector<CellMap::Tree> &v, size_t i) { return i < v.size() ? v[i] : m.felled(); };
+    m.tree.resize(std::max(m.tree.size(), n.tree.size()), m.felled());
+    for (size_t i = 0; i < m.tree.size(); i++)
+      if (m.tree[i] == at(had.tree, i)) m.tree[i] = at(n.tree, i);
+    trim();
   }
   void differ(const Net &was) {  // after restore(): the land where something else was before
     auto line = [](const std::vector<vec3> &a, const std::vector<vec3> &b) {
@@ -1032,7 +1065,7 @@ struct Shaping {
     std::vector<CellRect> r;
     auto gone = [&](const Net &a, const Net &b) {
       for (const MapRoad &q : a.road)
-        if (const int i = CellMap::find(b.road, q.id); i < 0 || !line(q.p, b.road[(size_t)i].p)) r.push_back(box(q, REACH + q.hw));
+        if (const int i = CellMap::find(b.road, q.id); i < 0 || !line(q.p, b.road[(size_t)i].p) || q.made != b.road[(size_t)i].made) r.push_back(box(q, REACH + q.hw));
       for (const Trail &t : a.place.trail)
         if (std::none_of(b.place.trail.begin(), b.place.trail.end(), [&](const Trail &o) { return way(t, o); })) r.push_back(along(t));
       for (const MapHouse &h : a.house)

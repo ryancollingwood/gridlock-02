@@ -134,9 +134,42 @@ struct ReshapeTest {
     s.put(there && !r.chance(.1f) ? t.sum() : r.i(1 << 22), to);
     return s;
   }
+  // Trees, single houses, streets that came with the map, and decks.
+  static MapStep anyTouch(Rng &r, int pull) {
+    const CellMap &m = map();
+    const int k = r.i(8);
+    const vec2 p{r.r(-150, 150), r.r(-150, 150)};
+    if (k < 3) {
+      const int n = m.tree.empty() || r.chance(.4f) ? 0 : 1 + r.i((int)m.tree.size());
+      const CellMap::Tree was = n ? m.tree[(size_t)n - 1] : CellMap::Tree{p.x, p.y, 5, 2};
+      CellMap::Tree to = was;
+      to.x += r.r(-9, 9), to.z += r.r(-9, 9), to.h = 2 + r.f() * 12, to.r = to.h * .3f;
+      return MapStep::tree(n, was, n && r.chance(.3f) ? nullptr : &to);
+    }
+    if (k < 6) {
+      Homes::Look l;
+      const int n = m.house.empty() || r.chance(.4f) ? 0 : m.house[(size_t)r.i((int)m.house.size())].id + 1;
+      l.high = 40 + r.i(400), l.glass = r.chance(.5f) ? r.i(101) : 0, l.tint = r.i(6), l.wall = r.i(0x1000000) | (r.chance(.5f) ? (int)MapHouse::PAINTED : 0);
+      if (n && r.chance(.5f)) l.high = 0;
+      return MapStep::home(n, p, {6 + r.f() * 20, 8 + r.f() * 20}, l);
+    }
+    if (k == 6 && !m.road.empty()) {
+      MapStep s;
+      return s.what = MapStep::ADOPT, s.id = m.road[(size_t)r.i((int)m.road.size())].id, s;
+    }
+    vec2 a = p;
+    float y = 6 + r.f() * 6;
+    if (m.bw && r.chance(.8f)) {  // beside a deck that is there
+      const int i = m.bx + r.i(m.bw), j = m.bz + r.i(m.bh);
+      a = {m.X0 + i + .5f, m.Z0 + j + .5f};
+      if (m.deckAt(i, j)) y = m.deckY(i, j);
+    }
+    return MapStep::deck(a, a + vec2{r.r(-5, 5), r.r(-5, 5)}, 1 + r.f() * 4, y, r.chance(.3f), 9000 + pull / 3);
+  }
   static MapStep any(Rng &r, int pull) {
     MapStep s;
     if (r.chance(.25f)) return anyBlocks(r, pull);
+    if (r.chance(.2f)) return anyTouch(r, pull);
     if (!map().stand.run.empty() && r.chance(.15f)) return anyTake(r);
     const int k = r.i(10);
     if (k < 6) {

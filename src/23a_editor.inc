@@ -40,6 +40,7 @@ struct Editor {
       for (int k = 0; k < RS_N; k++) o[SKATE].push_back({ED_SHAPE, k, READY[k].name});
       for (int k = 0; k < PR_COUNT; k++)
         if (*PROP_KEY[k]) o[PROP].push_back({ED_PROP, k, PROPS[k].name});
+      if (MapRoom::can()) o[PROP].push_back({ED_KINDS, 0, "Tree of the map"});  // no thing of the level, see TreeTool
       o[FIND].push_back({ED_TAPE, 0, "Tape"});
       for (int k = 0; k < PICK_KINDS; k++)
         if (*PICK_KEY[k]) o[FIND].push_back({ED_PICK, k, Places::label(k)});
@@ -55,7 +56,7 @@ struct Editor {
       if (MapRoom::can())
         for (int k = 0; k < (int)MapTool::tools().size(); k++) {
           const MapTool::Tool &t = MapTool::tools()[(size_t)k];
-          o[t.kind == MapTool::LINE ? ROADS : t.kind >= MapTool::BLOCK ? BLOCKS : LAND].push_back({ED_HOUSE, k, t.name});
+          o[t.kind == MapTool::LINE || t.kind == MapTool::DECK ? ROADS : t.kind >= MapTool::BLOCK ? BLOCKS : LAND].push_back({ED_HOUSE, k, t.name});
         }
       else
         for (int u : HouseTool::uses()) o[HOUSES].push_back({ED_HOUSE, u, HouseTool::name(u)});
@@ -136,6 +137,9 @@ struct Editor {
   Naming naming;
   MapTool map;
   DecalTool decals;
+  HomeTool home;   // one house of the map
+  DeckTool deck;   // and the decks of its bridges
+  TreeTool trees;  // those of the map: with the tool for props, in his hand instead of something of the level
   AmbientTool alive;  // effects, animals, people and sounds
   Setting scene;  // how he sees it while he builds. It stays with him whatever tool he takes
   float hourT = 0;  // until the clock goes on by itself
@@ -285,6 +289,7 @@ struct Editor {
   bool mapping() const { return group >= LAND && group <= BLOCKS && MapRoom::can(); }
   void point() {
     const vec3 d = dir();
+    trees.over = -1;
     const Edit *mine = self();  // what is being moved is not in its own way
     vec3 o = eye;
     float t = FAR_, gone = 0;
@@ -335,6 +340,7 @@ struct Editor {
     }
     // The nearest thing that can be taken: of the level, of the city, or the place where something was.
     under = Under();
+    if (trees.on) return hit ? trees.follow(at) : void();
     float best = gone + t + .3f;
     auto look = [&](const Edit &e, bool ofCity, bool hidden, int no) {
       if (len2(e.p - eye) > FAR_ * FAR_) return;
@@ -386,6 +392,11 @@ struct Editor {
         e.yaw = k.yaw;
         look(e, true, false, -1);
       }
+    }
+    if (group == PROP && MapRoom::can() && !full) {  // the trunk of a tree is as good as any prop, but its crown hides none
+      if (trees.look(eye, d, best, false); trees.over >= 0) return void(under = Under());
+      if (!under.on) trees.look(eye, d, gone + t + .3f, true);
+      if (trees.over >= 0) return;
     }
     if (!under.on)  // what is there comes before what was there
       for (const Edit &e : gLevel.list)
@@ -461,10 +472,11 @@ struct Editor {
     return q;
   }
   mutable Edit self_;
-  void away() { inside = 0, some.clear(), brush.on = false, lines.on = false; }  // whatever he has open or chosen
+  void away() { inside = 0, some.clear(), brush.on = false, lines.on = false, trees.drop(); }  // whatever he has open or chosen
   bool resting() const { return pinned && hand == was && (hand.id || city); }  // it stands there as it did
   void drop() {  // whatever he has in his hand; the others may have it now
-    full = pinned = lines.on = brush.on = false;
+    full = pinned = lines.on = brush.on = trees.on = false;
+    home.leave(), deck.leave();
     if (holding) building.want(WANT_FREE);
     holding = 0;
   }
@@ -516,12 +528,13 @@ struct Editor {
   }
   void take() {  // from the shelf
     denied = false;
-    lines.on = brush.on = false, some.clear();
+    lines.on = brush.on = trees.on = false, some.clear();
     if (group != SKATE) inside = 0;
     if (group == SCENE) return drop();
     if (mapping()) {
       sayT = 0;  // it was about the tool before
       map.choose(chosen().what);
+      if (map.now().kind == MapTool::HOME && (home.character != map.now().type || !home.fresh.high)) home.usual(map.now().type);
       if (map.now().kind == MapTool::PART && map.now().type == 3) {
         if (partFiles.bad) tell(fmt("%d kept parts are damaged and were left out.", partFiles.bad), 0xffc27a);
         else if (partFiles.all.empty()) tell("Nothing is kept yet. Copy something, then ; keeps it.");
@@ -545,7 +558,7 @@ struct Editor {
     if (hand.jobs())
       if (const Edit *q = JobMarks::edit(w.kind, w.what)) hand = *q;  // there is one of each: it is moved
     if (w.kind == ED_PIECE) hand.size = size[w.what];
-    if (w.kind == ED_KINDS) return drop(), brush.take(w.what);
+    if (w.kind == ED_KINDS) return drop(), group == PROP ? trees.fresh() : brush.take(w.what);
     if (w.kind != ED_SHAPE) inside = 0;
     if (w.kind == ED_SHAPE) shapes.take(hand, w.what);
     if (w.kind == ED_STAND || w.kind == ED_OBJECT) {
@@ -1090,6 +1103,47 @@ struct Editor {
     if (h.kept < 0) return tell("\"Kept parts\" in the catalogue has the others."), true;
     return map.holdKept(h.kept + (code == 43 ? -1 : 1)), true;
   }
+  // A tree of the map stands where he has it, or goes.
+  void plant(const MapStep &s) {
+    AskS q;
+    q.what = WANT_MAP, q.step = s;
+    building.ask(std::move(q), [this, away = s.type == 1, moved = s.id > 0](int id, const std::string &why) {
+      if (!id) return refuse(why);
+      snd.play(away ? SX_CLICK : SX_LAND, .5f, 0, away ? .8f : 1.f);
+      if (moved) trees.on = false;  // of new ones he puts down one after the other
+      if (away) tell("Gone. T brings it back.");
+    });
+  }
+  // The keys while a tree is in his hand, or under the cross. All others go on as always.
+  void treeKeys(Input &in, float dt) {
+    auto hit_ = [&](Key k) {
+      const bool h = in.hit[k];
+      in.hit[k] = false;
+      return h;
+    };
+    if (!trees.on) {
+      if (group != PROP || full || !trees.there()) return;
+      const int n = trees.over;
+      if (hit_(K_FIRE)) trees.take(n, false), snd.play(SX_CLICK, .4f, 0, 1.4f);
+      else if (hit_(K_ENTER)) trees.take(n, true), snd.play(SX_CLICK, .4f, 0, 1.4f);
+      else if (hit_(K_X)) plant(trees.away(n));
+      return;
+    }
+    if (trees.i >= 0 && !(Trees::at(cellMap(), trees.i) == trees.was)) {
+      trees.on = false;
+      return tell("Somebody has changed that tree.");
+    }
+    if (trees.grow(in.down[K_IMP] - in.down[K_TRE], in.down[K_MANUAL], dt)) light(PK_LONG);
+    if (hit_(K_FIRE)) {
+      if (trees.same()) trees.on = false;
+      else if (!hit) tell("Point to the ground.");
+      else if (const char *no = trees.no()) refuse(no);
+      else plant(trees.step());
+    }
+    if (hit_(K_AIM)) trees.on = false;
+    if (hit_(K_X)) trees.i >= 0 ? plant(trees.away(trees.i)) : void(trees.on = false);
+    hit_(K_ENTER), hit_(K_OLLIE);
+  }
   // The keys of the scene. All others that would build something do nothing meanwhile.
   void sceneKeys(Input &in, float dt) {
     auto hit_ = [&](Key k) {
@@ -1116,8 +1170,95 @@ struct Editor {
     for (Key k : {K_FIRE, K_ENTER, K_V}) in.hit[k] = false;
   }
   float partT = 0;  // the same for a part in the hand
+  // One house: the keys are about the one that he has chosen, or else about a new one at the cross.
+  float homeT = 0;  // until a size goes on by itself
+  void homeKeys(Input &in, float dt) {
+    auto hit_ = [&](Key k) {
+      const bool h = in.hit[k];
+      in.hit[k] = false;
+      return h;
+    };
+    if (!home.follow(hit && !map.over.kind, at)) tell("That house is another one now.");
+    static const Key K[3][2] = {{K_HEEL, K_HARD}, {K_TRE, K_IMP}, {K_INDY, K_METHOD}};
+    int d[3], any = 0;
+    for (int i = 0; i < 3; i++) d[i] = i && home.chosen() ? 0 : in.down[K[i][1]] - in.down[K[i][0]], any |= d[i];
+    if (!any) homeT = 0;
+    else if (homeT == 0 || (homeT -= dt) <= 0) {
+      homeT = homeT == 0 ? .35f : .08f;
+      if (d[0]) home.grow(d[0]), light(PK_HIGH);
+      if (d[1]) home.size(0, d[1]), light(PK_LONG);
+      if (d[2]) home.size(1, d[2]), light(PK_WIDE);
+    }
+    const char *no = nullptr;
+    if (const int t = hit_(K_SHOVE) - hit_(K_KICK) + (wheel > 0) - (wheel < 0)) no = home.colour(t > 0 ? 1 : -1), light(PK_TURN);
+    wheel = 0;
+    const bool house = map.over.kind == Structure::HOUSE;
+    if (hit_(K_ENTER)) {
+      if (const MapHouse *h = house ? Homes::find(cellMap(), map.over.house) : nullptr) home.copy(*h), light(PK_INK), snd.play(SX_CLICK, .4f, 0, 1.4f);
+      else no = "Point to a house to take its look.";
+    }
+    if (hit_(K_FIRE)) {
+      if (home.chosen() && home.look.none()) home.leave();
+      else if (!home.chosen() && house) map.over.large ? no = "That is too large to be changed." : (home.take(map.over.house), snd.play(SX_CLICK, .4f, 0, 1.4f), nullptr);
+      else if (!home.chosen() && (!hit || map.over.kind)) no = hit ? "These are blocks. Point to a house, or to the ground beside a street." : "Point to a house, or to the ground beside a street.";
+      else if (home.no) refuse(home.no);
+      else {
+        AskS q;
+        q.what = WANT_MAP, q.step = home.step(at);
+        building.ask(std::move(q), [this](int id, const std::string &why) {
+          if (!id) return refuse(why);
+          snd.play(SX_LAND, .5f), sayT = 0;
+          home.leave();
+        });
+      }
+    }
+    if (hit_(K_AIM)) {
+      if (!home.chosen()) return group = last, drop();
+      home.leave();
+    }
+    if (hit_(K_X)) {
+      MapStep s;
+      if (hit && map.rub(at, s)) shapeMap(s, false);
+      else no = map.over.large ? "That is too large to be taken away at once." : "There is nothing here to take away.";
+    }
+    hit_(K_OLLIE);
+    if (no) tell(no);
+  }
   float liftT = 0;  // until the locked height goes on by itself
+  void liftKeys(const Input &in, float dt) {
+    if (const int d = in.down[K_HORN] - in.down[K_BOARD]; d && map.toLock()) {  // a step at once, and more while it is held
+      if (in.hit[K_HORN] || in.hit[K_BOARD]) liftT = .4f, map.lift(d, in.down[K_MANUAL]);
+      else if ((liftT -= dt) <= 0) liftT += .07f, map.lift(d, in.down[K_MANUAL]);
+      light(PK_LIFT);
+    }
+  }
+  void deckKeys(Input &in, float dt) {
+    deck.look(hit, at, map.from, map.way, map.locked, map.lock);
+    if (const int d = in.down[K_IMP] - in.down[K_TRE] + 4 * ((wheel > 0) - (wheel < 0))) deck.size(d * dt * 14), light(PK_LONG);
+    wheel = 0;
+    if (std::exchange(in.hit[K_OLLIE], false)) {
+      if (map.locked) map.locked = false, light(PK_LIFT);
+      else if (hit) map.lock = deck.there ? deck.high_ : Shaping::grain(at.y), map.locked = true, light(PK_LIFT);
+      else tell("Point to something that has the height.");
+    }
+    liftKeys(in, dt);
+    auto lay = [this](const MapStep &s) {
+      AskS q;
+      q.what = WANT_MAP, q.step = s;
+      if (gGuest) return building.ask(std::move(q));
+      building.ask(std::move(q), [this](int id, const std::string &why) {  // two steps of a pull overlap: that the second one finds nothing to do is no trouble
+        if (!id && why != "it is like that already" && why != "there is no deck") refuse(why);
+      });
+    };
+    const int was = deck.pull;
+    if (const char *no = deck.step(in.down[K_FIRE], in.down[K_X], dt, lay)) no[0] < 'a' ? tell(no) : refuse(no);
+    else if (deck.pull != was) snd.play(SX_LAND, .3f);
+    in.hit[K_FIRE] = in.hit[K_X] = false;
+    if (std::exchange(in.hit[K_AIM], false)) group = last, drop();
+  }
   void mapKeys(Input &in, float dt) {
+    if (map.now().kind == MapTool::HOME) return homeKeys(in, dt);
+    if (map.now().kind == MapTool::DECK) return deckKeys(in, dt);
     auto ask = [this](const MapStep &s) { shapeMap(s, !s.spot.empty() || (s.what == MapStep::STROKES && s.dab.size() && s.dab[0].tool != Stroke::RAMP)); };
     auto hit_ = [&](Key k) {
       const bool h = in.hit[k];
@@ -1159,11 +1300,7 @@ struct Editor {
       else
         map.hold(at), light(PK_LIFT);
     }
-    if (const int d = in.down[K_HORN] - in.down[K_BOARD]; d && map.toLock()) {  // a step at once, and more while it is held
-      if (in.hit[K_HORN] || in.hit[K_BOARD]) liftT = .4f, map.lift(d, in.down[K_MANUAL]);
-      else if ((liftT -= dt) <= 0) liftT += .07f, map.lift(d, in.down[K_MANUAL]);
-      light(PK_LIFT);
-    }
+    liftKeys(in, dt);
     if (const int d = hit_(K_SHOVE) - hit_(K_KICK)) map.seed = 1 + (map.seed - 1 + d + 999) % 999;
     map.wiping = map.puddles() && in.down[K_X] && !map.over.kind;
     if (map.wiping) in.hit[K_X] = false;
@@ -1172,7 +1309,11 @@ struct Editor {
     if (hit_(K_FIRE) && (map.line() || map.now().kind >= MapTool::BLOCK))
       no = hit || (map.set && map.boxy()) || map.swapping || !map.hole.none() ? map.click(at, ask) : "Point to the ground.";
     if (map.stuffed() && hit_(K_ENTER)) no = map.pick(), light(PK_INK);
-    else if (hit_(K_ENTER)) no = map.pours() ? map.stand(hit, at, ask) : map.finish(ask);
+    else if (const int id = map.city(hit, at); id >= 0 && hit_(K_ENTER)) {
+      MapStep s;
+      s.what = MapStep::ADOPT, s.id = id, s.p = {{at.x, at.z}};
+      shapeMap(s, false);
+    } else if (hit_(K_ENTER)) no = map.pours() ? map.stand(hit, at, ask) : map.finish(ask);
     if (hit_(K_AIM)) {
       if (map.set || map.swapping) return void((map.set = false, map.swapping = 0));
       if (map.p.empty()) return group = last, drop();
@@ -1395,14 +1536,17 @@ struct Editor {
       if (mapping() && group == BLOCKS && (!i || MapTool::tools()[(size_t)w.what].kind != MapTool::tools()[(size_t)shelf(group)[(size_t)i - 1].what].kind) &&
           MapTool::tools()[(size_t)w.what].kind != MapTool::SWAP && MapTool::tools()[(size_t)w.what].kind != MapTool::HOLE) {
         const int k = MapTool::tools()[(size_t)w.what].kind;
-        g.head = k == MapTool::BLOCK ? "Houses for a block" : k == MapTool::PART ? "Copy and move" : k == MapTool::FLOAT ? "Repair"
+        g.head = k == MapTool::BLOCK ? "Houses for a block" : k == MapTool::PART ? "Copy and move" : k == MapTool::FLOAT ? "Repair" : k == MapTool::HOME ? "One house"
                  : k == MapTool::ADD ? "Add" : k == MapTool::TINT || k == MapTool::SWAP ? "Paint" : k == MapTool::CUT ? "Take away" : "Paint all blocks that touch";
       }
       if (group == AMBIENT) g.head = AmbientTool::head(i);
       if (group == SCENE && (!i || i == Setting::CARS)) g.head = i ? "In the picture" : "Time of day";
       g.off = mapping() || group == SCENE ? false : group == HOUSES ? !full : !usable(w);
       g.on = group == SCENE ? scene.on(i) : mapping() ? i == ware[group] : full && w.kind == hand.kind && w.what == (group == HOUSES ? hand.use : w.kind == ED_SHAPE ? shapes.ready : hand.what);
-      if (w.kind == ED_KINDS) {
+      if (w.kind == ED_KINDS && group == PROP) {
+        g.head = "Of the map, not of the level", g.on = trees.on && trees.i < 0, g.piece = PC_N + RS_N;
+        g.model = [](Kit &to) { to.melTree(4, 0, 0, 0, 7, false); };
+      } else if (w.kind == ED_KINDS) {
         if (!w.what) g.head = "Paint";
         g.paint = SHAPE_LOOKS[w.what].colour, g.on = brush.on && brush.look == w.what;
       }
@@ -1469,7 +1613,7 @@ struct Editor {
       else if (group == SCENE)
         scene.use(ware[SCENE] = (ware[SCENE] + d + n) % n), light(PK_TURN);
       else {
-        if (mapping() || cycles() || (!full && denied)) do  // otherwise the first press only takes what was there last
+        if (mapping() || cycles() || (trees.on && trees.i < 0) || (!full && denied)) do  // otherwise the first press only takes what was there last
             ware[group] = (ware[group] + d + n) % n;
           while (!usable(chosen()) || (quick && group == JOBS && chosen().kind != ED_GIVER && chosen().kind != ED_MADE));  // from job to job
         take();
@@ -1546,6 +1690,7 @@ struct Editor {
         toldAt = gLevel.version;
       }
     }
+    treeKeys(in, dt);
     if (hit_(K_FIRE)) full ? put() : grab(false);
     if (hit_(K_AIM)) {
       if (full)
@@ -1590,6 +1735,8 @@ struct Editor {
     }
     if (mapping() && group == BLOCKS && map.stuffed() && !sheet.open && !tray.open && e.kind == DeskEvent::KEY_DOWN && !e.cmd && (e.code == 33 || e.code == 30))
       return map.nextStuff(e.code == 33 ? -1 : 1), light(PK_INK), true;
+    if (mapping() && map.now().kind == MapTool::HOME && !sheet.open && !tray.open && e.kind == DeskEvent::KEY_DOWN && !e.cmd && (e.code == 33 || e.code == 30))
+      return home.nextWall(e.code == 33 ? -1 : 1), light(PK_INK), true;
     if (sheet.open || e.kind != DeskEvent::KEY_DOWN || e.cmd || e.again) return false;
     if (mapping() && map.hand.on && !tray.open && partEvent(e.code)) return true;
     if (const int i = e.code == 26 ? 6 : e.code == 28 ? 7 : e.code == 25 ? 8 : e.code == 27 ? 9 : tools(); i < tools()) return pick(toolAt(i)), true;
@@ -1645,6 +1792,15 @@ struct Editor {
         key("CLICK", "Set a point");
         if (map.p.size() > 1) key("F", "Build it");
         if (!map.p.empty()) key("RMB", "Take back a point");
+        if (map.city(hit, at) >= 0) row(-1, "Under the cross", "Street of the map", -1, nullptr, nullptr), key("F", "Take this street over");
+      } else if (t.kind == MapTool::DECK) {
+        o.about = "Hold the button to lay it";
+        row(PK_LONG, "Size", metres(deck.R * 2), part(logf(deck.R), logf(Decks::LEAST), logf(Decks::MOST)), "U", "O");
+        if (map.locked) row(PK_LIFT, "Locked height", fmt("%.2f m", map.lock), -1, "G", "H");
+        else if (deck.there) row(PK_LIFT, "Height", fmt("%.2f m", deck.high_), -1, nullptr, nullptr);
+        if (deck.there) row(-1, "Above the ground", fmt("%.1f m", deck.high_ - cellMap().land(deck.at.x, deck.at.z)), -1, nullptr, nullptr);
+        if (deck.no) o.worry = deck.no;
+        key("CLICK", "Hold to lay it"), key("X", "Hold to take it away"), key("SPACE", map.locked ? "Unlock the height" : "Lock the height");
       } else if (t.kind == MapTool::BLOCK) {
         o.about = "Fills the block with houses";
         row(PK_TURN, "Houses", fmt("no. %d", map.seed), -1, "J", "L");
@@ -1734,6 +1890,22 @@ struct Editor {
         }
         key("CLICK", cut ? "Cut it out" : takes ? "Take a copy of it" : map.paints() ? "Paint what is in it" : "Fill the air in it");
         key("SPACE", map.set ? "Move it with the mouse" : "Keep it here");
+      } else if (t.kind == MapTool::HOME) {
+        const bool old = home.chosen(), house = map.over.kind == Structure::HOUSE;
+        const MapHouse *h = home.main();
+        o.about = old ? "Of the map" : "Changes a house, or puts one down";
+        if (old) o.title = "House";
+        const CityPlan::Lot l = h ? HomeTool::lot(*h) : CityPlan::Lot();
+        row(PK_HIGH, h ? "Floors" : "Height", h ? fmt("%d, %.0f m", l.floors + 1, l.H) : fmt("%.0f m", home.fresh.high * .1f), -1, "K", "I");
+        if (!old) row(PK_LONG, "Width", metres(home.wide), part(home.wide, Homes::NARROW, Homes::WIDE), "U", "O");
+        if (!old) row(PK_WIDE, "Depth", metres(home.deep), part(home.deep, Homes::SHORT, Homes::DEEP), "N", "M");
+        row(PK_INK, "Walls", HomeTool::wallName(home.walls()), -1, "[", "]");
+        if (!home.walls()) row(PK_TURN, "Colour", old && home.look.wall < 0 ? "As it was" : "", -1, "J", "L"), o.row.back().paint = (int)((old && h ? h->wall : (unsigned)home.fresh.wall) & 0xffffff);
+        if (old && home.was.size() > 1) row(-1, "Parts of it", fmt("%d", (int)home.was.size()), -1, nullptr, nullptr);
+        if (home.no && (old || (hit && !map.over.kind))) o.worry = home.no, o.worry[0] = (char)toupper(o.worry[0]), o.worry += ".", o.bad = true;
+        key("CLICK", old ? "Build it like that" : house ? "Change this one" : "Put it here");
+        if (house) key("F", "Take its look");
+        if (old) key("RMB", "Leave it as it was");
       } else if (t.kind == MapTool::DYE) {
         o.about = "Another material for blocks";
         key("CLICK", "Paint all that touch");
@@ -1772,6 +1944,15 @@ struct Editor {
       row(PK_TURN, "Colour", "", -1, "J", "L");
       o.row.back().paint = brush.colour;
       key("CLICK", "Paint it"), key("SHIFT CLICK", "All alike in its object"), key("F", "Take the look from there"), key("RMB", "Done");
+    } else if (trees.on) {
+      o.title = "Tree", o.about = trees.i < 0 ? "A new one of the map" : "Of the map";
+      const float S = trees.hand.size();
+      row(PK_LONG, "Height", metres(S), sqrtf(part(S, Trees::LEAST, Trees::HIGHEST)), "U", "O");
+      row(-1, "Crown", metres(S * .54f), -1, nullptr, nullptr);
+      if (hit && !trees.same())
+        if (const char *no = trees.no()) o.worry = no, o.worry[0] = (char)toupper(o.worry[0]), o.worry += ".", o.bad = true;
+      key("CLICK", trees.i < 0 ? "Plant it" : "It stands here"), key("U O", "Smaller, larger"), key("RMB", trees.i < 0 ? "Put away" : "Leave as it was");
+      trees.i < 0 ? key("Z C", "Another one") : key("X", "Take it away");
     } else if (full && lines.on) {
       typedef ShapeLines L;
       const L::Part &p = lines.now;
@@ -1896,7 +2077,9 @@ struct Editor {
         if (!under.on) key("F", "Take it apart"), key("SPACE", "Keep it for other levels");
         key("RMB", "Close it");
       }
-      if (under.on && under.hidden)
+      if (trees.over >= 0)
+        key("CLICK", "Select it"), key("F", "Copy it"), key("X", "Take it away");
+      else if (under.on && under.hidden)
         key("X", "Bring it back");
       else if (under.on && under.e.kind == ED_HOUSE)
         key("CLICK", "Change it"), key("X", under.e.use == CityPlan::US_EMPTY ? "Bring it back" : "Take it away");
@@ -1929,8 +2112,14 @@ struct Editor {
       add({{"CLICK", "Hold to shape or paint"}, {"U O", "Smaller, larger (or wheel)"}, {"K I", "Weaker, stronger"},
            {"SPACE", "Lock the height"}, {"G H", "Locked height"}, {"RMB", "Point back; select"},
            {"X", "Water away; wipe puddles"}, {"F", "Water: pond to that height"}});
-    if (group == ROADS) add({{"CLICK", "Set a point"}, {"F", "Build the road"}, {"RMB", "Point back; select"}, {"X", "Road away"}});
+    if (group == ROADS && map.now().kind == MapTool::DECK)
+      add({{"CLICK", "Hold to lay a deck"}, {"X", "Hold to take it away"}, {"U O", "Smaller, larger (or wheel)"}, {"SPACE", "Lock the height"}, {"G H", "Locked height"}, {"RMB", "Select"}});
+    else if (group == ROADS)
+      add({{"CLICK", "Set a point"}, {"F", "Build; take a street over"}, {"RMB", "Point back; select"}, {"X", "Road away"}});
     if (group == BLOCKS && map.now().kind == MapTool::BLOCK) add({{"CLICK", "Fill the block"}, {"J L", "Other houses"}, {"RMB", "Select"}, {"X", "Houses away"}});
+    if (group == BLOCKS && map.now().kind == MapTool::HOME)
+      add({{"CLICK", "Choose a house; build it"}, {"K I", "Fewer, more floors"}, {"[ ]", "Windows or glass"}, {"J L", "Colour (or wheel)"}, {"U O", "New: narrower, wider"},
+           {"N M", "New: less, more deep"}, {"F", "Look of the house at the cross"}, {"RMB", "Leave it; select"}, {"X", "House away"}});
     if (group == BLOCKS && map.now().kind == MapTool::SWAP)
       add({{"CLICK", "Change this material"}, {"[ ]", "New material"}, {"F", "Material at the cross"}, {"RMB", "Leave it; select"}});
     if (group == BLOCKS && map.now().kind == MapTool::TINT)
@@ -1968,6 +2157,7 @@ struct Editor {
       add({{"CLICK", "Put down, or select"}, {"^ v < >", "Move what is selected"}, {"SPACE", "Move it with the mouse"}});
       add({{"RMB", "Put away; take again"}, {"J L", "Turn (or wheel)"}});
       if (group == SKATE) add({{"U O", "Shorter, longer; a shape: smaller, larger"}, {"K I", "Lower, higher"}, {"N M", "Narrower, wider"}, {"SHIFT CLICK", "Choose several shapes"}, {"F", "Open what is selected"}});
+      if (group == PROP && MapRoom::can()) add({{"U O", "Trees: smaller, larger"}});
       if (group == FIND) add({{"U O", "Cheaper, dearer"}, {"K I", "Back sooner, later"}, {"N M", "Less, more cash"}});
       add({{"G H", "Sink, raise"}, {"V", "Half metres"}, {"F", group == JOBS ? "Sheet of a job" : "Copy"}, {"X", "Take away, bring back"}});
       if (group == JOBS) add({{"SPACE", "Try a new job from here"}});
@@ -1987,6 +2177,8 @@ struct Editor {
   // What is in his hand, half transparent. To be called before the picture is made.
   void show() {
     decals.draw(aims() && hand.kind == ED_DECAL ? &hand : nullptr);
+    if (mapping() && map.now().kind == MapTool::HOME && (home.chosen() ? !home.look.none() : hit && !map.over.kind)) R.thin = 2, home.show(), R.thin = 0;
+    if (trees.on && hit) R.thin = 2, trees.show(), R.thin = 0;
     if (hand.kind == ED_DECAL) return;
     if (!full || (!aims() && hand.kind != ED_HOUSE) || resting()) return;  // it stands there already
     R.thin = 2;
@@ -2220,6 +2412,14 @@ struct Editor {
       map.lines(hit, at, [&](vec3 a, vec3 b, bool faint) { edge(l, a, b, faint ? 1.2f : 1.8f, Ink::C(c, faint ? .6f : .95f)); });
     } else if (mapping())
       map.lines(hit, at, [&](vec3 a, vec3 b, bool faint) { edge(l, a, b, faint ? 1.2f : 2, Ink::C(faint ? Ink::PAPER : 0x7dff9a, faint ? .5f : .95f)); });
+    if (mapping() && map.now().kind == MapTool::DECK) deck.lines([&](vec3 a, vec3 b, bool faint) { edge(l, a, b, faint ? 1.2f : 2, Ink::C(faint ? Ink::PAPER : 0x7dff9a, faint ? .5f : .95f)); });
+    if (mapping() && map.now().kind == MapTool::HOME) home.lines([&](vec3 a, vec3 b) { edge(l, a, b, 2, Ink::C(home.no ? 0xff5a4a : 0x7dff9a, .95f)); });
+    if (trees.on || trees.there()) {
+      auto line = [&](const CellMap::Tree &t, float w, vec4 c) { TreeTool::lines(t, [&](vec3 a, vec3 b) { edge(l, a, b, w, c); }); };
+      if (trees.on && trees.i >= 0) line(trees.was, 1.2f, Ink::C(Ink::PAPER, .4f));
+      if (trees.on && hit) line(trees.hand, 2, Ink::C(!trees.same() && trees.no() ? 0xff5a4a : 0x7dff9a, .95f));
+      if (!trees.on) line(TreeTool::all()[(size_t)trees.over], 2, Ink::C(Ink::PAPER, .95f));
+    }
     const bool bad = worry & WO_TRACK;
     if (aims() && !house && hand.kind != ED_AMBIENT) {
       if (hand.kind == ED_JUMP) flight(l, hand, 3, Ink::C(0x7dff9a, .95f));
@@ -2254,11 +2454,13 @@ struct Editor {
       const std::string a = nameOf(under.e) + (under.hidden ? ", hidden" : (under.city ? ", of the city" : "") + sizes(under.e));
       ink.text(FN_BODY, 18, X, Y + 46, Ink::C(Ink::PAPER), a, 0, Hud::ol(2));
     }
+    if (trees.there() && !trees.on)
+      ink.text(FN_BODY, 18, X, Y + 46, Ink::C(Ink::PAPER), fmt("Tree of the map,  %.1f m high", TreeTool::all()[(size_t)trees.over].size()), 0, Hud::ol(2));
     if (mapping() && map.over.kind && map.p.empty() && !tray.open) {
       for (const auto &q : map.edge) edge(l, q.first, q.second, 2, Ink::C(0xffa24a, .9f));
       ink.text(FN_BODY, 18, X, Y + 46, Ink::C(Ink::PAPER), map.over.large ? "Too large to be taken away at once" : map.about(), 0, Hud::ol(2));
     }
-    if (mapping() && hit && map.toLock() && !map.over.kind && !tray.open) ink.text(FN_BODY, 18, X, Y + 46, Ink::C(Ink::PAPER), map.gap(at), 0, Hud::ol(2));
+    if (mapping() && hit && map.toLock() && map.now().kind != MapTool::DECK && !map.over.kind && !tray.open) ink.text(FN_BODY, 18, X, Y + 46, Ink::C(Ink::PAPER), map.gap(at), 0, Hud::ol(2));
     // Round the picture. The sizes come last: they keep clear of the panels.
     const Panel p = panel();
     const int gone = lost();

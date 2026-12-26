@@ -64,6 +64,11 @@ static void pass(IO &io, MapStep &s) {
   list(io, s.p, MapStep::POINTS, 8);
   list(io, s.spot, MapStep::SPOTS, 6);
   if (s.what == MapStep::GIVE) io.raw(s.bytes, MapStep::BYTES);
+  if (s.what != MapStep::HOUSE) return;
+  io.whole(s.look.high, 2, 0, 4000);
+  io.whole(s.look.glass, 1, -1, 100);
+  io.whole(s.look.tint, 1, -1, 5);
+  io.whole(s.look.wall, 4, -1, MapHouse::PAINTED | 0xffffff);
 }
 template <class IO>
 static void pass(IO &io, AskS &q) {
@@ -185,6 +190,14 @@ struct Building {
       for (int i : {0, q.times - 1}) o.add({cellMap().X0 + q.x + 20.f + (float)i * q.dx, cellMap().Z0 + q.z + 20.f + (float)i * q.dz}, 40);
       return o;
     }
+    if (s.what == MapStep::HOUSE) return s.p.size() == 2 ? o.add(s.p[0], 4 + std::min(60.f, std::max(s.p[1].x, s.p[1].y))), o : o;
+    if (s.what == MapStep::DECK) {
+      if (s.p.size() == 3)
+        for (int i = 0; i < 2; i++) o.add(s.p[(size_t)i], std::min(20.f, s.p[2].x));
+      return o;
+    }
+    if (s.what == MapStep::TREE)
+      return s.p.size() == 3 ? s.id && !s.type ? o.add(s.p[0], 2), o.add(s.p[1], 2) : o.add(s.p[1], 2), o : o;
     for (vec2 q : s.p) o.add(q, 12);
     if (s.what == MapStep::DRAIN || s.what == MapStep::SURFACE)  // all of the pond
       if (const CellRect r = MapRoom::reach(cellMap(), s); !r.none())
