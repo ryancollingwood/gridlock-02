@@ -51,6 +51,10 @@ struct TouchTest {
   void wait(vec3 p) {
     for (int i = 0; i < 3; i++) W.stream(p, {0, 0, 0}, true), T.frames(3);
   }
+  void stand(vec3 p) {  // the player, on his feet
+    gSeat->hero.mode = PM_FOOT;
+    gSeat->player->place(p, 0);
+  }
   void settle() { mapRoom.flush(), T.frames(3); }
   // From here on everything that is done is written down as it would be sent.
   void record() {
@@ -105,5 +109,6 @@ struct TouchTest {
   }
   double worst() { return std::exchange(mapRoom.worst, 0); }
 #include "trees_test.inc"
+#include "homes_test.inc"
 };
 #endif

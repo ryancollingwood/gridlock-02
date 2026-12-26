@@ -63,6 +63,11 @@ static void pass(IO &io, MapStep &s) {
   list(io, s.dab, MapStep::DABS, 32);
   list(io, s.p, MapStep::POINTS, 8);
   list(io, s.spot, MapStep::SPOTS, 6);
+  if (s.what != MapStep::HOUSE) return;
+  io.whole(s.look.high, 2, 0, 4000);
+  io.whole(s.look.glass, 1, -1, 100);
+  io.whole(s.look.tint, 1, -1, 5);
+  io.whole(s.look.wall, 4, -1, MapHouse::PAINTED | 0xffffff);
 }
 template <class IO>
 static void pass(IO &io, AskS &q) {
@@ -176,6 +181,7 @@ struct Building {
       return o.lo = {x, z}, o.hi = {x + cellMap().GX, z + cellMap().GZ}, o;
     }
     if (s.what == MapStep::CUT || s.blocky()) return s.p.size() == 3 ? o.add(s.p[0], std::min(60.f, len(s.p[1]))), o : o;
+    if (s.what == MapStep::HOUSE) return s.p.size() == 2 ? o.add(s.p[0], 4 + std::min(60.f, std::max(s.p[1].x, s.p[1].y))), o : o;
     if (s.what == MapStep::TREE)
       return s.p.size() == 3 ? s.id && !s.type ? o.add(s.p[0], 2), o.add(s.p[1], 2) : o.add(s.p[1], 2), o : o;
     for (vec2 q : s.p) o.add(q, 12);

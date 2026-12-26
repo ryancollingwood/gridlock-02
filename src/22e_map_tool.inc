@@ -8,11 +8,11 @@
 // ============================================================================
 
 struct MapTool {
-  enum { BRUSH, PAINT, LINE, BLOCK, CUT, DYE, ADD, TINT, SWAP };  // kinds of tools. BLOCK: houses for one; from there on all are about what stands on the land
+  enum { BRUSH, PAINT, LINE, BLOCK, CUT, DYE, ADD, TINT, SWAP, HOME };  // kinds of tools. BLOCK: houses for one; from there on all are about what stands on the land
   static const int PUDDLES = MC_COUNT;  // a PAINT that is no cover of its own
   struct Tool {
     const char *name;
-    int kind, type;  // type: Stroke::Tool, LandCover, number in ROAD_TYPES or -1 for a path, Character, 1 for a round cut, MM_..., or for ADD and TINT 0 single blocks, 1 a box, 2 something round
+    int kind, type;  // type: Stroke::Tool, LandCover, number in ROAD_TYPES or -1 for a path, Character (also HOME: one house), 1 for a round cut, MM_..., or for ADD and TINT 0 single blocks, 1 a box, 2 something round
     float sign;
   };
   static const std::vector<Tool> &tools() {
@@ -29,6 +29,8 @@ struct MapTool {
       o.push_back({"Everywhere on the map", SWAP, 0, 0});
       for (int i = MM_CORE + 1; i < MM_COUNT; i++) o.push_back({Blocks::name(i), DYE, i, 0});
       for (int i = 0; i < CH_N; i++) o.push_back({CHARACTERS[i], BLOCK, i, 0});
+      static const char *const ONE[CH_N] = {"House, old town", "House, offices", "House, suburb", "House, docks"};
+      for (int i = 0; i < CH_N; i++) o.push_back({ONE[i], HOME, i, 0});
       return o;
     }();
     return all;

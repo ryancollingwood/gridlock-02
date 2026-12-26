@@ -464,7 +464,7 @@ struct MapFile {
       h.h = w.num(1, 400);
       h.glass = (uint8_t)w.whole(0, 100);
       h.tint = (uint8_t)w.whole(0, 5);
-      h.wall = (unsigned)w.whole(0, 0xffffff);
+      h.wall = (unsigned)w.whole(0, MapHouse::PAINTED | 0xffffff);
       h.b = w.whole(0, 10000000);
       const int n = w.whole(3, 64);
       Poly p;

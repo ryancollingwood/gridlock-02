@@ -13,14 +13,15 @@ struct MapStep {
   // FORGET: nobody can take back anything any more. LAID: layOut(). DROP: his last step (id: of those he has taken back) can no longer be taken back, and is
   // forgotten
   // ADD: blocks of a material (type) where there is air. RUB: they go. TINT: they get that material. SWAP: all of one material (id) on the map do. The others either in a Blocks::Region or at some spots, see job().
-  // TREE: a tree of the map, see tree().
-  enum What { STROKES, ROAD, RUB_ROAD, PATH, RUB_PATH, FILL, CLEAR, TAKE, CUT, DYE, DRAIN, SURFACE, ADD, RUB, TINT, SWAP, TREE, BACK, AGAIN, FORGET, LAID, DROP, WHATS };
+  // TREE: a tree of the map, see tree(). HOUSE: one house, see home().
+  enum What { STROKES, ROAD, RUB_ROAD, PATH, RUB_PATH, FILL, CLEAR, TAKE, CUT, DYE, DRAIN, SURFACE, ADD, RUB, TINT, SWAP, TREE, HOUSE, BACK, AGAIN, FORGET, LAID, DROP, WHATS };
   static const int DABS = 40, POINTS = 60, SPOTS = 64;
   int what = STROKES, id = 0, type = 0;  // id: STROKES that belong together, and are taken back together; which road goes; chance for the houses;
                                          // TAKE, DYE: how high the point is, in half metres above CellMap::Y0; CUT: from where to where, 10 bits each
   std::vector<Stroke> dab;
   std::vector<vec2> p;
   std::vector<Blocks::Spot> spot;
+  Homes::Look look;  // HOUSE
   // A CUT: p has its middle, half its size, and its direction. type: 1 if it is round.
   static MapStep cut(const Blocks::Region &q) {
     MapStep s;
@@ -58,6 +59,12 @@ struct MapStep {
     s.what = TREE, s.id = number, s.type = !now, s.p = {{was.x, was.z}, {to.x, to.z}, {to.h, to.r}};
     return s;
   }
+  // number: of the house, from 1, and at where it stands; look is what changes about it. Or 0: a new one of that size (width, depth), its front at that place.
+  static MapStep home(int number, vec2 at, vec2 size, const Homes::Look &look) {
+    MapStep s;
+    s.what = HOUSE, s.id = number, s.p = {at, size}, s.look = look;
+    return s;
+  }
   bool blocky() const { return what == ADD || what == RUB || what == TINT || what == SWAP; }
   Blocks::Job job() const {
     Blocks::Job t;
@@ -89,6 +96,7 @@ struct MapRoom {
     std::shared_ptr<const std::array<Structure::Cut, 2>> s0, s1;  // the columns in r, if some of them were taken away: what stands, and what is thin
     std::shared_ptr<const Blocks::Kept> kept;  // ADD and RUB: all that they have changed. Then r is empty, and roads and houses do not matter
     std::shared_ptr<const Trees::Change> tree;  // TREE: the same goes for that
+    std::shared_ptr<const Homes::Change> home;  // HOUSE, if it was there before: and for that
     int H2 = 0;                                // CellMap::H2 before that
     long at0 = 0, at1 = 0;  // MapRoom::net before and after
     long at = 0;            // as Workshop::Step::at
@@ -237,6 +245,31 @@ struct MapRoom {
     }
     return false;
   }
+  bool inTheWay(const MapHouse &h) const {
+    for (const Seat &s : seats())
+      if (!s.viewer.builds && !(s.front() && away) && fabsf(s.hero.p.y - h.y) < h.h + 3 && Shaping::touches(h, at(s.hero.p), 2)) return true;
+    return false;
+  }
+  static MapRoad at(vec3 p) {  // as a road of one point, which is what touches() takes
+    MapRoad r{};
+    return r.p = {p}, r;
+  }
+  // Whoever stands on the roof of a house stays on it, however high that is now.
+  static void roofs(const Homes::Change &c, bool back) {
+    if (gGuest) return;
+    for (const auto &q : c) {
+      const MapHouse &h = back ? q.second : q.first;
+      const float was = h.y + CityPlan::melLot(h).H, up = h.y + CityPlan::melLot(back ? q.first : q.second).H - was;
+      auto lift_ = [&](vec3 &p) {
+        if (p.y > was - 1 && p.y < was + 4 && Shaping::inside(h, {p.x, p.z})) p.y += up;
+      };
+      for (Seat &s : seats()) lift_(s.hero.p), lift_(s.sk8->pos);
+      for (Vehicle &v : cars.v)
+        if (v.on) lift_(v.p);
+      for (auto &n : life.npc)
+        if (n.on) lift_(n.p);
+    }
+  }
   // Whoever is in a block now gets on top of it.
   static void free(const CellRect &r) {
     if (gGuest || r.none()) return;
@@ -362,7 +395,17 @@ struct MapRoom {
       p.tree = std::make_shared<const Trees::Change>(c), p.at0 = p.at1 = net, p.at = at;
       done[seat].push_back(std::move(p)), room(done[seat]);
       undone[seat].clear();
+    } else if (s.what == MapStep::HOUSE && s.id) {
+      Homes::Change c;
+      if (!Homes::change(k, s.id - 1, s.look, c)) return why = k.why, false;
+      roofs(c, false);
+      Past p;
+      p.home = std::make_shared<const Homes::Change>(std::move(c)), p.at0 = p.at1 = net, p.at = at;
+      done[seat].push_back(std::move(p)), room(done[seat]);
+      undone[seat].clear();
     } else {
+      if (MapHouse h{}; !gGuest && s.what == MapStep::HOUSE && s.p.size() == 2)
+        if (const char *no = nullptr; Homes::fresh(m, s.p[0], s.p[1].x, s.p[1].y, s.look, h, no) && inTheWay(h)) return why = "somebody stands there", false;
       Past p;
       p.r = reach(m, s);
       p.y0 = cut(m.base, m.GX, p.r), p.c0 = cut(m.under, m.GX, p.r), p.w0 = pools(m, p.r);
@@ -421,6 +464,7 @@ struct MapRoom {
       case MapStep::SURFACE: return one() && Pond::stand(k, s.p[0], s.id + CellMap::WET_LOW);
       case MapStep::TAKE: return one() && Structure::take(k, place(k.m, s));
       case MapStep::CUT: return Blocks::cut(k, s.region());
+      case MapStep::HOUSE: return s.p.size() == 2 ? Homes::add(k, s.p[0], s.p[1].x, s.p[1].y, s.look) : k.no("it has no place");
       case MapStep::DYE: return one() && Blocks::paint(k, place(k.m, s), s.type);
     }
     return false;
@@ -480,13 +524,14 @@ struct MapRoom {
       return why = "somebody has changed the roads or houses since", false;
     }
     CellMap &m = k.m;
-    if (p.tree) {
-      if (!Trees::back(k, *p.tree, again)) {
+    if (p.tree || p.home) {
+      if (p.tree ? !Trees::back(k, *p.tree, again) : !Homes::back(k, *p.home, again)) {
         MapStep s;
         s.what = MapStep::DROP, s.id = again;
         if (told) told(seat, s);
         return why = k.why, false;
       }
+      if (p.home) roofs(*p.home, !again);
       return p.at = at, to.push_back(std::move(p)), true;
     }
     if (p.kept) {

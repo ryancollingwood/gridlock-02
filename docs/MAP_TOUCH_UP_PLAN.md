@@ -50,7 +50,7 @@ One commit or more for each, in this order. 5, 6 and 7 do not need 3 and 4.
 | **3** | Copy, move, turn, repeat and keep a part | Large | 1 |
 | **4** | Find leftovers, close holes | Medium | 1 |
 | **5** | Trees that came with the map. **Built** | Medium | |
-| **6** | Ordinary houses: change one, put one down | Large | |
+| **6** | Ordinary houses: change one, put one down. **Built** | Large | |
 | **7** | Streets and bridges that came with the map | Large | |
 
 ### 0. What a converted map needs
@@ -165,6 +165,20 @@ A step takes 0.9 ms on average on a copy of Melbourne with its 930 trees, and 1.
 - What a house is used for depends on its place and number on such a map. *Suggested:* leave that for later.
 
 **Done when** a changed house looks the same after opening the map again, has a door on a footway, and undo gives the old one back.
+
+**Built**, in the scene `homes`, as *One house* in the catalogue of the blocks. What is different from the above, or was open:
+
+- **One tool for both.** With a house under the cross a click chooses it, and the next one builds it as it is shown. Beside a street a click puts a new one down.
+- **Floors, not metres,** because the picture rounds to whole floors. A click of the key goes on until there is one more or one less.
+- **No share of glass.** The picture only knows walls with windows and walls of glass (more than 24 percent), so the keys go through windows and the six kinds of glass. High walls are of glass by themselves as soon as a part of them is.
+- **A colour is exact.** Until now the picture took a colour like the one in the map, by chance. One that somebody has chosen has a mark (`MapHouse::PAINTED`, one bit more in the file) and stays as it is. Older versions of the game cannot read a map with such a house.
+- **Parts change together.** A converted map has cut buildings into parts; all of them get as many metres more or less, and the same look. Whoever stands on the roof stays on it.
+- **A new one** goes to the nearest street within 45 m, 5 to 60 m wide and 6 to 60 m deep. If it does not fit it moves back from the street, up to 8 m. It has to have a footway before its door, and it does not go on trees, blocks, decks, other houses, places that every map needs, or a player.
+- **Taking back:** a change works for that house alone, whatever others have done since. A new house goes back like a filled block: only while nobody has changed roads or houses since. Its look counts for itself there, too.
+- What a house is used for is left for later, as suggested. It can change with the number of floors or the kind of wall, because the picture decides it from those.
+- The step is `HOUSE`. `NET_VERSION` stays 17.
+
+A change takes 1.2 ms on average on a copy of Melbourne, a new house 24 ms, because the walks and lanes are laid out again after it, and taking back up to 26 ms, on one Mac.
 
 ### 7. Streets and bridges
 

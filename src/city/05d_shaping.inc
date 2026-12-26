@@ -944,6 +944,14 @@ struct Shaping {
     }
     return true;
   }
+  // a, b: its front, along the street; sg: on which side of that it is, and hw how wide the street
+  static std::vector<MapCorner> outline(vec2 a, vec2 b, vec2 back, float deep, float sg, float hw) {
+    const uint8_t f = hw > 7 ? CityPlan::FC_AVENUE : CityPlan::FC_STREET;
+    const vec2 d = b + back * deep, e = a + back * deep;
+    // walls run so that the street is on the right of the first one, seen from above with x to the right and z down
+    if (sg > 0) return {{b.x, b.y, f}, {a.x, a.y, CityPlan::FC_REAR}, {e.x, e.y, CityPlan::FC_REAR}, {d.x, d.y, CityPlan::FC_REAR}};
+    return {{a.x, a.y, f}, {b.x, b.y, CityPlan::FC_REAR}, {d.x, d.y, CityPlan::FC_REAR}, {e.x, e.y, CityPlan::FC_REAR}};
+  }
   void house(vec2 a, vec2 b, vec2 back, float deep, float sg, int character, float hw, Rng &r) {
     static const unsigned OLD[] = {0xb87a5c, 0x9c5a44, 0xc4a888, 0xd2c49e, 0xa8694a, 0xd6d2c6}, OFF[] = {0xb4b6b6, 0x94928c, 0xd6d2c6, 0x5c6064},
                           SUB[] = {0xd8cba8, 0xe6e4de, 0xa8694a, 0xb8c0b4}, DOCK[] = {0x8a4632, 0x94928c, 0x5e4638, 0x6f8f78};
@@ -957,19 +965,14 @@ struct Shaping {
     q.wall = character == CH_OLD ? OLD[r.i(6)] : character == CH_OFFICES ? OFF[r.i(4)] : character == CH_SUBURB ? SUB[r.i(4)] : DOCK[r.i(4)];
     q.b = q.id;
     q.made = true;
-    const uint8_t f = hw > 7 ? CityPlan::FC_AVENUE : CityPlan::FC_STREET;
-    const vec2 d = b + back * deep, e = a + back * deep;
-    // walls run so that the street is on the right of the first one, seen from above with x to the right and z down
-    if (sg > 0)
-      q.corner = {{b.x, b.y, f}, {a.x, a.y, CityPlan::FC_REAR}, {e.x, e.y, CityPlan::FC_REAR}, {d.x, d.y, CityPlan::FC_REAR}};
-    else
-      q.corner = {{a.x, a.y, f}, {b.x, b.y, CityPlan::FC_REAR}, {d.x, d.y, CityPlan::FC_REAR}, {e.x, e.y, CityPlan::FC_REAR}};
+    q.corner = outline(a, b, back, deep, sg, hw);
     const vec2 p = front(q);
     q.y = m.land(p.x, p.y);
     m.house.push_back(q);
   }
   // What the other walls look at: a neighbour, another street, or a yard.
-  void faces(size_t first) {
+  void faces(size_t first) { faces(first, first); }
+  void faces(size_t first, size_t near) {  // of the houses from first on; the neighbours that count are those from near on
     for (size_t n = first; n < m.house.size(); n++) {
       MapHouse &h = m.house[n];
       for (size_t i = 1; i < h.corner.size(); i++) {
@@ -978,7 +981,7 @@ struct Shaping {
         int wall = 0, road = 0;
         for (float t : {.2f, .5f, .8f}) {
           const vec2 p = a + (b - a) * t;
-          for (size_t k = first; k < m.house.size(); k++)
+          for (size_t k = near; k < m.house.size(); k++)
             if (k != n && inside(m.house[k], p + out * .5f)) {
               wall++;
               break;
@@ -1019,9 +1022,14 @@ struct Shaping {
     int next;
   };
   Net net() const { return {m.node, m.road, m.house, m.tree, m.place, m.next}; }
-  // had: as it was left. A tree that somebody has changed since stays as it is now.
+  // had: as it was left. A tree or the look of a house that somebody has changed since stays as it is now.
   void restore(const Net &n, const Net &had) {
-    m.node = n.node, m.road = n.road, m.house = n.house, m.place = n.place, m.next = n.next;
+    std::vector<MapHouse> house = n.house;
+    for (MapHouse &h : house) {
+      const int now = CellMap::find(m.house, h.id), then = CellMap::find(had.house, h.id);
+      if (now >= 0 && then >= 0 && !m.house[(size_t)now].alike(had.house[(size_t)then])) h.wear(m.house[(size_t)now]);
+    }
+    m.node = n.node, m.road = n.road, m.house = std::move(house), m.place = n.place, m.next = n.next;
     auto at = [&](const std::vector<CellMap::Tree> &v, size_t i) { return i < v.size() ? v[i] : m.felled(); };
     m.tree.resize(std::max(m.tree.size(), n.tree.size()), m.felled());
     for (size_t i = 0; i < m.tree.size(); i++)

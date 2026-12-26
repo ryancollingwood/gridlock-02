@@ -59,8 +59,10 @@
     // the model is full of white houses; the city is stone, render and pale brick
     const unsigned as = h.wall == 0xd6d2c6   ? pick({0xd6d2c6, 0xb8ac94, 0xa8a498, 0xc4a888, 0x9c8c78, 0xb87a5c})
                         : h.wall == 0xd2c49e ? pick({0xd2c49e, 0xbca67c, 0xa88e6c, 0xb0a48c})
-                                             : h.wall;
-    const vec3 w = rgb(as) * r.r(.86f, 1.06f);
+                                             : h.wall & 0xffffff;
+    const bool painted = h.wall & MapHouse::PAINTED;
+    const float shade = r.r(.86f, 1.06f);
+    const vec3 w = rgb(as) * (painted ? 1 : shade);
     auto hex = [](vec3 c) {  // back to what rgb() took apart: neither of them bends the brightness
       auto b = [](float v) { return (unsigned)clampf(v * 255 + .5f, 0, 255); };
       return b(c.x) << 16 | b(c.y) << 8 | b(c.z);
@@ -95,7 +97,7 @@
     // The city of the gold rush: bluestone, red brick with cream courses, and render painted in every colour. The small houses, and part of the larger ones.
     Rng s(h.b * 53 + 11);
     const bool small = o.use == US_TENEMENT, large = (o.use == US_LOFT || o.use == US_OFFICE) && h.h <= 42;
-    if (small || large) {
+    if ((small || large) && !painted) {
       const bool dark = !brick && w.x + w.y + w.z < 1.5f;
       const float q = s.f(), red = small ? .24f : .14f, blue = red + (small ? .1f : .05f), paint = blue + (small ? .38f : .24f);
       auto choose = [&](std::initializer_list<unsigned> l) { return hex(rgb(*(l.begin() + s.i((int)l.size()))) * s.r(.92f, 1.06f)); };

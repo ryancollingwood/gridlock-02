@@ -31,10 +31,13 @@ struct MapHouse {
   int id;
   float y, h;  // the footway in front of it, and its height above that
   uint8_t glass, tint;  // percent of the walls, and the style of the glass
-  unsigned wall;
+  static const unsigned PAINTED = 1u << 24;
+  unsigned wall;  // with PAINTED: somebody wants exactly this colour. Otherwise CityPlan::melLot may choose another one like it
   int b;  // decides how it looks; parts of one building share it
   std::vector<MapCorner> corner;
   bool made = false;  // in the editor: it stands on the ground, whatever that does
+  bool alike(const MapHouse &o) const { return h == o.h && glass == o.glass && tint == o.tint && wall == o.wall; }
+  void wear(const MapHouse &o) { h = o.h, glass = o.glass, tint = o.tint, wall = o.wall; }
 };
 // What a CityDef says, held by the map itself. Only the names of places are kept elsewhere: see kept().
 struct MapPlaces {
