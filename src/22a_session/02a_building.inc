@@ -50,12 +50,19 @@ static void pass(IO &io, vec2 &p) {
   if (!(fabsf(p.x) < 4000 && fabsf(p.y) < 4000)) p = {0, 0};
 }
 template <class IO>
+static void pass(IO &io, Blocks::Spot &s) {
+  io.whole(s.i, 2, 0, CellMap::MOST - 1);
+  io.whole(s.j, 2, 0, CellMap::MOST - 1);
+  io.whole(s.lo, 2, 0, CellMap::HIGHEST - 1);
+}
+template <class IO>
 static void pass(IO &io, MapStep &s) {
   io.whole(s.what, 1, 0, MapStep::WHATS - 1);
   io.whole(s.id, 4, 0, 1 << 30);
   io.whole(s.type, 1, 0, 31);
   list(io, s.dab, MapStep::DABS, 32);
   list(io, s.p, MapStep::POINTS, 8);
+  list(io, s.spot, MapStep::SPOTS, 6);
 }
 template <class IO>
 static void pass(IO &io, AskS &q) {
@@ -163,7 +170,8 @@ struct Building {
       o.add({q.p.x, q.p.z}, q.R);
       if (q.tool == Stroke::RAMP) o.add({q.q.x, q.q.z}, q.R);
     }
-    if (s.what == MapStep::CUT) return s.p.size() == 3 ? o.add(s.p[0], std::min(60.f, len(s.p[1]))), o : o;
+    for (const Blocks::Spot &q : s.spot) o.add({cellMap().X0 + q.i + .5f, cellMap().Z0 + q.j + .5f}, 2);
+    if (s.what == MapStep::CUT || s.blocky()) return s.p.size() == 3 ? o.add(s.p[0], std::min(60.f, len(s.p[1]))), o : o;
     for (vec2 q : s.p) o.add(q, 12);
     if (s.what == MapStep::DRAIN || s.what == MapStep::SURFACE)  // all of the pond
       if (const CellRect r = MapRoom::reach(cellMap(), s); !r.none())

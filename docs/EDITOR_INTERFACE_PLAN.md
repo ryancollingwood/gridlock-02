@@ -51,7 +51,7 @@ What a cross points to is still named below the cross, in one line, as long as t
 | 4 | Jobs: those of the city, and new ones | Jobs: new ones only |
 | 5 | Houses | Land: brushes and paint |
 | 6 | Decals | Roads and footpaths |
-| 7 | Ambient: effects, animals, people, cars, sounds | Fill (it was Blocks) |
+| 7 | Ambient: effects, animals, people, cars, sounds | Blocks: adding, cutting, painting, houses |
 | 8 | Scene | Decals |
 | 9 | | Ambient |
 | - | | Scene |

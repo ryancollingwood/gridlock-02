@@ -8,11 +8,11 @@
 // ============================================================================
 
 struct MapTool {
-  enum { BRUSH, PAINT, LINE, BLOCK, CUT, DYE };  // kinds of tools
+  enum { BRUSH, PAINT, LINE, BLOCK, CUT, DYE, ADD };  // kinds of tools. BLOCK: houses for one; from there on all are about what stands on the land
   static const int PUDDLES = MC_COUNT;  // a PAINT that is no cover of its own
   struct Tool {
     const char *name;
-    int kind, type;  // type: Stroke::Tool, LandCover, number in ROAD_TYPES or -1 for a path, Character, 1 for a round cut, or MM_...
+    int kind, type;  // type: Stroke::Tool, LandCover, number in ROAD_TYPES or -1 for a path, Character, 1 for a round cut, MM_..., or for ADD 0 single blocks, 1 a box, 2 something round
     float sign;
   };
   static const std::vector<Tool> &tools() {
@@ -23,9 +23,10 @@ struct MapTool {
                              {"Water", PAINT, MC_WET, 0},          {"Puddle", PAINT, PUDDLES, 0}};
       for (int i = 0; i < ROAD_TYPE_N; i++) o.push_back({ROAD_TYPES[i].name, LINE, i, 0});
       o.push_back({"Footpath", LINE, -1, 0});
-      for (int i = 0; i < CH_N; i++) o.push_back({CHARACTERS[i], BLOCK, i, 0});
+      o.push_back({"Single blocks", ADD, 0, 0}), o.push_back({"Add a box", ADD, 1, 0}), o.push_back({"Add a round", ADD, 2, 0});
       o.push_back({"Cut a box", CUT, 0, 0}), o.push_back({"Cut a round", CUT, 1, 0});
       for (int i = MM_CORE + 1; i < MM_COUNT; i++) o.push_back({Blocks::name(i), DYE, i, 0});
+      for (int i = 0; i < CH_N; i++) o.push_back({CHARACTERS[i], BLOCK, i, 0});
       return o;
     }();
     return all;
@@ -70,7 +71,7 @@ struct MapTool {
     return false;
   }
 
-  // ---- what is to be cut out of the blocks ----
+  // ---- a box or something round among the blocks ----
   vec3 cut{16, 12, 16};  // length, height, width
   float cutYaw = 0, cutLift = 0;
   bool set = false;  // it stays where it is, while he looks at it from all sides
@@ -81,9 +82,16 @@ struct MapTool {
     const CellMap &m = cellMap();
     if (set) at = setAt;
     Blocks::Region q;
-    q.round = now().type == 1, q.yaw = cutYaw;
+    q.round = now().type == (now().kind == CUT ? 1 : 2), q.yaw = cutYaw;
     q.at = {roundf(at.x * 2) * .5f, roundf(at.z * 2) * .5f}, q.half = {cut.x * .5f, cut.z * .5f};
-    q.lo = std::max(0, std::min((int)CellMap::HIGHEST - 1, (int)lroundf((at.y + cutLift - m.Y0) * 2)));
+    float up = (at.y + cutLift - m.Y0) * 2;
+    if (now().kind != CUT) {  // as wide as it says, not a cell more: an odd number of cells has its middle in one of them. And no gap below it
+      const float c = fabsf(cosf(cutYaw));
+      auto middle = [](float v, float w) { return (int)roundf(w) % 2 ? floorf(v) + .5f : roundf(v); };
+      if (c > .999f || c < .001f) q.at = {middle(at.x, c > .5f ? cut.x : cut.z), middle(at.z, c > .5f ? cut.z : cut.x)};
+      up = floorf(up + .02f);
+    }
+    q.lo = std::max(0, std::min((int)CellMap::HIGHEST - 1, (int)lroundf(up)));
     q.hi = std::min((int)CellMap::HIGHEST, q.lo + (int)lroundf(cut.y * 2));
     return q;
   }
@@ -106,13 +114,187 @@ struct MapTool {
     return which;
   }
 
+  // ---- single blocks ----
+  int stuff = MM_BRICK;  // the material
+  bool half = false;     // half a metre high, not a whole one
+  bool boxy() const { return now().kind == CUT || (now().kind == ADD && now().type); }
+  bool single() const { return now().kind == ADD && !now().type; }
+  bool stuffed() const { return now().kind == ADD; }  // it has a material, which [ and ] change
+  // What the cross points to: a block, or else the ground. add: where a new one goes, on that side of it.
+  struct Target {
+    bool on = false, block = false;
+    Blocks::Spot hit, add;
+    int axis = 1, side = 1;  // which way that side looks: 0 x, 1 up or down, 2 z; and to which end of it
+    float face = 0;          // where that side is, in metres
+    int m = -1;              // the material of the block
+  } target;
+  vec3 from, way{1, 0, 0};  // where he looks from, and how
+  // Follows the look from cell to cell, so that it meets the blocks as they are in the map: walls in the picture are smoother, and come a moment later.
+  Target seek(bool hit, vec3 at) const {
+    const CellMap &m = cellMap();
+    const int tall = half ? 1 : 2;
+    Target o;
+    if (!hit) return o;
+    const bool inside = len(at - from) < .1f;  // his eye is in the box of an awning or a tree, which is no reason to see nothing
+    const float far = inside ? 60 : len(at - from) + 2;
+    int i = m.cx(from.x), j = m.cz(from.z), axis = 1, side = 1;
+    for (float t = 0; t < far;) {
+      auto edge = [&](float p, float d, int c) { return fabsf(d) < 1e-6f ? 1e9f : ((float)(c + (d > 0)) - p) / d; };
+      const float tx = edge(from.x - m.X0, way.x, i), tz = edge(from.z - m.Z0, way.z, j), end = std::min({tx, tz, far});
+      const float y0 = (from.y + way.y * t - m.Y0) * 2, y1 = (from.y + way.y * end - m.Y0) * 2;
+      if (!m.outsideAt(i, j)) {
+        float best = 1e9f;
+        const CellMap::Run *run = nullptr;
+        for (const CellMap::Columns *c : {&m.stand, &m.thin})
+          for (uint32_t n = c->first[j * m.GX + i]; n < c->first[j * m.GX + i + 1]; n++) {
+            const CellMap::Run &r = c->run[n];
+            float k = 1e9f;
+            int a = axis, s = side;
+            if (y0 >= r.a && y0 < r.b) k = t > 0 ? t : 1e9f;  // through the side. Not the one that he is in himself
+            else if (y0 >= r.b && y1 < r.b) k = ((r.b * .5f + m.Y0) - from.y) / way.y, a = 1, s = 1;
+            else if (y0 < r.a && y1 >= r.a) k = ((r.a * .5f + m.Y0) - from.y) / way.y, a = 1, s = -1;
+            if (k < best) best = k, run = &r, o.axis = a, o.side = s;
+          }
+        const vec3 p = from + way * best;
+        if (run && p.y < m.level(p.x, p.z, p.y) - .05f) return inside ? Target() : ground(at);  // the ground came first
+        if (run) {
+          o.on = o.block = true, o.m = run->m;
+          int h = o.axis != 1 ? (int)floorf((p.y - m.Y0) * 2) : o.side > 0 ? run->b - 1 : run->a;
+          h = std::max((int)run->a, std::min(run->b - 1, h));
+          o.hit = {i, j, run->a + (h - run->a) / tall * tall};
+          if (o.axis == 1 && o.side > 0) o.hit.lo = std::max((int)run->a, run->b - tall);
+          o.add = {i + (o.axis == 0) * o.side, j + (o.axis == 2) * o.side, o.axis != 1 ? o.hit.lo : o.side > 0 ? (int)run->b : run->a - tall};
+          o.face = o.axis == 0 ? (float)(m.X0 + i + (o.side > 0)) : o.axis == 2 ? (float)(m.Z0 + j + (o.side > 0)) : m.Y0 + (o.side > 0 ? run->b : run->a) * .5f;
+          return o;
+        }
+      }
+      t = end;
+      if (end == far) break;
+      if (tx <= tz) i += way.x > 0 ? 1 : -1, axis = 0, side = way.x > 0 ? -1 : 1;
+      else j += way.z > 0 ? 1 : -1, axis = 2, side = way.z > 0 ? -1 : 1;
+    }
+    return inside ? o : ground(at);
+  }
+  // On the ground, or in front of something that is not made of blocks.
+  Target ground(vec3 at) const {
+    const CellMap &m = cellMap();
+    const vec3 q = at - way * .05f;
+    Target o;
+    const bool land = at.y < m.level(at.x, at.z, at.y) + .3f;
+    o.on = !m.outsideAt(m.cx(q.x), m.cz(q.z));
+    o.add = o.hit = {m.cx(q.x), m.cz(q.z), (int)floorf(((land ? at.y : q.y) - m.Y0) * 2 + .02f)};
+    o.face = at.y;
+    return o;
+  }
+  // One pull: it goes on in the plane where he began, so that a wall can be drawn.
+  struct Pull {
+    bool on = false, erase = false;
+    Target begin;
+    int tall = 2;
+    vec2 last{0, 0};                 // in the plane, in blocks
+    std::vector<Blocks::Spot> all;   // so far
+    std::vector<Blocks::Spot> next;  // not sent yet
+    float t = 0;
+  } pullOf;
+  static vec2 across(const Target &b, vec3 p) {  // where that is in the plane, in cells and half metres from the corner of the map
+    const CellMap &m = cellMap();
+    const float u = p.x - m.X0, v = p.z - m.Z0, h = (p.y - m.Y0) * 2;
+    return b.axis == 0 ? vec2{v, h} : b.axis == 2 ? vec2{u, h} : vec2{u, v};
+  }
+  Blocks::Spot spotAt(vec2 q) const {
+    const Target &b = pullOf.begin;
+    const Blocks::Spot &s = pullOf.erase ? b.hit : b.add;
+    if (b.axis == 1) return {(int)floorf(q.x), (int)floorf(q.y), s.lo};
+    const int lo = s.lo + pullOf.tall * (int)floorf((q.y - s.lo) / pullOf.tall);
+    return b.axis == 0 ? Blocks::Spot{s.i, (int)floorf(q.x), lo} : Blocks::Spot{(int)floorf(q.x), s.j, lo};
+  }
+  Blocks::Job jobOf(std::vector<Blocks::Spot> v, bool erase) const {
+    Blocks::Job t;
+    t.work = erase ? Blocks::Job::RUB : Blocks::Job::ADD, t.to = stuff, t.tall = pullOf.on ? pullOf.tall : half ? 1 : 2, t.spot = std::move(v);
+    return t;
+  }
+  // Once per picture. add, erase: that button is down. Returns why nothing can be done where he began, or nullptr.
+  template <class F>
+  const char *lay(bool add, bool erase, float dt, F &&ask) {
+    const char *no = nullptr;
+    Pull &p = pullOf;
+    const Shaping k(const_cast<CellMap &>(cellMap()));
+    auto put = [&](const Blocks::Spot &s) {
+      if (p.all.size() >= 4000 || std::find(p.all.begin(), p.all.end(), s) != p.all.end()) return;
+      p.all.push_back(s);
+      if (const char *why = Blocks::plan(k, jobOf({s}, p.erase)).no) {
+        if (p.all.size() == 1) no = why;
+      } else
+        p.next.push_back(s);
+    };
+    if (!p.on && !add && !erase) return p.t = 0, nullptr;
+    if (!p.on && p.t < 0) return nullptr;  // he has begun where nothing can be done, and still holds the button
+    if (!p.on) {
+      if (!target.on || (erase && !target.block)) return p.t = -1, erase ? "the cross points to no block" : "the cross points to nothing";
+      p = Pull();
+      p.on = true, p.erase = erase, p.begin = target, p.tall = half ? 1 : 2, pull++;
+      p.last = across(target, from + way * planeAt());
+      if (const Blocks::Spot s = spotAt(p.last), b = erase ? target.hit : target.add; !(s == b)) p.last = across(target, middle(b));
+      put(erase ? target.hit : target.add);
+    } else if (const float t = planeAt(); (p.erase ? erase : add) && t > 0 && t < 200) {
+      const vec2 q = across(p.begin, from + way * t);
+      const int n = (int)ceilf(std::max(fabsf(q.x - p.last.x), fabsf(q.y - p.last.y)) * 2);
+      for (int i = 1; i <= n && n < 400; i++) put(spotAt(p.last + (q - p.last) * ((float)i / n)));
+      p.last = q;
+    }
+    const bool over = !(p.erase ? erase : add);
+    p.t -= dt;
+    if (!p.next.empty() && (over || p.t <= 0 || p.next.size() >= (size_t)MapStep::SPOTS)) {
+      for (size_t i = 0; i < p.next.size(); i += MapStep::SPOTS)
+        ask(MapStep::blocks(p.erase ? MapStep::RUB : MapStep::ADD,
+                            {p.next.begin() + (long)i, p.next.begin() + (long)std::min(p.next.size(), i + MapStep::SPOTS)}, p.tall == 1, pull, stuff));
+      p.next.clear(), p.t = SEND;
+    }
+    if (over) p = Pull();
+    if (no) p = Pull(), p.t = -1;
+    return no;
+  }
+  float planeAt() const {  // how far that plane is, the way he looks
+    const Target &b = pullOf.on ? pullOf.begin : target;
+    const float d = b.axis == 0 ? way.x : b.axis == 1 ? way.y : way.z, o = b.axis == 0 ? from.x : b.axis == 1 ? from.y : from.z;
+    return fabsf(d) < 1e-4f ? -1 : (b.face - o) / d;
+  }
+  vec3 middle(const Blocks::Spot &s) const {
+    const CellMap &m = cellMap();
+    return {m.X0 + s.i + .5f, m.Y0 + s.lo * .5f + (half ? .25f : .5f), m.Z0 + s.j + .5f};
+  }
+  const char *pick() {  // the material under the cross
+    if (!target.block) return "Point to a block that has the material.";
+    if (target.m <= MM_CORE) return "That is only the filling of the walls.";
+    return stuff = target.m, nullptr;
+  }
+  void nextStuff(int d) { stuff = 1 + (stuff - 1 + d + MM_COUNT - 1) % (MM_COUNT - 1); }
+  // What the box would do, worked out again only when it or the map has changed.
+  struct Tally {
+    size_t blocks = 0;
+    const char *no = nullptr, *spared = nullptr;
+  };
+  mutable Tally tally_;
+  mutable MapStep tallyOf;
+  mutable int tallyAt = -1;
+  const Tally &tally(vec3 at) const {
+    const MapStep s = MapStep::blocks(MapStep::ADD, region(at), stuff);
+    auto same = [](vec2 a, vec2 b) { return a.x == b.x && a.y == b.y; };
+    if (tallyAt == mapRoom.version && s.id == tallyOf.id && s.type == tallyOf.type && std::equal(s.p.begin(), s.p.end(), tallyOf.p.begin(), tallyOf.p.end(), same)) return tally_;
+    tallyAt = mapRoom.version, tallyOf = s;
+    const Blocks::Plan p = Blocks::plan(Shaping(const_cast<CellMap &>(cellMap())), s.job());
+    return tally_ = {p.blocks, p.no, p.spared};
+  }
+
   // ---- the keys. ask: sends a step off ----
   void choose(int i) {
     if (i == tool) return;
     const int had = now().kind;
     tool = i;
     pulling = false;
-    if (now().kind != CUT) set = false;
+    if (!boxy()) set = false;
+    if (now().kind == DYE) stuff = now().type;
+    pullOf = Pull();
     if (now().kind != had || had != LINE || now().type < 0) p.clear();  // another width for the same road
   }
   void shape(int which, float d) {  // 0: wider, 1: stronger
@@ -170,6 +352,9 @@ struct MapTool {
     } else if (now().kind == CUT) {
       ask(MapStep::cut(region(at_)));
       set = false;
+    } else if (now().kind == ADD) {
+      ask(MapStep::blocks(MapStep::ADD, region(at_), stuff));
+      set = false;
     } else if (now().kind == DYE) {
       if (over.kind != Structure::BLOCKS) return over.kind ? "This is a house, not blocks. X takes it away." : "Point to something that came with the map.";
       s.what = MapStep::DYE, s.type = now().type, s.id = std::max(0, (int)lroundf((overAt.y - cellMap().Y0) * 2)), s.p = {{overAt.x, overAt.z}};
@@ -222,6 +407,7 @@ struct MapTool {
     const CellMap &m = cellMap();
     const Shaping k(const_cast<CellMap &>(m));
     s = MapStep();
+    if (now().kind == ADD) return s = MapStep::blocks(MapStep::RUB, region(at)), boxy();  // the same brush, the other way round
     s.p = {{at.x, at.z}};
     if (over.kind && !(now().kind == BLOCK && ownHouse())) {  // a wall under the cross comes first, whatever the tool
       s.what = MapStep::TAKE, s.p = {{overAt.x, overAt.z}}, s.id = std::max(0, (int)lroundf((overAt.y - m.Y0) * 2));
@@ -246,8 +432,11 @@ struct MapTool {
     return i >= 0 && cellMap().house[(size_t)i].made;
   }
   // at: what the cross points to; d: the way that he looks. Walls are smoother than the blocks they come from, so it is looked for a little behind them.
-  void look(bool hit, vec3 at, vec3 d) {
+  void look(bool hit, vec3 at, vec3 d, vec3 eye) {
     const CellMap &m = cellMap();
+    from = eye, way = d;
+    target = single() || (stuffed() && hit) ? seek(hit, at) : Target();
+    if (stuffed()) return over = Structure(), edge.clear(), overV = -1, void();  // it is about blocks, not about what they belong to
     const vec3 q = at + d * .6f;
     const bool still = hit && overV == mapRoom.version;
     if (still && over.kind && !over.large && over.has(m.cx(q.x), m.cz(q.z)) && q.y > over.y0 && q.y < over.y1) return void(overAt = q);
@@ -371,7 +560,25 @@ struct MapTool {
       for (const vec3 &c : q) f(c, c + vec3{0, 2.5f, 0}, false);
       return;
     }
-    if (now().kind == CUT && (hit || set)) {
+    if (single()) {
+      auto cube = [&](const Blocks::Spot &s, int tall, bool faint) {
+        const float g = .02f;
+        const vec3 a{cellMap().X0 + s.i - g, cellMap().Y0 + s.lo * .5f - g, cellMap().Z0 + s.j - g}, b = a + vec3{1 + 2 * g, tall * .5f + 2 * g, 1 + 2 * g};
+        for (int i = 0; i < 4; i++) {
+          const float x = i & 1 ? b.x : a.x, z = i & 2 ? b.z : a.z, y = i & 1 ? b.y : a.y;
+          f({x, a.y, z}, {x, b.y, z}, faint), f({a.x, y, z}, {b.x, y, z}, faint);
+          f({i & 2 ? b.x : a.x, y, a.z}, {i & 2 ? b.x : a.x, y, b.z}, faint);
+        }
+      };
+      if (pullOf.on)
+        for (size_t i = pullOf.all.size() > 60 ? pullOf.all.size() - 60 : 0; i < pullOf.all.size(); i++) cube(pullOf.all[i], pullOf.tall, false);
+      else if (target.on) {
+        cube(target.add, half ? 1 : 2, false);
+        if (target.block) cube(target.hit, half ? 1 : 2, true);  // what X would take
+      }
+      return;
+    }
+    if (boxy() && (hit || set)) {
       const Blocks::Region q = region(at);
       const float y0 = cellMap().Y0 + q.lo * .5f, y1 = cellMap().Y0 + q.hi * .5f;
       const int n = q.round ? 32 : 4;
@@ -387,7 +594,7 @@ struct MapTool {
       }
       return;
     }
-    if (!hit || now().kind == DYE || now().kind == CUT) return;
+    if (!hit || now().kind == DYE || now().kind >= CUT) return;
     if (now().kind == BLOCK) {
       block(at);
       for (const auto &q : rim) f(q.first, q.second, false);

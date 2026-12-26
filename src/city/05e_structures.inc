@@ -200,8 +200,9 @@ struct Blocks {
       if (lo < 0 || hi > CellMap::HIGHEST || lo >= hi) return "it has no height";
       return nullptr;
     }
+    // Rounded, so that what is on the edge is in or out on every computer: the last digit of a cosine is not the same everywhere.
     bool has(float x, float z) const {
-      const float c = cosf(yaw), s = sinf(yaw), u = (x - at.x) * c + (z - at.y) * s, v = (z - at.y) * c - (x - at.x) * s;
+      const float c = roundf(cosf(yaw) * 65536) / 65536, s = roundf(sinf(yaw) * 65536) / 65536, u = (x - at.x) * c + (z - at.y) * s, v = (z - at.y) * c - (x - at.x) * s;
       if (round) return u * u / (half.x * half.x) + v * v / (half.y * half.y) <= 1;
       return fabsf(u) <= half.x && fabsf(v) <= half.y;
     }
@@ -254,6 +255,307 @@ struct Blocks {
     k.derive(w);
     k.changed.add(w);
     return true;
+  }
+
+  // ---- a job of the block brush ----
+  // It touches some columns and nothing else: no road, no house. What it does is worked out first, for the picture too, and then done by put().
+  static const int MOST = 1000000;                      // runs of a map, of both kinds: a file with as many can still be read. See docs/MAP_TOUCH_UP_PLAN.md
+  static constexpr float OVER_ROAD = 6, OVER_WALK = 3;  // metres that stay free above a street, and above its footways
+  struct Spot {                                         // a cell, and how high, in half metres above CellMap::Y0
+    int i = 0, j = 0, lo = 0;
+    bool operator==(const Spot &o) const { return i == o.i && j == o.j && lo == o.lo; }
+  };
+  struct Job {
+    enum Work { ADD, RUB };
+    int work = ADD, to = 0;  // to: the material
+    bool boxed = false;      // what is in q; otherwise the spots, each so many half metres high
+    Region q;
+    std::vector<Spot> spot;
+    int tall = 2;
+  };
+  // Some columns as they were, and as they are after the job.
+  struct Kept {
+    struct Side {
+      Structure::Cut col[2];       // of what stands, and of what is thin
+      std::vector<uint8_t> under;  // CellMap::under
+    };
+    std::vector<uint32_t> cell;  // in order
+    Side was, is;
+    std::vector<uint8_t> flag;  // CellMap::flag after the job
+    CellRect r;
+    size_t bytes() const {
+      const size_t runs = was.col[0].run.size() + was.col[1].run.size() + is.col[0].run.size() + is.col[1].run.size();
+      return cell.size() * (sizeof(uint32_t) + 4 * sizeof(uint16_t) + 3) + runs * sizeof(CellMap::Run);
+    }
+  };
+  struct Range {
+    int i, j, a, b;
+  };
+  struct Plan {
+    Kept kept;
+    size_t blocks = 0;        // how many change, each half a metre high
+    std::vector<Range> full;  // where there was air
+    const char *no = nullptr, *spared = nullptr;  // why nothing can be done; why a part of it stays as it is
+  };
+  // Why nothing can be built there, or nullptr.
+  static const char *free(const Shaping &k, int i, int j, int a, int b) {
+    const CellMap &m = k.m;
+    if (!m.on(i, j) || m.outsideAt(i, j)) return "that is outside the map";
+    const float lo = m.Y0 + a * .5f, hi = m.Y0 + b * .5f, land = m.y[(size_t)j * m.GX + i];
+    auto over = [](int c) { return c == MC_ROAD || c == MC_TRACK ? OVER_ROAD : c == MC_WALK ? OVER_WALK : 0.f; };
+    if (m.deckAt(i, j)) {
+      const float y = m.deckY(i, j);
+      if (hi > y - CellMap::DECK && lo < y + over(m.deckCover(i, j))) return "a bridge is there";
+    }
+    if (const float room = over(m.coverAt(i, j)); room > 0 && hi > land && lo < land + room) return "a street has to stay free";
+    const vec3 p{k.mid(i), 0, k.mid(j, true)};
+    if (k.needed(p.x, p.z) && hi > land && lo < land + OVER_ROAD) return "a place that every map needs has to stay free";
+    return nullptr;
+  }
+  struct Piece {
+    CellMap::Run run;
+    bool fresh;
+  };
+  static void join(const std::vector<Piece> &v, std::vector<CellMap::Run> &to) {  // with its neighbours, but only what is new: all else can come back as it was
+    const size_t from = to.size();
+    bool fresh = false;
+    for (const Piece &p : v) {
+      if (to.size() > from && to.back().b == p.run.a && to.back().m == p.run.m && (fresh || p.fresh))
+        to.back().b = p.run.b;
+      else
+        to.push_back(p.run);
+      fresh = p.fresh;
+    }
+  }
+  static Plan plan(const Shaping &k, const Job &t) {
+    const CellMap &m = k.m;
+    Plan o;
+    auto no = [&](const char *s) { return o.no = s, o; };
+    if (t.work == Job::ADD && (t.to <= MM_CORE || t.to >= MM_COUNT)) return no("there is no such material");
+    std::vector<Range> todo;
+    if (t.boxed) {
+      if (const char *s = t.q.no()) return no(s);
+      const CellRect r = t.q.cells(m);
+      for (int j = r.j0; j <= r.j1; j++)
+        for (int i = r.i0; i <= r.i1; i++)
+          if (t.q.has(m, i, j)) todo.push_back({i, j, t.q.lo, t.q.hi});
+    } else {
+      if (t.tall < 1 || t.tall > 2) return no("it has no height");
+      for (const Spot &s : t.spot)
+        if (m.on(s.i, s.j) && !m.outsideAt(s.i, s.j) && s.lo >= 0 && s.lo + t.tall <= CellMap::HIGHEST) todo.push_back({s.i, s.j, s.lo, s.lo + t.tall});
+      std::stable_sort(todo.begin(), todo.end(), [](const Range &a, const Range &b) { return a.j != b.j ? a.j < b.j : a.i < b.i; });
+    }
+    if (todo.empty()) return no("that is outside the map");
+    const Columns *const c[2] = {&m.stand, &m.thin};
+    const std::vector<uint8_t> &under = m.under.empty() ? m.flag : m.under;
+    struct One {
+      std::vector<CellMap::Run> run[2];
+    };
+    std::vector<std::pair<uint32_t, One>> now;  // the columns that change, as they will be
+    size_t had = 0, has = 0;
+    for (size_t n = 0; n < todo.size();) {
+      const int i = todo[n].i, j = todo[n].j;
+      const uint32_t at = (uint32_t)j * (uint32_t)m.GX + (uint32_t)i;
+      One a;
+      for (int s = 0; s < 2; s++) a.run[s].assign(c[s]->run.begin() + c[s]->first[at], c[s]->run.begin() + c[s]->first[at + 1]);
+      const size_t before = a.run[0].size() + a.run[1].size();
+      size_t changed = 0;
+      for (; n < todo.size() && todo[n].i == i && todo[n].j == j; n++) {
+        const Range &q = todo[n];
+        if (t.work == Job::RUB) {
+          for (auto &v : a.run) {
+            std::vector<CellMap::Run> left;
+            for (const CellMap::Run &r : v) {
+              if (r.b <= q.a || r.a >= q.b) {
+                left.push_back(r);
+                continue;
+              }
+              changed += (size_t)(std::min<int>(r.b, q.b) - std::max<int>(r.a, q.a));
+              if (r.a < q.a) left.push_back({r.a, (int16_t)q.a, r.m});
+              if (r.b > q.b) left.push_back({(int16_t)q.b, r.b, r.m});
+            }
+            v = std::move(left);
+          }
+          continue;
+        }
+        if (m.Y0 + q.b * .5f <= m.y[at]) continue;  // nobody would ever see it
+        std::vector<Range> air;
+        int up = q.a;
+        for (size_t x = 0, y = 0; x < a.run[0].size() || y < a.run[1].size();) {  // both kinds together, from the ground up
+          const bool first = y == a.run[1].size() || (x < a.run[0].size() && a.run[0][x].a <= a.run[1][y].a);
+          const CellMap::Run &r = first ? a.run[0][x++] : a.run[1][y++];
+          if (r.a > up && up < q.b) air.push_back({i, j, up, std::min<int>(r.a, q.b)});
+          up = std::max<int>(up, r.b);
+        }
+        if (up < q.b) air.push_back({i, j, up, q.b});
+        std::vector<Piece> v;
+        for (const CellMap::Run &r : a.run[0]) v.push_back({r, false});
+        for (const Range &e : air) {
+          if (const char *s = free(k, i, j, e.a, e.b)) {
+            o.spared = s;
+            continue;
+          }
+          v.push_back({{(int16_t)e.a, (int16_t)e.b, (uint8_t)t.to}, true});
+          o.full.push_back(e), changed += (size_t)(e.b - e.a);
+        }
+        std::sort(v.begin(), v.end(), [](const Piece &x, const Piece &y) { return x.run.a < y.run.a; });
+        a.run[0].clear(), join(v, a.run[0]);
+      }
+      if (!changed) continue;
+      o.blocks += changed, had += before, has += a.run[0].size() + a.run[1].size();
+      now.push_back({at, std::move(a)});
+    }
+    if (!o.blocks) return no(o.spared ? o.spared : t.work == Job::RUB ? "nothing out of blocks stands there" : "there is no air to be filled");
+    if (has > had && m.stand.run.size() + m.thin.run.size() + (has - had) > (size_t)MOST) return no("the map has as many blocks as it can hold");
+    // The ground below was never seen, so where it shows now it is paved: see Structure::take.
+    std::map<uint32_t, uint8_t> paved;
+    if (t.work == Job::RUB) {
+      auto bare = [&](uint32_t at) {
+        const auto q = std::lower_bound(now.begin(), now.end(), at, [](const auto &a, uint32_t b) { return a.first < b; });
+        if (q != now.end() && q->first == at) return q->second.run[0].empty() && q->second.run[1].empty();
+        return c[0]->first[at] == c[0]->first[at + 1] && c[1]->first[at] == c[1]->first[at + 1];
+      };
+      for (const auto &q : now)
+        for (int d = 0; d < 9; d++) {
+          const int i = (int)(q.first % (uint32_t)m.GX) + d % 3 - 1, j = (int)(q.first / (uint32_t)m.GX) + d / 3 - 1;
+          if (m.outsideAt(i, j)) continue;
+          const uint32_t at = (uint32_t)j * (uint32_t)m.GX + (uint32_t)i;
+          if ((under[at] & 15) == MC_NONE && bare(at)) paved[at] = (uint8_t)((under[at] & ~15) | MC_PLAZA);
+        }
+    }
+    auto keep = [&](uint32_t at, const One *a) {
+      Kept &q = o.kept;
+      q.cell.push_back(at), q.r.add((int)(at % (uint32_t)m.GX), (int)(at / (uint32_t)m.GX));
+      for (int s = 0; s < 2; s++) {
+        const auto from = c[s]->run.begin() + c[s]->first[at], to = c[s]->run.begin() + c[s]->first[at + 1];
+        q.was.col[s].n.push_back((uint16_t)(to - from)), q.was.col[s].run.insert(q.was.col[s].run.end(), from, to);
+        q.is.col[s].n.push_back((uint16_t)(a ? a->run[s].size() : (size_t)(to - from)));
+        a ? q.is.col[s].run.insert(q.is.col[s].run.end(), a->run[s].begin(), a->run[s].end()) : q.is.col[s].run.insert(q.is.col[s].run.end(), from, to);
+      }
+      const auto p = paved.find(at);
+      q.was.under.push_back(under[at]), q.is.under.push_back(p == paved.end() ? under[at] : p->second);
+    };
+    auto p = paved.begin();
+    for (const auto &q : now) {
+      for (; p != paved.end() && p->first < q.first; ++p) keep(p->first, nullptr);
+      if (p != paved.end() && p->first == q.first) ++p;
+      keep(q.first, &q.second);
+    }
+    for (; p != paved.end(); ++p) keep(p->first, nullptr);
+    return o;
+  }
+  // Gives these cells other columns. All others only move along, which is quick also on a large map.
+  static void put(Columns &c, const std::vector<uint32_t> &cell, const Structure::Cut &q) {
+    if (cell.empty()) return;
+    const uint32_t a = cell.front(), b = cell.back(), from = c.first[a], to = c.first[b + 1];
+    std::vector<CellMap::Run> all;
+    all.reserve(to - from + q.run.size());
+    size_t n = 0, at = 0;
+    for (uint32_t k = a, x = from; k <= b; k++) {
+      const uint32_t end = c.first[k + 1];
+      c.first[k] = from + (uint32_t)all.size();
+      if (n < cell.size() && cell[n] == k)
+        all.insert(all.end(), q.run.begin() + (long)at, q.run.begin() + (long)(at + q.n[n])), at += q.n[n++];
+      else
+        all.insert(all.end(), c.run.begin() + x, c.run.begin() + end);
+      x = end;
+    }
+    const size_t old = to - from;
+    if (all.size() > old) c.run.insert(c.run.begin() + to, all.size() - old, CellMap::Run());
+    if (all.size() < old) c.run.erase(c.run.begin() + (long)(from + all.size()), c.run.begin() + to);
+    std::copy(all.begin(), all.end(), c.run.begin() + from);
+    for (size_t k = b + 1; k < c.first.size(); k++) c.first[k] += (uint32_t)(all.size() - old);
+  }
+  static void highest(CellMap &m, const Structure::Cut &q) {  // nothing may stand higher than CellMap::H2 says
+    for (const CellMap::Run &r : q.run) m.H2 = std::max(m.H2, (int)r.b);
+  }
+  static void ground(Shaping &k, const std::vector<uint32_t> &cell, const std::vector<uint8_t> &under) {
+    CellRect r;
+    for (size_t n = 0; n < cell.size(); n++)
+      if (k.m.under[cell[n]] != under[n]) k.m.under[cell[n]] = under[n], r.add((int)(cell[n] % (uint32_t)k.m.GX), (int)(cell[n] / (uint32_t)k.m.GX));
+    k.derive(r);
+  }
+  static bool run(Shaping &k, Plan &p) {
+    if (p.no) return k.no(p.no);
+    CellMap &m = k.m;
+    Kept &q = p.kept;
+    k.own();
+    put(m.stand, q.cell, q.is.col[0]), put(m.thin, q.cell, q.is.col[1]);
+    highest(m, q.is.col[0]), highest(m, q.is.col[1]);
+    ground(k, q.cell, q.is.under);
+    for (uint32_t c : q.cell) q.flag.push_back(m.flag[c]);
+    k.changed.add(q.r);
+    return true;
+  }
+  // From one side of what was kept to the other. A cell that somebody else has changed since stays as it is, and so does one where a street or a house
+  // would now be built over.
+  static void back(Shaping &k, const Kept &q, bool again) {
+    CellMap &m = k.m;
+    const Kept::Side &now = again ? q.was : q.is, &to = again ? q.is : q.was;
+    Kept o;
+    size_t x[2] = {0, 0}, y[2] = {0, 0};
+    std::vector<const MapHouse *> near;
+    for (const MapHouse &h : m.house)
+      if (CellRect r; h.made) {
+        for (const MapCorner &c : h.corner) r.add(m.cx(c.x), m.cz(c.z));
+        if (r.i0 <= q.r.i1 && r.i1 >= q.r.i0 && r.j0 <= q.r.j1 && r.j1 >= q.r.j0) near.push_back(&h);
+      }
+    for (size_t n = 0; n < q.cell.size(); n++) {
+      const uint32_t at = q.cell[n];
+      bool same = true, more = false;
+      for (int s = 0; s < 2; s++) {
+        const Columns &c = s ? m.thin : m.stand;
+        const CellMap::Run *a = now.col[s].run.data() + x[s], *b = c.run.data() + c.first[at];
+        same &= c.first[at + 1] - c.first[at] == now.col[s].n[n];
+        for (int e = 0; e < now.col[s].n[n] && same; e++) same = a[e].a == b[e].a && a[e].b == b[e].b && a[e].m == b[e].m;
+        more |= to.col[s].n[n] > 0;
+      }
+      if (same && more && now.col[0].n[n] + now.col[1].n[n] == 0) {  // there was open ground meanwhile
+        const int c = m.flag[at] & 15;
+        same = m.flag[at] == q.flag[n] || (c != MC_ROAD && c != MC_TRACK && c != MC_WALK);
+        const vec2 p{k.mid((int)(at % (uint32_t)m.GX)), k.mid((int)(at / (uint32_t)m.GX), true)};
+        for (const MapHouse *h : near) same = same && !Shaping::inside(*h, p);
+      }
+      if (same) {
+        o.cell.push_back(at), o.is.under.push_back(m.under[at] == now.under[n] ? to.under[n] : m.under[at]);
+        for (int s = 0; s < 2; s++) {
+          const auto from = to.col[s].run.begin() + (long)y[s];
+          o.is.col[s].n.push_back(to.col[s].n[n]), o.is.col[s].run.insert(o.is.col[s].run.end(), from, from + to.col[s].n[n]);
+        }
+      }
+      for (int s = 0; s < 2; s++) x[s] += now.col[s].n[n], y[s] += to.col[s].n[n];
+    }
+    put(m.stand, o.cell, o.is.col[0]), put(m.thin, o.cell, o.is.col[1]);
+    highest(m, o.is.col[0]), highest(m, o.is.col[1]);
+    ground(k, o.cell, o.is.under);
+    k.changed.add(q.r);
+  }
+  // Two jobs of one pull, a before b, become one.
+  static Kept merge(const Kept &a, const Kept &b) {
+    Kept o;
+    size_t n[2] = {0, 0}, was[2][2] = {}, is[2][2] = {};
+    const Kept *const q[2] = {&a, &b};
+    auto side = [&](Kept::Side &to, const Kept::Side &from, size_t cell, const size_t *at) {
+      for (int s = 0; s < 2; s++) {
+        const auto r = from.col[s].run.begin() + (long)at[s];
+        to.col[s].n.push_back(from.col[s].n[cell]), to.col[s].run.insert(to.col[s].run.end(), r, r + from.col[s].n[cell]);
+      }
+      to.under.push_back(from.under[cell]);
+    };
+    while (n[0] < a.cell.size() || n[1] < b.cell.size()) {
+      const bool A = n[0] < a.cell.size() && (n[1] == b.cell.size() || a.cell[n[0]] <= b.cell[n[1]]);
+      const bool B = n[1] < b.cell.size() && (n[0] == a.cell.size() || b.cell[n[1]] <= a.cell[n[0]]);
+      const int first = A ? 0 : 1, last = B ? 1 : 0;
+      o.cell.push_back(q[first]->cell[n[first]]), o.flag.push_back(q[last]->flag[n[last]]);
+      side(o.was, q[first]->was, n[first], was[first]), side(o.is, q[last]->is, n[last], is[last]);
+      for (int e = 0; e < 2; e++) {
+        if (!(e ? B : A)) continue;
+        for (int s = 0; s < 2; s++) was[e][s] += q[e]->was.col[s].n[n[e]], is[e][s] += q[e]->is.col[s].n[n[e]];
+        n[e]++;
+      }
+    }
+    o.r = a.r, o.r.add(b.r);
+    return o;
   }
 
   static const char *name(int m) {

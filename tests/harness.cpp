@@ -1520,6 +1520,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #include "spot_test.inc"
 #include "shape_keys_test.inc"
 #include "taking_test.inc"
+#include "blocks_test.inc"
 #include "props_test.inc"
 #include "town_test.inc"
 #include "houses_test.inc"
@@ -1730,6 +1731,8 @@ int main(int c, char **v) {
 #ifdef GRIDLOCK_LEVEL_MAPS
   else if (mode == "taking")
     testTaking(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "blocks")
+    testBlocks(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "own")
     testOwn(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "decals")

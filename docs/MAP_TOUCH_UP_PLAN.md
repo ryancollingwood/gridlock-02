@@ -1,6 +1,8 @@
 # Plan: touching up a map from Minecraft
 
-A map that came out of Minecraft has holes, leftovers and simplified parts. The editor can take blocks away today: **X** removes a building, **7** cuts a box or a round piece out of it and gives blocks another material. It cannot add a block. This plan closes that gap and the others that a touch-up runs into.
+A map that came out of Minecraft has holes, leftovers and simplified parts. The editor can take blocks away today: **X** removes a building, **7** cuts a box or a round piece out of it and gives blocks another material. It could not add a block. This plan closes that gap and the others that a touch-up runs into.
+
+**Built so far: steps 0 and 1.**
 
 Decided on 2026-12-27: the block brush comes first. Where this page says *suggested*, whoever builds it may choose otherwise and says so here.
 
@@ -8,7 +10,7 @@ Decided on 2026-12-27: the block brush comes first. Where this page says *sugges
 
 | | Today | Step |
 | --- | --- | --- |
-| Adding blocks | Not possible. Shapes can stand in, but are objects of the level with finishes of their own | 1 |
+| Adding blocks | **Built:** single blocks, a box, something round | 1 |
 | Painting | All touching blocks of one material at once | 2 |
 | Copying and moving parts of a building | Not possible | 3 |
 | Finding leftovers and closing holes | Only by eye | 4 |
@@ -55,6 +57,18 @@ One commit or more for each, in this order. 5, 6 and 7 do not need 3 and 4.
 
 Go through a copy of Melbourne, which came out of the same converter, and list with places and pictures: holes, floating blocks, walls that end in the air, wrong materials. Put the five most common ones here. They are what steps 1 to 4 are tried on.
 
+**Done** on 2026-12-27, by a search through the cells and by looking at some of what it found. The numbers are what the search found, not what is wrong: much of it is meant to be so.
+
+| What | Found | For example at (x, y, z) | Helps |
+| --- | --- | --- | --- |
+| Single blocks of another material than all round them. Bands and balconies end in the middle of a front | 353 | -391, 146, 598; -388, 130, 565; -20, 15, 378 | Painting, 2 |
+| Bare ground without a cover, as pale patches in lawns and pavements | 265 cells | 23, 7, 178; -379, 1, 671; -496, 0, 552 | A brush for the land; erasing closes them beside what it takes |
+| Parts that touch nothing. 105 of them are brown; those looked at are bits of lamp posts that came apart. Others are sunshades | 137 | -294, 6, 423; 93, 12, 754; 114, 17, 345 | Erasing, 1; finding them, 4 |
+| Undersides in the air with a wall on one side only | 136 | -121, 6, 509; -40, 17, -399 | Adding, 1. Most of those looked at are roofs and ledges |
+| Openings of up to 2 m in a wall | 774 | 39, 39, 157; 73, 15, 137; 206, 35, -31 | Adding, 1; closing them, 4. Nearly all have others like them beside them, as windows do. Only 33 stand alone in a wall of one material |
+
+The filling of the walls (`MM_CORE`) is seen nowhere. No whole wall is missing in Melbourne: a map that was converted less carefully will have worse faults, and none was at hand.
+
 ### 1. Block brush
 
 A tool **Blocks** in the place **7**, which is now called Fill and holds houses for a block, cuts and materials. *Suggested:* the catalogue gets the headings Add, Take away, Paint, and Houses for a block.
@@ -69,6 +83,25 @@ A tool **Blocks** in the place **7**, which is now called Fill and holds houses 
 - **Limits:** a box as large as the cut allows; a number of runs for the map, measured first, so that a map stays playable and its file can still be read.
 
 **Done when** `harness blocks` shows: adding and erasing the same box gives the columns back exactly; runs stay in order, without overlap, with neighbours of one material joined; a player can stand on what was added; undo, redo, saving and opening keep it; two computers have the same map after the same steps; rubbish from the network is refused.
+
+**Built.** The place **7** is called Blocks, with the headings Add, Take away, Paint all blocks that touch, and Houses for a block. What is different from the above, or was open:
+
+- **X** with the box or the round piece erases what is in it, thin things too. It is a step of its own (`RUB`), because it is taken back cell by cell and leaves the streets alone. The cut is as it was.
+- **Streets:** blocks may not come nearer than 6 m above a road or tracks, 3 m above a footway, or into the deck of a bridge and that much above it. Higher up they may, for a bridge between two houses or an awning. The needed places are free for 8 m each way and 6 m up. A box leaves out such cells and says so; it is refused only if nothing is left.
+- **Whoever is there:** the host refuses blocks where a player stands. Cars and people get on top. Trees and objects of the level stay where they are, also inside the new blocks.
+- **Taking back** is done for each cell, so that it still works when others have changed the map elsewhere since. A cell that somebody else has changed in the meantime stays as they left it.
+- Neighbours in a column are joined only where a new block touches them. Adding and erasing then gives the same runs again, also where a converted map has two of one material on top of each other.
+- Erasing the last block over bare ground paves that cell, as taking a building away does.
+- The cross follows the blocks of the map and not the picture, where walls are smoother.
+- **Limit:** 1,000,000 runs for a map; Melbourne has 277,000. The largest map there can be, 2048 x 2048 cells, was filled with runs by chance: with 1,000,000 its file has 4.2 MB (8 are allowed) and 19 MB unpacked (32 are allowed), and is read in 0.2 s. With 3,000,000 it nearly reaches the first limit. How a map with that many looks and plays was not tried.
+
+How long a step takes on a copy of Melbourne, on the main thread (`MapRoom::worst`), and until the picture shows it. Measured in the scene `blocks` on one Mac, with other programs running:
+
+| | Step | Taking it back | In the picture after |
+| --- | --- | --- | --- |
+| One block | 1.5 ms | 1.7 ms | 0.11 s |
+| A pull of the brush, 6 blocks each time | 1.5 ms | 1.7 ms | 0.11 s |
+| The largest box, 80 x 80 m and as high as a map can be | 2.8 ms | 2.3 ms | 0.57 s |
 
 ### 2. Painting
 
@@ -136,4 +169,4 @@ This is the least certain step: try taking over one street of a copy of Melbourn
 | Undo needs too much memory | It keeps only the columns of the rectangle. Measure "everywhere on the map" |
 | The outline of a structure grows, because added blocks join two buildings | Say so in the inspector. Cutting separates them again |
 | Somebody is walled in | Refuse blocks where a player stands; move others up as when land is raised |
-| Another branch changes messages at the same time | `editor/footway-switch` uses `NET_VERSION` 15, this branch 16. Whoever joins them takes a higher number |
+| Another branch changes messages at the same time | `editor/footway-switch` uses `NET_VERSION` 15, this branch 17 since step 1. Whoever joins them takes a higher number |
