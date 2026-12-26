@@ -122,7 +122,7 @@ struct Walls {
     now++;
     bool all = true;
     for (auto &t : W.tile) {
-      if (t->kind == TK_WATER || t->dist(p) > R || (t->kind == TK_EDIT && t->plan.empty())) continue;
+      if (t->kind == TK_WATER || t->dist(p) - spread(*t) > R || (t->kind == TK_EDIT && t->plan.empty())) continue;
       const auto h = std::find_if(held.begin(), held.end(), [&](const Held &q) { return q.tile == t->id; });
       if (h != held.end()) h->used = now;
       if (h != held.end() && h->skin == t->skin) continue;
@@ -131,7 +131,7 @@ struct Walls {
       auto n = std::make_unique<Tile>();
       n->id = t->id, n->kind = t->kind, n->a = t->a, n->b = t->b;
       n->x0 = t->x0, n->x1 = t->x1, n->z0 = t->z0, n->z1 = t->z1;
-      n->made = t->plan, n->skin = t->skin, n->aside = true;
+      n->made = gLevel.unfolded(t->plan), n->skin = t->skin, n->aside = true;
       n->state = Tile::QUEUED;
       {
         std::lock_guard<std::mutex> l(W.mx);

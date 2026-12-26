@@ -357,9 +357,19 @@ inline void World::inHand(const Edit *e) {
 }
 
 // ---- levels --------------------------------------------------------------------
+// How far the shapes and objects of a level that stand in that tile can reach out of it.
+static float spread(const Tile &t) {
+  float r = 0;
+  if (t.kind == TK_EDIT)
+    for (const Edit &e : t.plan) r = std::max(r, len(e.reach));
+  return r;
+}
 // Whether something of that tile can lie under that decal. What a tile builds sticks out over its edge now and then: a wall of a level is 16 m long.
 static bool sticks(const Tile &t, const Edit &e) {
-  return e.kind == ED_DECAL && t.kind != TK_WATER && t.dist(e.p) < 12 + .5f * len(vec2{e.size.x, e.size.y});
+  return e.kind == ED_DECAL && t.kind != TK_WATER && t.dist(e.p) < std::max(12.f, spread(t)) + .5f * len(vec2{e.size.x, e.size.y});
+}
+static bool planned(const Tile &t, int id) {
+  return std::any_of(t.plan.begin(), t.plan.end(), [&](const Edit &e) { return e.id == id; });
 }
 inline void World::change(const Edit *was, const Edit *now) {
   auto put = [&](Tile &t, const Edit *a, const Edit *b) {
@@ -394,7 +404,8 @@ inline void World::change(const Edit *was, const Edit *now) {
   if ((was && was->ambient()) || (now && now->ambient())) return relist();  // no tile is built for these
   if ((was && was->kind == ED_DECAL) || (now && now->kind == ED_DECAL)) {
     for (auto &t : tile) {
-      const Edit *a = was && sticks(*t, *was) ? was : nullptr, *b = now && sticks(*t, *now) ? now : nullptr;
+      // It can be there although it is too far away by now: something large has gone.
+      const Edit *a = was && (sticks(*t, *was) || planned(*t, was->id)) ? was : nullptr, *b = now && sticks(*t, *now) ? now : nullptr;
       if (!a && !b) continue;
       put(*t, a, b);
       t->houses += (a && Decals::farSeen(a->size.x, a->size.y)) || (b && Decals::farSeen(b->size.x, b->size.y));
@@ -408,6 +419,9 @@ inline void World::change(const Edit *was, const Edit *now) {
     if (a) put(*a, was, nullptr);
     if (b) put(*b, nullptr, now);
   }
+  if (b && len(now->reach) > 12)  // it is so large that what sticks far from here can stick to it
+    for (const Edit &q : gLevel.list)
+      if (sticks(*b, q) && !planned(*b, q.id)) put(*b, nullptr, &q);
   if ((was && was->kind == ED_HIDE) || (now && now->kind == ED_HIDE))
     for (auto &t : tile) {
       if (t->kind == TK_EDIT || t->kind == TK_WATER) continue;  // a prop belongs to a tile beside it now and then

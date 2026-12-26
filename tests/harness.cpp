@@ -1531,6 +1531,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #include "solids_test.inc"
 #include "shapes_test.inc"
 #include "dome_test.inc"
+#include "mixed_test.inc"
 #include "ambient_test.inc"
 // ---- looks -------------------------------------------------------------------
 // The cities share the code of their buildings, so work on one can change the other unnoticed. A line per block: triangles near and far, then sums over
@@ -1744,6 +1745,8 @@ int main(int c, char **v) {
     testShapes(c > 2 ? atoi(v[2]) : 1), testLines(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "dome")  // a dome with keys and clicks, as an object, walked over and skated down
     testDome(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "mixed")  // the tools of the editor used on what others of them have made
+    testMixed(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "solids")  // pieces with a leaning top, against plain geometry
     testSolids(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "sizes")
