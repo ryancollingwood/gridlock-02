@@ -481,7 +481,7 @@ struct MapTool {
     return nullptr;
   }
   // The street that came with the map, and is to be one of those drawn here. Or -1.
-  int city(bool hit, vec3 at) const { return now().kind == LINE && now().type >= 0 && p.empty() && hit && !over.kind ? Adopt::at(cellMap(), {at.x, at.z}) : -1; }
+  int city(bool hit, vec3 at) const { return now().kind == LINE && now().type >= 0 && p.empty() && hit && !over.kind ? Adopt::at(cellMap(), at) : -1; }
   template <class F>
   const char *finish(F &&ask) {
     if (!line()) return nullptr;
@@ -533,7 +533,7 @@ struct MapTool {
     if (now().kind <= PAINT && !puddles() && wet(at)) return s.what = MapStep::DRAIN, true;
     if (now().kind != LINE) return false;
     if (now().type < 0) return s.what = MapStep::RUB_PATH, k.pathAt(s.p[0], 3) < m.place.trail.size();
-    const Shaping::On o = k.nearest(s.p[0], 14);
+    const Shaping::On o = k.nearest(s.p[0], 14, &at.y);
     if (o.road < 0 || o.d > m.road[(size_t)o.road].hw + 2) return false;
     return s.what = MapStep::RUB_ROAD, s.id = m.road[(size_t)o.road].id, true;
   }

@@ -15,9 +15,9 @@ struct MapStep {
   // ADD: blocks of a material (type) where there is air. RUB: they go. TINT: they get that material. SWAP: all of one material (id) on the map do. The others either in a Blocks::Region or at some spots, see job().
   // COPY, MOVE: a BlockPart of the map, to another place. GIVE: a piece of one that comes from a file, for that seat; PUT: it is put down. LOOSE: what
   // hangs in the air at that place goes. TREE: a tree of the map, see tree(). HOUSE: one house, see home().
-  // ADOPT: street id, which came with the map, is one of those drawn here from now on. DECK: of a bridge, see deck().
+  // ADOPT: street id, which came with the map, is one of those drawn here from now on. DECK: of a bridge, see deck(). HIGH_ROAD: with heights, see high().
   enum What { STROKES, ROAD, RUB_ROAD, PATH, RUB_PATH, FILL, CLEAR, TAKE, CUT, DYE, DRAIN, SURFACE, ADD, RUB, TINT, SWAP,
-              COPY, MOVE, GIVE, PUT, LOOSE, TREE, HOUSE, ADOPT, DECK, BACK, AGAIN, FORGET, LAID, DROP, WHATS };
+              COPY, MOVE, GIVE, PUT, LOOSE, TREE, HOUSE, ADOPT, DECK, HIGH_ROAD, BACK, AGAIN, FORGET, LAID, DROP, WHATS };
   static const int DABS = 40, POINTS = 60, SPOTS = 64, BYTES = 24000;
   int what = STROKES, id = 0, type = 0;  // id: STROKES that belong together, and are taken back together; which road goes; chance for the houses;
                                          // TAKE, DYE: how high the point is, in half metres above CellMap::Y0; CUT: from where to where, 10 bits each
@@ -98,6 +98,25 @@ struct MapStep {
     MapStep s;
     s.what = DECK, s.id = pull, s.type = away, s.p = {a, b, {R, y}};
     return s;
+  }
+  // A road through points with heights. set: which of them were chosen; the others are about where he pointed to, and the road follows the land there.
+  // p has the points first, and then for each of them its height, and 1 or 0 for that.
+  static MapStep high(int type, const std::vector<vec3> &at, const std::vector<uint8_t> &set) {
+    MapStep s;
+    s.what = HIGH_ROAD, s.type = type;
+    for (vec3 q : at) s.p.push_back({q.x, q.z});
+    for (size_t i = 0; i < at.size(); i++) s.p.push_back({clampf(at[i].y, -20, 200), set[i] ? 1.f : 0.f});
+    return s;
+  }
+  bool rises(std::vector<vec2> &at, std::vector<Shaping::Rise> &up) const {  // false: it makes no sense
+    const size_t n = p.size() / 2;
+    if (what != HIGH_ROAD || p.size() % 2 || n < 2) return false;
+    at.assign(p.begin(), p.begin() + (long)n);
+    for (size_t i = n; i < p.size(); i++) {
+      if (p[i].y != 0 && p[i].y != 1) return false;
+      up.push_back({p[i].x, p[i].y != 0 ? Shaping::Rise::SET : Shaping::Rise::LAND});
+    }
+    return Shaping::sane(at, up);
   }
   bool blocky() const { return what == ADD || what == RUB || what == TINT || what == SWAP; }
   Blocks::Job job() const {
@@ -562,6 +581,11 @@ struct MapRoom {
         return any || k.no("that is outside the map");
       }
       case MapStep::ROAD: return k.draw(s.p, s.type);
+      case MapStep::HIGH_ROAD: {
+        std::vector<vec2> at;
+        std::vector<Shaping::Rise> up;
+        return s.rises(at, up) ? k.draw(at, s.type, up) : k.no("that is no road");
+      }
       case MapStep::RUB_ROAD: return k.erase(s.id);
       case MapStep::ADOPT: return Adopt::street(k, s.id);
       case MapStep::PATH: return k.path(s.p);

@@ -2,7 +2,7 @@
 
 Shapes can already be combined into objects. What they lack to pass for a building of the city: textures that fit, and shop fronts, windows and doors. A bridge out of shapes lacks a road that traffic uses. And a finished shape needs a lock.
 
-**Built so far: nothing of this page.**
+**Built so far: step 5.**
 
 Asked for on 2026-12-27. Where this page says *suggested*, whoever builds it may choose otherwise and says so here.
 
@@ -77,6 +77,22 @@ The part that nobody has tried. Before step 6 is built:
 - **Trial:** a scene with a road over another, straight and at an angle, in which cars and walkers use both for ten minutes. Nobody changes from one to the other, falls through or stops for what is on the other.
 
 If that needs large parts of traffic or of the land to be rebuilt, the work stops here, with a report of what stands in the way.
+
+**Built, and the trial went well.** Traffic, police, routes and walkers needed next to nothing, as they go by height already. The scene is `harness over 1 10`, ten minutes at each of two crossings:
+
+| | Straight, 6 m up | At 40 degrees, 5.2 m up |
+| --- | --- | --- |
+| Cars that drove through, below and above | 45 and 40 | 41 and 65 |
+| Walkers, below and above | 78 and 179 | 86 and 91 |
+| Changed level, fell, or waited for the other road | 0 | 0 |
+| Room below; a bus is 3.10 m high | 5.10 m | 4.29 m |
+
+- **Room:** two roads pass from 5 m of difference on, measured from road to road; the deck is 0.9 m of that. Over tracks it is 8.5 m, for the poles of the wires. Less than 3 m makes a junction, and in between the road is refused.
+- **Angle:** any. 12 degrees was tried. Two roads that meet in a junction still need a wider one.
+- **The land:** `Shaping::look` tells for each cell which road has the ground and which the deck. The lower one always stays on the ground, also when somebody digs there later. Where three would lie over each other, or the lower one would have to be a bridge itself, the road is refused.
+- **What had to change elsewhere:** walkers, and officers on their beat, now see the edge of such a bridge, because in the first trials some went over it; no lamp reaches up into the road above; nobody parks on or under a bridge, as in Melbourne; the chart draws the bridge last, with a rim. The underside of the deck is closed at the kerb.
+- **Only near such a road** is any of this used. Maps without one come out bit by bit as before: `harness sums` prints digests for that.
+- There is no railing. Cars that are knocked aside, and the player, can go over the edge.
 
 ## Step 6: roads at a chosen height
 

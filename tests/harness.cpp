@@ -24,6 +24,7 @@
 //   harness hunted [seed] [seconds] [players]  the same, and all but one are wanted by the police
 //   harness levels [seed]                       level files: round trip, damaged ones, limits, undo
 //   harness spot <text> <picture>               the spot of a snapshot (F12) once more: writes a PNG and lists what is there
+//   harness sums [seed]                         digests of random maps; with `copy` of Melbourne. For comparing two versions, which have to print the same
 //   harness under [seed]                        bridges of every height, and whoever walks or swims against them
 //   harness water [seed]                        ponds of every depth and height, falls and puddles, with the keys of the editor
 //   harness reshape [seed]                      a map is changed a thousand times while somebody rides across it, and all of it taken back
@@ -1518,6 +1519,8 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #endif
 #include "shaping_test.inc"
 #include "reshape_test.inc"
+#include "sums_test.inc"
+#include "over_test.inc"
 #include "under_test.inc"
 #include "water_test.inc"
 #include "spot_test.inc"
@@ -1716,6 +1719,10 @@ int main(int c, char **v) {
     testTogetherGuest(atoi(v[2]), atoi(v[3]), c > 4 ? atof(v[4]) : 90);
   else if (mode == "shaping")
     testShaping(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "sums")  // of maps, to compare two versions of the program
+    testSums(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "over")  // one road over another: seed, minutes at each crossing
+    testOver(c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : 10);
   else if (mode == "reshape")
     testReshape(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "spot" && c > 3)

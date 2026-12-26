@@ -521,6 +521,7 @@
     MB m = mb();
     m.st = S(0x7a7872, M_STONE, .9f, 0, .5f);
     const float T = CellMap::DECK;
+    const bool tiers = std::any_of(l.road.begin(), l.road.end(), [](const MapRoad &q) { return q.high; });
     for (int j = j0; j < j0 + n; j++)
       for (int i = i0; i < i0 + n; i++) {
         if (!l.deckAt(i, j)) continue;
@@ -530,6 +531,13 @@
         if (!l.deckAt(i + 1, j)) m.quad({x + 1, y - T, z + 1}, {x + 1, y - T, z}, {x + 1, y, z}, {x + 1, y, z + 1});
         if (!l.deckAt(i, j - 1)) m.quad({x + 1, y - T, z}, {x, y - T, z}, {x, y, z}, {x + 1, y, z});
         if (!l.deckAt(i, j + 1)) m.quad({x, y - T, z + 1}, {x + 1, y - T, z + 1}, {x + 1, y, z + 1}, {x, y, z + 1});
+        if (!tiers) continue;
+        // One passes below such a road all the time, and would see the sky through the step at its kerb.
+        auto up = [&](int a, int b) { return l.deckAt(a, b) && l.deckY(a, b) > y + .02f ? l.deckY(a, b) - T : -1e9f; };
+        if (const float h = up(i - 1, j); h > -100) m.quad({x, y - T, z}, {x, y - T, z + 1}, {x, h, z + 1}, {x, h, z});
+        if (const float h = up(i + 1, j); h > -100) m.quad({x + 1, y - T, z + 1}, {x + 1, y - T, z}, {x + 1, h, z}, {x + 1, h, z + 1});
+        if (const float h = up(i, j - 1); h > -100) m.quad({x + 1, y - T, z}, {x, y - T, z}, {x, h, z}, {x + 1, h, z});
+        if (const float h = up(i, j + 1); h > -100) m.quad({x, y - T, z + 1}, {x + 1, y - T, z + 1}, {x + 1, h, z + 1}, {x, h, z + 1});
       }
   }
   // Fences, bars and posts, joined to whatever stands beside them.
@@ -784,6 +792,7 @@
       }
     }
     const auto &all = cellMap().road;
+    const bool tiers = std::any_of(all.begin(), all.end(), [](const MapRoad &q) { return q.high; });
     for (size_t id = 0; id < all.size(); id++) {
       const MapRoad &rd = all[id];
       const Road &g = gMap.road[id];
@@ -868,13 +877,14 @@
           }
         }
       }
-      // lamps and small things on the footway
+      // lamps and small things on the footway, but none that reaches up into a road that passes over this one
       auto free = [&](vec3 p, float up) {
         const int i = l.cx(p.x), j = l.cz(p.z);
         for (int b = j - 1; b <= j + 1; b++)
           for (int a = i - 1; a <= i + 1; a++) {
             if (!l.on(a, b)) return false;
             const int c = l.coverAt(a, b), q = b * l.GX + a;
+            if (tiers && l.deckAt(a, b) && l.deckY(a, b) > p.y + 1.5f && l.deckY(a, b) - CellMap::DECK < p.y + up) return false;
             if (a == i && b == j && !l.deckAt(a, b) && (c == MC_ROAD || c == MC_TRACK || c == MC_WET || c == MC_NONE)) return false;
             for (uint32_t k = l.stand.first[q]; k < l.stand.first[q + 1]; k++)
               if (l.Y0 + l.stand.run[k].b * .5f > p.y + .3f && l.Y0 + l.stand.run[k].a * .5f < p.y + up) return false;

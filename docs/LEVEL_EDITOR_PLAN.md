@@ -602,6 +602,8 @@ Level roads first, then slopes, then bridges.
 
 **Built,** in the same files. There are four kinds of road and a footpath. A line is drawn click by click; roads that cross get a junction, and those that end get a turning circle. A road that is too steep, too tight or too close to another is refused with the reason. More than 3 m of air under it, or water, makes a bridge. The scene is `harness networks`: in 50 networks, a minute each, cars drove 1027 km, ten pairs of cars met, and nobody stood for good. Melbourne, measured in the same way, had 11 pairs in 1889 km.
 
+Since then a road can have heights of its own, and pass over or under another one: steps 5 and 6 of [the plan for shapes](SHAPE_BUILDINGS_PLAN.md#step-5-one-road-over-another-a-trial).
+
 ### 15. Filling blocks
 
 **Done when** the blocks of 50 random networks are filled, with no house on a road or in another house, a door on a street for each, and the same result from the same seed.

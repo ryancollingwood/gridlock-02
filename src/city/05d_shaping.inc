@@ -53,6 +53,9 @@ struct Shaping {
   static constexpr float KERB = .15f, SLOPE = .1f, BANK = .5f, ROUND = 9.5f, REACH = 46,
                          TALL = 3, TRACK = 3.25f;  // TRACK: so far from the middle of a street lie its tram tracks. ROUND: where a road ends; TALL: more air than that makes a bridge
   static const int EDGE = 30, NODE_MOST = 4;
+  // From one road up to another that passes over it: DECK, and 4.1 m for a bus. TRAMS: the same over tracks, for the poles of the wires.
+  // Less than TALL between them, and they meet in a junction.
+  static constexpr float CLEAR = 5, TRAMS = 8.5f;
   CellMap &m;
   std::string why;  // it was refused
   CellRect changed;
@@ -207,19 +210,45 @@ struct Shaping {
     for (const MapRoad &r : m.road) n += (r.a == id) + (r.b == id);
     return n;
   }
-  // Works out the land in r from what the brush left and the roads that somebody has drawn.
-  void derive(CellRect r) {
-    own();
-    r = r.on(m);
-    if (r.none()) return;
-    const CellRect in = r.wider(1).on(m);  // what a cell becomes depends on those beside it, so they have to be looked at again, too
-    r = r.wider(2).on(m);
+  bool tiered() const {  // is there a road with heights of its own?
+    return std::any_of(m.road.begin(), m.road.end(), [](const MapRoad &q) { return q.high; });
+  }
+  // What the roads want of the cells of a rectangle. Where a road with heights of its own is near, those that pass each other are kept apart: at has
+  // the lower one then.
+  struct Near {
+    float w = 0, h = 0, kerb = 1e9f, walk = 1e9f, track = 1e9f;
+  };  // weights, heights by weight; metres to the nearest kerb, below 0 on the road; to the far edge of the footway; to the middle of a street with trams
+  struct Touch {
+    int next;
+    const MapRoad *q;
+    float w, h, kerb, walk, d;
+  };
+  struct Look {
+    CellRect all;
+    int W = 0;
+    std::vector<Near> at, top, side;  // top: the road over that one; side: those beside which the land is a bank there. Both by how_
+    std::vector<uint8_t> how_;        // 0: as ever; 1: a road with heights of its own is near; 2: one passes over another; 3: there would be three
+    size_t of(int i, int j) const { return (size_t)(j - all.j0) * W + (i - all.i0); }
+    const Near &near(int i, int j) const { return at[of(i, j)]; }
+    const Near &over(int i, int j) const { return top[of(i, j)]; }
+    const Near &beside(int i, int j) const { return side[of(i, j)]; }
+    int how(int i, int j) const { return how_.empty() ? 0 : how_[of(i, j)]; }
+  };
+  static bool meet(const MapRoad &p, const MapRoad &q) { return p.a == q.a || p.a == q.b || p.b == q.a || p.b == q.b; }
+  Look look(CellRect r) const {
+    Look o;
+    o.all = r;
     const int W = r.i1 - r.i0 + 1, H = r.j1 - r.j0 + 1;
-    struct Near {
-      float w = 0, h = 0, kerb = 1e9f, walk = 1e9f, track = 1e9f;
-    };  // weights, heights by weight; metres to the nearest kerb, below 0 on the road; to the far edge of the footway; to the middle of a street with trams
-    std::vector<Near> at((size_t)W * H);
-    std::vector<vec3> deck;  // cells of bridges: i, height, j
+    o.W = W;
+    std::vector<Near> &at = o.at;
+    at.resize((size_t)W * H);
+    std::vector<Touch> near_;  // every road that reaches a cell, one after another from first[cell]. Only if one of them has heights of its own
+    std::vector<int> first;
+    if (std::any_of(m.road.begin(), m.road.end(), [&](const MapRoad &q) {
+          const CellRect b = box(q, REACH + q.hw);
+          return q.high && b.i0 <= r.i1 && b.i1 >= r.i0 && b.j0 <= r.j1 && b.j1 >= r.j0;
+        }))
+      first.assign(at.size(), -1), o.how_.assign(at.size(), 0);
     for (const MapRoad &q : m.road) {
       if (!q.made) continue;
       const CellRect b = box(q, REACH + q.hw);
@@ -257,27 +286,105 @@ struct Shaping {
         n.kerb = std::min(n.kerb, kerb);
         n.walk = std::min(n.walk, kerb - walk);
         if (q.tram) n.track = std::min(n.track, d);
+        if (first.empty()) continue;
+        near_.push_back({first[c], &q, w, best[c].y, kerb, kerb - walk, d}), first[c] = (int)near_.size() - 1;
+        if (q.high) o.how_[c] = 1;
       }
     }
-    const CellRect all = r;
-    auto near = [&](int i, int j) -> const Near & { return at[(size_t)(j - all.j0) * W + (i - all.i0)]; };
-    auto spans = [&](int i, int j) {
-      const Near &n = near(i, j);
-      const int c = j * m.GX + i;
-      if (const CellMap::Decks &o = m.deckBase; i >= o.bx && j >= o.bz && i < o.bx + o.bw && j < o.bz + o.bh)
-        if (const size_t k = (size_t)(j - o.bz) * o.bw + (i - o.bx); o.over[k] && fabsf(o.dy[k] - n.h / n.w) < 1.5f) return true;  // it runs over a bridge that is there
-      if ((m.under[c] & 15) == MC_WET && m.own((size_t)c)) return n.h / n.w > m.surface((size_t)c) / (float)CellMap::WET + KERB;  // however deep it is
-      const float air = n.h / n.w - m.base[c];
-      return air > TALL || ((m.under[c] & 15) == MC_WET && air > CellMap::POOL);  // water that is higher than the road gives way to it
+    if (std::find(o.how_.begin(), o.how_.end(), 1) == o.how_.end()) return o;
+    o.top.resize(at.size()), o.side.resize(at.size());
+    std::vector<const Touch *> v;
+    for (size_t c = 0; c < at.size(); c++) {
+      if (!o.how_[c]) continue;
+      v.clear();
+      for (int k = first[c]; k >= 0; k = near_[(size_t)k].next) v.push_back(&near_[(size_t)k]);
+      const float land = m.base[(size_t)(r.j0 + (int)(c / (size_t)W)) * m.GX + (size_t)(r.i0 + (int)(c % (size_t)W))];
+      auto put = [](Near &n, const Touch &t) {
+        n.w += t.w, n.h += t.w * t.h;
+        n.kerb = std::min(n.kerb, t.kerb), n.walk = std::min(n.walk, t.walk);
+        if (t.q->tram) n.track = std::min(n.track, t.d);
+      };
+      float low = 1e9f, up = 1e9f;
+      bool high = false, more = false;
+      for (const Touch *t : v)
+        if (t->walk > 0) {
+          if (!t->q->high || t->h - land <= TALL + t->walk * BANK) put(o.side[c], *t);  // a bridge has no bank
+        } else
+          low = std::min(low, t->h), high |= t->q->high;
+      if (low > 1e8f) {
+        at[c] = o.side[c];
+        continue;
+      }
+      for (const Touch *t : v)
+        if (high && t->walk <= 0 && t->h - low >= TALL) up = std::min(up, t->h);
+      // Those that lie there at about that height, and whatever used to have a say in it: only roads that pass each other have none.
+      auto level = [&](float from, float to) {
+        Near n;
+        auto in = [&](const Touch *t) { return t->walk <= 0 && t->h >= from && t->h < to; };
+        for (const Touch *t : v) {
+          bool with = in(t) || t->walk > 0;
+          for (const Touch *u : v)
+            if (with && !in(t) && in(u) && (t->q->high || u->q->high)) with = meet(*t->q, *u->q) && fabsf(t->h - u->h) < TALL;
+          if (with) put(n, *t);
+        }
+        return n;
+      };
+      at[c] = level(-1e9f, up);
+      if (up > 1e8f) continue;
+      for (const Touch *t : v) more |= t->walk <= 0 && t->h - up >= TALL;
+      o.top[c] = level(up, 1e9f), o.how_[c] = more ? 3 : 2;
+    }
+    return o;
+  }
+  // Is there a bridge at that cell? It has to be one with a road.
+  bool spans(const Look &k, int i, int j) const {
+    const Near &n = k.near(i, j);
+    if (const int how = k.how(i, j)) {
+      if (how > 1) return false;  // whatever the land does later, the lower one of the two stays on it: there is room for one deck only
+      for (int b = std::max(k.all.j0, j - 1); b <= std::min(k.all.j1, j + 1); b++)
+        for (int a = std::max(k.all.i0, i - 1); a <= std::min(k.all.i1, i + 1); a++)
+          if (k.how(a, b) > 1 && fabsf(k.over(a, b).h / k.over(a, b).w - n.h / n.w) < 1.5f) return true;  // the deck over a cutting begins on firm ground
+    }
+    return airy(n, i, j);
+  }
+  bool airy(const Near &n, int i, int j) const {
+    const int c = j * m.GX + i;
+    if (const CellMap::Decks &o = m.deckBase; i >= o.bx && j >= o.bz && i < o.bx + o.bw && j < o.bz + o.bh)
+      // it runs over a bridge that is there
+      if (const size_t k = (size_t)(j - o.bz) * o.bw + (i - o.bx); o.over[k] && fabsf(o.dy[k] - n.h / n.w) < 1.5f) return true;
+    if ((m.under[c] & 15) == MC_WET && m.own((size_t)c)) return n.h / n.w > m.surface((size_t)c) / (float)CellMap::WET + KERB;  // however deep it is
+    const float air = n.h / n.w - m.base[c];
+    return air > TALL || ((m.under[c] & 15) == MC_WET && air > CellMap::POOL);  // water that is higher than the road gives way to it
+  }
+  // Works out the land in r from what the brush left and the roads that somebody has drawn.
+  void derive(CellRect r) {
+    own();
+    r = r.on(m);
+    if (r.none()) return;
+    const bool tiers = tiered();
+    const CellRect in = r.wider(tiers ? 2 : 1).on(m);  // what a cell becomes depends on those beside it, so they have to be looked at again, too
+    const Look look_ = look(r.wider(tiers ? 4 : 2).on(m));
+    auto spans = [&](int i, int j) { return this->spans(look_, i, j); };
+    auto lies = [&](int i, int j) { return look_.near(i, j).w > 0 && look_.near(i, j).walk <= 0 && bare(i, j) && !spans(i, j); };  // on a bank, not on a bridge
+    const CellRect &all = look_.all;
+    std::vector<vec3> deck;  // cells of bridges: i, height, j
+    // A bank up or down to the land; below a bridge it stays as it is.
+    auto bank = [&](const Near &n, int c) {
+      const float road = n.h / n.w, top = road + (n.kerb > 0 ? KERB : 0);
+      if (road - m.base[c] <= TALL + n.walk * BANK) m.y[c] = grain(clampf(m.base[c], top - n.walk * BANK, top + n.walk * BANK));
     };
-    auto lies = [&](int i, int j) { return near(i, j).w > 0 && near(i, j).walk <= 0 && bare(i, j) && !spans(i, j); };  // on a bank, not on a bridge
+    auto lay = [&](const Near &n, int i, int j) {
+      deck.push_back({(float)i, grain(n.h / n.w + (n.kerb > 0 ? KERB : 0)), (float)j});
+      deck.back().x += n.kerb > 0 ? .5f : n.track < TRACK ? .25f : 0;  // half: a footway; a quarter: tracks
+    };
     r = in;
     for (int j = r.j0; j <= r.j1; j++)
       for (int i = r.i0; i <= r.i1; i++) {
         const int c = j * m.GX + i;
-        const Near &n = near(i, j);
+        const Near &n = look_.near(i, j);
         m.y[c] = m.base[c];
         m.flag[c] = m.under[c];
+        if (look_.how(i, j) > 1 && bare(i, j)) lay(look_.over(i, j), i, j);
         if (n.w <= 0 || !bare(i, j)) continue;
         const int city = m.under[c] & 15;
         if (n.kerb > 0 && (city == MC_ROAD || city == MC_TRACK) && !spans(i, j)) continue;  // no footway across a street that came with the map
@@ -289,16 +396,18 @@ struct Shaping {
           if (spans(i, j)) {
             bool end = false;  // of the bridge: the land comes up to it
             for (int b = std::max(all.j0, j - 1); b <= std::min(all.j1, j + 1); b++)
-              for (int a = std::max(all.i0, i - 1); a <= std::min(all.i1, i + 1); a++) end |= lies(a, b);
+              for (int a = std::max(all.i0, i - 1); a <= std::min(all.i1, i + 1); a++)
+                // and not the road that it passes over
+                end |= lies(a, b) && (!look_.how(i, j) || fabsf(look_.near(a, b).h / look_.near(a, b).w - road) < 1.5f);
             if (end) m.y[c] = grain(top) - 1 / 32.f, m.flag[c] = (uint8_t)((m.under[c] & keep) | MC_STONE);
-            deck.push_back({(float)i, grain(top), (float)j});
-            deck.back().x += n.kerb > 0 ? .5f : n.track < TRACK ? .25f : 0;  // half: a footway; a quarter: tracks
+            else if (look_.how(i, j) && !wet && look_.beside(i, j).w > 0) bank(look_.beside(i, j), c);  // of a road down there
+            lay(n, i, j);
             continue;
           }
           m.y[c] = grain(top);
           m.flag[c] = (uint8_t)((m.under[c] & keep) | (n.kerb > 0 ? MC_WALK : track ? MC_TRACK : MC_ROAD));
-        } else if (!wet && road - m.base[c] <= TALL + n.walk * BANK)  // a bank up or down to the land; below a bridge it stays as it is
-          m.y[c] = grain(clampf(m.base[c], top - n.walk * BANK, top + n.walk * BANK));
+        } else if (!wet)
+          bank(n, c);
       }
     decks(r, deck);
     for (Trail &t : m.place.trail)
@@ -395,9 +504,11 @@ struct Shaping {
     for (size_t k = 1; k < p.size(); k++) L += len(flat(p[k] - p[k - 1]));
     return L;
   }
-  On nearest(vec2 p, float R) const {
+  // y: at that height, if there is a choice because roads pass over each other; strict: or none.
+  On nearest(vec2 p, float R, const float *y = nullptr, bool strict = false) const {
     On o;
     o.d = R;
+    if (y && !tiered()) y = nullptr;
     for (int i = 0; i < (int)m.road.size(); i++) {
       const auto &q = m.road[(size_t)i].p;
       float s = 0;
@@ -407,17 +518,19 @@ struct Shaping {
         const float t = L2 > 0 ? sat(((p.x - q[k - 1].x) * e.x + (p.y - q[k - 1].z) * e.z) / L2) : 0;
         const vec3 at = q[k - 1] + e * t;
         const float d = len(vec2{at.x - p.x, at.z - p.y});
-        if (d < o.d) o = {i, k, s + L * t, d, at};
+        if (d < o.d && !(y && fabsf(at.y - *y) >= TALL)) o = {i, k, s + L * t, d, at};
         s += L;
       }
     }
-    return o;
+    return o.road < 0 && y && !strict ? nearest(p, R) : o;
   }
-  int nodeAt(vec2 p, float R) const {  // its id, or -1
+  int nodeAt(vec2 p, float R, const float *y = nullptr, bool strict = false) const {  // its id, or -1
     int o = -1;
+    if (y && !tiered()) y = nullptr;
+    const float all = R;
     for (const MapNode &n : m.node)
-      if (const float d = len(vec2{n.x - p.x, n.z - p.y}); d < R) R = d, o = n.id;
-    return o;
+      if (const float d = len(vec2{n.x - p.x, n.z - p.y}); d < R && !(y && fabsf(n.y - *y) >= TALL)) R = d, o = n.id;
+    return o < 0 && y && !strict ? nodeAt(p, all) : o;
   }
   int newNode(vec3 p) {
     m.node.push_back({m.next, p.x, p.y, p.z, false});
@@ -519,6 +632,78 @@ struct Shaping {
     for (vec3 &q : p) q.y = grain(q.y);
     return true;
   }
+  // The height of a road where somebody has set a point: that of the land, or his own.
+  struct Rise {
+    enum { NONE, LAND, SET };
+    float y = 0;  // LAND: about where he pointed to, which tells a bridge from the road below it
+    int is = NONE, no = 0;  // no: which point, from 1
+  };
+  float dry(float x, float z) const {  // the land, or a little above the water on it
+    const int c = m.cz(z) * m.GX + m.cx(x);
+    return m.on(m.cx(x), m.cz(z)) && (m.under[(size_t)c] & 15) == MC_WET ? std::max(ground(x, z), m.surface((size_t)c) / (float)CellMap::WET + 1.2f) : ground(x,
+        z);
+  }
+  // Gives those points a place of their own in the line that came out of rounded().
+  static std::vector<Rise> pin(std::vector<vec2> &l, const std::vector<vec2> &p, const std::vector<Rise> &up) {
+    std::vector<Rise> o(l.size());
+    size_t from = 1;
+    for (size_t i = 1; i + 1 < p.size(); i++) {
+      size_t k = from;
+      vec2 at = l[k];
+      float d = 1e9f;
+      for (size_t n = from; n < l.size(); n++) {
+        const vec2 e = l[n] - l[n - 1], w = p[i] - l[n - 1];
+        const float L2 = e.x * e.x + e.y * e.y;
+        const vec2 q = l[n - 1] + e * (L2 > 0 ? sat((w.x * e.x + w.y * e.y) / L2) : 0);
+        if (len(q - p[i]) < d) d = len(q - p[i]), k = n, at = q;
+      }
+      if (len(at - l[k]) < .6f && k + 1 < l.size() && !o[k].is) o[k] = up[i], from = k;
+      else if (k > 1 && len(at - l[k - 1]) < .6f) {
+        if (!o[k - 1].is) o[k - 1] = up[i], from = k - 1;
+      } else
+        l.insert(l.begin() + (long)k, at), o.insert(o.begin() + (long)k, up[i]), from = k;
+      from = std::max<size_t>(from, 1);
+    }
+    return o;
+  }
+  // How high a road with heights of its own runs: evenly from one of them to the next, level beside both junctions, and along the ground where none is set.
+  // sure: refuse what is too steep. Otherwise it is only asked about how high the road will be.
+  bool climb(std::vector<vec3> &p, const std::vector<Rise> &up, float ya, float yb, bool sure) {
+    const size_t n = p.size();
+    std::vector<float> s(n, 0);
+    for (size_t k = 1; k < n; k++) s[k] = s[k - 1] + len(flat(p[k] - p[k - 1]));
+    const float flat_ = std::min(14.f, s[n - 1] * .25f);
+    std::vector<size_t> at{0};
+    for (size_t k = 1; k + 1 < n; k++)
+      if (up[k].is) at.push_back(k);
+    at.push_back(n - 1);
+    auto own = [&](size_t i) { return up[at[i]].is == Rise::SET; };  // also at an end: the junction there has the height then, and the road goes there evenly
+    auto high = [&](size_t i) { return !i ? ya : i + 1 == at.size() ? yb : own(i) ? up[at[i]].y : dry(p[at[i]].x, p[at[i]].z); };
+    auto name = [&](size_t i) { return !i || i + 1 == at.size() ? std::string("a junction or its end") : "point " + std::to_string(up[at[i]].no); };
+    for (size_t i = 0; i + 1 < at.size();) {
+      size_t e = i + 1;
+      const bool land = !own(i) && !own(e);
+      while (land && e + 1 < at.size() && !own(e + 1)) e++;  // as far as nobody has set a height
+      const size_t a = at[i], b = at[e];
+      const float ha = high(i), hb = high(e);
+      bool done = false;
+      if (land) {
+        std::vector<vec3> q(p.begin() + (long)a, p.begin() + (long)b + 1);
+        const std::string was = why;
+        done = profile(q, ha, hb);
+        if (done) std::copy(q.begin(), q.end(), p.begin() + (long)a);
+        else if (!sure) why = was;
+      }
+      if (!done) {
+        const float s0 = s[a] + (a ? 0 : flat_), s1 = s[b] - (b + 1 == n ? flat_ : 0);
+        if (sure && (land || fabsf(hb - ha) > SLOPE * (s1 - s0) + .02f)) return why = "it is too steep between " + name(i) + " and " + name(e), false;
+        for (size_t k = a; k <= b; k++) p[k].y = grain(ha + (hb - ha) * (s1 > s0 ? sat((s[k] - s0) / (s1 - s0)) : k == b));
+      }
+      i = e;
+    }
+    p[0].y = ya, p[n - 1].y = yb;
+    return true;
+  }
   static vec3 heading(const MapRoad &r, bool end) {  // away from that end, a few metres on
     const auto &p = r.p;
     const vec3 a = end ? p.back() : p[0];
@@ -557,7 +742,7 @@ struct Shaping {
       for (float o = -edge; o <= edge; o += 1)
         if (!bare(m.cx(p.x + side_.x * o), m.cz(p.z + side_.z * o))) return no("something is in the way");
       for (const MapRoad &q : m.road) {
-        if (q.id == r.id) continue;
+        if (q.id == r.id || q.high || r.high) continue;
         const bool a = q.a == r.a || q.b == r.a, b = q.a == r.b || q.b == r.b;
         const float apart = edge + q.hw + walkOf(q) + 2;
         if ((a && s < apart * 1.6f) || (b && L - s < apart * 1.6f)) continue;
@@ -570,6 +755,81 @@ struct Shaping {
     }
     for (const MapHouse &h : m.house)
       if (touches(h, r, edge + .3f)) return no("a house is in the way");
+    return passes(r);
+  }
+  // Beside, above or below every other road there is room enough, if one of the two has heights of its own.
+  bool passes(const MapRoad &r) {
+    if (!tiered()) return true;
+    struct Step {
+      vec3 p;
+      float s;
+    };
+    const float L = length(r.p), edge = r.hw + walkOf(r);
+    const bool ends[2] = {ways(r.a) == 1, ways(r.b) == 1};
+    std::vector<Step> way;
+    float s = 0;
+    for (size_t k = 1; k < r.p.size(); k++) {
+      const vec3 e = r.p[k] - r.p[k - 1];
+      const float l = len(flat(e));
+      for (int n = std::max(1, (int)(l / 2)), i = k > 1; i <= n; i++) way.push_back({r.p[k - 1] + e * ((float)i / n), s + l * ((float)i / n)});
+      s += l;
+    }
+    auto wide = [&](float at) { return (ends[0] && at < ROUND) || (ends[1] && L - at < ROUND) ? std::max(edge, ROUND + walkOf(r)) : edge; };  // cars turn there
+    if (r.high)
+      for (size_t i = 0; i < way.size(); i++)
+        for (size_t j = 0; j < i; j++)
+          if (way[i].s - way[j].s > edge * 3.5f && len(flat(way[i].p - way[j].p)) < edge * 2 + 2)
+              return no("it comes too close to itself: build it in two pieces");
+    for (const MapRoad &q : m.road) {
+      if (q.id == r.id || !(q.high || r.high)) continue;
+      const bool a = q.a == r.a || q.b == r.a, b = q.a == r.b || q.b == r.b;
+      const float room = q.hw + walkOf(q) + 2;
+      const CellRect u = box(q, room + 14 + edge), v = box(r, 0);
+      if (u.i0 > v.i1 || u.i1 < v.i0 || u.j0 > v.j1 || u.j1 < v.j0) continue;
+      for (const Step &w : way) {
+        const float apart_ = wide(w.s) + room;
+        if ((a && w.s < apart_ * 1.6f) || (b && L - w.s < apart_ * 1.6f)) continue;
+        for (size_t j = 1; j < q.p.size(); j++) {
+          const vec3 e = q.p[j] - q.p[j - 1], f = w.p - q.p[j - 1];
+          const float L2 = e.x * e.x + e.z * e.z, t = L2 > 0 ? sat((f.x * e.x + f.z * e.z) / L2) : 0;
+          const float d = len(flat(f - e * t)), up = f.y - e.y * t;
+          if (d >= apart_) continue;
+          if (fabsf(up) < TALL) return no("it comes too close to another road");
+          if (d >= apart_ - 2) continue;  // beside each other, and none above the other
+          if (fabsf(up) < ((up > 0 ? q.tram : r.tram) ? TRAMS : CLEAR))
+              return no((up > 0 ? q.tram : r.tram) ? "it passes too low over tracks: 8.5 m are needed" : "two roads pass too close above each other: 5 m are needed");
+          if (up < 0 && !q.made && !bridge(w.p + vec3{0, -up, 0})) return no("a street that came with the map would lose its ground: take that one over first");
+        }
+      }
+    }
+    return true;
+  }
+  bool bridge(vec3 p) const {  // of the map, at about that height
+    const CellMap::Decks &o = m.deckBase;
+    const int i = m.cx(p.x) - o.bx, j = m.cz(p.z) - o.bz;
+    return i >= 0 && j >= 0 && i < o.bw && j < o.bh && o.over[(size_t)j * o.bw + i] && fabsf(o.dy[(size_t)j * o.bw + i] - p.y) < 1.5f;
+  }
+  // The land has one ground and one deck above it. Would that road need more?
+  bool stacks(const MapRoad &r) {
+    const CellRect b = box(r, std::max(r.hw, ROUND) + walkOf(r));
+    if (b.none()) return true;
+    const Look k = look(b.wider(1).on(m));
+    if (k.how_.empty()) return true;
+    const CellMap::Decks &o = m.deckBase;
+    for (int j = b.j0; j <= b.j1; j++)
+      for (int i = b.i0; i <= b.i1; i++) {
+        const int how = k.how(i, j);
+        const Near &n = k.near(i, j);
+        if (!how || n.w <= 0 || n.walk > 0) continue;
+        const float h = n.h / n.w, up = how > 1 ? k.over(i, j).h / k.over(i, j).w : h;
+        if (how > 2 || (how > 1 && airy(n, i, j))) return no("two bridges would lie over each other");
+        const int a = i - o.bx, c = j - o.bz;
+        if (a < 0 || c < 0 || a >= o.bw || c >= o.bh || !o.over[(size_t)c * o.bw + a]) continue;
+        const float d = o.dy[(size_t)c * o.bw + a];
+        if (fabsf(d - up) < 1.5f) continue;  // it runs over the one that is there
+        if (how > 1 || h > d || airy(n, i, j)) return no("two bridges would lie over each other");
+        if (d - h < CLEAR) return no("it passes too low under a bridge: 5 m are needed");
+      }
     return true;
   }
   static bool inside(const MapHouse &h, vec2 p) {
@@ -603,34 +863,73 @@ struct Shaping {
     const int n = sizeof N / sizeof *N;
     return std::string(N[id % n]) + (type == 0 ? " LANE" : type == 3 ? " AV" : id / n % 2 ? " RD" : " ST");
   }
+  static bool sane(const std::vector<vec2> &p, const std::vector<Rise> &up) {
+    return up.size() == p.size() && std::all_of(up.begin(), up.end(), [](const Rise &q) { return q.y >= -20 && q.y <= 200 &&
+        (q.is == Rise::LAND || q.is == Rise::SET); });
+  }
   // Draws a road through the points. Ends snap to junctions and to other roads, and where it crosses one there is a new junction. All of it or nothing.
-  bool draw(const std::vector<vec2> &points, int type) {
+  // rise: how high each of them is. Then it passes over and under other roads where the heights leave room for that.
+  bool draw(const std::vector<vec2> &points, int type, const std::vector<Rise> &rise = {}) {
     if (type < 0 || type >= ROAD_TYPE_N || points.size() < 2 || points.size() > 60) return no("that is no road");
+    if (!rise.empty() && !sane(points, rise)) return no("that is no road");
     own();
     std::vector<vec2> p;
-    for (vec2 q : points)
-      if (p.empty() || len(q - p.back()) > 3) p.push_back(q);
+    std::vector<Rise> up;
+    for (size_t i = 0; i < points.size(); i++)
+      if (const vec2 q = points[i]; p.empty() || len(q - p.back()) > 3) {
+        p.push_back(q);
+        if (!rise.empty()) up.push_back(rise[i]), up.back().y = grain(rise[i].y), up.back().no = (int)i + 1;
+      }
     if (p.size() < 2) return no("it is too short");
     const RoadType &t = ROAD_TYPES[type];
     const Net was = net();
-    if (put(p, t, type)) return true;
+    if (put(p, t, type, up)) return true;
     restore(was, net());
     return false;
   }
-  bool put(std::vector<vec2> p, const RoadType &t, int type) {
+  bool put(std::vector<vec2> p, const RoadType &t, int type, const std::vector<Rise> &up) {
     const std::string name = street(m.next, type);
     int end[2];
     for (int e = 0; e < 2; e++) {
       vec2 &q = e ? p.back() : p[0];
-      int n = nodeAt(q, 14);
+      const Rise *own_ = up.empty() ? nullptr : e ? &up.back() : &up[0];
+      const float about = own_ ? own_->y : ground(q.x, q.y);
+      int n = nodeAt(q, 14, &about);
       if (n < 0)
-        if (const On o = nearest(q, 13); o.road >= 0) n = split(o);
-      if (n < 0) n = newNode({q.x, grain(std::max(ground(q.x, q.y), ownWater(q.x, q.y))), q.y});
+        if (const On o = nearest(q, 13, &about); o.road >= 0) n = split(o);
+      if (n < 0) n = newNode({q.x, own_ && own_->is == Rise::SET ? own_->y : grain(own_ ? dry(q.x, q.y) : std::max(ground(q.x, q.y), ownWater(q.x, q.y))),
+          q.y});
       q = {node(n).x, node(n).z};
       end[e] = n;
     }
-    const std::vector<vec2> l = rounded(p, bend(t.hw));
+    std::vector<vec2> l = rounded(p, bend(t.hw));
     if (l.empty()) return no("a bend is too tight");
+    std::vector<Rise> tag;
+    std::vector<float> about;  // how high it will be there, before the junctions on its way are known
+    if (!up.empty()) {
+      tag = pin(l, p, up);
+      tag[0] = up[0], tag.back() = up.back();
+      std::vector<vec3> q;
+      for (vec2 v : l) q.push_back({v.x, 0, v.y});
+      climb(q, tag, node(end[0]).y, node(end[1]).y, false);
+      for (vec3 v : q) about.push_back(v.y);
+    }
+    // Whether it passes the other road there, instead of meeting it.
+    auto pass = [&](const MapRoad &r, vec3 q, size_t k, float u) {
+      if (up.empty() && !r.high) return false;
+      const float y = up.empty() ? ground(q.x, q.z) : about[k - 1] + (about[k] - about[k - 1]) * u;
+      return fabsf(y - q.y) >= TALL;
+    };
+    // A junction on the way: between two points of which one was set the road goes on evenly, so it counts as set, too.
+    auto on_ = [&](size_t k) {
+      Rise o;
+      if (tag.empty()) return o;
+      size_t a = k - 1, b = k;
+      while (a > 0 && !tag[a].is) a--;
+      while (b + 1 < tag.size() && !tag[b].is) b++;
+      o.is = tag[a].is == Rise::SET || tag[b].is == Rise::SET ? Rise::SET : Rise::LAND;
+      return o;
+    };
     // where it crosses others, in order
     struct Cut {
       size_t k;
@@ -655,12 +954,12 @@ struct Shaping {
             for (int n : {r.a, r.b})
               known |= !known && len(vec2{node(n).x - q.x, node(n).z - q.z}) < .6f &&
                        (n == end[0] || n == end[1] || (!cut.empty() && cut.back().node == n) || (!here.empty() && here.back().node == n));
-            if (!known) o = {i, j, s + len(e) * v, 0, q}, at = u;
+            if (!known && !pass(r, q, k, u)) o = {i, j, s + len(e) * v, 0, q}, at = u;
             s += len(e);
           }
         }
         if (o.road < 0) break;
-        const int old = nodeAt({o.p.x, o.p.z}, 1);
+        const int old = nodeAt({o.p.x, o.p.z}, 1, &o.p.y, true);
         here.push_back({k, at, old >= 0 ? old : split(o)});
       }
       std::sort(here.begin(), here.end(), [](const Cut &a, const Cut &b) { return a.t < b.t; });
@@ -668,26 +967,31 @@ struct Shaping {
     }
     cut.push_back({l.size(), 0, end[1]});
     std::vector<vec3> now{{l[0].x, 0, l[0].y}};
+    std::vector<Rise> what{tag.empty() ? Rise() : tag[0]};  // the points of now, if they have heights
     int from = end[0];
     std::vector<int> mine;
     size_t k = 1;
     for (const Cut &c : cut) {
       for (; k < c.k; k++)
-        if (const vec3 q{l[k].x, 0, l[k].y}; len(q - now.back()) > .5f) now.push_back(q);
+        if (const vec3 q{l[k].x, 0, l[k].y}; len(q - now.back()) > .5f) now.push_back(q), what.push_back(tag.empty() ? Rise() : tag[k]);
       const MapNode &n = node(c.node);
       const vec3 last{n.x, 0, n.z};
-      if (now.size() > 1 && len(last - now.back()) < 1.f) now.pop_back();
-      now.push_back(last);
+      if (now.size() > 1 && len(last - now.back()) < 1.f) now.pop_back(), what.pop_back();
+      const Rise there = c.k < l.size() ? on_(c.k) : tag.empty() ? Rise() : tag.back();
+      now.push_back(last), what.push_back(there);
       MapRoad r{};
       r.name = kept(name);
       r.a = from, r.b = c.node, r.kind = t.kind, r.tram = t.tram, r.hw = t.hw, r.made = true;
       r.p = now;
-      if (length(r.p) < 8 || !profile(r.p, node(from).y, n.y)) return why.empty() || length(r.p) < 8 ? no("two junctions are too close together") : false;
+      r.high = !up.empty() || std::any_of(m.road.begin(), m.road.end(), [&](const MapRoad &q) { return q.high &&
+          (q.a == r.a || q.b == r.a || q.a == r.b || q.b == r.b); });
+      if (length(r.p) < 8 || !(up.empty() ? profile(r.p, node(from).y, n.y) : climb(r.p, what, node(from).y, n.y, true))) return why.empty() ||
+          length(r.p) < 8 ? no("two junctions are too close together") : false;
       r.id = m.next++;
       mine.push_back(r.id);
       m.road.push_back(r);
       from = c.node;
-      now = {last};
+      now = {last}, what.assign(1, there);
     }
     CellRect all;
     for (const MapRoad &r : m.road) {
@@ -697,6 +1001,7 @@ struct Shaping {
       });
       if (!new_ && !beside) continue;
       if (!allowed(r)) return false;
+      if (tiered() && !stacks(r)) return false;
       all.add(box(r, REACH + r.hw));  // also of a road that has been split: two parts weigh more than one
     }
     {
@@ -1065,7 +1370,8 @@ struct Shaping {
     std::vector<CellRect> r;
     auto gone = [&](const Net &a, const Net &b) {
       for (const MapRoad &q : a.road)
-        if (const int i = CellMap::find(b.road, q.id); i < 0 || !line(q.p, b.road[(size_t)i].p) || q.made != b.road[(size_t)i].made) r.push_back(box(q, REACH + q.hw));
+        if (const int i = CellMap::find(b.road, q.id); i < 0 || !line(q.p, b.road[(size_t)i].p) || q.made != b.road[(size_t)i].made ||
+            q.high != b.road[(size_t)i].high) r.push_back(box(q, REACH + q.hw));
       for (const Trail &t : a.place.trail)
         if (std::none_of(b.place.trail.begin(), b.place.trail.end(), [&](const Trail &o) { return way(t, o); })) r.push_back(along(t));
       for (const MapHouse &h : a.house)
