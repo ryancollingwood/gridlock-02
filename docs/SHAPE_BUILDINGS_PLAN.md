@@ -1,0 +1,96 @@
+# Plan: buildings out of shapes, and roads at a chosen height
+
+Shapes can already be combined into objects. What they lack to pass for a building of the city: textures that fit, and shop fronts, windows and doors. A bridge out of shapes lacks a road that traffic uses. And a finished shape needs a lock.
+
+**Built so far: nothing of this page.**
+
+Asked for on 2026-12-27. Where this page says *suggested*, whoever builds it may choose otherwise and says so here.
+
+## What is missing
+
+| | Today | Step |
+| --- | --- | --- |
+| Lock | A shape is safe only while somebody else has it in hand | 1 |
+| Size and place of a texture | Fixed: metres along the shape, from its middle | 2 |
+| Shop fronts, windows, doors | Only on the buildings of the city and of maps | 3, 4 |
+| Roads over one another | Two roads that cross always get a junction | 5 |
+| Height of a road | Follows the land; a bridge only over water or more than 3 m of air | 6 |
+
+Steps 1 to 4 touch the same files and are built one after another. Steps 5 and 6 are about the map, not the level, and are built beside them.
+
+This was read out of the code. Nothing of it has been tried yet.
+
+## Rules for all steps
+
+- The host decides. Everything that arrives is untrusted: limits belong into `Level::check` for the level and into `pass` and the step itself for the map.
+- A level or a map without any of this is written as before, letter by letter. What an older version cannot read is said in the guide.
+- Undo, redo, copies, several players and saving have to work for each step before the next one begins.
+- `NET_VERSION` is 17, and 17 has not gone out yet. Both lines of work leave it alone; whoever joins them decides.
+- No more than 400 letters in a line of a level (`Level::LINE`). A shape with 16 corners and 6 rises needs most of them already, so measure the longest line before anything is added to it.
+
+## Step 1: the lock
+
+- For a shape that stands alone and for a copy of an object (`ED_SHAPE` without `of`, `ED_STAND`). It is saved with the level.
+- While it is on, nobody can move, turn, reshape, repaint, merge, take apart or remove it, not even whoever set it. All of that is refused by the host, in `Building` and `Workshop`, not just by the keys.
+- Copies share their parts: while one copy is locked, the parts cannot be changed through another one.
+- Whoever may build may unlock. Taking a new copy of something locked is allowed; the copy is not locked.
+- Undo must not change what is locked now. Setting and taking off the lock can itself be undone.
+- Works on a selection. The inspector shows it, and the thing itself has a mark while it is under the cross.
+- Decals on a locked shape stay free: they are things of their own.
+
+## Step 2: size, place and direction of a texture
+
+- Size (suggested 0.1 to 10 times), shift along and up, and a turn. For the whole shape, or for one side.
+- Sides are numbered as the outline is; the top and the underside count as sides. When corners are added or taken away, the values follow the side that they belonged to.
+- `Kit::shape` in `05_world/46f_level_pieces.inc` works out where the pattern lies. Near and far version have to agree, and where a curve goes on there must be no seam that was not there before.
+- Find out which finishes take their pattern from these coordinates and which from the place in the world, or from a grid of the shader. Those that cannot be moved this way need a way of their own, or the inspector says that it does nothing there.
+- Seen at once while the keys are held. A key puts it back to normal.
+
+## Step 3: shop fronts and doors on a side
+
+- **Fronts are the ones of the city:** `Kit::module` and what it calls in `05_world/13_ground_floors.inc` and `13a_shop_fronts.inc`. They are drawn for a wall from `x0` to `x0 + w`, looking along +z, and take their colours from a `Lot`. So a shape needs a small `Lot` made up for it. Nothing of the city may look different afterwards.
+- **What can be chosen:** the kind (shop, door, lobby, garage, and so on, whatever works without a building behind it), for shops the trade, the shape of the front and which sign; where it begins, how wide it is, and how high the ground floor is. Several beside each other.
+- **How it is kept** (suggested): a line of its own for each front, with the number of the shape and of the side, as parts name their object. A front goes, moves, is copied and is locked with its shape, also inside an object.
+- **Where:** sides that are flat and upright. A curved or sloping one is refused with the reason. A front that no longer fits after the shape was changed is not lost silently: the host refuses the change or shortens it, and the editor says which.
+- **The wall behind it:** recessed doors go into the wall. Find out how deep, cut the side open there or refuse shapes that are too thin.
+- **Solid things** (steps, counters, crates) have to be in `solids`, or be left out.
+- **Limits** for a tile and for the level, from measurements: triangles and time to build a tile, against a block of the city.
+- **Far away** a front becomes a flat picture or a colour, as houses do.
+
+## Step 4: what is above the shop
+
+- Rows of windows: style, height of a floor, first floor, colour of the wall. The shader behind `Kit::windows` draws them on one flat piece; upper fronts with depth come from `13b_upper_fronts.inc`.
+- The edge of the roof (`roofEdge`), on sides that end at the top of the shape.
+- **Dress it like a building** in one go (suggested): ground floor, windows and roof edge for all flat sides, from one of the kinds of building in `HOUSE_USE`. Everything can be changed afterwards.
+- Lights at night as in the city.
+
+Done when a box dressed this way, beside a building of the city of the same kind, passes for one in pictures by day, by night and from afar.
+
+## Step 5: one road over another, a trial
+
+The part that nobody has tried. Before step 6 is built:
+
+- `Shaping::put` in `city/05d_shaping.inc` makes a junction wherever two lines cross. If the heights there differ by enough for a bus and the deck (5 m suggested), there must be none.
+- The land has one ground and one deck above it. So one road on the ground and one over it is possible; two decks over each other are not, and are refused with the reason.
+- `derive`, `box`, footways, kerbs, street lamps, trees and paint work cell by cell from the nearest road. They have to keep the two apart.
+- `RoadMap::lay`, looking for the nearest lane, traffic, buses, parked cars, police, the walkers' `WalkNet`, the chart and routes: each has to go by height as well where it looks around itself in the plane only. The bridges and underpasses of Melbourne show what works already.
+- **Trial:** a scene with a road over another, straight and at an angle, in which cars and walkers use both for ten minutes. Nobody changes from one to the other, falls through or stops for what is on the other.
+
+If that needs large parts of traffic or of the land to be rebuilt, the work stops here, with a report of what stands in the way.
+
+## Step 6: roads at a chosen height
+
+- While a road is drawn, each point has a height: that of the land as before, or one that is set with the keys for a locked height that the other tools have.
+- Between the points the road runs evenly, at most 10% steep. Too steep is refused, with the piece shown.
+- More than 3 m of air makes a bridge by itself, as today; less, a bank. Also over dry land and over roads.
+- A road that begins at an existing junction or road takes its height.
+- Shapes are not touched by it. The guide says how much room traffic needs, so that a bridge of shapes can be built around the road: nothing between 0.13 and 3.6 m above a lane.
+- One step of the map (`MapStep`), with its heights in it, that comes out the same on every computer. Old steps stay as they are.
+
+## Checks
+
+- Each step gets a scene of its own in `tests/`, with several players, undo, saving and reading again, damaged and hostile lines.
+- `tests/layers.py`, `tests/ownership.py`, `tests/headers.sh`.
+- `tests/compare.sh`: the city without any of this must be as before. Pictures of the city do not repeat exactly from one run to the next at the moment, even with the same version, so go by the world and the sound, and say so.
+- Full runs of `tests/run.sh`, also with `asan`, once everything is joined.
+- Pictures of what one can see. The window, the keyboard and the sound device are tried by a person.
