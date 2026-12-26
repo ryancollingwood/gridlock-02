@@ -18,14 +18,6 @@
                                                (uint32_t)(int)(e.p.z * 50 + 1e6f) * 1009u);
     return h;
   }
-  // Whose place the nth bird of a player has: an edit, or none.
-  static const Edit *flockOf(const std::vector<const Edit *> &all, int nth) {
-    for (const Edit *e : all) {
-      if (nth < e->amount) return e;
-      nth -= e->amount;
-    }
-    return nullptr;
-  }
   vec3 roostIn(const Edit &e) {
     for (int k = 0; k < 14; k++) {
       vec3 p = e.p + yawDir(r.r(0, TAU)) * (sqrtf(r.f()) * e.radius);

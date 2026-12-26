@@ -487,10 +487,22 @@ struct AmbientTest {
         const int i = g[0];
         life.flee(i, life.npc[i].p + vec3{1, 0, 0}, 3);
         check(life.npc[i].mode != Life::M_STAND, "somebody is frightened");
+        T.frames(60 * 12);  // he is on his way back. Whoever is held up there does not settle where he stands
+        if (const Life::Npc &q = life.npc[i]; q.on && q.edit == e.id && q.mode == Life::M_STAND) {
+          const vec3 home = q.home;
+          life.unstick(life.npc[i], i);
+          check(len(q.home - home) < .01f, n + "whoever is held up keeps his place");
+        }
         T.frames(60 * 40);
         g = group(e.id);
         near_ = 0;
         for (int k : g) near_ += life.npc[k].mode == Life::M_STAND && len(flat(life.npc[k].p - e.p)) < e.radius + 1;
+        if (near_ != e.amount) {
+          const Life::Npc &q = life.npc[i];
+          printf("  %d are left. He who was frightened: there %d, mode %d, of group %d, "
+                 "%.1f m from his place, that %.1f m from the group\n", (int)g.size(), (int)q.on, (int)q.mode,
+                 q.edit, len(flat(q.p - q.home)), len(flat(q.home - e.p)));
+        }
         check(near_ == e.amount, n + fmt("and after a while all %d are back: %d", e.amount, near_));
         // Taken away while one of them runs: he goes on running, the others go.
         life.flee(g[0], life.npc[g[0]].p + vec3{1, 0, 0}, 5);

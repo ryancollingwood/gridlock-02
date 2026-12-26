@@ -280,7 +280,9 @@
       float L = len(flat(d));
       const bool hid = L > 24 && !seen(n.p);
       if (n.edit) {  // he stays as long as he can be seen, however full the streets are
-        if (L > 110 || fabsf(d.y) > 40) drop(i), count--;
+        // No way back, and nobody looks, neither at him nor at his place: groups() puts him there.
+        const bool lost = hid && n.mode == M_STAND && len(flat(n.home - n.p)) > 3 && !seen(n.home);
+        if (L > 110 || fabsf(d.y) > 40 || lost) drop(i), count--;
       } else if (L > rIn + 5 && demote(i))
         count--;
       else if (L > rIn + 45 || fabsf(d.y) > 40 || (hid && (L > rIn + 8 || (spd > 7 && L > 45) || count > wantIn * share + 14 || n.downT > 40))) {

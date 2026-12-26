@@ -95,9 +95,18 @@
     const std::vector<const Edit *> placed = flocks();
     int mine = 0, nth = 0;
     for (const Bird &b : bird) mine += b.of == whose && b.next < 0;
+    // Who gets a place in those flocks: first whoever has one already. Birds change hands one by one, and if each time others came first, more and more would
+    // gather there, because those that are there stay as long as there is nowhere else to go.
+    const Edit *place[BIRD_N] = {};
+    for (const Edit *e : placed) {
+      int left = e->amount;
+      for (const bool had : {true, false})
+        for (int k = 0; k < BIRD_N && left > 0; k++)
+          if (const Bird &b = bird[k]; b.of == whose && b.next < 0 && !place[k] && (!had || b.flock == e->id)) place[k] = e, left--;
+    }
     for (Bird &b : bird) {
       if (b.of != whose || b.next >= 0) continue;
-      const Edit *own = flockOf(placed, nth);
+      const Edit *own = place[&b - bird];
       const int i = nth++ * BIRD_N / mine;
       const bool same = b.flock == (own ? own->id : 0) && (!own || len(flat(b.home - own->p)) < own->radius + .1f);
       if (!same && ((b.st > 0 && len(b.p - me) < 60) || (b.st == 0 && !birdHidden(b))) && (own || n) && gEnv.night() <= .7f && gEnv.rain <= .6f) {

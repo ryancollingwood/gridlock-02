@@ -591,6 +591,9 @@
         n.t = n.a = 0;
         n.fuss = 4;
       }
+    } else if (n.mode == M_STAND && n.edit) {  // his place is where the level says: he tries another way for a moment
+      n.dir = yawDir(r.r(0, TAU));
+      n.slow = 1, n.think = .9f;
     } else if (n.mode == M_STAND)
       n.home = n.p;
     else if (n.mode == M_GAWK)
