@@ -67,6 +67,18 @@
     }
     return false;
   }
+  // The side of a bridge that is too low to walk or swim under stops him as a wall does: he goes on along it. Whoever is under it already may leave.
+  void keepOut(vec3 &p, vec3 from, float step, float height) {
+    if (!W.lowDeck(p, step, height) || W.lowDeck(from, step, height)) return;
+    for (vec3 q : {vec3{p.x, p.y, from.z}, vec3{from.x, p.y, p.z}})
+      if (!W.lowDeck(q, step, height)) {
+        (q.z == from.z ? hv.z : hv.x) = 0;
+        p = q;
+        return;
+      }
+    p.x = from.x, p.z = from.z;
+    hv = {0, 0, 0};
+  }
   void walkOn(float dt) {  // one step of the body through the world: walls, floors, kerbs, drops
     kickCones(gSeat->hero.p, hv, gSeat->driver());
     vec3 p0 = gSeat->hero.p, p = p0 + hv * dt, n;
@@ -148,6 +160,7 @@
         float l = len(d);
         if (l < .46f && l > .01f && fabsf(p.y - q.p.y) < 1.2f) p += d * ((.46f - l) * .5f / l);
       }
+    keepOut(p, p0, step + .02f, 1.62f);
     int who = -1;
     float cg = carsGround(p, gSeat->hero.p.y + step + .02f, &who);
     Ground g = W.ground(p.x, p.z, gSeat->hero.p.y + step + .02f);

@@ -176,6 +176,12 @@ struct World {
     }
     return g;
   }
+  // Whether the deck of a bridge is in the way of a body at p: too high to step on and too low to pass under. It is no solid, so collide() does not know it.
+  bool lowDeck(vec3 p, float step, float height) const {
+    if (!cellLand()) return false;
+    const float d = cellMap().deck(p.x, p.z);
+    return d > p.y + step && d - CellMap::DECK < p.y + height;
+  }
   bool cone(const Solid &s) const {
     return s.prop >= 0 && props[s.prop].kind == PR_CONE;
   }  // only cars feel traffic cones; whoever walks or rolls into one kicks it over

@@ -40,6 +40,7 @@
     vec3 p = gSeat->hero.p + hv * dt, n;
     W.collide(p, .30f, .35f, 1.5f, n);
     if (dot(hv, n) < 0) hv -= n * dot(hv, n);
+    keepOut(p, gSeat->hero.p, .35f, 1.5f);
     float ny = waterY(p.x, p.z);
     if (ny < -100 || terrainY(p.x, p.z) > wy + .1f) {
       p = gSeat->hero.p;

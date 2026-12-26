@@ -141,6 +141,7 @@ struct CellMap {
     const float d = deck(x, z);
     return d <= h ? std::max(d, land(x, z)) : land(x, z);
   }
+  static constexpr float DECK = .9f;   // how thick the deck of a bridge is
   static constexpr float POOL = .8f;  // depth of the ponds
   float water(float x, float z) const {
     const int i = cx(x), j = cz(z);

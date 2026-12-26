@@ -520,7 +520,7 @@
     const CellMap &l = cellMap();
     MB m = mb();
     m.st = S(0x7a7872, M_STONE, .9f, 0, .5f);
-    const float T = .9f;
+    const float T = CellMap::DECK;
     for (int j = j0; j < j0 + n; j++)
       for (int i = i0; i < i0 + n; i++) {
         if (!l.deckAt(i, j)) continue;

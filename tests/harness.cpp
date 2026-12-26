@@ -23,6 +23,7 @@
 //   harness around [seed] [seconds] [players]  wreckage and pigeons around players who are far apart, and together
 //   harness hunted [seed] [seconds] [players]  the same, and all but one are wanted by the police
 //   harness levels [seed]                       level files: round trip, damaged ones, limits, undo
+//   harness under [seed]                        bridges of every height, and whoever walks or swims against them
 //   harness reshape [seed]                      a map is changed a thousand times while somebody rides across it, and all of it taken back
 //   harness networks [seed] [maps] [seconds]    traffic and people on roads drawn at random
 //   harness shapekeys [seed]                    land, roads and houses with the keys of the editor
@@ -1510,6 +1511,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #endif
 #include "shaping_test.inc"
 #include "reshape_test.inc"
+#include "under_test.inc"
 #include "shape_keys_test.inc"
 #include "taking_test.inc"
 #include "town_test.inc"
@@ -1696,6 +1698,8 @@ int main(int c, char **v) {
     testShaping(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "reshape")
     testReshape(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "under")
+    testUnder(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "networks")
     testNetworks(c > 2 ? atoi(v[2]) : 1, c > 3 ? atoi(v[3]) : 10, c > 4 ? (float)atof(v[4]) : 60);
   else if (mode == "shapekeys")
