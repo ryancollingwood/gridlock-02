@@ -134,7 +134,7 @@ In `24_game.inc`; `Desk` and `Speaker` are in `src/platform/`, once for Cocoa an
 What a level sticks to walls, floors and ceilings (`ED_DECAL`) is no board in front of a wall. `Kit::stick` cuts the triangles that a tile has already with the box of the decal, and what is left of them, 3 mm further out, is its mesh. So it follows steps and slopes, and where nothing is below it nothing is seen.
 
 - **One draw call for a tile.** All its decals are one mesh of the material `M_DECAL`, in the order of their numbers: the later one lies on top. They are blended after everything solid and before the sky and the glass, take light and shade like any wall, and cast no shadow. Larger ones, from 4 m², are also cut out of the distant look of the tile.
-- **Pictures and letters are in `gAtlas`.** They are painted after everything else, so that nothing else changes its place there.
+- **Pictures and letters are in `gAtlas`.** They are painted after everything else, so that nothing else changes its place there. The catalogue of the editor shows them from there too (`Ink::print`), as the player had each of them last.
 - **A decal belongs to every tile that it may touch** (`sticks`), and each cuts its own part.
 - **What it sticks to:** everything that a tile builds, and props that nobody can knock over; not water, leaves, wire fences, glass panes and lamps, and nothing that moves.
 - **When what is below changes or goes,** the decal stays in the level and is cut out of what is there now. If that is nothing, nobody sees it; it comes back with its surface. The editor counts it among the changes that are in vain and shows its outline to whoever has the tool for decals. On a map that is being shaped it goes up and down with the ground.

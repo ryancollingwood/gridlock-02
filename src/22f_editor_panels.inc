@@ -25,7 +25,9 @@ struct Goods {
   std::string head, name;  // head: what stands above it, if it begins a new part of the list
   int piece = -1;          // a picture of it, by a number of its own: a PieceKind,
   std::function<void(Kit &)> model;  // or what this builds
+  Edit decal;                    // or this one, if it is a decal
   int paint = -1;                // a colour beside its name
+  bool pictured() const { return piece >= 0 || decal.kind == ED_DECAL; }
   bool on = false, off = false;  // on: it is in his hand. off: it cannot be had now
 };
 // The catalogue and the pointer over it. It is open as long as TAB is held; what has been clicked is dealt with in Editor::step.
@@ -169,6 +171,20 @@ struct EditorPanels {
     const vec2 m{b.x + b.w * .5f, b.y + b.h * .5f};
     for (const Face3 &f : all) ink.tri(m + f.p[0] * z, m + f.p[1] * z, m + f.p[2] * z, {sat(f.col.x), sat(f.col.y), sat(f.col.z), 1});
   }
+  // A decal as somebody sees it who stands before it, new, on a wall that is dark or light, so that it can be seen whatever its colour is.
+  void decal(const Edit &e, const Box &b) {
+    const vec3 c = rgb((unsigned)e.ink);
+    const bool own = DECALS[e.what].ink < 0, dark = own ? DECALS[e.what].how == DH_STAIN : c.x * .3f + c.y * .59f + c.z * .11f < .36f;
+    ink.box(b.x, b.y, b.w, b.h, 3, Ink::C(dark ? 0xb4aea2 : own ? 0x77736e : 0x4c4a50));
+    const float w = b.w - 8, h = b.h - 6, k = std::min(w / e.size.x, h / e.size.y);
+    const float kx = std::max(k, 4 / e.size.x), ky = std::max(k, 4 / e.size.y);  // a line of eight metres would be thinner than a hair
+    const vec2 m{b.x + b.w * .5f, b.y + b.h * .5f};
+    for (const Kit::Patch &q : Kit::patches(e)) {
+      const bool letter = q.flags & Kit::DF_LETTER, rim_ = q.flags & Kit::DF_RIM;
+      const vec4 in = Ink::C(rim_ ? q.flags & Kit::DF_WHITE ? 0xf4f2ec : 0x15131a : own ? 0xffffff : (unsigned)e.ink, e.fade * .01f);
+      ink.print(m.x + q.x0 * kx, m.y - q.y1 * ky, (q.x1 - q.x0) * kx, (q.y1 - q.y0) * ky, q.uv, in, !letter ? Ink::COLOURS : rim_ ? Ink::WHOLE : Ink::INSIDE);
+    }
+  }
   // Everything that the tool has, beside the rail. note: what to do first, if nothing of it can be had.
   void catalogue(float y, const std::string &title, const std::vector<Goods> &all, const std::string &note, bool wide, int tool, Tray &tray) {
     const float x = RIM + RAIL + 10, in = x + 10, room = SHELF - 28, gap = 6, w = wide ? room : (room - gap) * .5f, HEAD = 30;
@@ -178,7 +194,7 @@ struct EditorPanels {
     float yy = 0, tall_ = 0;
     int col = 0, on = -1;
     for (size_t i = 0; i < all.size(); i++) {
-      const float h = all[i].piece >= 0 ? 88 : 32;
+      const float h = all[i].pictured() ? 88 : 32;
       if (!all[i].head.empty()) yy += tall_ + HEAD, tall_ = 0, col = 0;
       if (col == (wide ? 1 : 2)) yy += tall_, tall_ = 0, col = 0;
       at[i] = {in + col * (w + gap), yy, w, h};
@@ -209,6 +225,7 @@ struct EditorPanels {
         tray.spots.add(b.x, b.y, b.w, b.h, id);
         ink.box(b.x, b.y, b.w, b.h, 5, Ink::C(g.on ? Ink::CAB : tray.over() == id && !g.off ? 0x4a4752 : 0x2a2730));
         if (g.piece >= 0) piece(g.piece, g.model, {b.x + 14, b.y + 6, b.w - 28, b.h - 34});
+        if (g.decal.kind == ED_DECAL) decal(g.decal, {b.x + 6, b.y + 6, b.w - 12, b.h - 36});
         if (g.paint >= 0) ink.box(b.x + b.w - 32, b.y + 7, 24, 18, 4, Ink::C((unsigned)g.paint), {0, 0, 0, -1}, 1, Ink::C(Ink::NIGHT));
         ink.fit(FN_BODY, 16, b.x + 9, b.y + b.h - 16, Ink::C(g.on ? Ink::NIGHT : Ink::PAPER, g.off ? .4f : 1), g.name, b.w - (g.paint >= 0 ? 44 : 18));
       }

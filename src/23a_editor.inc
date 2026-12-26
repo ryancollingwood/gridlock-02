@@ -1269,6 +1269,7 @@ struct Editor {
         g.name[0] = (char)toupper(g.name[0]);
       }
       if (w.kind == ED_MADE) g.head = "Jobs of your own";
+      if (w.kind == ED_DECAL) g.decal = decals.last(w.what);
       if (w.kind == ED_DECAL && (!i || strcmp(::DECALS[w.what].group, ::DECALS[w.what - 1].group))) g.head = ::DECALS[w.what].group;
       if (mapping() && group == LAND && (!i || MapTool::tools()[(size_t)w.what].kind != MapTool::tools()[(size_t)shelf(group)[(size_t)i - 1].what].kind))
         g.head = MapTool::tools()[(size_t)w.what].kind == MapTool::PAINT ? "Paint" : "Shape";

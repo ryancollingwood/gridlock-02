@@ -389,6 +389,47 @@ struct DecalTest {
     check(pink(-.3f, .25f) && pink(-.3f, -.1f) && pink(.25f, -.17f) && !pink(.25f, .25f), "a large one is seen from afar, and as one reads it");
     W.stream(gSeat->hero.p, {0, 0, 0}, true);
   }
+  // The catalogue shows each of them: something else than the empty wall that its picture stands on, in the colour that he has chosen last.
+  static void pictures(EditTest &T) {
+    editor.decals.had.clear();
+    std::vector<uint8_t> px((size_t)PW * PH * 4);
+    auto grab = [&] {
+      game.draw(T.v, 1 / 60.f, T.fb, PW, PH, 1);
+      glBindFramebuffer(GL_FRAMEBUFFER, T.fb);
+      glReadPixels(0, 0, PW, PH, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+    };
+    std::vector<uint8_t> seen((size_t)DECAL_KINDS, 0);
+    tabKey(true), grab();
+    editor.tray.shown = editor.ware[Editor::DECALS], editor.tray.roll.at = 0;  // from the top
+    for (int page = 0; page < 60; page++) {
+      grab();
+      if (!T.shots.empty()) T.photoAsIs(fmt("decal-catalogue-%02d", page).c_str());
+      const float s = PH / ink.H;
+      for (const Spots::Spot &q : editor.tray.spots.all) {
+        const int i = q.id - Tray::GOODS;
+        if (i < 0 || i >= DECAL_KINDS || q.h < 87) continue;
+        const int x0 = (int)((q.x + 10) * s), x1 = (int)((q.x + q.w - 10) * s), y0 = PH - (int)((q.y + 58 - 3) * s), y1 = PH - (int)((q.y + 9) * s);
+        const uint8_t *const bare = &px[((size_t)(PH - (int)((q.y + 8) * s)) * PW + (size_t)((q.x + 9) * s)) * 4];  // a corner, where no decal reaches
+        int other = 0;
+        for (int y = y0; y < y1; y++)
+          for (int x = x0; x < x1; x++) {
+            const uint8_t *const c = &px[((size_t)y * PW + (size_t)x) * 4];
+            other += abs(c[0] - bare[0]) + abs(c[1] - bare[1]) + abs(c[2] - bare[2]) > 60;
+          }
+        if (other > 40) seen[(size_t)i] = 1;
+      }
+      if (editor.tray.roll.at >= editor.tray.roll.most) break;
+      editor.tray.wheel = -5;
+      grab();
+    }
+    tabKey(false);
+    for (int i = 0; i < DECAL_KINDS; i++) check(seen[(size_t)i], std::string(DECALS[i].key) + " has a picture in the catalogue");
+    Edit e = editor.decals.fresh(1);
+    e.text = "MINE", e.ink = 0xe23030, editor.decals.keep(e);
+    const Edit g = editor.goods()[1].decal;
+    check(g.text == "MINE" && g.ink == 0xe23030, "and it shows what he had last");
+    editor.decals.had.clear();
+  }
   static void rail(EditTest &T) {  // every tool has its place and its key, however many there are
     game.draw(T.v, 1 / 60.f, T.fb, PW, PH, 1);
     for (const auto &b : editor.panels.taken) check(b.y + b.h <= ink.H && b.y >= 0, fmt("a panel is in the picture (%.0f to %.0f of %.0f)", b.y, b.y + b.h,
@@ -406,7 +447,8 @@ struct DecalTest {
       if (Editor::place(t) < Editor::tools()) T.tool(t), check(editor.group == t, fmt("tool %d has a key", t));
     T.tool(Editor::DECALS);
     game.draw(T.v, 1 / 60.f, T.fb, PW, PH, 1);
-    if (!T.shots.empty()) tabKey(true), T.photo("decal-catalogue"), tabKey(false), editor.help = true, T.photo("decal-keys"), editor.help = false;
+    pictures(T);
+    if (!T.shots.empty()) editor.help = true, T.photo("decal-keys"), editor.help = false;
   }
   // Pictures for somebody who looks at them: in the city as it is, by day, at night, and in rain.
   static void scenes(EditTest &T) {

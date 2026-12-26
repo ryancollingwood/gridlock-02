@@ -30,14 +30,16 @@ struct DecalTool {
   static vec3 upOf(vec3 d) { return vec3{0, 1, 0} - d * d.y; }  // what is up in the picture of a camera that looks along d
 
   // ---- what is in his hand ----
+  static Edit usual(int what) {
+    Edit e;
+    e.kind = ED_DECAL, e.what = what, e.ink = DECALS[what].ink, e.out = {0, 1, 0}, e.size = {DECALS[what].w, DECALS[what].h, 0};
+    if (DECALS[what].how == DH_TEXT) e.text = "HELLO", e.edge = what == 1, e.size.x = Level::neat(e.size.y * Kit::textShape(what, e.text));
+    return e;
+  }
+  Edit last(int what) const { return had.empty() ? usual(what) : had[(size_t)what]; }  // what he gets when he takes this one
   Edit fresh(int what) {
     if (had.empty())
-      for (int i = 0; i < DECAL_KINDS; i++) {
-        Edit e;
-        e.kind = ED_DECAL, e.what = i, e.ink = DECALS[i].ink, e.out = {0, 1, 0}, e.size = {DECALS[i].w, DECALS[i].h, 0};
-        if (DECALS[i].how == DH_TEXT) e.text = "HELLO", e.edge = i == 1, e.size.x = Level::neat(e.size.y * Kit::textShape(i, e.text));
-        had.push_back(e);
-      }
+      for (int i = 0; i < DECAL_KINDS; i++) had.push_back(usual(i));
     turn = 0, lies = 2;
     return had[(size_t)what];
   }
