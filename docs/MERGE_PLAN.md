@@ -147,6 +147,8 @@ Keys could only be tapped, not held. So that program did not drive or skate any 
 
 ## Before it goes into `main`
 
+**Windows is untested.** On 26 December 2026 the owner chose to merge without waiting for it. The two open points below are to be done afterwards.
+
 - [x] Merge `windows-deps-and-test-guards`.
 - [ ] Run `tools/install-windows-deps.ps1` on Windows, with `-CheckOnly` first.
 - [ ] Build on Windows and start it, and run `tests/run.sh` there. Nobody has reported that since 95219ee; the branch with the tools tried only the script and the guards.
@@ -156,6 +158,6 @@ Keys could only be tapped, not held. So that program did not drive or skate any 
 - [x] Start it on a Mac in a real window, the editor too: see step 5.
 - [x] Steer the board with a real mouse. It works on a Mac, in 2d26dd5.
 - [x] Play it there by hand for a while: drive, skate, listen, full screen, shape a map. The owner reports that it works, in 2d26dd5.
-- [ ] Look once more, just before, whether `main` or `level-editor-plan` has moved. On 26 December, at noon, everything on both was here: `main` at fcf5222 on GitHub, `level-editor-plan` at 6267322.
+- [x] Look once more, just before, whether `main` or `level-editor-plan` has moved. Everything on both is here: `main` on GitHub has nothing more, and `level-editor-plan` was last at 6267322; that branch is gone since.
 
 Then merge the pull request with a merge commit. Do not squash it: the fixes are separate commits so that each can be taken back alone.
