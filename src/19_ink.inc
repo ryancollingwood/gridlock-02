@@ -57,6 +57,7 @@ enum Icon {
   IC_LAND,
   IC_ROAD,
   IC_BLOCK,
+  IC_SCENE,
   IC_KEY,
   IC_N
 };
@@ -596,6 +597,14 @@ struct Ink {
         break;
       case IC_BLOCK:
         for (int k = 0; k < 4; k++) p.fill(W_, k % 2 ? 53 : 7, k / 2 ? 53 : 7, 36, 36);
+        break;
+      case IC_SCENE:  // half sun, half moon
+        p.disc(W_, 48, 48, 25);
+        p.disc(K, 60, 48, 19);
+        for (int k = 0; k < 5; k++) {
+          const float a = PI / 2 + k * PI / 4;
+          bar(48 + 33 * cosf(a), 48 + 33 * sinf(a), 48 + 43 * cosf(a), 48 + 43 * sinf(a), 8);
+        }
         break;
       default:
         bar(36, 48, 88, 48, 12);

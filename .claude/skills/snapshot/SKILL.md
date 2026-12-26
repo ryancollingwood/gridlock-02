@@ -30,6 +30,7 @@ All places are `x up z` in metres: the middle number is the height. +x and +z ar
 | `Middle of the picture` | The first thing on that line. **Usually this is the odd spot** |
 | `There` | Own maps and Melbourne only: the cell (one metre square), the height of the land, its cover, and the structure that stands there |
 | `Time of day` | Matters for shadows, lamps and how many people are about |
+| `Scene of the editor` | The picture was drawn like this, whatever `Time of day` says: a clock that stands still, a clear sky, things that are hidden |
 | `Build` | The network version and when the game was compiled. Compare with `git log`: the fault may be fixed since then |
 
 What the snapshot cannot tell: anything that moves (cars, people, the police), what happened before, and which key was pressed.

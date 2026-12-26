@@ -694,7 +694,11 @@ struct Game {
     mix();
     draw(v, dt, fb, pw, ph, scale);
   }
+  bool builds() const { return mode == EDIT || (mode == PAUSE && back == EDIT); }
   void draw(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {
+    const bool own = builds();  // the picture of the editor, with a scene of its own
+    const Setting::Sky sky(editor.scene, own);
+    auto here = [&](int part) { return !own || !editor.scene.gone[part]; };
     R.resize(std::max(64, (int)(pw * scale)), std::max(64, (int)(ph * scale)));
     R.insts.clear();
     R.lights.clear();
@@ -710,22 +714,20 @@ struct Game {
     if (!gSeat->viewer.replaying) drawMen(b, v);
     if ((s.flags & SNF_BOARD) && (s.mode == PM_BOARD || (len(s.boardP - v.eye) > .62f && len(v.eye - s.sk.j[J_HEAD]) > .42f)))
       R.inst(&gBoardMesh, mTrans(s.boardP) * mQuat(s.boardQ));
-    drawCrowd(b, s, v);
-    drawPolice(b, s, v);
-    drawRiders(b, s, v);
-    drawVehicles(s, v);
+    drawCrowd(b, s, v, here(Setting::PEOPLE), here(Setting::SMALL));
+    if (here(Setting::PEOPLE)) drawPolice(b, s, v);
+    if (here(Setting::TRAFFIC)) drawRiders(b, s, v), drawVehicles(s, v);
     drawSignals(b, v.eye);
     if (!cellLand())
-      harbor.draw(b, v);
-    else
+      harbor.draw(b, v, here(Setting::SMALL));
+    else if (here(Setting::TRAFFIC))
       tramArt.draw(b, s, v);
     drawMissions(b, s, v);
     if (mode == EDIT) editor.show();
     R.dyn.upload(m, true);
-    fxArt.emitQuads(v);
+    fxArt.emitQuads(v, here(Setting::SMALL));
     std::copy(fx.rip, fx.rip + 8, R.rip);
-    const bool fly = mode == EDIT || (mode == PAUSE && back == EDIT);
-    R.render(v, fly ? editor.eye + editor.dir() * 12.f : s.pos + vec3{0, .8f, 0}, fb, pw, ph);
+    R.render(v, own ? editor.eye + editor.dir() * 12.f : s.pos + vec3{0, .8f, 0}, fb, pw, ph);
     if (mode == EDIT)
       editor.paint(v, dt, fb, pw, ph);
     else

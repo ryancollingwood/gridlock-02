@@ -63,6 +63,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 23 | Front end | [`23_front.inc`](../src/23_front.inc) |  | `Tally`, `Front front` |
 | 22d | Changing a building | [`22d_house_tool.inc`](../src/22d_house_tool.inc) |  | `HouseTool`: what the keys of the editor make of a building of the city |
 | 22f | Panels of the editor | [`22f_editor_panels.inc`](../src/22f_editor_panels.inc) |  | `EditorPanels`: draws the rail, the inspector, the strip of keys, the sizes at the thing and the catalogue. What they show is a `Panel`, which `Editor::panel` works out. `Tray` is the catalogue: what can be clicked while TAB is held |
+| 22g | Scene while building | [`22g_scene.inc`](../src/22g_scene.inc) |  | `Setting`: the time of day, the sky and what is left out in the picture of the editor. `Game::draw` puts it on for one picture and takes it off again: the game never sees it |
 | 23a | Editor | [`23a_editor.inc`](../src/23a_editor.inc) |  | `Editor editor`: building a level. It changes nothing itself: it asks `building`, which decides at once or asks the host |
 | 23b | Touch | [`23b_touch.inc`](../src/23b_touch.inc) |  | `Touch touch`: a stick and buttons on the glass, which press the keys of a keyboard, and say how far to lean on the board. Included by 24 |
 | 23c | A postcard | [`23c_postcard.inc`](../src/23c_postcard.inc) |  | `Postcard`: F12. A picture as PNG, and a text for the clipboard that says where it was taken |

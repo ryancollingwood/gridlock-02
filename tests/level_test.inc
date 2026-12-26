@@ -640,9 +640,9 @@ static void testPanels(EditTest &T, vec3 spot) {
   };
   check(editor.panel().title.empty() && editor.panels.labels.empty(), "with an empty hand there is no inspector, and no sizes");
   int rows = 0;
-  for (int g : {(int)Editor::SKATE, (int)Editor::STREET, (int)Editor::FIND}) {
+  for (int g : {(int)Editor::SKATE, (int)Editor::PROP, (int)Editor::FIND}) {
     T.tap((Key)(K_1 + g));
-    const int n = g == Editor::STREET ? 3 : (int)Editor::shelf(g).size();
+    const int n = g == Editor::PROP ? 3 : (int)Editor::shelf(g).size();
     for (int i = 0; i < n; i++) {
       if (editor.chosen().kind == ED_JUMP) break;
       const Panel p = editor.panel();
@@ -725,7 +725,7 @@ static int testGoods(EditTest &T) {
   for (int i = 0; i < n; i++) {
     const Goods g = editor.goods()[(size_t)i];
     const Edit was = editor.hand;
-    const std::string at = fmt("%s, %s: ", Editor::rail()[(size_t)editor.group].name, g.name.c_str());
+    const std::string at = fmt("%s, %s: ", Editor::rail()[(size_t)Editor::place(editor.group)].name, g.name.c_str());
     editor.tray.roll.at = 0, editor.sayNo = false;
     if (!clickOn(T, Tray::GOODS + i)) check(false, at + "it can be found and clicked");
     if (editor.denied) continue;  // the last jump, without one
@@ -751,9 +751,9 @@ static void testCatalogue(EditTest &T) {
   check(tabKey(true, true) && editor.tray.open, "holding it changes nothing");
   T.photo("tab-skate");
   check(testGoods(T) == PC_N, "every piece can be taken");
-  check(clickOn(T, Tray::TOOL + Editor::STREET) && editor.group == Editor::STREET && editor.tray.open, "a click on the rail takes another tool");
+  check(clickOn(T, Tray::TOOL + Editor::PROP) && editor.group == Editor::PROP && editor.tray.open, "a click on the rail takes another tool");
   T.frames(1), game.draw(T.v, 1 / 60.f, T.fb, PW, PH, 1);
-  T.photo("tab-street");
+  T.photo("tab-props");
   testGoods(T);
   check(clickOn(T, Tray::TOOL + Editor::FIND), "the next tool");
   testGoods(T);
@@ -779,6 +779,107 @@ static void testCatalogue(EditTest &T) {
   T.tap(K_1), T.tap(K_AIM);
   editor.yaw = yaw, editor.pitch = pitch, editor.eye = eye;
   T.frames(2);
+}
+// The scene: another hour, a clear sky and empty streets, in the picture of the editor and nowhere else. eight: it is the last of eight tools, not of six.
+static void testScene(EditTest &T, bool eight) {
+  Setting &s = editor.scene;
+  auto digit = [](int code) {
+    DeskEvent e;
+    e.kind = DeskEvent::KEY_DOWN, e.code = code;
+    return editor.event(e);
+  };
+  auto light = [&] {  // how bright the picture is, and what stands in it
+    game.draw(T.v, 1 / 60.f, T.fb, PW, PH, 1);
+    std::vector<uint8_t> px((size_t)PW * PH * 4);
+    glBindFramebuffer(GL_FRAMEBUFFER, T.fb);
+    glReadPixels(0, 0, PW, PH, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+    double sum = 0;
+    for (size_t i = 0; i < px.size(); i++) sum += i % 4 < 3 ? px[i] : 0;
+    return sum / (PW * PH * 3);
+  };
+  const Env sky = gEnv;
+  const int before = editor.last;
+  check(eight ? digit(28) : !digit(28) && !digit(26), "8 is a tool on a map only");
+  if (!eight) T.tap(K_6);
+  check(editor.group == Editor::SCENE && !editor.full && !editor.mapping() && !editor.under.on, "the last tool is the scene");
+  check(editor.last == before && !s.any(), "at first it is as in the game");
+  gEnv.hour = 23.5f, gEnv.rain = gEnv.wet = gEnv.fog = 1;
+  T.frames(2);
+  const double dark = light();
+  T.photo(eight ? "scene-map-night" : "scene-night");
+  T.tap(K_CAM);
+  check(s.still && s.hour == Setting::entry(Setting::NOON).hour, "C goes to the next hour of the list");
+  T.tap(K_BOARD);
+  check(s.clear, "G clears the sky");
+  const double day = light();
+  T.photo(eight ? "scene-map-day" : "scene-day");
+  check(day > dark * 1.5, fmt("and it is brighter (%.1f, %.1f)", dark, day));
+  check(gEnv.hour > 23.4f && gEnv.rain > .9f, "the clock and the weather of the game are what they were");
+  const float h = gEnv.hour;
+  T.frames(120);
+  check(gEnv.hour != h && s.now() == 13, "that clock goes on, and his stands still");
+  T.tap(K_SHOVE);
+  check(s.hour == 13.25f, "L is a quarter of an hour later");
+  T.tap(K_KICK), T.tap(K_KICK);
+  check(s.hour == 12.75f, "J is earlier");
+  T.hold(K_SHOVE, 60);
+  check(s.hour > 14, "held, it goes on");
+  s.hold(23.75f), s.turn(1);
+  check(s.hour == 0, "midnight comes after a quarter to twelve"), s.turn(-1);
+  check(s.hour == 23.75f, "and before it");
+  check(Setting::clock(0) == "12:00 AM" && Setting::clock(13.25f) == "1:15 PM" && Setting::clock(23.999f) == "12:00 AM", "the time can be read");
+  T.tap(K_OLLIE);
+  check(!s.still, "SPACE lets the clock run"), T.tap(K_OLLIE);
+  check(s.still && fabsf(s.hour - gEnv.hour) < .1f, "and stops it where it is");
+  // Streets without anybody. They are all still there.
+  T.tap(K_IMP), T.tap(K_HARD), T.tap(K_METHOD);
+  check(s.gone[Setting::TRAFFIC] && s.gone[Setting::PEOPLE] && s.gone[Setting::SMALL], "a key each for traffic, people and small things");
+  Snap &q = game.shown;
+  const auto car = q.veh_[0];
+  const auto man = q.npc[0];
+  const vec3 there = T.v.eye + norm(T.v.at - T.v.eye) * 9.f;
+  q.veh_[0] = VehS(), q.veh_[0].kind = VK_COMPACT, q.veh_[0].p = there, q.veh_[0].driver = -1;
+  q.npc[0] = NpcS(), q.npc[0].id = 1, q.npc[0].look = 0, q.npc[0].p = there;
+  auto drawn = [&] {
+    Mesh m;
+    MB b(&m);
+    R.insts.clear();
+    drawCrowd(b, q, T.v, !s.gone[Setting::PEOPLE], false);
+    return m.v.size() + R.insts.size();
+  };
+  const size_t none = drawn();
+  const double empty = light();
+  T.tap(K_HEEL), T.tap(K_TRE);
+  check(!s.gone[Setting::TRAFFIC] && !s.gone[Setting::PEOPLE], "the same keys show them again");
+  q.veh_[0] = VehS(), q.veh_[0].kind = VK_COMPACT, q.veh_[0].p = there, q.veh_[0].driver = -1;
+  q.npc[0] = NpcS(), q.npc[0].id = 1, q.npc[0].look = 0, q.npc[0].p = there;
+  check(!none && drawn() > 0, "somebody on foot is drawn only when he is to be seen");
+  check(fabs(light() - empty) > .02, "and so is a car");
+  q.veh_[0] = car, q.npc[0] = man;
+  // With the mouse.
+  tabKey(true);
+  s = Setting();
+  for (int i = 0; i < Setting::ENTRIES; i++) {
+    const bool on = s.on(i);
+    check(clickOn(T, Tray::GOODS + i), std::string("a click on ") + Setting::entry(i).name);
+    check(i <= Setting::CLOCK ? s.on(i) : s.on(i) != on, "does what it says");
+  }
+  T.photo(eight ? "scene-map-tab" : "scene-tab");
+  tabKey(false);
+  check(s.any() && !s.about().empty(), "a snapshot tells what is not as in the game");
+  T.tap(K_1);
+  check(editor.group == Editor::SKATE && s.any(), "with another tool it stays like that");
+  T.swap();
+  check(game.mode == Game::PLAY && !game.builds(), "he plays");
+  T.swap();
+  eight ? (void)digit(28) : T.tap(K_6);
+  T.tap(K_FIRE), T.tap(K_ENTER);
+  check(!editor.full && editor.group == Editor::SCENE, "a click takes nothing");
+  T.tap(K_X);
+  check(!s.any() && s.about().empty(), "X: all as in the game");
+  T.tap(K_AIM);
+  check(editor.group == editor.last && !editor.full, "the right button leads back");
+  gEnv = sky;
 }
 // What he has clicked stays where it is until he presses SPACE. e is selected.
 static void testPinned(EditTest &T, const Edit e) {
@@ -836,6 +937,8 @@ static void testPinned(EditTest &T, const Edit e) {
   high.p.y += 2;
   check(workshop.set(high), "it can stand in the air");
   T.frames(2);
+  for (int i = 0; i < 2000 && W.ground(high.p.x, high.p.z, high.p.y - .1f).y > e.p.y + .05f; i++)  // a worker builds the tile, and until then the old one stands there
+    T.frames(1), std::this_thread::sleep_for(std::chrono::milliseconds(1));
   T.aim(high.p + vec3{0, .1f, 0});
   T.tap(K_FIRE);
   check(editor.pinned && fabsf(editor.lift - 2) < .1f && len(editor.hand.p - high.p) < .003f, fmt("it is not pulled down to the ground (%.2f)", editor.lift));
@@ -881,6 +984,9 @@ static void testEditor(int seed) {
   T.look("1-empty");
   testPanels(T, spot);
   testCatalogue(T);
+  testScene(T, false);
+  T.aim(spot);
+  T.tap(K_1), T.tap(K_AIM);
   check(!editor.full && gLevel.list.empty(), "and nothing has been put down meanwhile");
   T.tap(K_1);
   check(editor.full && editor.hand.kind == ED_PIECE && editor.hand.what == PC_KICKER, "1 takes a launch ramp");

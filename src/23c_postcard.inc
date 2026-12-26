@@ -88,6 +88,7 @@ struct Postcard {
     } else
       s += "Middle of the picture: the sky\n";
     s += fmt("Time of day: %02d:%02d, rain %.1f, fog %.1f\n", (int)gEnv.hour % 24, (int)(gEnv.hour * 60) % 60, gEnv.rain, gEnv.fog);
+    if (build && editor.scene.any()) s += "Scene of the editor: " + editor.scene.about() + "\n";
     s += fmt("Build: version %d, " __DATE__ " " __TIME__ "\n", NET_VERSION);
     return s + "Screenshot: " + (picture.empty() ? "could not be written" : picture) + "\n";
   }

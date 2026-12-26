@@ -512,7 +512,7 @@ static void pigeon(MB &b, const BirdS &q, int i, bool fine) {
 }
 
 // Everybody in view, from a snapshot. The nearest get every detail; how near counts by their size on the screen.
-static void drawCrowd(MB &b, const Snap &s, const View &v) {
+static void drawCrowd(MB &b, const Snap &s, const View &v, bool people = true, bool birds = true) {
   const vec3 f = norm(v.at - v.eye), rt = norm(cross(f, vec3{0, 1, 0})), up = cross(rt, f);
   const float ty = tanf(v.fov * .5f), tx = ty * R.W / std::max(1, R.H), zoom = ty / tanf(.5f);
   struct D {
@@ -521,7 +521,7 @@ static void drawCrowd(MB &b, const Snap &s, const View &v) {
   };
   D q[NPC_N];
   int n = 0;
-  for (int i = 0; i < NPC_N; i++) {
+  for (int i = 0; people && i < NPC_N; i++) {
     const NpcS &o = s.npc[i];
     if (o.id < 0) continue;
     vec3 d = o.p + vec3{0, .9f, 0} - v.eye;
@@ -540,7 +540,7 @@ static void drawCrowd(MB &b, const Snap &s, const View &v) {
     if (q[k].d < 60 && (o.hold || o.kit)) carry(b, o, l, sk, s, lod == 0);
   }
   for (const FarS &o : s.far) {
-    if (o.link < 0 || o.link >= (int)life.net.link.size()) continue;  // the map may have changed after this picture was put together
+    if (!people || o.link < 0 || o.link >= (int)life.net.link.size()) continue;  // the map may have changed after this picture was put together
     const auto &l = life.net.link[o.link];
     NpcS k;
     k.p = life.spot(l, o.s, o.lat / 16.f);
@@ -563,7 +563,7 @@ static void drawCrowd(MB &b, const Snap &s, const View &v) {
       drawFar(b, sk, w);
     if (k.kit && L * zoom < 80) carry(b, k, w, sk, s, false);
   }
-  for (int i = 0; i < BIRD_N; i++) {
+  for (int i = 0; birds && i < BIRD_N; i++) {
     const BirdS &o = s.bird[i];
     vec3 d = o.p - v.eye;
     float L = len(d);

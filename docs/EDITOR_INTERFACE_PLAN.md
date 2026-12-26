@@ -47,11 +47,29 @@ What a cross points to is still named below the cross, in one line, as long as t
 | Key | In a city | On a map of one's own |
 | --- | --- | --- |
 | Right mouse button | Select: the hand is empty | The same |
-| 1, 2, 3 | Skate, Street, Find | The same |
+| 1, 2, 3 | Skate, Props, Find | The same |
 | 4 | Jobs: those of the city, and new ones | Jobs: new ones only |
 | 5 | Houses | Land: brushes and paint |
-| 6 | | Roads and footpaths |
+| 6 | Scene | Roads and footpaths |
 | 7 | | Blocks |
+| 8 | | Scene |
+
+### The scene
+
+**Built.** The last tool changes how the place looks while one builds, and nothing else. The clock, the traffic and the people of the game go on, other players see no difference, and with a switch to PLAY everything is back. It stays on with every other tool until it is changed or the game ends; it is not saved.
+
+| Key | |
+| --- | --- |
+| J, L or the wheel | A quarter of an hour earlier, later. From then on the clock stands still |
+| Z, C | Morning, midday, evening, night |
+| SPACE | Stops the clock, or lets it run again |
+| U | Traffic, with the trams |
+| K | People, with the police |
+| N | Birds, ships and smoke |
+| G | A clear sky: no rain, no fog, dry streets |
+| X | All as in the game |
+
+TAB has the same as a list to click. What is hidden is still there: a car that cannot be seen still stands in the way of a thing that is put down.
 
 ### Taking away what stands on a map
 

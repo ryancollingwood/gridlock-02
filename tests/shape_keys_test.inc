@@ -108,6 +108,7 @@ static void testShapeKeys(int seed) {
   check(editor.mapping() && !editor.full, "5 is about the land");
   T.tap(K_AIM);
   check(!editor.mapping() && !editor.full, "the right button leads back to an empty hand");
+  testScene(T, true);
   T.tap(K_5);
   size_t all = 0;
   for (int g = Editor::LAND; g <= Editor::BLOCKS; g++) all += Editor::shelf(g).size();

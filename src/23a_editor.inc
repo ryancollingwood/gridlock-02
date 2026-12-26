@@ -9,8 +9,11 @@
 struct Editor {
   enum Act { NOTHING, PLAY, PAUSE };
   // The tools, by their keys from 1. A city has buildings to change; a map that somebody has made has land, roads and blocks instead.
-  enum { SKATE, STREET, FIND, JOBS, HOUSES, LAND = HOUSES, ROADS, BLOCKS, TOOLS };
-  static int tools() { return MapRoom::can() ? TOOLS : HOUSES + 1; }
+  // The scene comes last in both, so its place on the rail is not always its number.
+  enum { SKATE, PROP, FIND, JOBS, HOUSES, LAND = HOUSES, ROADS, BLOCKS, SCENE, TOOLS };
+  static int tools() { return (int)rail().size(); }
+  static int place(int tool) { return tool == SCENE ? tools() - 1 : tool; }
+  static int toolAt(int place) { return place == tools() - 1 ? (int)SCENE : place; }
   struct Ware {
     EditKind kind;
     int what;
@@ -18,11 +21,12 @@ struct Editor {
   };
   static const std::vector<EditorPanels::Tool> &rail() {
     static const std::vector<EditorPanels::Tool> all = [] {
-      std::vector<EditorPanels::Tool> o = {{"Skate", IC_RAMP}, {"Street", IC_CONE}, {"Find", IC_TAPE}, {"Jobs", IC_JOB}};
+      std::vector<EditorPanels::Tool> o = {{"Skate", IC_RAMP}, {"Props", IC_CONE}, {"Find", IC_TAPE}, {"Jobs", IC_JOB}};
       if (MapRoom::can())
         o.push_back({"Land", IC_LAND}), o.push_back({"Roads", IC_ROAD}), o.push_back({"Blocks", IC_BLOCK});
       else
         o.push_back({"Houses", IC_HOUSE});
+      o.push_back({"Scene", IC_SCENE});
       return o;
     }();
     return all;
@@ -32,7 +36,7 @@ struct Editor {
       std::vector<std::vector<Ware>> o(TOOLS);
       for (int k = 0; k < PC_N; k++) o[SKATE].push_back({ED_PIECE, k, PIECES[k].name});
       for (int k = 0; k < PR_COUNT; k++)
-        if (*PROP_KEY[k]) o[STREET].push_back({ED_PROP, k, PROPS[k].name});
+        if (*PROP_KEY[k]) o[PROP].push_back({ED_PROP, k, PROPS[k].name});
       o[FIND].push_back({ED_TAPE, 0, "Tape"});
       for (int k = 0; k < PICK_KINDS; k++)
         if (*PICK_KEY[k]) o[FIND].push_back({ED_PICK, k, Places::label(k)});
@@ -52,6 +56,7 @@ struct Editor {
         }
       else
         for (int u : HouseTool::uses()) o[HOUSES].push_back({ED_HOUSE, u, HouseTool::name(u)});
+      for (int k = 0; k < Setting::ENTRIES; k++) o[SCENE].push_back({ED_HOUSE, k, Setting::entry(k).name});
       return o;
     }();
     return all[(size_t)i];
@@ -99,6 +104,8 @@ struct Editor {
   Tray tray;  // the catalogue
   HouseTool houses;
   MapTool map;
+  Setting scene;  // how he sees it while he builds. It stays with him whatever tool he takes
+  float hourT = 0;  // until the clock goes on by itself
   bool own = false;  // something of the level stands at the building in his hand
   int myJob = 0, myStage = 0;  // of the new jobs: the ones he is working on
   int tryJob = 0, tryFrom = 0;  // PLAY: which one he wants to try, and from which stage
@@ -234,7 +241,7 @@ struct Editor {
     return fabsf(dot(q, f)) < b.hx + pad && fabsf(-q.x * f.z + q.z * f.x) < b.hz + pad && p.y > b.y0 - pad && p.y < b.y1 + pad;
   }
   static constexpr float FAR_ = 140;
-  bool mapping() const { return group >= LAND && MapRoom::can(); }
+  bool mapping() const { return group >= LAND && group <= BLOCKS && MapRoom::can(); }
   void point() {
     const vec3 d = dir();
     const Edit *mine = full && hand.id ? gLevel.find(hand.id) : nullptr;  // what is being moved is not in its own way
@@ -260,6 +267,7 @@ struct Editor {
       t = b;
     }
     at = o + d * t;
+    if (group == SCENE) return void(under = Under());
     if (group >= HOUSES) {  // buildings alone
       under = Under();
       if (mapping()) return map.look(hit, at, d);
@@ -402,11 +410,11 @@ struct Editor {
   }
   // Another tool, with what he had of it last.
   void pick(int i) {
-    if (i >= tools()) return;
+    if (place(i) >= tools()) return;
     if (i == JOBS && group == JOBS && full && newJobs())  // once more: from the jobs of the city to new ones, and back
       ware[JOBS] = ware[JOBS] < newJobs() ? newJobs() : 0;
     group = i;
-    if (!mapping()) last = i;
+    if (!mapping() && i != SCENE) last = i;
     take();
   }
   // A stage needs a job that he works on, and another place needs a stage that has several.
@@ -418,6 +426,7 @@ struct Editor {
   }
   void take() {  // from the shelf
     denied = false;
+    if (group == SCENE) return drop();
     if (mapping()) return map.choose(chosen().what), drop();
     if (group == HOUSES) return drop(), tell("Point to a building and click. Then Z and C change what it is.");
     const Ware &w = chosen();
@@ -627,6 +636,31 @@ struct Editor {
       if (line) map.p.clear();
     });
   }
+  // The keys of the scene. All others that would build something do nothing meanwhile.
+  void sceneKeys(Input &in, float dt) {
+    auto hit_ = [&](Key k) {
+      const bool h = in.hit[k];
+      in.hit[k] = false;
+      return h;
+    };
+    const int first = in.hit[K_SHOVE] - in.hit[K_KICK] + (wheel > 0) - (wheel < 0), d = first ? first : in.down[K_SHOVE] - in.down[K_KICK];
+    wheel = 0;
+    if (first) hourT = .4f, scene.turn(first), light(PK_TURN);
+    else if (d && (hourT -= dt) <= 0) hourT += .07f, scene.turn(d), light(PK_TURN);
+    hit_(K_SHOVE), hit_(K_KICK);
+    if (hit_(K_OLLIE)) scene.still ? scene.use(Setting::CLOCK) : scene.hold(gEnv.hour), light(PK_TURN);
+    static const struct {
+      Key a, b;
+      int entry;
+    } K[] = {{K_TRE, K_IMP, Setting::CARS}, {K_HEEL, K_HARD, Setting::WALKERS}, {K_INDY, K_METHOD, Setting::BIRDS}, {K_BOARD, K_HORN, Setting::SKY}};
+    for (int i = 0; i < 4; i++) {
+      const bool a = hit_(K[i].a), b = hit_(K[i].b);
+      if (a || b) scene.use(K[i].entry), light(i), snd.play(SX_CLICK, .3f, 0, 1.6f);
+    }
+    if (hit_(K_X)) scene = Setting(), tell("Everything is as in the game.");
+    if (hit_(K_AIM)) group = last, drop();
+    for (Key k : {K_FIRE, K_ENTER, K_V}) in.hit[k] = false;
+  }
   float liftT = 0;  // until the locked height goes on by itself
   void mapKeys(Input &in, float dt) {
     auto ask = [this](const MapStep &s) { shapeMap(s, s.what == MapStep::STROKES && s.dab.size() && s.dab[0].tool != Stroke::RAMP); };
@@ -780,18 +814,21 @@ struct Editor {
     }
     if (i == Tray::SELECT) {
       snd.play(SX_CLICK, .3f, 0, 1.6f);
-      if (mapping()) map.p.clear(), group = last;
+      if (mapping()) map.p.clear();
+      if (mapping() || group == SCENE) group = last;
       return drop();
     }
     if (i < Tray::GOODS) {
-      if (i - Tray::TOOL == group) return;
+      if (toolAt(i - Tray::TOOL) == group) return;
       snd.play(SX_CLICK, .3f, 0, 1.6f);
-      return pick(i - Tray::TOOL);
+      return pick(toolAt(i - Tray::TOOL));
     }
     i -= Tray::GOODS;
     if (i >= (int)shelf(group).size()) return;
     const Ware &w = shelf(group)[(size_t)i];
-    if (group == HOUSES && !mapping()) {
+    if (group == SCENE) {
+      scene.use(i);
+    } else if (group == HOUSES && !mapping()) {
       if (!full) return tell("Point to a building and click it first.");
       if (const char *no = HouseTool::become(hand, w.what)) return refuse(no);
     } else {
@@ -829,8 +866,9 @@ struct Editor {
       if (w.kind == ED_MADE) g.head = "Jobs of your own";
       if (mapping() && group == LAND && (!i || MapTool::tools()[(size_t)w.what].kind != MapTool::tools()[(size_t)shelf(group)[(size_t)i - 1].what].kind))
         g.head = MapTool::tools()[(size_t)w.what].kind == MapTool::PAINT ? "Paint" : "Shape";
-      g.off = mapping() ? false : group == HOUSES ? !full : !usable(w);
-      g.on = mapping() ? i == ware[group] : full && w.kind == hand.kind && w.what == (group == HOUSES ? hand.use : hand.what);
+      if (group == SCENE && (!i || i == Setting::CARS)) g.head = i ? "In the picture" : "Time of day";
+      g.off = mapping() || group == SCENE ? false : group == HOUSES ? !full : !usable(w);
+      g.on = group == SCENE ? scene.on(i) : mapping() ? i == ware[group] : full && w.kind == hand.kind && w.what == (group == HOUSES ? hand.use : hand.what);
       o.push_back(g);
     }
     return o;
@@ -867,12 +905,14 @@ struct Editor {
     eye.x = clampf(eye.x, all.x0, all.x1), eye.z = clampf(eye.z, all.z0, all.z1);
     eye.y = clampf(eye.y, floorY(eye.x, eye.z, eye.y) + .4f, 390);
 
-    for (int i = 0; i < 6; i++)  // 7 comes as a DeskEvent
-      if (hit_((Key)(K_1 + i))) pick(i);
+    for (int i = 0; i < 6; i++)  // 7 and 8 come as a DeskEvent
+      if (hit_((Key)(K_1 + i)) && i < tools()) pick(toolAt(i));
     if (const int d = hit_(K_CAM) - hit_(K_REPLAY)) {
-      const int n = (int)shelf(group).size();
+      const int n = group == SCENE ? (int)Setting::CLOCK : (int)shelf(group).size();
       if (group == HOUSES && !mapping() && full)
         HouseTool::kind(hand, d);
+      else if (group == SCENE)
+        scene.use(ware[SCENE] = (ware[SCENE] + d + n) % n), light(PK_TURN);
       else {
         if (mapping() || cycles() || (!full && denied)) do  // otherwise the first press only takes what was there last
             ware[group] = (ware[group] + d + n) % n;
@@ -885,6 +925,7 @@ struct Editor {
       point();
       mapKeys(in, dt);
     }
+    if (group == SCENE) sceneKeys(in, dt);
     int turn = hit_(K_SHOVE) - hit_(K_KICK);
     turn += (wheel > 0) - (wheel < 0);
     wheel = 0;
@@ -957,7 +998,7 @@ struct Editor {
     return out ? PAUSE : NOTHING;
   }
 
-  // Keys that the game itself does not know, so that they need not be sent to a host: 7, and ? for the list of all keys.
+  // Keys that the game itself does not know, so that they need not be sent to a host: 7, 8, and ? for the list of all keys.
   bool event(const DeskEvent &e) {
     if (e.code == 48) {  // TAB
       if (e.kind == DeskEvent::KEY_UP) return tray.open = false;
@@ -973,7 +1014,7 @@ struct Editor {
       return true;
     }
     if (sheet.open || e.kind != DeskEvent::KEY_DOWN || e.cmd || e.again) return false;
-    if (e.code == 26) return pick(BLOCKS), true;
+    if (const int i = e.code == 26 ? 6 : e.code == 28 ? 7 : tools(); i < tools()) return pick(toolAt(i)), true;
     if (e.code == 44 || (e.text && !strcmp(e.text, "?"))) return help = !help, true;
     return false;
   }
@@ -994,11 +1035,23 @@ struct Editor {
       if (!tray.open) o.strip.push_back({k, d});
     };
     if (tray.open) {
-      o.strip.push_back({"CLICK", mapping() ? "Use it" : group == HOUSES ? "Change it" : "Take it"});
+      o.strip.push_back({"CLICK", mapping() || group == SCENE ? "Use it" : group == HOUSES ? "Change it" : "Take it"});
       if (tray.roll.most > 0) o.strip.push_back({"WHEEL", "Roll"});
       o.strip.push_back({"TAB", "Let go to build"});
     }
-    if (mapping()) {
+    if (group == SCENE) {
+      o.title = "Scene", o.about = "Only your picture, only while you build";
+      const float h = scene.now();
+      row(PK_TURN, "Time of day", Setting::clock(h), fmodf(h + 24, 24.f) / 24, "J", "L");
+      row(-1, "Clock", scene.still ? "Stands still" : "Runs", -1, nullptr, "SPACE");
+      static const struct {
+        const char *name, *key;
+      } K[Setting::PARTS] = {{"Traffic", "U"}, {"People", "K"}, {"Birds, ships, smoke", "N"}};
+      for (int i = 0; i < Setting::PARTS; i++) row(i, K[i].name, scene.gone[i] ? "Hidden" : "Shown", -1, nullptr, K[i].key);
+      row(PK_LIFT, "Sky", scene.clear ? "Clear" : "As it is", -1, nullptr, "G");
+      key("J L", "Time"), key("SPACE", scene.still ? "Let the clock run" : "Stop the clock"), key("RMB", "Back to building");
+      if (scene.any()) key("X", "All as in the game");
+    } else if (mapping()) {
       const MapTool::Tool &t = map.now();
       o.title = t.name;
       const float wide = part(logf(map.R), logf(Stroke::LEAST), logf(Stroke::MOST));
@@ -1099,6 +1152,9 @@ struct Editor {
   std::vector<KeyRow> keys() const {
     std::vector<KeyRow> o = {{"W A S D", "Fly"}, {"E Q", "Up, down"}, {"SHIFT", "Faster; turn finely"}, {"Z C", "Another one of this tool"}};
     auto add = [&](std::initializer_list<KeyRow> v) { o.insert(o.end(), v); };
+    if (group == SCENE)
+      add({{"J L", "Earlier, later (or wheel)"}, {"SPACE", "Stop the clock, or not"}, {"U", "Traffic"}, {"K", "People"}, {"N", "Birds, ships, smoke"},
+           {"G", "Clear sky"}, {"X", "All as in the game"}, {"RMB", "Back to building"}});
     if (group == LAND && mapping())
       add({{"CLICK", "Hold to shape or paint"}, {"U O", "Smaller, larger (or wheel)"}, {"K I", "Weaker, stronger"},
            {"SPACE", "Lock the height"}, {"G H", "Locked height"}, {"RMB", "Point back; select"}});
@@ -1331,10 +1387,10 @@ struct Editor {
     panels.begin();
     const float top = panels.level(gLevel.name, workshop.dirty || mapRoom.dirty, wrong, swapKey()) + 12;
     tray.spots.all.clear(), tray.size = {ink.W, ink.H};
-    panels.rail(top, rail(), group, full || mapping(), tray);
+    panels.rail(top, rail(), place(group), full || mapping() || group == SCENE, tray);
     const char *first = group == HOUSES && !mapping() && !full ? "Click a building first, then choose what it becomes." : "";
     if (tray.open)
-      panels.catalogue(top, rail()[(size_t)group].name, goods(), first, group == JOBS, group, tray);
+      panels.catalogue(top, rail()[(size_t)place(group)].name, goods(), first, group == JOBS, group, tray);
     else if (help && !chat.open) panels.keys(top, keys(), fmt("%d of %d things,  %d tapes", (int)gLevel.list.size(), (int)Level::MOST, finds.tapes(true)));
     if (!sheet.open) {
       panels.inspector(p, lit);
