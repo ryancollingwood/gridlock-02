@@ -122,6 +122,59 @@ static void testShapeKeys(int seed) {
   T.tap(K_T), settle();
   check(gLevel.list.empty() && m.y == y0, "and all of it is gone again");
 
+  // The height: shown, locked with SPACE, changed with G and H.
+  auto shown = [&] {
+    for (const PanelRow &q : editor.panel().row)
+      if (q.which == PK_LIFT) return q.name + " " + q.value;
+    return std::string();
+  };
+  const float flat_ = m.land(spot.x, spot.z);
+  tool("Level");
+  T.aim(spot, {-30, 24, 0});
+  check(shown() == fmt("Height %.2f m", flat_), "the height under the cross is shown: " + shown());
+  T.tap(K_OLLIE);
+  check(k.locked && fabsf(k.lock - flat_) < .001f && shown() == fmt("Locked height %.2f m", flat_), "SPACE locks it: " + shown());
+  for (int i = 0; i < 12; i++) T.tap(K_HORN);
+  T.tap(K_BOARD), T.tap(K_BOARD);
+  const float want = k.lock;
+  check(fabsf(want - flat_ - 1) < .11f && fabsf(want * 10 - roundf(want * 10)) < .01f, fmt("H and G go by tenths of a metre: %.2f, it was %.2f", want, flat_));
+  const vec3 beside = ground(spot + vec3{12, 0, 0});
+  T.aim(beside, {-30, 24, 0});
+  check(k.lock == want && k.gap(beside).find("below") != std::string::npos, "the mouse does not change it: " + k.gap(beside));
+  T.look("map-2-locked");
+  for (const vec3 p : {spot, beside}) {
+    T.aim(ground(p), {-30, 24, 0});
+    T.hold(K_FIRE, 150), settle();
+    check(fabsf(m.land(p.x, p.z) - want) < .06f, fmt("Level makes it %.2f high, locked at %.2f", m.land(p.x, p.z), want));
+  }
+  check(k.gap(ground(spot)) == "At the locked height", "and says so: " + k.gap(ground(spot)));
+  tool("Raise");
+  T.aim(ground(spot), {-30, 24, 0});
+  check(k.toLock() && k.lock == want, "another brush keeps the lock");
+  T.tap(K_FIRE), settle();
+  check(editor.say.find("The ground is as high") == 0 && fabsf(m.land(spot.x, spot.z) - want) < .06f, "Raise does nothing there, and says why: " + editor.say);
+  for (int i = 0; i < 10; i++) T.tap(K_HORN);
+  const float top = k.lock;
+  T.hold(K_FIRE, 150), settle();
+  check(fabsf(m.land(spot.x, spot.z) - top) < .06f, fmt("Raise stops at %.2f, locked at %.2f", m.land(spot.x, spot.z), top));
+  tool("Dig");
+  T.aim(ground(spot), {-30, 24, 0});
+  for (int i = 0; i < 25; i++) T.tap(K_BOARD);
+  const float low = k.lock;
+  T.hold(K_FIRE, 200), settle();
+  check(fabsf(m.land(spot.x, spot.z) - low) < .06f, fmt("Dig stops at %.2f, locked at %.2f", m.land(spot.x, spot.z), low));
+  tool("Smooth");
+  T.tap(K_OLLIE);
+  check(k.locked && editor.say.find("Level, Raise and Dig") == 0, "SPACE explains itself with another brush: " + editor.say);
+  tool("Raise");
+  T.tap(K_OLLIE);
+  check(!k.locked && shown().find("Height") == 0, "SPACE lets go of it");
+  T.aim(ground(spot), {-30, 24, 0});
+  T.hold(K_FIRE, 60), settle();
+  check(m.land(spot.x, spot.z) > low + 1, "then there is no limit");
+  for (int i = 0; i < 20 && m.y != y0; i++) T.tap(K_T), settle();
+  check(m.y == y0, "T takes all of it back");
+
   tool("Water");
   T.aim(spot, {-30, 24, 0});
   T.hold(K_FIRE, 20), settle();

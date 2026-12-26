@@ -26,6 +26,7 @@ struct ShapingTest {
     s.q = s.p + vec3{cosf(a) * l, r.r(-4, 4), sinf(a) * l};
     static const int C[] = {MC_GRASS, MC_DIRT, MC_WET, MC_PLAZA, MC_STONE};
     s.cover = C[r.i(5)];
+    if (s.tool == Stroke::RAISE && s.R < 9) s.till = s.p.y + s.amount * 2;  // no number of its own: every scene goes on as it was
     return s;
   }
   static std::vector<vec2> anyLine(Rng &r, const CellMap &m) {

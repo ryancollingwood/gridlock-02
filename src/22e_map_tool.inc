@@ -32,12 +32,16 @@ struct MapTool {
   float R = 8, power = 3;                          // of the brush; metres a second
   float dabT = 0, sendT = 0, level = 0;            // level: the height where he pressed, which LEVEL spreads
   bool pulling = false;
+  bool locked = false;  // LEVEL, Raise and Dig work towards this height, wherever he points, until he lets go of it
+  float lock = 0;
   MapStep dabs;
   std::vector<vec3> p;  // a road, a path or a slope so far
 
   const Tool &now() const { return tools()[(size_t)tool]; }
   bool slope() const { return now().kind == BRUSH && now().type == Stroke::RAMP; }
   bool line() const { return now().kind == LINE || slope(); }
+  bool locks() const { return now().kind == BRUSH && (now().type == Stroke::LEVEL || now().type == Stroke::RAISE); }
+  bool toLock() const { return locked && locks(); }
   static vec3 land(vec3 q) { return {q.x, cellMap().level(q.x, q.z, q.y), q.z}; }
 
   // ---- the keys. ask: sends a step off ----
@@ -52,6 +56,18 @@ struct MapTool {
     if (which == 0) R = clampf(R * (1 + .08f * d), Stroke::LEAST, Stroke::MOST);
     if (which == 1) power = clampf(power * (1 + .1f * d), .25f, 40);
   }
+  // The height that counts at the moment: the locked one, the one that LEVEL is spreading, or that of the ground.
+  float height(vec3 at) const { return toLock() ? lock : pulling && now().type == Stroke::LEVEL && now().kind == BRUSH ? level : land(at).y; }
+  void hold(vec3 at) {  // the same key locks it and lets it go
+    if (!locked) lock = height(at);
+    locked = !locked;
+  }
+  // To the next tenth of a metre, or by whole metres. As exact as it was taken from the ground otherwise, so that new land meets the old without a step.
+  void lift(int d, bool far) {
+    if (far) lock += (float)d;
+    else lock = (d > 0 ? floorf(lock * 10 + 1.01f) : ceilf(lock * 10 - 1.01f)) / 10;
+    lock = clampf(lock, -20, 200);  // as Shaping::stroke
+  }
   template <class F>
   void brush(bool down, bool hit, vec3 at, float dt, F &&ask) {
     if (now().kind > PAINT || slope()) return;
@@ -62,7 +78,8 @@ struct MapTool {
         s.tool = now().kind == PAINT ? (int)Stroke::PAINT : now().type;
         s.cover = now().kind == PAINT ? now().type : (int)MC_GRASS;
         s.p = land(at), s.q = s.p, s.R = R;
-        if (s.tool == Stroke::LEVEL) s.p.y = level;
+        if (s.tool == Stroke::LEVEL) s.p.y = locked ? lock : level;
+        if (s.tool == Stroke::RAISE && locked) s.till = lock;
         s.amount = s.tool == Stroke::RAISE ? clampf(now().sign * power * PACE, -5, 5) : sat(power * PACE);
         if (dabs.dab.size() < (size_t)MapStep::DABS) dabs.dab.push_back(s);
       }
@@ -180,13 +197,21 @@ struct MapTool {
     return fmt("%s, %d x %d m, %.0f m high", over.kind == Structure::HOUSE ? "House" : "Structure", over.r.i1 - over.r.i0 + 1, over.r.j1 - over.r.j0 + 1,
                over.y1 - over.y0);
   }
+  // How the ground lies to the locked height.
+  std::string gap(vec3 at) const {
+    const float d = land(at).y - lock;
+    return fabsf(d) < .05f ? "At the locked height" : fmt("%.1f m %s the locked height", fabsf(d), d < 0 ? "below" : "above");
+  }
   // Why the brush does nothing here, or nullptr.
   const char *spared(vec3 at) const {
     if (now().kind > PAINT || slope()) return nullptr;
     const CellMap &m = cellMap();
     if (over.kind == Structure::BLOCKS) return "The brush leaves structures as they are. X takes this one away.";
     const int i = m.cx(at.x), j = m.cz(at.z), c = m.on(i, j) ? (m.under.empty() ? m.flag : m.under)[(size_t)j * m.GX + i] & 15 : (int)MC_GRASS;
-    return c == MC_ROAD || c == MC_WALK || c == MC_TRACK ? "The brush leaves the streets of this city as they are." : nullptr;
+    if (c == MC_ROAD || c == MC_WALK || c == MC_TRACK) return "The brush leaves the streets of this city as they are.";
+    if (toLock() && now().type == Stroke::RAISE && (land(at).y - lock) * now().sign > -.02f)
+      return now().sign > 0 ? "The ground is as high as the locked height already." : "The ground is as low as the locked height already.";
+    return nullptr;
   }
 
   // ---- how it looks ----
@@ -258,6 +283,10 @@ struct MapTool {
       const vec3 a = land(at + yawDir(TAU * i / n) * R) + up, b = land(at + yawDir(TAU * (i + 1) / n) * R) + up;
       f(a, b, false);
     }
-    if (now().type == Stroke::LEVEL && pulling && now().kind == BRUSH) f({at.x, level, at.z}, at + vec3{0, .1f, 0}, true);
+    if (toLock() || (now().type == Stroke::LEVEL && pulling && now().kind == BRUSH)) f({at.x, height(at), at.z}, at + vec3{0, .1f, 0}, true);
+    for (int i = 0; i < n && toLock(); i++) {  // where the ground will be
+      const vec3 a = at + yawDir(TAU * i / n) * R, b = at + yawDir(TAU * (i + 1) / n) * R;
+      f({a.x, lock, a.z}, {b.x, lock, b.z}, true);
+    }
   }
 };

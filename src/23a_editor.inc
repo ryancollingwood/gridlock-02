@@ -627,6 +627,7 @@ struct Editor {
       if (line) map.p.clear();
     });
   }
+  float liftT = 0;  // until the locked height goes on by itself
   void mapKeys(Input &in, float dt) {
     auto ask = [this](const MapStep &s) { shapeMap(s, s.what == MapStep::STROKES && s.dab.size() && s.dab[0].tool != Stroke::RAMP); };
     auto hit_ = [&](Key k) {
@@ -638,6 +639,19 @@ struct Editor {
     wheel = 0;
     map.shape(0, wide * dt * 14), map.shape(1, strong * dt * 14);
     if (wide || strong) light(wide ? PK_LONG : PK_HIGH);
+    if (hit_(K_OLLIE)) {
+      if (!map.locks())
+        tell("Level, Raise and Dig can be locked to a height.");
+      else if (!hit && !map.locked)
+        tell("Point to the ground that has the height.");
+      else
+        map.hold(at), light(PK_LIFT);
+    }
+    if (const int d = in.down[K_HORN] - in.down[K_BOARD]; d && map.toLock()) {  // a step at once, and more while it is held
+      if (in.hit[K_HORN] || in.hit[K_BOARD]) liftT = .4f, map.lift(d, in.down[K_MANUAL]);
+      else if ((liftT -= dt) <= 0) liftT += .07f, map.lift(d, in.down[K_MANUAL]);
+      light(PK_LIFT);
+    }
     if (const int d = hit_(K_SHOVE) - hit_(K_KICK)) map.seed = 1 + (map.seed - 1 + d + 999) % 999;
     map.brush(in.down[K_FIRE], hit, at, dt, ask);
     const char *no = hit && in.hit[K_FIRE] ? map.spared(at) : nullptr;
@@ -1004,7 +1018,11 @@ struct Editor {
         o.about = t.kind == MapTool::PAINT ? "Hold the button to paint" : "Hold the button to shape";
         row(PK_LONG, "Width", fmt("%.0f m", map.R * 2), wide, "U", "O");
         if (t.kind == MapTool::BRUSH) row(PK_HIGH, "Strength", fmt("%.1f", map.power), part(logf(map.power), logf(.25f), logf(40)), "K", "I");
+        if (t.kind == MapTool::BRUSH && (hit || map.toLock()))
+          map.toLock() ? row(PK_LIFT, "Locked height", fmt("%.2f m", map.height(at)), -1, "G", "H")
+                       : row(PK_LIFT, "Height", fmt("%.2f m", map.height(at)), -1, nullptr, nullptr);
         key("CLICK", t.kind == MapTool::PAINT ? "Hold to paint" : "Hold to shape");
+        if (map.locks()) key("SPACE", map.locked ? "Unlock the height" : "Lock the height");
       }
       MapStep s;
       if (map.p.empty() && hit && map.rub(at, s))
@@ -1082,7 +1100,8 @@ struct Editor {
     std::vector<KeyRow> o = {{"W A S D", "Fly"}, {"E Q", "Up, down"}, {"SHIFT", "Faster; turn finely"}, {"Z C", "Another one of this tool"}};
     auto add = [&](std::initializer_list<KeyRow> v) { o.insert(o.end(), v); };
     if (group == LAND && mapping())
-      add({{"CLICK", "Hold to shape or paint"}, {"U O", "Smaller, larger (or wheel)"}, {"K I", "Weaker, stronger"}, {"RMB", "Point back; select"}});
+      add({{"CLICK", "Hold to shape or paint"}, {"U O", "Smaller, larger (or wheel)"}, {"K I", "Weaker, stronger"},
+           {"SPACE", "Lock the height"}, {"G H", "Locked height"}, {"RMB", "Point back; select"}});
     if (group == ROADS) add({{"CLICK", "Set a point"}, {"F", "Build the road"}, {"RMB", "Point back; select"}, {"X", "Road away"}});
     if (group == BLOCKS) add({{"CLICK", "Fill the block"}, {"J L", "Other houses"}, {"RMB", "Select"}, {"X", "Houses away"}});
     if (group == HOUSES && !mapping())
@@ -1298,6 +1317,7 @@ struct Editor {
       for (const auto &q : map.edge) edge(l, q.first, q.second, 2, Ink::C(0xffa24a, .9f));
       ink.text(FN_BODY, 18, X, Y + 46, Ink::C(Ink::PAPER), map.over.large ? "Too large to be taken away at once" : map.about(), 0, Hud::ol(2));
     }
+    if (mapping() && hit && map.toLock() && !map.over.kind && !tray.open) ink.text(FN_BODY, 18, X, Y + 46, Ink::C(Ink::PAPER), map.gap(at), 0, Hud::ol(2));
     // Round the picture. The sizes come last: they keep clear of the panels.
     const Panel p = panel();
     const int gone = lost();

@@ -59,6 +59,17 @@ What a cross points to is still named below the cross, in one line, as long as t
 
 A pull with a brush that begins on a structure, or on a street that came with the map, says that it changes nothing there.
 
+### A height for the land
+
+**Built.** With Raise, Dig, Level or Smooth the inspector shows the height of the ground under the cross; while Level is held, the height that it spreads.
+
+| Key | With Level, Raise or Dig |
+| --- | --- |
+| SPACE | Locks that height, and lets go of it again |
+| G, H | The locked height lower, higher by 0.1 m; held, it goes on; with SHIFT by 1 m |
+
+A locked height stays the same wherever the mouse goes and with all three brushes. Level makes everything that high. Raise and Dig stop there, and leave alone what is beyond it. A ring shows it in the air, and below the cross stands how far the ground is from it.
+
 ### What has been clicked stays in place
 
 **Built.** With an empty hand, a click selects a thing. It stays where it is, and the inspector shows it:

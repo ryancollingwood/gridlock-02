@@ -27,11 +27,13 @@ struct CellRect {
 struct Stroke {
   enum Tool { RAISE, LEVEL, SMOOTH, RAMP, PAINT, TOOLS };
   static constexpr float LEAST = 1.5f, MOST = 40, FAR = 200;  // radius; length of a ramp
+  static constexpr float FREE = 1000;                         // for till: no limit
   int tool = RAISE;
   vec3 p, q;           // q: the other end of a ramp
   float R = 8;         // of the brush; half the width of a ramp
   float amount = .5f;  // metres up or down; how much of the way for LEVEL and SMOOTH
   int cover = MC_GRASS;
+  float till = FREE;  // the height at which RAISE stops, up or down
 };
 
 struct RoadType {
@@ -72,6 +74,7 @@ struct Shaping {
   static bool sane(const Stroke &s) {
     auto fine = [](vec3 p) { return fabsf(p.x) < 4000 && fabsf(p.z) < 4000 && p.y >= CellMap::LOW && p.y <= CellMap::HIGH; };
     return s.tool >= 0 && s.tool < Stroke::TOOLS && fine(s.p) && fine(s.q) && s.R >= Stroke::LEAST && s.R <= Stroke::MOST && fabsf(s.amount) <= 5 &&
+           fabsf(s.till) <= Stroke::FREE &&
            (s.cover == MC_GRASS || s.cover == MC_DIRT || s.cover == MC_WET || s.cover == MC_PLAZA || s.cover == MC_STONE) && (s.tool != Stroke::RAMP || (len(flat(s.q - s.p)) >= 2 && len(flat(s.q - s.p)) <= Stroke::FAR));
   }
   static CellRect reach(const CellMap &m, const Stroke &s) {
@@ -113,8 +116,17 @@ struct Shaping {
         const float k = 1 - d / s.R, soft = k * k * (3 - 2 * k);
         float h = y[c];
         switch (s.tool) {
-          case Stroke::RAISE: h += s.amount * soft; break;
-          case Stroke::LEVEL: h += (s.p.y - h) * sat(s.amount * std::min(1.f, k * 3)); break;
+          case Stroke::RAISE:
+            h += s.amount * soft;
+            if (s.till != Stroke::FREE)  // what is beyond it already stays
+              h = s.amount > 0 ? std::max(y[c], std::min(h, s.till)) : std::min(y[c], std::max(h, s.till));
+            break;
+          case Stroke::LEVEL: {
+            const float gap = s.p.y - h, step = gap * sat(s.amount * std::min(1.f, k * 3)), least = 1 / 32.f;
+            // Less than grain() keeps would be lost, and the land would stop short of the height. Only in the flat middle: the edge stays soft.
+            h += s.amount > 0 && k * 3 >= 1 && fabsf(step) < least ? clampf(gap, -least, least) : step;
+            break;
+          }
           case Stroke::RAMP: h += (s.p.y + (s.q.y - s.p.y) * t - h) * sat(k * 3); break;
           case Stroke::SMOOTH: {
             float sum = 0;
