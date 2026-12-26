@@ -91,6 +91,22 @@ A pull with a brush that begins on a structure, or on a street that came with th
 
 A locked height stays the same wherever the mouse goes and with all three brushes. Level makes everything that high. Raise and Dig stop there, and leave alone what is beyond it. A ring shows it in the air, and below the cross stands how far the ground is from it.
 
+### Water and puddles
+
+**Built.** Water and Puddle are brushes of the land, on a map of one's own.
+
+| Key | With Water |
+| --- | --- |
+| Left mouse button | Paints water. It stands as high as the water beside it, or as the land where the stroke begins |
+| K, I | How deep it gets, from 0.3 to 10 m |
+| SPACE | Locks the height of the surface; G and H change it, as with the land |
+| F | The whole pond under the cross gets the locked height |
+| X | Takes the whole pond away |
+
+Raise, Dig, Level and Smooth work on the bed of the water: the surface stays where it is. If two waters of different height touch, or water stands above the land beside it, water falls there. The inspector warns of the second.
+
+Puddle paints with the left mouse button, and wipes away with X held. It works on streets that came with the map too, and changes no height.
+
 ### What has been clicked stays in place
 
 **Built.** With an empty hand, a click selects a thing. It stays where it is, and the inspector shows it:

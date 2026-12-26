@@ -19,7 +19,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | | **City** | [`city.h`](../src/city.h) | 13 | `RoadMap gMap`, terrain, `Solid`, `Prop`, `CityPlan`, `ParkPlan`, `Tile`, `World W`, `Level gLevel`, `Workshop workshop` |
 | | **Snapshot** | [`snapshot.h`](../src/snapshot.h) | 8 | `Skel`, `VehS`, `Snap`, `Hero`, `Dash`, `Viewer`, `Seat *gSeat`, `Past gPast`, `Recorder recd` |
 | | **Net** | [`net.h`](../src/net.h) | 4 | `Writer`, `Reader`, `Udp`, `Tcp`, `Teller`, `Listener` |
-| 2 | Renderer | [`02_render.inc`](../src/02_render.inc) | 14 | `Mesh`, `MB` (mesh builder), GLSL sources, `Renderer R` |
+| 2 | Renderer | [`02_render.inc`](../src/02_render.inc) | 15 | `Mesh`, `MB` (mesh builder), GLSL sources, `Renderer R` |
 | 3 | Signage and text | [`03_text.inc`](../src/03_text.inc) |  | `Paint`, `Atlas gAtlas`, `UI ui` |
 | 4a | Printing for vehicles | [`04a_vehicle_printing.inc`](../src/04a_vehicle_printing.inc) |  | `CarSigns`, `LawSigns`: plates, liveries, badges, dials |
 | 5 | The world | [`05_world.inc`](../src/05_world.inc) | 53 | `Kit` (builds geometry), `TileArt`, `PropArt`, loading of tiles, `drawCity` |
@@ -308,6 +308,7 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 | Decals of a level | `DECALS` in `city/05i_decals.inc` (names, sizes), `Kit::decals_` in `05_world/46i_decals.inc` (pictures, by the same names), and the part `P_DECAL` of `02_render/02_scene_shaders.inc` (how they age) |
 | Shapes that are ready in the catalogue, and what they can be made of | `READY` and `SHAPE_LOOKS` in `city/05f_shapes.inc`; `Kit::shape` in `05_world/46f_level_pieces.inc` draws them; `PAINTS` in `22h_shape_tool.inc` |
 | Cutting and painting what came with a map out of blocks | `Blocks` in `city/05e_structures.inc`, the steps `CUT` and `DYE` of `MapStep` |
+| Water and puddles that somebody has painted | `Shaping::stroke` in `city/05d_shaping.inc`, `Pond` in `city/05h_water.inc` and `Lying` in `city/05h_puddles.inc`; drawn by `melWaters`, `05_world/46g_melbourne_waters.inc`, and `lain` in `02_render/02_scene_shaders.inc` |
 | Radio stations | `ST_NAME` and `Band` in `08_audio/08_station_tunes.inc` |
 
 ## Running it without a window

@@ -242,7 +242,15 @@ static void driveCar(Shell &b, float dt) {
   if (down) c.v -= b.Y * (a * a * (c.kind == VK_SPORT ? .0016f : .0007f) * CAR_G * .5f * dt);
   c.w *= 1 - .25f * dt;
   float wy = waterY(b.G.x, b.G.z);
-  if (b.G.y < wy + .3f) {  // in the water: it floats for a moment, then goes down by the nose
+  if (fordAt(b.G)) {  // shallow water: it splashes and slows him, but he gets through
+    const vec3 top{b.G.x, wy, b.G.z};
+    const float v = len(flat(c.v)), d = wy - terrainY(b.G.x, b.G.z);
+    if (b.G.y < wy + 1.2f) {
+      c.v -= flat(c.v) * std::min(.5f, (.5f + .09f * v) * (d / FORD) * dt);
+      if (v > 2 && debris.r.chance(.35f)) fx.wake(top, flat(c.v), s.half.z);
+      if (v > 5 && debris.r.chance(.03f)) noiseAt(SX_SPLASH, b.G, .35f, 1.1f);
+    }
+  } else if (b.G.y < wy + .3f) {  // in the water: it floats for a moment, then goes down by the nose
     const vec3 top{b.G.x, wy, b.G.z};
     if (c.wetT == 0) {
       fx.splash(top, clampf(len(c.v) * .10f + fabsf(c.v.y) * .16f, .6f, 3), flat(c.v));
@@ -263,6 +271,8 @@ static void driveCar(Shell &b, float dt) {
     } else if (c.wetT < 22 && debris.r.chance(.07f))
       fx.foam(top + vec3{debris.r.r(-1, 1), 0, debris.r.r(-1, 1)}, debris.r.r(.12f, .4f), .5f);
   }
+  if (const vec3 low = b.G - up * (b.G.y - terrainY(b.G.x, b.G.z)); gLying.w && len(flat(c.v)) > 4 && debris.r.chance(.3f) && puddleAt(low))
+    fx.wake(low, flat(c.v), s.half.z);
   if (c.sndT[0] <= 0 && slide > .30f) {
     noiseAt(SX_SKID, b.G, .20f + .35f * slide, debris.r.r(.92f, 1.08f) * (m > 4000 ? .75f : 1));
     c.sndT[0] = .24f;

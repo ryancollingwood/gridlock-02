@@ -8,9 +8,11 @@
 //      in the same order, so that all have the same map.
 // ============================================================================
 struct MapStep {
-  // TAKE: a Structure goes. CUT: what is in a Blocks::Region, see region(). DYE: another material (type) for the Blocks::Patch there. From BACK on they are the host's: no guest can ask for them, see Building::decide. FORGET: nobody can take back anything any more.
-  // LAID: layOut(). DROP: his last step (id: of those he has taken back) can no longer be taken back, and is forgotten
-  enum What { STROKES, ROAD, RUB_ROAD, PATH, RUB_PATH, FILL, CLEAR, TAKE, CUT, DYE, BACK, AGAIN, FORGET, LAID, DROP, WHATS };
+  // TAKE: a Structure goes. CUT: what is in a Blocks::Region, see region(). DYE: another material (type) for the Blocks::Patch there. DRAIN: the water there goes,
+  // all of one surface. SURFACE: it stands at another height, which is in id. From BACK on they are the host's: no guest can ask for them, see Building::decide.
+  // FORGET: nobody can take back anything any more. LAID: layOut(). DROP: his last step (id: of those he has taken back) can no longer be taken back, and is
+  // forgotten
+  enum What { STROKES, ROAD, RUB_ROAD, PATH, RUB_PATH, FILL, CLEAR, TAKE, CUT, DYE, DRAIN, SURFACE, BACK, AGAIN, FORGET, LAID, DROP, WHATS };
   static const int DABS = 40, POINTS = 60;
   int what = STROKES, id = 0, type = 0;  // id: STROKES that belong together, and are taken back together; which road goes; chance for the houses;
                                          // TAKE, DYE: how high the point is, in half metres above CellMap::Y0; CUT: from where to where, 10 bits each
@@ -46,6 +48,7 @@ struct MapRoom {
     CellRect r;
     std::vector<float> y0, y1;
     std::vector<uint8_t> c0, c1;
+    std::vector<int16_t> w0, w1;  // CellMap::pool
     std::shared_ptr<const Shaping::Net> n0, n1;
     std::shared_ptr<const std::array<Structure::Cut, 2>> s0, s1;  // the columns in r, if some of them were taken away: what stands, and what is thin
     long at0 = 0, at1 = 0;  // MapRoom::net before and after
@@ -120,8 +123,8 @@ struct MapRoom {
   static uint32_t sum() {
     const CellMap &m = cellMap();
     const std::string t = MapFile::text(m);
-    const std::vector<uint8_t> c = m.pack(), b = m.base.empty() ? std::vector<uint8_t>() : m.packBase();
-    return crc32((const uint8_t *)t.data(), t.size()) ^ crc32(c.data(), c.size()) * 3 ^ crc32(b.data(), b.size()) * 5;
+    const std::vector<uint8_t> c = m.pack(), b = m.base.empty() ? std::vector<uint8_t>() : m.packBase(), w = m.packPool();
+    return crc32((const uint8_t *)t.data(), t.size()) ^ crc32(c.data(), c.size()) * 3 ^ crc32(b.data(), b.size()) * 5 ^ crc32(w.data(), w.size()) * 7;
   }
   // Another state of the map in use, from the host. False if it is not that map.
   bool replace(CellMap to) {
@@ -222,6 +225,8 @@ struct MapRoom {
       if (const Blocks::Region q = s.region(); !q.no()) r = q.cells(m).wider(1).on(m);
     if (s.what == MapStep::DYE && !s.p.empty())
       if (const Blocks::Patch q = Blocks::patch(m, place(m, s)); q.m >= 0 && !q.large) r = q.r;
+    if ((s.what == MapStep::DRAIN || s.what == MapStep::SURFACE) && !s.p.empty())
+      if (const Pond q = Pond::at(m, s.p[0]); !q.large) r = q.r;
     return r;
   }
   static vec3 place(const CellMap &m, const MapStep &s) { return {s.p[0].x, m.Y0 + std::min(s.id, (int)CellMap::HIGHEST) * .5f, s.p[0].y}; }
@@ -235,6 +240,9 @@ struct MapRoom {
     o.reserve(r.cells());
     for (int j = r.j0; j <= r.j1; j++) o.insert(o.end(), v.begin() + (long)j * GX + r.i0, v.begin() + (long)j * GX + r.i1 + 1);
     return o;
+  }
+  static std::vector<int16_t> pools(const CellMap &m, const CellRect &r) {
+    return m.pool.empty() ? std::vector<int16_t>(r.cells(), CellMap::AS_BEFORE) : cut(m.pool, m.GX, r);
   }
   bool apply(int seat, const MapStep &s, long at, std::string &why) {
     if (!can()) return why = "this city cannot be changed", false;
@@ -252,7 +260,7 @@ struct MapRoom {
     Shaping k(m);
     k.own();
     const Stands old = stands();
-    const bool cells = s.what == MapStep::STROKES;
+    const bool cells = s.what == MapStep::STROKES || s.what == MapStep::DRAIN || s.what == MapStep::SURFACE;
     const long was = net;
     bool tall = s.what == MapStep::TAKE || s.what == MapStep::CUT || s.what == MapStep::DYE;
     if (s.what == MapStep::BACK || s.what == MapStep::AGAIN) {
@@ -262,12 +270,12 @@ struct MapRoom {
     } else {
       Past p;
       p.r = reach(m, s);
-      p.y0 = cut(m.base, m.GX, p.r), p.c0 = cut(m.under, m.GX, p.r);
-      p.pull = cells ? s.id : 0, p.at0 = net;
+      p.y0 = cut(m.base, m.GX, p.r), p.c0 = cut(m.under, m.GX, p.r), p.w0 = pools(m, p.r);
+      p.pull = s.what == MapStep::STROKES ? s.id : 0, p.at0 = net;
       if (!cells) p.n0 = std::make_shared<const Shaping::Net>(k.net());
       if (tall) p.s0 = columns(m, p.r);
       if (!run(k, s)) return why = k.why, false;
-      p.y1 = cut(m.base, m.GX, p.r), p.c1 = cut(m.under, m.GX, p.r);
+      p.y1 = cut(m.base, m.GX, p.r), p.c1 = cut(m.under, m.GX, p.r), p.w1 = pools(m, p.r);
       if (!cells) p.n1 = std::make_shared<const Shaping::Net>(k.net()), net = ++nets;
       if (tall) p.s1 = columns(m, p.r);
       p.at1 = net, p.at = at;
@@ -307,6 +315,8 @@ struct MapRoom {
       case MapStep::RUB_PATH: return one() && k.erasePath(k.pathAt(s.p[0], 3));
       case MapStep::FILL: return one() && k.fill(s.p[0], s.type, s.id) > 0;
       case MapStep::CLEAR: return one() && k.clear(s.p[0]) > 0;
+      case MapStep::DRAIN: return one() && Pond::drain(k, s.p[0]);
+      case MapStep::SURFACE: return one() && Pond::stand(k, s.p[0], s.id + CellMap::WET_LOW);
       case MapStep::TAKE: return one() && Structure::take(k, place(k.m, s));
       case MapStep::CUT: return Blocks::cut(k, s.region());
       case MapStep::DYE: return one() && Blocks::paint(k, place(k.m, s), s.type);
@@ -319,13 +329,14 @@ struct MapRoom {
     o.r = a.r, o.r.add(b.r);
     const int w = o.r.i1 - o.r.i0 + 1, aw = a.r.i1 - a.r.i0 + 1, bw = b.r.i1 - b.r.i0 + 1;
     o.y0.resize(o.r.cells()), o.y1.resize(o.r.cells()), o.c0.assign(o.r.cells(), 255), o.c1.assign(o.r.cells(), 255);  // 255: neither has touched it
+    o.w0.resize(o.r.cells()), o.w1.resize(o.r.cells());
     auto put = [&](const Past &q, int qw, bool first) {
       for (int j = q.r.j0; j <= q.r.j1; j++)
         for (int i = q.r.i0; i <= q.r.i1; i++) {
           const size_t c = (size_t)(j - q.r.j0) * qw + (i - q.r.i0), d = (size_t)(j - o.r.j0) * w + (i - o.r.i0);
           if (q.c0[c] == 255) continue;
-          if (first || o.c0[d] == 255) o.y0[d] = q.y0[c], o.c0[d] = q.c0[c];
-          o.y1[d] = q.y1[c], o.c1[d] = q.c1[c];
+          if (first || o.c0[d] == 255) o.y0[d] = q.y0[c], o.c0[d] = q.c0[c], o.w0[d] = q.w0[c];
+          o.y1[d] = q.y1[c], o.c1[d] = q.c1[c], o.w1[d] = q.w1[c];
         }
     };
     put(a, aw, true), put(b, bw, false);
@@ -346,12 +357,13 @@ struct MapRoom {
     CellMap &m = k.m;
     const auto &y = again ? p.y1 : p.y0, &old = again ? p.y0 : p.y1;
     const auto &c = again ? p.c1 : p.c0, &had = again ? p.c0 : p.c1;
+    const auto &w = again ? p.w1 : p.w0, &stood = again ? p.w0 : p.w1;
     size_t n = 0;
     for (int j = p.r.j0; j <= p.r.j1; j++)
       for (int i = p.r.i0; i <= p.r.i1; i++, n++) {
         const size_t q = (size_t)j * m.GX + i;
-        if (c[n] == 255 || m.base[q] != old[n] || m.under[q] != had[n]) continue;
-        m.base[q] = y[n], m.under[q] = c[n];
+        if (c[n] == 255 || m.base[q] != old[n] || m.under[q] != had[n] || (m.pool.empty() ? CellMap::AS_BEFORE : m.pool[q]) != stood[n]) continue;
+        m.base[q] = y[n], m.under[q] = c[n], m.setPool(q, w[n]);
       }
     if (p.s0) {  // nothing has been built there meanwhile, or the net would be another one
       const auto &q = *(again ? p.s1 : p.s0);

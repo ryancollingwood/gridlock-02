@@ -25,15 +25,18 @@ struct CellRect {
 
 // One dab of the brush, or one pull of the ramp.
 struct Stroke {
-  enum Tool { RAISE, LEVEL, SMOOTH, RAMP, PAINT, TOOLS };
+  enum Tool { RAISE, LEVEL, SMOOTH, RAMP, PAINT, PUDDLE, TOOLS };
   static constexpr float LEAST = 1.5f, MOST = 40, FAR = 200;  // radius; length of a ramp
   static constexpr float FREE = 1000;                         // for till: no limit
   int tool = RAISE;
   vec3 p, q;           // q: the other end of a ramp
   float R = 8;         // of the brush; half the width of a ramp
-  float amount = .5f;  // metres up or down; how much of the way for LEVEL and SMOOTH
+  float amount = .5f;  // metres up or down; how much of the way for LEVEL and SMOOTH; below 0 PUDDLE wipes puddles away
   int cover = MC_GRASS;
   float till = FREE;  // the height at which RAISE stops, up or down
+  static constexpr float SHALLOW = .3f, DEEP = 10;
+  float depth = CellMap::POOL;  // of the water that PAINT leaves
+  bool fixed = false;           // and it stands exactly as high as p. Otherwise like the water beside it, or like the ground there
 };
 
 struct RoadType {
@@ -70,11 +73,17 @@ struct Shaping {
   float mid(int i, bool z = false) const { return (z ? m.Z0 : m.X0) + i + .5f; }
   float ground(float x, float z) const { return CellMap::tri(m.base.empty() ? m.y : m.base, m.GX, m.GZ, x - m.X0 - .5f, z - m.Z0 - .5f); }
 
+  float ownWater(float x, float z) const {  // the surface there, if it is one with a height of its own, or far below
+    const int i = m.cx(x), j = m.cz(z);
+    const size_t c = (size_t)j * m.GX + i;
+    return m.on(i, j) && !m.under.empty() && (m.under[c] & 15) == MC_WET && m.own(c) ? m.surface(c) / (float)CellMap::WET : -1e9f;
+  }
+
   // ---- the brush ----
   static bool sane(const Stroke &s) {
     auto fine = [](vec3 p) { return fabsf(p.x) < 4000 && fabsf(p.z) < 4000 && p.y >= CellMap::LOW && p.y <= CellMap::HIGH; };
     return s.tool >= 0 && s.tool < Stroke::TOOLS && fine(s.p) && fine(s.q) && s.R >= Stroke::LEAST && s.R <= Stroke::MOST && fabsf(s.amount) <= 5 &&
-           fabsf(s.till) <= Stroke::FREE &&
+           fabsf(s.till) <= Stroke::FREE && s.depth >= Stroke::SHALLOW && s.depth <= Stroke::DEEP &&
            (s.cover == MC_GRASS || s.cover == MC_DIRT || s.cover == MC_WET || s.cover == MC_PLAZA || s.cover == MC_STONE) && (s.tool != Stroke::RAMP || (len(flat(s.q - s.p)) >= 2 && len(flat(s.q - s.p)) <= Stroke::FAR));
   }
   static CellRect reach(const CellMap &m, const Stroke &s) {
@@ -89,21 +98,31 @@ struct Shaping {
     if (r.none()) return no("that is outside the map");
     std::vector<float> &y = m.base;
     const std::vector<float> was = s.tool == Stroke::SMOOTH ? y : std::vector<float>();
-    float pool = s.p.y - CellMap::POOL;  // the bed of new water; water that is there already goes on at its own height
-    if (s.tool == Stroke::PAINT && s.cover == MC_WET) {
+    const bool pours = s.tool == Stroke::PAINT && s.cover == MC_WET;
+    // How high new water stands; water that is there already goes on at its own height.
+    int stands = (int)lroundf((s.fixed ? s.p.y : grain(s.p.y - s.depth) + s.depth) * CellMap::WET);
+    stands = std::max(CellMap::WET_LOW + CellMap::SHALLOW, std::min(CellMap::WET_HIGH, stands));
+    int clear = CellMap::CLEAR;
+    if (pours) {
       float near = 1e9f;
       const CellRect w = r.wider(2).on(m);
       for (int j = w.j0; j <= w.j1; j++)
         for (int i = w.i0; i <= w.i1; i++)
           if (const float d = len(vec2{mid(i) - s.p.x, mid(j, true) - s.p.z}); (m.under[j * m.GX + i] & 15) == MC_WET && d < near)
-            near = d, pool = y[j * m.GX + i];
+            near = d, stands = s.fixed ? stands : m.surface((size_t)j * m.GX + i), clear = m.under[j * m.GX + i] & CellMap::CLEAR;
     }
     const vec3 way = flat(s.q - s.p);
     const float L = len(way);
     for (int j = r.j0; j <= r.j1; j++)
       for (int i = r.i0; i <= r.i1; i++) {
+        if (s.tool == Stroke::PUDDLE) {  // also on the streets of the city: no height changes
+          uint8_t &u = m.under[j * m.GX + i];
+          if (bare(i, j) && (u & 15) != MC_WET && len(vec2{mid(i) - s.p.x, mid(j, true) - s.p.z}) <= s.R)
+            u = (uint8_t)(s.amount > 0 ? u | CellMap::PUDDLE : u & ~CellMap::PUDDLE);
+          continue;
+        }
         if (const int was_ = m.under[j * m.GX + i] & 15; was_ == MC_ROAD || was_ == MC_WALK || was_ == MC_TRACK) continue;  // a street of the city
-        if (!bare(i, j) || (s.tool == Stroke::PAINT && s.cover == MC_WET && needed(mid(i), mid(j, true)))) continue;
+        if (!bare(i, j) || (pours && needed(mid(i), mid(j, true)))) continue;
         const int c = j * m.GX + i;
         const vec3 at{mid(i) - s.p.x, 0, mid(j, true) - s.p.z};
         float d = len(at), t = 0;
@@ -138,13 +157,27 @@ struct Shaping {
             break;
           }
           case Stroke::PAINT:
-            if (s.cover == MC_WET)
-              h = pool;
+            if (pours) {  // water that is there keeps its surface, unless he has said how high
+              const int to = wet && !s.fixed ? m.surface((size_t)c) : stands;
+              h = CellMap::bed(to, to / (float)CellMap::WET - s.depth);
+              if (!CellMap::holds(h, to)) continue;
+              y[c] = h, m.under[c] = (uint8_t)((m.under[c] & ~(15 | CellMap::CLEAR)) | MC_WET | (wet ? m.under[c] & CellMap::CLEAR : clear));
+              m.setSurface((size_t)c, to);
+              continue;
+            }
+            if (wet && m.own((size_t)c))
+              h = m.surface((size_t)c) / (float)CellMap::WET;
             else if (wet)
               h += h < -3 ? -h : CellMap::POOL;
-            m.under[c] = (uint8_t)((m.under[c] & ~15) | s.cover);
+            m.under[c] = (uint8_t)((m.under[c] & ~(wet ? 15 | CellMap::CLEAR : 15)) | s.cover);
+            m.setPool((size_t)c, CellMap::AS_BEFORE);
         }
-        if (wet && s.tool != Stroke::PAINT) continue;  // a surface of water is level
+        if (wet && s.tool != Stroke::PAINT) {  // the bed: the surface stays as it is, and the brush never makes land of water
+          const int up = m.surface((size_t)c);
+          if (!CellMap::holds(y[c], up)) continue;
+          y[c] = CellMap::bed(up, h), m.setSurface((size_t)c, up);
+          continue;
+        }
         y[c] = grain(clampf(h, -20, 200));
       }
     derive(r);
@@ -230,6 +263,7 @@ struct Shaping {
     auto spans = [&](int i, int j) {
       const Near &n = near(i, j);
       const int c = j * m.GX + i;
+      if ((m.under[c] & 15) == MC_WET && m.own((size_t)c)) return n.h / n.w > m.surface((size_t)c) / (float)CellMap::WET + KERB;  // however deep it is
       const float air = n.h / n.w - m.base[c];
       return air > TALL || ((m.under[c] & 15) == MC_WET && air > CellMap::POOL);  // water that is higher than the road gives way to it
     };
@@ -244,18 +278,19 @@ struct Shaping {
         if (n.w <= 0 || !bare(i, j)) continue;
         const float road = n.h / n.w, top = road + (n.kerb > 0 ? KERB : 0);
         const bool wet = (m.under[c] & 15) == MC_WET;
+        const int keep = wet ? ~(15 | CellMap::CLEAR) : ~15;
         if (n.walk <= 0) {
           if (spans(i, j)) {
             bool end = false;  // of the bridge: the land comes up to it
             for (int b = std::max(all.j0, j - 1); b <= std::min(all.j1, j + 1); b++)
               for (int a = std::max(all.i0, i - 1); a <= std::min(all.i1, i + 1); a++) end |= lies(a, b);
-            if (end) m.y[c] = grain(top) - 1 / 32.f, m.flag[c] = (uint8_t)((m.under[c] & ~15) | MC_STONE);
+            if (end) m.y[c] = grain(top) - 1 / 32.f, m.flag[c] = (uint8_t)((m.under[c] & keep) | MC_STONE);
             deck.push_back({(float)i, grain(top), (float)j});
             deck.back().x += n.kerb > 0 ? .5f : 0;  // half: a footway
             continue;
           }
           m.y[c] = grain(top);
-          m.flag[c] = (uint8_t)((m.under[c] & ~15) | (n.kerb > 0 ? MC_WALK : MC_ROAD));
+          m.flag[c] = (uint8_t)((m.under[c] & keep) | (n.kerb > 0 ? MC_WALK : MC_ROAD));
         } else if (!wet && road - m.base[c] <= TALL + n.walk * BANK)  // a bank up or down to the land; below a bridge it stays as it is
           m.y[c] = grain(clampf(m.base[c], top - n.walk * BANK, top + n.walk * BANK));
       }
@@ -454,6 +489,8 @@ struct Shaping {
         while (wet[e]) e++;
         const float a = p[k - 1].y, b = p[e].y;
         for (size_t i = k; i < e; i++) p[i].y = a + (b - a) * (s[i] - s[k - 1]) / (s[e] - s[k - 1]) + 1.2f * sat(std::min(s[i] - s[k - 1], s[e] - s[i]) / 12);
+        for (size_t i = k; i < e; i++)  // also over water that stands higher than its banks
+          if (const float up = ownWater(p[i].x, p[i].z); up > -100) p[i].y = std::max(p[i].y, up + 1.2f * sat(std::min(s[i] - s[k - 1], s[e] - s[i]) / 12));
         k = e;
       }
     const std::vector<vec3> was = p;
@@ -579,7 +616,7 @@ struct Shaping {
       int n = nodeAt(q, 14);
       if (n < 0)
         if (const On o = nearest(q, 13); o.road >= 0) n = split(o);
-      if (n < 0) n = newNode({q.x, grain(ground(q.x, q.y)), q.y});
+      if (n < 0) n = newNode({q.x, grain(std::max(ground(q.x, q.y), ownWater(q.x, q.y))), q.y});
       q = {node(n).x, node(n).z};
       end[e] = n;
     }

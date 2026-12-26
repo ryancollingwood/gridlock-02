@@ -59,6 +59,7 @@ struct ReshapeTest {
           n++, printf("  cell %d %d: %.3f %.3f, cover %d %d\n", (int)(c % a.GX), (int)(c / a.GX), a.y[c], b.y[c], a.flag[c], b.flag[c]);
       return false;
     }
+    if (a.under != b.under || a.packPool() != b.packPool()) return why = "how high water stands", false;
     if (a.road.size() != b.road.size() || a.node.size() != b.node.size()) return why = "the roads", false;
     const auto alike = [](const CellMap::Columns &p, const CellMap::Columns &q) {
       const auto one = [](const CellMap::Run &u, const CellMap::Run &v) { return u.a == v.a && u.b == v.b && u.m == v.m; };

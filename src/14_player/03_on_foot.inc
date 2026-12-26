@@ -364,7 +364,9 @@
     if (act == A_MOVE && v > .8f && floorf(a) != floorf(a - v * DT * 2 / strideOf(v))) {
       Ground g = W.ground(gSeat->hero.p.x, gSeat->hero.p.z, gSeat->hero.p.y + .1f);
       float wet = waterY(gSeat->hero.p.x, gSeat->hero.p.z) > gSeat->hero.p.y ? 1.f : 0;
-      snd.step(g.surf, wet > 0 || gEnv.wet > .6f, v);
+      const bool puddle = puddleAt(gSeat->hero.p);
+      snd.step(g.surf, wet > 0 || gEnv.wet > .6f || puddle, v);
+      if (puddle) fx.splash(gSeat->hero.p, .2f);
       if (wet > 0) fx.splash({gSeat->hero.p.x, waterY(gSeat->hero.p.x, gSeat->hero.p.z), gSeat->hero.p.z}, .4f);
     }
   }  // a footfall every half cycle

@@ -9,6 +9,7 @@ struct FrameU {
   vec4 pal[18], pud[16], rip[8];
   vec4 sunT, sunC, sky, moon, envA, envB, grid, fog, rainP;
   mat4 rainM;
+  vec4 lying;
 };  // the shaders' Frame block, std140
 
 struct Renderer {

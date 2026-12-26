@@ -46,7 +46,7 @@
     gSeat->hero.p = two ? bikePos(c) : c.p;
     gSeat->hero.v = c.v;
     gSeat->hero.yaw = two ? bikeHeading(c) : c.yaw();
-    if (two && waterY(c.p.x, c.p.z) > c.p.y + .4f)
+    if (two && waterY(c.p.x, c.p.z) > c.p.y + .4f && !fordAt(c.p))
       thrown(c.v * .6f);
     else if (waterY(c.p.x, c.p.z) > c.p.y + c.s().cy + c.s().half.y * .9f) {
       vec3 p = c.p;

@@ -434,7 +434,7 @@ struct Ears {
       q.slip = std::max(t.skid, smooth(.30f, 1.0f, c.slide) * sat(t.sp / 4 + sat((t.rpm - 2500) / 3000)) * (VEH[c.kind].cls == VC_CAR));
       q.scrape = t.scrape;
       q.pedal = t.pedal;
-      q.spray = wet;
+      q.spray = puddleAt(c.p) ? std::max(wet, .8f) : wet;
       q.horn = t.horn > 0;
       q.beep = c.lights & VL_REVERSE;
       if (mine && !rp) {
@@ -569,7 +569,7 @@ struct Ears {
         steps++;
         const bool heel = woman(i) && n.id % 3 == 0 && n.speed < 2.5f;
         const Ground g = W.ground(n.p.x, n.p.z, n.p.y + .3f);
-        snd.push({Audio::stepSfx(g.surf, gEnv.wet > .6f), -1, (.15f + .05f * n.speed) * fall(d, 3) * (heel ? 1.2f : 1), pan(n.p, 1),
+        snd.push({Audio::stepSfx(g.surf, gEnv.wet > .6f || puddleAt(n.p)), -1, (.15f + .05f * n.speed) * fall(d, 3) * (heel ? 1.2f : 1), pan(n.p, 1),
                   (heel ? 1.45f : r.r(.92f, 1.1f)) * slow, 0, 0, false});
       }
       w.ph = n.phase;
@@ -693,11 +693,11 @@ struct Ears {
     float g[3] = {};
     vec3 at[3];
     for (const Emitter &e : W.emit) {
-      int k = e.kind == 0 ? 0 : e.kind == 1 || e.kind == 4 ? 1 : e.kind == 2 ? 2 : -1;
+      int k = e.kind == 0 ? 0 : e.kind == 1 || e.kind == 4 || e.kind == 7 ? 1 : e.kind == 2 ? 2 : -1;
       if (k < 0) continue;
       vec3 d = e.p - p;
       if (fabsf(d.x) + fabsf(d.z) > 90) continue;
-      float a = fall(len(d), k == 2 ? 3.2f : e.kind == 4 ? 4.f : 6.f);
+      float a = fall(len(d), k == 2 ? 3.2f : e.kind == 4 || e.kind == 7 ? 4.f : 6.f);
       if (a > g[k]) {
         g[k] = a;
         at[k] = e.p;

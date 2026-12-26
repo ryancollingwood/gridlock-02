@@ -387,6 +387,13 @@ struct Fx {
           float a = r.r(0, TAU), q = r.r(.2f, .7f);
           add(e.p + vec3{0, r.r(0, .9f), 0}, {cosf(a) * q, r.r(1.5f, 3.4f), sinf(a) * q}, r.r(.4f, .8f), r.r(.005f, .011f), .009f, water, .75f, DROP, 9.8f);
         }  // plain fountain plume
+      if (e.kind == 7 && len(e.p - s.pos) < 60) {  // where a fall lands: drops that jump up, and a little mist
+        for (int i = (int)(60 * dt + r.f()); i > 0; i--)
+          add(e.p + vec3{r.r(-1.4f, 1.4f), .03f, r.r(-1.4f, 1.4f)} * .5f, {r.r(-.7f, .7f), r.r(.6f, 2.f), r.r(-.7f, .7f)}, r.r(.2f, .45f), r.r(.004f, .010f), .008f,
+              water, .75f, DROP, 9.8f);
+        for (int i = (int)(4 * dt + r.f()); i > 0; i--)
+          add(e.p + vec3{r.r(-.7f, .7f), .15f, r.r(-.7f, .7f)}, {r.r(-.2f, .3f), r.r(.15f, .4f), r.r(-.2f, .2f)}, r.r(.8f, 1.6f), .2f, .8f, water, .06f, VAPOUR, .1f, .8f);
+      }
       if (e.kind == 3)
         for (int i = rate(8, 6, dt); i > 0; i--)
           add(e.p, {r.r(-.05f, .25f), r.r(.45f, .85f), r.r(-.1f, .1f)}, 2.0f, .06f, .50f, steam, .20f, VAPOUR, -.1f, .4f);

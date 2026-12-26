@@ -269,7 +269,7 @@ struct Ground {
 struct Emitter {
   int kind;
   vec3 p;
-};  // 0 hydrant, 1 fountain, 2 steam, 3 food cart smoke, 4 plain fountain plume, 5 lantern, 6 street lamp bulb
+};  // 0 hydrant, 1 fountain, 2 steam, 3 food cart smoke, 4 plain fountain plume, 5 lantern, 6 street lamp bulb, 7 foot of a fall
 struct Shop {
   const char *name, *sub;
   unsigned bg, fg, trim;

@@ -36,9 +36,11 @@
 #include "city/06_park_paths.inc"  // struct ParkPlan
 #include "city/05a_job_places.inc"  // JOB_PLACES, jobAt: where the jobs of New York lead
 #include "city/05b_made_jobs.inc"  // the kinds of stages that a new job can have
+#include "city/05h_puddles.inc"  // gLying: puddles that somebody has painted, for the picture, for steps and wheels
 #include "city/05c_map_file.inc"  // MapFile: a map as a file, written and read; useMap: takes one into use
 #include "city/05d_shaping.inc"  // Shaping: brushes, roads and blocks of houses of a map that somebody makes; freshMap
 #include "city/05e_structures.inc"  // Structure: what stands on a map out of blocks; to find one and take it away
+#include "city/05h_water.inc"  // Pond: all water of one surface, to take it away or to change its height
 #include "city/05f_shapes.inc"  // Shape: an outline and a profile; ShapeBody: its rings of points, and the solids that they make
 #include "city/05i_decals.inc"  // DECALS: what is flat and can be stuck to something; which way up it is there
 #include "city/06a_level.inc"  // struct Level gLevel: what somebody has added to the city, its limits and its file

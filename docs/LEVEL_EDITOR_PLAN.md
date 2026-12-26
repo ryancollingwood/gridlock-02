@@ -278,7 +278,7 @@ What stood in the way until step 11 was that the game asked "is this Melbourne?"
 
 ### Land
 
-Tools with a round brush: raise, lower, flatten, smooth, ramp between two points, and paint what covers the ground (`LandCover`: road, footway, plaza, grass, earth, water and so on). Painting water lowers the ground to its bed.
+Tools with a round brush: raise, lower, flatten, smooth, ramp between two points, and paint what covers the ground (`LandCover`: road, footway, plaza, grass, earth, water and so on). Painting water lowers the ground to its bed, and gives the water a height of its own: see below.
 
 - A change of cells rebuilds their tiles, and the neighbour's when it reaches the edge. The tiles of Melbourne take 28 ms on average, on a worker thread. While the button is held only a simple grid under the brush is drawn.
 - **The workers read the cells while they build.** Today `CellMap` is constant, so nothing protects it. Each worker needs a copy of the cells of its tile with a border, made on the main thread before it starts. `tests/run.sh tsan` has to cover this.
@@ -578,6 +578,15 @@ Open:
 - After a change of roads everybody in traffic is gone for a moment and the streets fill again.
 - Undo takes back changes of the map and of the level in the order in which they were made.
 - For a moment after a change, half a street can be missing in the picture, until its tile is built again.
+
+**Water** (`harness water`):
+
+- `CellMap::pool` holds how high the water of a cell stands, in steps of 1/160 m. `AS_BEFORE` means the old rule, 0.8 m over the bed or 2.2 m below zero in a river. Maps that have only such water are written as before, byte for byte; others get a line `water` in the file.
+- Water is at least 0.3 m deep, and no brush makes it less. `src/city/05h_water.inc` finds a whole pond, up to 40,000 cells, to take it away or to change its height.
+- `Kit::melWaters` in `05_world/46g_melbourne_waters.inc` draws it, with a sheet wherever it falls. Ponds and rivers that came with a map look as before.
+- A road over water becomes a bridge. One that ends in it, no higher than the surface, gets a dam.
+- Water less than 0.5 m deep is a ford: cars and motorcycles get through, more slowly.
+- Puddles are a bit in the cover of a cell, 64. Programs from before refuse a map that has any. Bit 32 is taken: the converter sets it below decks. `gLying`, in `05h_puddles.inc`, is made from it: the shaders draw puddles after it, and steps, boards and tyres ask it. In water the same bit means clear, so the deck of a bridge over water cannot have puddles.
 
 ### 14. Drawing roads and footpaths
 

@@ -913,7 +913,7 @@
     m.st = S(0x4a4a34, M_RIVER, .05f, 0, .12f);
     const float X0 = (float)l.X0, Z0 = (float)l.Z0;
     const int i1 = std::min(i0 + n, l.GX), j1 = std::min(j0 + n, l.GZ);
-    auto wet = [&](int c) { return (l.flag[c] & 15) == MC_WET && l.y[c] >= -3; };  // below that it is the river
+    auto wet = [&](int c) { return (l.flag[c] & 15) == MC_WET && l.y[c] >= -3 && !Lying::ours(l, (size_t)c); };  // below that it is the river; melWaters draws the rest
     for (int j = j0; j < j1; j++)
       for (int i = i0, e; i < i1; i = e) {
         const int c = j * l.GX + i;
@@ -934,13 +934,14 @@
     melGround(i0, j0, n, 1, true);
     melDeckBody(i0, j0, n);
     melPonds(i0, j0, n);
+    melWaters(i0, j0, n, true);
     melThin(i0, j0, n);
     melSolids(i0, j0, n);
     melHouses(x0, x1, z0, z1);
     int id = 0;
     for (auto &t : l.tree) {
       id++;
-      if (t.x < x0 || t.x >= x1 || t.z < z0 || t.z >= z1) continue;
+      if (t.x < x0 || t.x >= x1 || t.z < z0 || t.z >= z1 || Lying::drowned(l, t.x, t.z)) continue;
       Rng r(id * 71);
       grove(t.x, l.land(t.x, t.z), t.z, std::max(t.h, t.r * 2.2f), melLeaf(r), id * 13 + 5, true);
     }
@@ -956,12 +957,13 @@
     melGround(i0, j0, n, 4, false);
     melGround(i0, j0, n, 4, true);
     melPonds(i0, j0, n);
+    melWaters(i0, j0, n, false);
     farView = true;
     melHouses(x0, x1, z0, z1);
     int id = 0;
     for (auto &t : l.tree) {
       id++;
-      if (t.x < x0 || t.x >= x1 || t.z < z0 || t.z >= z1) continue;
+      if (t.x < x0 || t.x >= x1 || t.z < z0 || t.z >= z1 || Lying::drowned(l, t.x, t.z)) continue;
       Rng r(id * 71);
       grove(t.x, l.land(t.x, t.z), t.z, std::max(t.h, t.r * 2.2f), melLeaf(r), id * 13 + 5, false);
     }

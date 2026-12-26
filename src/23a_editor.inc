@@ -302,6 +302,7 @@ struct Editor {
         for (int i = 0; i < 14; i++) (under_((a + b) * .5f) ? b : a) = (a + b) * .5f;
       t = b;
     }
+    if (float w = t; mapping() && MapTool::afloat(o, d, w)) t = w, hit = true;
     at = o + d * t;
     if (group == SCENE) return void(under = Under());
     if (group == DECALS) {  // decals alone. With other tools one sees them, and clicks through them
@@ -1018,7 +1019,7 @@ struct Editor {
     if (wide || strong) light(wide ? PK_LONG : PK_HIGH);
     if (hit_(K_OLLIE)) {
       if (!map.locks())
-        tell("Level, Raise and Dig can be locked to a height.");
+        tell("Level, Raise and Dig can be locked to a height, and Water.");
       else if (!hit && !map.locked)
         tell("Point to the ground that has the height.");
       else
@@ -1030,11 +1031,13 @@ struct Editor {
       light(PK_LIFT);
     }
     if (const int d = hit_(K_SHOVE) - hit_(K_KICK)) map.seed = 1 + (map.seed - 1 + d + 999) % 999;
-    map.brush(in.down[K_FIRE], hit, at, dt, ask);
+    map.wiping = map.puddles() && in.down[K_X] && !map.over.kind;
+    if (map.wiping) in.hit[K_X] = false;
+    map.brush(in.down[K_FIRE] || map.wiping, hit, at, dt, ask);
     const char *no = hit && in.hit[K_FIRE] ? map.spared(at) : nullptr;
     if (hit_(K_FIRE) && (map.line() || map.now().kind >= MapTool::BLOCK))
       no = hit || (map.set && map.now().kind == MapTool::CUT) ? map.click(at, ask) : "Point to the ground.";
-    if (hit_(K_ENTER)) no = map.finish(ask);
+    if (hit_(K_ENTER)) no = map.pours() ? map.stand(hit, at, ask) : map.finish(ask);
     if (hit_(K_AIM)) {
       if (map.set) return void(map.set = false);
       if (map.p.empty()) return group = last, drop();
@@ -1514,12 +1517,23 @@ struct Editor {
         if (t.kind == MapTool::BRUSH && (hit || map.toLock()))
           map.toLock() ? row(PK_LIFT, "Locked height", fmt("%.2f m", map.height(at)), -1, "G", "H")
                        : row(PK_LIFT, "Height", fmt("%.2f m", map.height(at)), -1, nullptr, nullptr);
+        if (map.pours()) {
+          row(PK_HIGH, "Depth", fmt("%.1f m", map.depth()), part(logf(map.depth()), logf(Stroke::SHALLOW), logf(Stroke::DEEP)), "K", "I");
+          if (hit || map.locked)
+            map.locked ? row(PK_LIFT, "Locked surface", fmt("%.2f m", map.lock), -1, "G", "H")
+                       : row(PK_LIFT, "Surface", fmt("%.2f m", map.height(at)), -1, nullptr, nullptr);
+          if (hit && map.spills(at)) o.worry = "The water stands higher than the land beside it.";
+        } else if (hit && MapTool::wet(at))
+          row(-1, "Water above it", fmt("%.1f m", waterY(at.x, at.z) - MapTool::land(at).y), -1, nullptr, nullptr);
         key("CLICK", t.kind == MapTool::PAINT ? "Hold to paint" : "Hold to shape");
+        if (map.puddles()) key("X", "Hold to wipe away");
+        if (map.pours() && map.locked && hit && MapTool::wet(at)) key("F", "This pond to that height");
         if (map.locks()) key("SPACE", map.locked ? "Unlock the height" : "Lock the height");
       }
       MapStep s;
       if (map.p.empty() && hit && map.rub(at, s))
         key("X", s.what == MapStep::TAKE ? "Take it away"
+                 : s.what == MapStep::DRAIN ? "This water away"
                  : t.kind == MapTool::BLOCK ? "Houses away"
                  : t.type < 0               ? "This path away"
                                             : "This road away");
@@ -1679,7 +1693,8 @@ struct Editor {
            {"G", "Clear sky"}, {"X", "All as in the game"}, {"RMB", "Back to building"}});
     if (group == LAND && mapping())
       add({{"CLICK", "Hold to shape or paint"}, {"U O", "Smaller, larger (or wheel)"}, {"K I", "Weaker, stronger"},
-           {"SPACE", "Lock the height"}, {"G H", "Locked height"}, {"RMB", "Point back; select"}});
+           {"SPACE", "Lock the height"}, {"G H", "Locked height"}, {"RMB", "Point back; select"},
+           {"X", "Water away; wipe puddles"}, {"F", "Water: pond to that height"}});
     if (group == ROADS) add({{"CLICK", "Set a point"}, {"F", "Build the road"}, {"RMB", "Point back; select"}, {"X", "Road away"}});
     if (group == BLOCKS && map.now().kind == MapTool::BLOCK) add({{"CLICK", "Fill the block"}, {"J L", "Other houses"}, {"RMB", "Select"}, {"X", "Houses away"}});
     if (group == BLOCKS && map.now().kind == MapTool::CUT)

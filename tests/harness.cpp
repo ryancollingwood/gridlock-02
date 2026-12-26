@@ -25,6 +25,7 @@
 //   harness levels [seed]                       level files: round trip, damaged ones, limits, undo
 //   harness spot <text> <picture>               the spot of a snapshot (F12) once more: writes a PNG and lists what is there
 //   harness under [seed]                        bridges of every height, and whoever walks or swims against them
+//   harness water [seed]                        ponds of every depth and height, falls and puddles, with the keys of the editor
 //   harness reshape [seed]                      a map is changed a thousand times while somebody rides across it, and all of it taken back
 //   harness networks [seed] [maps] [seconds]    traffic and people on roads drawn at random
 //   harness shapekeys [seed]                    land, roads and houses with the keys of the editor
@@ -1514,6 +1515,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #include "shaping_test.inc"
 #include "reshape_test.inc"
 #include "under_test.inc"
+#include "water_test.inc"
 #include "spot_test.inc"
 #include "shape_keys_test.inc"
 #include "taking_test.inc"
@@ -1708,6 +1710,8 @@ int main(int c, char **v) {
     testReshape(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "spot" && c > 3)
     testSpot(v[2], v[3]);
+  else if (mode == "water")
+    testWater(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "under")
     testUnder(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "props")  // are the things in the street drawn where they stand?

@@ -40,6 +40,8 @@ static void pass(IO &io, Stroke &s) {
   io.real(s.amount);
   io.whole(s.cover, 1, 0, MC_COUNT - 1);
   io.real(s.till);
+  io.real(s.depth);
+  io.whole(s.fixed, 1, 0, 1);
 }
 template <class IO>
 static void pass(IO &io, vec2 &p) {
@@ -163,6 +165,9 @@ struct Building {
     }
     if (s.what == MapStep::CUT) return s.p.size() == 3 ? o.add(s.p[0], std::min(60.f, len(s.p[1]))), o : o;
     for (vec2 q : s.p) o.add(q, 12);
+    if (s.what == MapStep::DRAIN || s.what == MapStep::SURFACE)  // all of the pond
+      if (const CellRect r = MapRoom::reach(cellMap(), s); !r.none())
+        for (vec2 q : {vec2{(float)r.i0, (float)r.j0}, vec2{r.i1 + 1.f, r.j1 + 1.f}}) o.add({cellMap().X0 + q.x, cellMap().Z0 + q.y}, 1);
     return o;
   }
 
