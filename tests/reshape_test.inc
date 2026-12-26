@@ -104,6 +104,32 @@ struct ReshapeTest {
     return done;
   }
 };
+// A guest does only what the host tells him. Three people change the map from `before` on and take back a lot, also what cannot be taken back any more;
+// whoever begins with the same map and hears of the steps has to end with the same map, and none of the steps may fail there.
+static void testRepeat(Rng &r, const CellMap &before) {
+  typedef ReshapeTest T;
+  std::vector<std::pair<int, MapStep>> heard;
+  check(mapRoom.replace(before), "the map can be as it was");
+  mapRoom.told = [&](int seat, const MapStep &s) { heard.push_back({seat, s}); };
+  int refused = 0, failed = 0;
+  for (int i = 0; i < 240; i++) {
+    MapStep s;
+    if (r.f() < .45f)
+      s.what = r.chance(.7f) ? MapStep::BACK : MapStep::AGAIN;
+    else
+      s = T::any(r, 9000 + i);
+    mapRoom.ask(r.i(3), s, [&](bool, const std::string &why) { refused += why.find("since") != std::string::npos; });
+    mapRoom.flush();
+  }
+  mapRoom.told = nullptr;
+  const uint32_t sum = MapRoom::sum();
+  mapRoom.replace(before);
+  for (const auto &q : heard) mapRoom.ask(q.first, q.second, [&](bool ok, const std::string &) { failed += !ok; });
+  mapRoom.flush();
+  printf("%d steps repeated, %d times it was too late to take something back\n", (int)heard.size(), refused);
+  check(refused > 0, "somebody was too late");
+  check(!failed && MapRoom::sum() == sum, fmt("a guest who does the same steps has the same map: %d of them failed", failed));
+}
 static void testReshape(int seed) {
   typedef ReshapeTest T;
   if (!T::begin(seed, true)) return;
@@ -207,6 +233,7 @@ static void testReshape(int seed) {
   }
   check(!others, fmt("%d times somebody who comes later would have other places to park or to walk", others));
   printf("%d times there were more or fewer places to park\n", moved);
+  testRepeat(r, before);
   check(glGetError() == GL_NO_ERROR, "no OpenGL error");
   W.shut();
 }

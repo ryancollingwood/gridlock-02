@@ -9,8 +9,8 @@
 // ============================================================================
 struct MapStep {
   // TAKE: a Structure goes. From BACK on they are the host's: no guest can ask for them, see Building::decide. FORGET: nobody can take back anything any more.
-  // LAID: layOut()
-  enum What { STROKES, ROAD, RUB_ROAD, PATH, RUB_PATH, FILL, CLEAR, TAKE, BACK, AGAIN, FORGET, LAID, WHATS };
+  // LAID: layOut(). DROP: his last step (id: of those he has taken back) can no longer be taken back, and is forgotten
+  enum What { STROKES, ROAD, RUB_ROAD, PATH, RUB_PATH, FILL, CLEAR, TAKE, BACK, AGAIN, FORGET, LAID, DROP, WHATS };
   static const int DABS = 40, POINTS = 60;
   int what = STROKES, id = 0, type = 0;  // id: STROKES that belong together, and are taken back together; which road goes; chance for the houses;
                                          // TAKE: how high the point is, in half metres above CellMap::Y0
@@ -220,6 +220,11 @@ struct MapRoom {
     if (!can()) return why = "this city cannot be changed", false;
     if (s.what == MapStep::FORGET) return forget(), true;
     if (s.what == MapStep::LAID) return layOut(), true;
+    if (s.what == MapStep::DROP) {
+      auto &from = s.id ? undone[seat] : done[seat];
+      if (from.empty()) return why = "there is nothing to forget", false;
+      return from.pop_back(), true;
+    }
     CellMap &m = *gMapInUse.cells;
     if (s.what < 0 || s.what >= MapStep::WHATS || s.dab.size() > (size_t)MapStep::DABS || s.p.size() > (size_t)MapStep::POINTS) return why = "that is no step", false;
     for (vec2 q : s.p)
@@ -310,7 +315,12 @@ struct MapRoom {
     if (from.empty()) return why = again ? "there is nothing to do again" : "there is nothing to undo", false;
     Past p = std::move(from.back());
     from.pop_back();
-    if (p.n0 && net != (again ? p.at0 : p.at1)) return why = "somebody has changed the roads or houses since", false;
+    if (p.n0 && net != (again ? p.at0 : p.at1)) {
+      MapStep s;
+      s.what = MapStep::DROP, s.id = again;
+      if (told) told(seat, s);  // a step that failed is not passed on, but the others have to forget this one as well
+      return why = "somebody has changed the roads or houses since", false;
+    }
     CellMap &m = k.m;
     const auto &y = again ? p.y1 : p.y0, &old = again ? p.y0 : p.y1;
     const auto &c = again ? p.c1 : p.c0, &had = again ? p.c0 : p.c1;
