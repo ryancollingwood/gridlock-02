@@ -119,6 +119,7 @@ In `24_game.inc`; `Desk` and `Speaker` are in `src/platform/`, once for Cocoa an
 - **`Input::hit` is true for one tick**, and is cleared inside the tick loop.
 - **`Desk` reports, `Window` decides.** `src/platform/` turns what the system says into a `DeskEvent` or a call of `DeskOwner`; what it means for the game is in `24_game.inc`, once for all systems.
 - **A file uses only its own layer and those below it:** `core`, `city` and `snapshot`, then the rules, then everything seen and heard, then menus and the game loop. `tests/layers.py` checks this; `tests/layers.py --list` shows the layer of every file.
+- **A prototype knows no city.** What is built once round the origin and drawn in many places stands on y = 0: `Kit::apart` keeps `Kit::ground` from asking for the land, which is 8.9 m high at the origin of Melbourne. The scene `props` checks it.
 - **Gameplay does not draw.** Everything that moves is drawn in `18a_drawing/`, from the `Snap` and from what the simulation holds. Drawing may read the simulation but must not change it. Only the files that model cars and bikes, in `07_vehicles/` and `07b_bikes/`, may build meshes before that. `tests/ownership.py` checks this from the gameplay side.
 - **Gameplay does not touch the recorder, the replay or the cameras.** It reads the last tick from `gPast`, and reads the viewpoint and asks for camera turns through `gSeat->viewer`. `tests/ownership.py` checks this too.
 - **`gTime` rewinds during replay** and is restored by `endReplay`.

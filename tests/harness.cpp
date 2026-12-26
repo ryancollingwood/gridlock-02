@@ -1516,6 +1516,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #include "spot_test.inc"
 #include "shape_keys_test.inc"
 #include "taking_test.inc"
+#include "props_test.inc"
 #include "town_test.inc"
 #include "houses_test.inc"
 #include "closed_test.inc"
@@ -1704,6 +1705,8 @@ int main(int c, char **v) {
     testSpot(v[2], v[3]);
   else if (mode == "under")
     testUnder(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "props")  // are the things in the street drawn where they stand?
+    testProps(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "networks")
     testNetworks(c > 2 ? atoi(v[2]) : 1, c > 3 ? atoi(v[3]) : 10, c > 4 ? (float)atof(v[4]) : 60);
   else if (mode == "shapekeys")

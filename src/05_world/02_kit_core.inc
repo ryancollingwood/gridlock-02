@@ -14,6 +14,7 @@ struct Kit : CityPlan {
   std::vector<Prop> props;
   const std::vector<Edit> *level = nullptr;  // what the level changes here; buildings are looked up in it
   std::vector<int> hid;  // edits of the level that have taken a prop away here
+  bool apart = false;    // a prototype is built round the origin and stands on y = 0, however high the land of the city is there
   vec3 fountain{-17, 0, 18.5f};
   float fountainR = 3.7f, fountainY = .42f;
 
@@ -41,9 +42,9 @@ struct Kit : CityPlan {
     for (int k = 0; k < s.np; k++) s.pt[k] = p[rev ? s.np - 1 - k : k] - c;
     return i;
   }
-  // While a tile is being built only its own solids and the land exist.
+  // While a tile is being built only its own solids and the land exist, and for a prototype not even the land.
   Ground ground(float x, float z, float yMax) const {
-    Ground g{floorY(x, z, yMax - 1), {0, 1, 0}, SF_ASPHALT, -1};
+    Ground g{apart ? 0 : floorY(x, z, yMax - 1), {0, 1, 0}, SF_ASPHALT, -1};
     for (size_t i = 0; i < sol.size(); i++) {
       const Solid &s = sol[i];
       float u, v;

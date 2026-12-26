@@ -1,6 +1,7 @@
   void protoProp(int k) {  // prototypes stand on y = 0 and face +x
     const float y0 = CURB;
     bool shift = true;
+    apart = true;
     switch (k) {  // the old block's fixtures were drawn standing on its sidewalk
       case PR_LAMP:
         lamp(0, 0, 0);
