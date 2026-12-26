@@ -115,12 +115,78 @@ struct MapTool {
     const Shaping k(const_cast<CellMap &>(m));
     s = MapStep();
     s.p = {{at.x, at.z}};
+    if (over.kind && !(now().kind == BLOCK && ownHouse())) {  // a wall under the cross comes first, whatever the tool
+      s.what = MapStep::TAKE, s.p = {{overAt.x, overAt.z}}, s.id = std::max(0, (int)lroundf((overAt.y - m.Y0) * 2));
+      return !over.large;
+    }
     if (now().kind == BLOCK) return s.what = MapStep::CLEAR, true;
     if (now().kind != LINE) return false;
     if (now().type < 0) return s.what = MapStep::RUB_PATH, k.pathAt(s.p[0], 3) < m.place.trail.size();
     const Shaping::On o = k.nearest(s.p[0], 14);
     if (o.road < 0 || o.d > m.road[(size_t)o.road].hw + 2) return false;
     return s.what = MapStep::RUB_ROAD, s.id = m.road[(size_t)o.road].id, true;
+  }
+
+  // ---- the structure under the cross ----
+  Structure over;
+  vec3 overAt;  // a point in it
+  int overV = -1;
+  std::vector<std::pair<vec3, vec3>> edge;  // its outline, on the ground and as high as it is
+  bool ownHouse() const {  // made in the editor
+    const int i = over.kind == Structure::HOUSE ? CellMap::find(cellMap().house, over.house) : -1;
+    return i >= 0 && cellMap().house[(size_t)i].made;
+  }
+  // at: what the cross points to; d: the way that he looks. Walls are smoother than the blocks they come from, so it is looked for a little behind them.
+  void look(bool hit, vec3 at, vec3 d) {
+    const CellMap &m = cellMap();
+    const vec3 q = at + d * .6f;
+    const bool still = hit && overV == mapRoom.version;
+    if (still && over.kind && !over.large && over.has(m.cx(q.x), m.cz(q.z)) && q.y > over.y0 && q.y < over.y1) return void(overAt = q);
+    if (still && len(q - lookedAt) < .25f) return;
+    lookedAt = q, overV = mapRoom.version;
+    over = Structure(), edge.clear();
+    if (!hit) return;
+    for (float k : {.6f, .2f, 1.1f, 1.7f}) {
+      overAt = at + d * k;
+      if (overAt.y < m.level(overAt.x, overAt.z, overAt.y) - .3f) continue;  // it went into the ground
+      over = Structure::at(m, overAt);
+      if (over.kind) break;
+    }
+    if (!over.kind || over.large) return;
+    const CellRect &r = over.r;
+    auto wall = [&](bool z, int fixed, int from, int to) {  // along a line of the grid
+      auto P = [&](int k) { return z ? vec3{(float)m.X0 + fixed, 0, (float)m.Z0 + k} : vec3{(float)m.X0 + k, 0, (float)m.Z0 + fixed}; };
+      const vec3 a = P(from), b = P(to);
+      edge.push_back({{a.x, m.land(a.x, a.z) + .15f, a.z}, {b.x, m.land(b.x, b.z) + .15f, b.z}});
+      edge.push_back({{a.x, over.y1, a.z}, {b.x, over.y1, b.z}});
+    };
+    for (int s = -1; s <= 1; s += 2) {
+      for (int j = r.j0; j <= r.j1; j++)
+        for (int i = r.i0, from = -1; i <= r.i1 + 1; i++) {
+          const bool on = over.has(i, j) && !over.has(i, j + s);
+          if (on && from < 0) from = i;
+          if (!on && from >= 0) wall(false, j + (s > 0), from, i), from = -1;
+        }
+      for (int i = r.i0; i <= r.i1; i++)
+        for (int j = r.j0, from = -1; j <= r.j1 + 1; j++) {
+          const bool on = over.has(i, j) && !over.has(i + s, j);
+          if (on && from < 0) from = j;
+          if (!on && from >= 0) wall(true, i + (s > 0), from, j), from = -1;
+        }
+    }
+  }
+  vec3 lookedAt{1e9f, 0, 0};
+  std::string about() const {
+    return fmt("%s, %d x %d m, %.0f m high", over.kind == Structure::HOUSE ? "House" : "Structure", over.r.i1 - over.r.i0 + 1, over.r.j1 - over.r.j0 + 1,
+               over.y1 - over.y0);
+  }
+  // Why the brush does nothing here, or nullptr.
+  const char *spared(vec3 at) const {
+    if (now().kind > PAINT || slope()) return nullptr;
+    const CellMap &m = cellMap();
+    if (over.kind == Structure::BLOCKS) return "The brush leaves structures as they are. X takes this one away.";
+    const int i = m.cx(at.x), j = m.cz(at.z), c = m.on(i, j) ? (m.under.empty() ? m.flag : m.under)[(size_t)j * m.GX + i] & 15 : (int)MC_GRASS;
+    return c == MC_ROAD || c == MC_WALK || c == MC_TRACK ? "The brush leaves the streets of this city as they are." : nullptr;
   }
 
   // ---- how it looks ----

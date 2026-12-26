@@ -298,6 +298,8 @@ Click points to draw a road. It snaps to junctions and to other roads, which are
 - **Fill a block.** The areas between the roads are found, divided into lots and built up: choose a character (old town, offices, suburb, docks) and a seed. Without this a map of any size is too much work. `CityPlan` does it for New York's rectangular blocks; blocks of other shapes need a new way of dividing.
 - **Draw a single house:** outline, height, use, colours. This is step 10 on another map.
 - Landmarks come from Minecraft only. In the game something special can be made of the solids and ramps of a level.
+- **What came from Minecraft can be taken away, not changed.** Its buildings are columns of blocks (`CellMap::stand` and `thin`), and nothing says where one ends. `Structure` (`city/05e_structures.inc`) follows them from the block under the cross to all that touch it side by side. Railings and the like go along for three cells, hedges do not. Ordinary buildings of the model are outlines (`MapHouse`) and go with all parts that share their number.
+- **Limits:** buildings that touch are one structure. Whatever has more than 60,000 pieces is refused. In Melbourne nothing has; the largest are a complex of 334 x 292 m on the south bank and the railway at Flinders Street, so look at the outline before X. The ground below is paved, because the model has none there.
 
 ### What a map must have
 

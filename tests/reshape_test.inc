@@ -1,8 +1,35 @@
 // ---- the map changes while the game runs: steps 13 to 15 of the plan ----
 struct ReshapeTest {
   static CellMap &map() { return *gMapInUse.cells; }
-  static bool begin(int seed) {
-    useMap(OWN_MAP, std::make_unique<CellMap>(freshMap(77 + seed, "TEST TOWN", 512)));
+  // Towers of blocks, as on a map that was made of another one. The same on every computer.
+  static CellMap withBlocks(CellMap m) {
+    Rng r(31);
+    m.H2 = 60;
+    std::vector<std::vector<CellMap::Run>> on(m.y.size());
+    for (int n = 0; n < 60; n++) {
+      const int w = 4 + r.i(14), h = 4 + r.i(14), i0 = 40 + r.i(m.GX - 100), j0 = 40 + r.i(m.GZ - 100), top = 14 + r.i(36);
+      bool free_ = true;
+      for (int j = j0 - 2; j < j0 + h + 2; j++)
+        for (int i = i0 - 2; i < i0 + w + 2; i++) free_ &= abs(m.X0 + i) + abs(m.Z0 + j) > 70 && m.coverAt(i, j) == MC_GRASS && on[(size_t)j * m.GX + i].empty();
+      if (!free_) continue;
+      for (int j = j0; j < j0 + h; j++)
+        for (int i = i0; i < i0 + w; i++) {
+          const int c = j * m.GX + i, foot = std::max(0, (int)floorf((m.y[c] - m.Y0) * 2));
+          on[c].push_back({(int16_t)foot, (int16_t)(foot + top / 2), (uint8_t)(1 + n % 5)});
+          if (i > i0) on[c].push_back({(int16_t)(foot + top / 2), (int16_t)(foot + top), 0});
+          m.flag[c] = (uint8_t)((m.flag[c] & ~15) | MC_NONE);
+          if (!m.under.empty()) m.under[c] = m.flag[c];
+        }
+    }
+    CellMap::Columns o;
+    for (const auto &v : on) o.first.push_back((uint32_t)o.run.size()), o.run.insert(o.run.end(), v.begin(), v.end());
+    o.first.push_back((uint32_t)o.run.size());
+    m.stand = o;
+    return m;
+  }
+  static bool begin(int seed, bool blocks = false) {
+    const CellMap m = freshMap(77 + seed, "TEST TOWN", 512);
+    useMap(OWN_MAP, std::make_unique<CellMap>(blocks ? withBlocks(m) : m));
     return readyCity();
   }
   // Nobody is under the ground, and there is always ground under the player.
@@ -26,15 +53,34 @@ struct ReshapeTest {
     if (!in) told++, check(false, std::string(when) + ": there is no tile under the player");
   }
   static bool same(const CellMap &a, const CellMap &b, std::string &why) {
-    if (!ShapingTest::same(a, b, why)) return false;
+    if (!ShapingTest::same(a, b, why)) {
+      for (size_t c = 0, n = 0; c < a.y.size() && n < 5; c++)  // where, for whoever looks for the reason
+        if (a.y[c] != b.y[c] || a.flag[c] != b.flag[c])
+          n++, printf("  cell %d %d: %.3f %.3f, cover %d %d\n", (int)(c % a.GX), (int)(c / a.GX), a.y[c], b.y[c], a.flag[c], b.flag[c]);
+      return false;
+    }
     if (a.road.size() != b.road.size() || a.node.size() != b.node.size()) return why = "the roads", false;
+    const auto alike = [](const CellMap::Columns &p, const CellMap::Columns &q) {
+      const auto one = [](const CellMap::Run &u, const CellMap::Run &v) { return u.a == v.a && u.b == v.b && u.m == v.m; };
+      return p.first == q.first && std::equal(p.run.begin(), p.run.end(), q.run.begin(), q.run.end(), one);
+    };
+    if (!alike(a.stand, b.stand) || !alike(a.thin, b.thin)) return why = "what stands on it", false;
     if (a.house.size() != b.house.size() || a.place.trail.size() != b.place.trail.size()) return why = "houses or paths", false;
     for (size_t i = 0; i < a.house.size(); i++)
       if (a.house[i].y != b.house[i].y) return why = "how high a house stands", false;
     return true;
   }
+  static MapStep anyTake(Rng &r) {  // one of the structures: there has to be one
+    const CellMap &m = map();
+    MapStep s;
+    const uint32_t n = (uint32_t)r.i((int)m.stand.run.size());
+    const int c = (int)(std::upper_bound(m.stand.first.begin(), m.stand.first.end(), n) - m.stand.first.begin()) - 1;
+    s.what = MapStep::TAKE, s.id = m.stand.run[n].a + 1, s.p = {{m.X0 + c % m.GX + .5f, m.Z0 + c / m.GX + .5f}};
+    return s;
+  }
   static MapStep any(Rng &r, int pull) {
     MapStep s;
+    if (!map().stand.run.empty() && r.chance(.15f)) return anyTake(r);
     const int k = r.i(10);
     if (k < 6) {
       s.id = pull;
@@ -60,7 +106,7 @@ struct ReshapeTest {
 };
 static void testReshape(int seed) {
   typedef ReshapeTest T;
-  if (!T::begin(seed)) return;
+  if (!T::begin(seed, true)) return;
   Rng r(seed);
   const CellMap before = T::map();
   Edit thing;
@@ -103,6 +149,7 @@ static void testReshape(int seed) {
       s.what = r.i(4) ? MapStep::FILL : MapStep::CLEAR, s.type = r.i(CH_N), s.id = asked, s.p = {{r.r(-200, 200), r.r(-200, 200)}};
       mapRoom.ask(0, s, told);
     }
+    if (asked % 83 == 0 && !T::map().stand.run.empty()) mapRoom.ask(0, T::anyTake(r), told);
     if (asked % 5 == 0) press(r);
     playOn(2);
     waited = mapRoom.todo.empty() ? 0 : waited + 2;
@@ -121,6 +168,8 @@ static void testReshape(int seed) {
          (int)T::map().house.size());
   for (auto &q : no) printf("  %4d %s\n", q.second, q.first.c_str());
   const CellMap after = T::map();
+  printf("%d of %d columns still stand\n", (int)after.stand.run.size(), (int)before.stand.run.size());
+  check(!before.stand.run.empty() && after.stand.run.size() < before.stand.run.size(), "structures were taken away");
   std::string what;
   int back = 0, again = 0;
   MapStep s;

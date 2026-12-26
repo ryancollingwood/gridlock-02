@@ -53,6 +53,12 @@ What a cross points to is still named below the cross, in one line, as long as t
 | 6 | | Roads and footpaths |
 | 7 | | Blocks |
 
+### Taking away what stands on a map
+
+**Built.** On a map of one's own, with land, roads or blocks as the tool, whatever the cross points to is outlined in orange if it came with the map: a structure out of blocks, or a building of the model. Its size stands below the cross, and **X** takes it away. T brings it back, as long as nobody has changed roads or buildings since. A structure comes before a road or a block; pointing at the ground still means the road or the block.
+
+A pull with a brush that begins on a structure, or on a street that came with the map, says that it changes nothing there.
+
 ### What has been clicked stays in place
 
 **Built.** With an empty hand, a click selects a thing. It stays where it is, and the inspector shows it:

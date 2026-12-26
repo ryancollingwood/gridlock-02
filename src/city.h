@@ -38,6 +38,7 @@
 #include "city/05b_made_jobs.inc"  // the kinds of stages that a new job can have
 #include "city/05c_map_file.inc"  // MapFile: a map as a file, written and read; useMap: takes one into use
 #include "city/05d_shaping.inc"  // Shaping: brushes, roads and blocks of houses of a map that somebody makes; freshMap
+#include "city/05e_structures.inc"  // Structure: what stands on a map out of blocks; to find one and take it away
 #include "city/06a_level.inc"  // struct Level gLevel: what somebody has added to the city, its limits and its file
 #include "city/06b_houses.inc"  // struct Houses: the buildings that a level can change, what an edit makes of one
 #include "city/07_world.inc"  // tiles, World: queries, props, what loading offers

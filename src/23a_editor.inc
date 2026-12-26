@@ -262,7 +262,7 @@ struct Editor {
     at = o + d * t;
     if (group >= HOUSES) {  // buildings alone
       under = Under();
-      if (mapping()) return;
+      if (mapping()) return map.look(hit, at, d);
       under.on = hit && houses.at(at + flat(d) * .15f, under.e);
       under.city = !under.e.id;
       return;
@@ -640,7 +640,7 @@ struct Editor {
     if (wide || strong) light(wide ? PK_LONG : PK_HIGH);
     if (const int d = hit_(K_SHOVE) - hit_(K_KICK)) map.seed = 1 + (map.seed - 1 + d + 999) % 999;
     map.brush(in.down[K_FIRE], hit, at, dt, ask);
-    const char *no = nullptr;
+    const char *no = hit && in.hit[K_FIRE] ? map.spared(at) : nullptr;
     if (hit_(K_FIRE) && (map.line() || map.now().kind == MapTool::BLOCK))
       no = hit ? map.click(at, ask) : "Point to the ground.";
     if (hit_(K_ENTER)) no = map.finish(ask);
@@ -655,7 +655,8 @@ struct Editor {
       else if (hit && map.rub(at, s))
         shapeMap(s, false);
       else
-        no = map.now().kind == MapTool::LINE ? "There is no road here that can go." : "T takes back what you did to the land.";
+        no = map.over.large ? "That is too large to be taken away at once."
+             : map.now().kind == MapTool::LINE ? "There is no road here that can go." : "T takes back what you did to the land.";
     }
     if (no) tell(no);
   }
@@ -1006,7 +1007,11 @@ struct Editor {
         key("CLICK", t.kind == MapTool::PAINT ? "Hold to paint" : "Hold to shape");
       }
       MapStep s;
-      if (map.p.empty() && hit && map.rub(at, s)) key("X", t.kind == MapTool::BLOCK ? "Houses away" : t.type < 0 ? "This path away" : "This road away");
+      if (map.p.empty() && hit && map.rub(at, s))
+        key("X", s.what == MapStep::TAKE ? "Take it away"
+                 : t.kind == MapTool::BLOCK ? "Houses away"
+                 : t.type < 0               ? "This path away"
+                                            : "This road away");
       key("Z C", "Another one");
     } else if (full && hand.kind == ED_HOUSE) {
       const HouseTool::Size z = HouseTool::measure(hand);
@@ -1288,6 +1293,10 @@ struct Editor {
     if (!full && !mapping() && under.on) {
       const std::string a = nameOf(under.e) + (under.hidden ? ", hidden" : (under.city ? ", of the city" : "") + sizes(under.e));
       ink.text(FN_BODY, 18, X, Y + 46, Ink::C(Ink::PAPER), a, 0, Hud::ol(2));
+    }
+    if (mapping() && map.over.kind && map.p.empty() && !tray.open) {
+      for (const auto &q : map.edge) edge(l, q.first, q.second, 2, Ink::C(0xffa24a, .9f));
+      ink.text(FN_BODY, 18, X, Y + 46, Ink::C(Ink::PAPER), map.over.large ? "Too large to be taken away at once" : map.about(), 0, Hud::ol(2));
     }
     // Round the picture. The sizes come last: they keep clear of the panels.
     const Panel p = panel();

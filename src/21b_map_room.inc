@@ -8,9 +8,12 @@
 //      in the same order, so that all have the same map.
 // ============================================================================
 struct MapStep {
-  enum What { STROKES, ROAD, RUB_ROAD, PATH, RUB_PATH, FILL, CLEAR, BACK, AGAIN, FORGET, LAID, WHATS };  // FORGET: nobody can take back anything any more. LAID: layOut()
+  // TAKE: a Structure goes. From BACK on they are the host's: no guest can ask for them, see Building::decide. FORGET: nobody can take back anything any more.
+  // LAID: layOut()
+  enum What { STROKES, ROAD, RUB_ROAD, PATH, RUB_PATH, FILL, CLEAR, TAKE, BACK, AGAIN, FORGET, LAID, WHATS };
   static const int DABS = 40, POINTS = 60;
-  int what = STROKES, id = 0, type = 0;  // id: STROKES that belong together, and are taken back together; which road goes; chance for the houses
+  int what = STROKES, id = 0, type = 0;  // id: STROKES that belong together, and are taken back together; which road goes; chance for the houses;
+                                         // TAKE: how high the point is, in half metres above CellMap::Y0
   std::vector<Stroke> dab;
   std::vector<vec2> p;
 };
@@ -31,6 +34,7 @@ struct MapRoom {
     std::vector<float> y0, y1;
     std::vector<uint8_t> c0, c1;
     std::shared_ptr<const Shaping::Net> n0, n1;
+    std::shared_ptr<const std::array<Structure::Cut, 2>> s0, s1;  // the columns in r, if some of them were taken away: what stands, and what is thin
     long at0 = 0, at1 = 0;  // MapRoom::net before and after
     long at = 0;            // as Workshop::Step::at
   };
@@ -196,7 +200,14 @@ struct MapRoom {
         if (Shaping::sane(q)) r.add(Shaping::reach(m, q));
     if (s.what == MapStep::RUB_ROAD)
       if (const int i = CellMap::find(m.road, s.id); i >= 0 && !m.road[(size_t)i].made) r = Shaping(const_cast<CellMap &>(m)).box(m.road[(size_t)i], m.road[(size_t)i].hw + 6);
+    if (s.what == MapStep::TAKE && !s.p.empty())
+      if (const Structure q = Structure::at(m, place(m, s)); q.kind && !q.large) r = q.land(m);
     return r;
+  }
+  static vec3 place(const CellMap &m, const MapStep &s) { return {s.p[0].x, m.Y0 + std::min(s.id, (int)CellMap::HIGHEST) * .5f, s.p[0].y}; }
+  static std::shared_ptr<const std::array<Structure::Cut, 2>> columns(const CellMap &m, const CellRect &r) {
+    typedef std::array<Structure::Cut, 2> Both;
+    return std::make_shared<const Both>(Both{Structure::cut(m.stand, m.GX, r), Structure::cut(m.thin, m.GX, r)});
   }
   template <class T>
   static std::vector<T> cut(const std::vector<T> &v, int GX, const CellRect &r) {
@@ -218,7 +229,10 @@ struct MapRoom {
     const Stands old = stands();
     const bool cells = s.what == MapStep::STROKES;
     const long was = net;
+    bool tall = s.what == MapStep::TAKE;
     if (s.what == MapStep::BACK || s.what == MapStep::AGAIN) {
+      const auto &from = s.what == MapStep::AGAIN ? undone[seat] : done[seat];
+      tall = !from.empty() && from.back().s0;
       if (!back(k, seat, s.what == MapStep::AGAIN, at, why)) return false;
     } else {
       Past p;
@@ -226,9 +240,11 @@ struct MapRoom {
       p.y0 = cut(m.base, m.GX, p.r), p.c0 = cut(m.under, m.GX, p.r);
       p.pull = cells ? s.id : 0, p.at0 = net;
       if (!cells) p.n0 = std::make_shared<const Shaping::Net>(k.net());
+      if (tall) p.s0 = columns(m, p.r);
       if (!run(k, s)) return why = k.why, false;
       p.y1 = cut(m.base, m.GX, p.r), p.c1 = cut(m.under, m.GX, p.r);
       if (!cells) p.n1 = std::make_shared<const Shaping::Net>(k.net()), net = ++nets;
+      if (tall) p.s1 = columns(m, p.r);
       p.at1 = net, p.at = at;
       auto &v = done[seat];
       if (p.pull && !v.empty() && v.back().pull == p.pull)
@@ -242,7 +258,7 @@ struct MapRoom {
     version++, dirty = true;
     lift(old, k.changed);
     places.stand();
-    const CellRect r = k.changed.wider(2);
+    const CellRect r = k.changed.wider(tall ? 44 : 2);  // walls are rounded by what is built within 21 cells of the coarser picture: see MelRound
     const float x0 = (float)m.X0 + r.i0, x1 = (float)m.X0 + r.i1 + 1, z0 = (float)m.Z0 + r.j0, z1 = (float)m.Z0 + r.j1 + 1;
     if (!r.none()) W.reland(x0, x1, z0, z1);
     if (!r.none() && net == was) life.net.follow(x0, x1, z0, z1);
@@ -266,6 +282,7 @@ struct MapRoom {
       case MapStep::RUB_PATH: return one() && k.erasePath(k.pathAt(s.p[0], 3));
       case MapStep::FILL: return one() && k.fill(s.p[0], s.type, s.id) > 0;
       case MapStep::CLEAR: return one() && k.clear(s.p[0]) > 0;
+      case MapStep::TAKE: return one() && Structure::take(k, place(k.m, s));
     }
     return false;
   }
@@ -304,6 +321,11 @@ struct MapRoom {
         if (c[n] == 255 || m.base[q] != old[n] || m.under[q] != had[n]) continue;
         m.base[q] = y[n], m.under[q] = c[n];
       }
+    if (p.s0) {  // nothing has been built there meanwhile, or the net would be another one
+      const auto &q = *(again ? p.s1 : p.s0);
+      Structure::put(m.stand, m.GX, p.r, q[0]), Structure::put(m.thin, m.GX, p.r, q[1]);
+      k.changed.add(p.r);
+    }
     if (p.n0) {
       const Shaping::Net now = k.net();
       k.restore(again ? *p.n1 : *p.n0);

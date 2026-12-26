@@ -1511,6 +1511,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #include "shaping_test.inc"
 #include "reshape_test.inc"
 #include "shape_keys_test.inc"
+#include "taking_test.inc"
 #include "town_test.inc"
 #include "houses_test.inc"
 #include "closed_test.inc"
@@ -1702,6 +1703,8 @@ int main(int c, char **v) {
   else if (mode == "building")
     testBuilding(c > 2 ? atoi(v[2]) : 1);
 #ifdef GRIDLOCK_LEVEL_MAPS
+  else if (mode == "taking")
+    testTaking(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "own")
     testOwn(c > 2 ? atoi(v[2]) : 1);
 #endif
