@@ -22,15 +22,17 @@
     return cellLand() ? (style * 32 + win * 4 + skin) / 255.f : (style + win / 8.f) / 8.f;
   }
   // The upper floors: one quad whose shader draws the windows, scaled so that a whole number of bays fits.
-  static void windows(MB &m, const Lot &l, float W, float x0, float x1, float y0, float y1, float z = 0) {
-    const UpperLook o = upperLook(l);
+  // asked: how they look, for the walls of shapes; otherwise that follows from the lot.
+  struct UpperLook;
+  static void windows(MB &m, const Lot &l, float W, float x0, float x1, float y0, float y1, float z = 0, const UpperLook *asked = nullptr) {
+    const UpperLook o = asked ? *asked : upperLook(l);
     float k = baysIn(l, o, W) * (l.mat == M_CURTAIN ? 1.6f : 3.2f) / W, u = l.seed * 64.f, v = 2 * l.F - l.G;
     m.st = S(l.wall, l.mat, .9f, 0, l.mat == M_CURTAIN ? l.style / 8.f : facadeParam(l.style, o.win, l.skin));
     m.quadUV({x0, y0, z}, {x1, y0, z}, {x1, y1, z}, {x0, y1, z}, {u + x0 * k, y0 + v, u + x1 * k, y1 + v});
   }
 
   // ---- ground floor modules, each x0..x0+w wide and G high ----
-  // What fronts on the sides of shapes ask for, 46j_shape_fronts.inc. In the city both say nothing.
+  // What fronts on the sides of shapes ask for, 46j_shape_fronts.inc. In the city they say nothing.
   int askedShape = -1;   // of a shop front, a ShopShape, instead of the one that would follow from the lot
   float signTop = 1e9f;  // a tall sign over the pavement that would reach higher is left out
   void shopLite(MB &m, float x0, float w, const Lot &l, int k, int seed) {

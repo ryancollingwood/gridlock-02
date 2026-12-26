@@ -147,7 +147,7 @@ struct Edit {
 struct Level {
   static const int LINE = 400;  // letters in a line of its file
   static const int BLOCK = 6000;   // of all lines of one shape together, which travel as one: ChangeS
-  static const int FRONTS_CELL = 96;  // fronts in one tile: as much to draw as one more block of the city
+  static const int FRONTS_CELL = 96;  // fronts, and sides with windows, in one tile: as much to draw as one more block of the city
   static const int EXTRAS = 2500;  // lines about the sides of shapes, in all
   static const int MOST = 4000, CELL = 400, FINDS = 200, OWN = 1000, LAST = 1000000000;  // edits in all, solid ones in one tile, pickups and tapes each; numbers start
                                                                                        // at OWN, because lower ones are the city's
@@ -446,7 +446,7 @@ struct Level {
     b.solids({0, 0, 0}, 0, 0, o);
     if (o.size() > ShapeBody::SOLIDS) return "it has too many curved corners";
     e.reach = {neat((float)b.hx), neat((float)b.hz)};
-    e.solids = (int)o.size(), e.fronts = (int)s.fronts.size();
+    e.solids = (int)o.size(), e.fronts = (int)(s.fronts.size() + s.above.size());
     for (const WallFront &q : s.fronts) e.solids += q.def().solids;
     return nullptr;
   }
@@ -562,7 +562,7 @@ struct Level {
     }
     if (all >= MOST) return "the level is full";
     if (near + e.things > CELL || (e.solids && solids > SOLIDS)) return "too much stands here already";
-    if (e.fronts && fronts > FRONTS_CELL) return "there are too many shop fronts here already";
+    if (e.fronts && fronts > FRONTS_CELL) return "there are too many shop fronts and rows of windows here already";
     if (e.part()) {  // it counts wherever a copy stands
       const Edit *old = find(e.id);
       const bool had = old && old->part() && old->of == e.of;
@@ -642,9 +642,16 @@ struct Level {
       if (q.look) o += fmt(" look %d", q.look);
       o += fmt(" trim %06x", q.trim);
     }
+    for (const WallAbove &q : e.shape.above) {
+      o += fmt("\nabove of %d ", e.id) + sideKey(q.side) + fmt(" %s from %.3f floor %.3f", ABOVES[q.kind].key, q.first / 1000., q.floor / 1000.);
+      if (q.win) o += std::string(" windows ") + WINDOWS[q.win].key;
+      o += std::string(" roof ") + ROOFS[q.roof].key;
+      if (q.look) o += fmt(" look %d", q.look);
+      o += fmt(" wall %06x trim %06x", q.wall, q.trim);
+    }
     return o;
   }
-  static bool extra(const std::string &k) { return k == "skin" || k == "front"; }  // whether a line that begins like this is one of these
+  static bool extra(const std::string &k) { return k == "skin" || k == "front" || k == "above"; }  // whether a line that begins like this is one of these
   std::string cityKey() const { return city == OWN_MAP ? fmt("%016llx", (unsigned long long)map) : city == MELBOURNE ? "melbourne" : "newyork"; }
   static std::string line(const Edit &e) {
     const std::string at = fmt(" %.3f %.3f %.3f", e.p.x, e.p.y, e.p.z);
@@ -847,6 +854,30 @@ struct Level {
       if (!(fabs(v) <= most)) w.ok = false;
       return w.ok ? (int)lround(v) : 0;
     };
+    if (verb == "above") {
+      WallAbove q;
+      q.side = side;
+      auto among = [&](const auto &all, int n) {
+        const std::string k = w.word();
+        for (int i = 0; i < n; i++)
+          if (k == all[i].key) return i;
+        return -1;
+      };
+      q.kind = among(ABOVES, ABOVE_N);
+      if (q.kind < 0 || side < 0 || side >= SIDE_TOP || w.word() != "from") return false;
+      q.first = milli(40000);
+      if (w.word() != "floor") return false;
+      q.floor = milli(WallAbove::HIGHEST);
+      std::string f = w.word();
+      if (f == "windows") q.win = among(WINDOWS, WINDOW_N), f = w.word();
+      if (f != "roof") return false;
+      q.roof = among(ROOFS, ROOF_N), f = w.word();
+      if (f == "look") q.look = w.whole(), f = w.word();
+      if (f != "wall" || !colour(w.word(), q.wall) || w.word() != "trim" || !colour(w.word(), q.trim) || e.shape.above.size() >= (size_t)Shape::CORNERS)
+        return false;
+      e.shape.above.push_back(q);
+      return w.ok && !w.more() && !q.no();
+    }
     if (verb == "front") {
       WallFront q;
       q.side = side, q.kind = -1;

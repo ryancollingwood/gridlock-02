@@ -33,9 +33,10 @@ struct Shape {
   int look = 0, colour = SHAPE_LOOKS[0].colour;
   std::vector<TexFit> skin;  // by side, and only where the texture does not lie as it does by itself: sort
   std::vector<WallFront> fronts;  // by side, and from left to right
+  std::vector<WallAbove> above;   // by side, one for each at most
   bool operator==(const Shape &o) const {
     return corners == o.corners && rises == o.rises && std::equal(corner, corner + CORNERS, o.corner) && std::equal(rise, rise + RISES, o.rise) &&
-           across == o.across && look == o.look && colour == o.colour && skin == o.skin && fronts == o.fronts;
+           across == o.across && look == o.look && colour == o.colour && skin == o.skin && fronts == o.fronts && above == o.above;
   }
   void box() {
     corners = 4;
@@ -54,7 +55,12 @@ struct Shape {
   bool fronted(int side) const {
     return std::any_of(fronts.begin(), fronts.end(), [&](const WallFront &q) { return q.side == side; });
   }
-  int extras() const { return (int)(skin.size() + fronts.size()); }  // lines that this takes in a level
+  const WallAbove *aboveOf(int side) const {
+    for (const WallAbove &q : above)
+      if (q.side == side) return &q;
+    return nullptr;
+  }
+  int extras() const { return (int)(skin.size() + fronts.size() + above.size()); }  // lines that this takes in a level
   // How the texture lies on a side, or nullptr: as it does by itself.
   const TexFit *skinOf(int side) const {
     const TexFit *all = nullptr;
@@ -73,6 +79,11 @@ struct Shape {
     if (fronts.size() > (size_t)WallFront::MOST) return "it has too many fronts";
     for (const WallFront &q : fronts)
       if (const char *no = !side(q.side) ? "there is no such side" : q.no()) return no;
+    for (const WallAbove &q : above)
+      if (const char *no = !side(q.side) ? "there is no such side" : q.no()) return no;
+    std::sort(above.begin(), above.end(), [](const WallAbove &a, const WallAbove &b) { return a.side < b.side; });
+    for (size_t i = 1; i < above.size(); i++)
+      if (above[i - 1].side == above[i].side) return "a side has two walls";
     std::sort(fronts.begin(), fronts.end(), [](const WallFront &a, const WallFront &b) { return a.side != b.side ? a.side < b.side : a.x < b.x; });
     const TexFit all = !skin.empty() && skin[0].side == SIDE_ALL ? skin[0] : TexFit();
     skin.erase(std::remove_if(skin.begin(), skin.end(), [&](const TexFit &q) { return q.alike(q.side == SIDE_ALL ? TexFit() : all); }), skin.end());
@@ -345,6 +356,14 @@ struct ShapeBody {
       std::string name = f.def().name;
       name[0] = (char)tolower(name[0]);
       return (why = "the " + name + " on side " + std::to_string(f.side + 1) + " " + no).c_str();
+    }
+    for (const WallAbove &q : s.above) {
+      Wall w;
+      const bool flat = wall(s, q.side, w);
+      const char *no = !flat ? "need a flat upright side" : q.first > w.high * 1000 - 100 ? "begin above its top" : nullptr;
+      for (const WallFront &f : s.fronts)
+        if (!no && f.side == q.side && f.h > q.first) no = "begin lower than a front is high";
+      if (no) return (why = "the windows on side " + std::to_string(q.side + 1) + " " + no).c_str();
     }
     return nullptr;
   }

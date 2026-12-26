@@ -75,3 +75,45 @@ struct WallFront {
     return h > HIGH || x < 0 || x > 40000 ? "it does not fit there" : nullptr;
   }
 };
+
+// What is above the ground floor on a side: rows of windows and the edge of the roof, as ordinary houses have them. The shader of the walls draws the windows,
+// Kit::sideAbove the rest. style: as M_FACADE counts them, or -1 for a glass wall, whose tint follows from the look.
+struct AboveDef {
+  const char *key, *name;
+  int use, style, first, floor;  // CityPlan::Use; as it usually begins: where the windows do, and the height of a floor, millimetres
+};
+static const AboveDef ABOVES[] = {{"tenement", "Tenement windows", CityPlan::US_TENEMENT, 0, 4300, 3400},
+                                  {"cornices", "Tall tenement windows", CityPlan::US_TENEMENT, 7, 4300, 3400},
+                                  {"brownstone", "Brownstone windows", CityPlan::US_BROWNSTONE, 7, 4100, 3400},
+                                  {"loft", "Loft windows", CityPlan::US_LOFT, 6, 5000, 3400},
+                                  {"stone", "Windows in old stone", CityPlan::US_PREWAR, 1, 4600, 3400},
+                                  {"brick", "Windows in old brick", CityPlan::US_PREWAR, 7, 4600, 3400},
+                                  {"postwar", "Apartment windows", CityPlan::US_POSTWAR, 2, 4400, 3400},
+                                  {"office", "Office windows", CityPlan::US_OFFICE, 3, 5400, 3400},
+                                  {"piers", "Office windows and piers", CityPlan::US_OFFICE, 4, 5400, 3400},
+                                  {"bands", "Long rows of windows", CityPlan::US_SLAB, 5, 6000, 3400},
+                                  {"glass", "Glass wall", CityPlan::US_SLAB, -1, 6000, 3900}};
+static const int ABOVE_N = sizeof ABOVES / sizeof *ABOVES;
+struct WordDef {
+  const char *key, *name;
+};
+// In the order of UpperWin and RoofEdge in 05_world/13b_upper_fronts.inc, after what leaves it to the look.
+static const WordDef WINDOWS[] = {{"any", "As it comes"}, {"plain", "Plain"}, {"arched", "Arched"}, {"hoods", "With hoods"}, {"pairs", "In pairs"}};
+static const WordDef ROOFS[] = {{"none", "No edge"},    {"any", "As it comes"}, {"cornice", "Cornice"}, {"brackets", "On brackets"},
+                                {"parapet", "Parapet"}, {"gable", "Pediment"},  {"mansard", "Mansard"}};
+static const int WINDOW_N = sizeof WINDOWS / sizeof *WINDOWS, ROOF_N = sizeof ROOFS / sizeof *ROOFS;
+struct WallAbove {
+  static const int LOWEST = 2600, HIGHEST = 6000, LOOKS = 99;  // of a floor
+  int side = 0, kind = 0, first = 4300, floor = 3400;          // where the windows begin, above the foot of the shape; the height of a floor
+  int win = 0, roof = 1, look = 0, wall = 0x8a4a36, trim = 0xc8b8a0;
+  bool operator==(const WallAbove &o) const {
+    return side == o.side && kind == o.kind && first == o.first && floor == o.floor && win == o.win && roof == o.roof && look == o.look && wall == o.wall &&
+           trim == o.trim;
+  }
+  const AboveDef &def() const { return ABOVES[kind]; }
+  const char *no() const {
+    if (kind < 0 || kind >= ABOVE_N || win < 0 || win >= WINDOW_N || roof < 0 || roof >= ROOF_N || look < 0 || look > LOOKS) return "there is no such wall";
+    if (wall < 0 || wall > 0xffffff || trim < 0 || trim > 0xffffff) return "there is no such colour";
+    return first < 0 || first > 40000 || floor < LOWEST || floor > HIGHEST ? "its floors are too low or too high" : nullptr;
+  }
+};

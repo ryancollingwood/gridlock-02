@@ -172,6 +172,10 @@ struct ShapeLines {
   // The fronts stay where they are in the city when the corners of their side move, or it is cut into several. One that does not fit any more goes with its
   // side all the same: then the check refuses the change, and says which one it is.
   void follow(Shape &s) const {
+    std::vector<WallAbove> up;
+    for (int i = 0; i < n(); i++)
+      if (const WallAbove *q = c[(size_t)i].from < 0 ? nullptr : s.aboveOf(c[(size_t)i].from)) up.push_back(*q), up.back().side = i;
+    s.above = up;
     std::vector<WallFront> on;
     for (const WallFront &q : s.fronts) {
       if (q.side + 1 > (int)old.size()) continue;

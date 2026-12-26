@@ -14,6 +14,7 @@ struct FrontTool {
   bool hit = false;
   Edit e;          // the shape there, as it stands in the city: also a part of a copy
   int over = -1;   // which of its fronts is there
+  int side = 0;    // and which side of it
   std::string no;  // why the one in his hand cannot be there
 
   void take(int kind) {
@@ -97,7 +98,6 @@ struct FrontTool {
     hit = false, over = -1, no.clear();
     best += 4.5f;
     float along = 0, up = 0;
-    int side = 0;
     ShapeTool::each(-1, [&](const Edit &q) {
       const vec3 mid = q.p + vec3{0, q.size.y * .5f, 0} - eye;
       const float R = len(vec3{q.reach.x, q.size.y * .5f, q.reach.y}) + 1, along_ = dot(mid, d);
@@ -192,5 +192,56 @@ struct FrontTool {
     const int was = v;
     v = std::min(std::max(v + by, lo), hi);
     return v != was;
+  }
+};
+
+// Rows of windows and the edge of the roof for the sides of shapes, and a whole shape dressed like a building. FrontTool::look says which side is under the
+// cross.
+struct WallTool {
+  bool on = false, whole = false;  // whole: it dresses all of a shape
+  WallAbove hand;
+  int what = 0, look = 0;  // whole: which building, and which one of its kind
+  static int dresses() { return (int)DressUp::all().size(); }
+
+  void take(int k) {  // first come the kinds of walls, then the buildings
+    whole = k >= ABOVE_N;
+    if (whole)
+      what = k - ABOVE_N;
+    else if (!on || k != hand.kind) {
+      hand.kind = k, hand.first = ABOVES[k].first, hand.floor = ABOVES[k].floor;
+      Rng r(k * 17 + 3);
+      const int walls[] = {0x7a3c2e, 0x8c5a48, 0x6a4434, 0xa08468, 0xc0b49c, 0x8a5844, 0xd4d0c4, 0xb4a890, 0x9ea09c, 0xb0aca2, 0x6a7478};
+      static_assert(sizeof walls / sizeof *walls == ABOVE_N, "every wall begins in some colour");
+      hand.wall = walls[k];
+    }
+    on = true;
+  }
+  int entry() const { return whole ? ABOVE_N + what : hand.kind; }
+  static int turned(int v, int d, int n) { return ((v + d) % n + n) % n; }
+  static void paint(int &c, int d) {
+    const int n = (int)(sizeof PAINTS / sizeof *PAINTS);
+    int i = d > 0 ? -1 : 0;
+    for (int k = 0; k < n; k++)
+      if (PAINTS[k] == c) i = k;
+    c = PAINTS[turned(i, d, n)];
+  }
+  // What a click makes of the shape: side alone, or all of its flat ones. Says why not, or nullptr.
+  const char *put(Edit &e, int side, bool all) const {
+    if (whole) return DressUp::on(e, side, what, look);
+    ShapeBody b;
+    if (const char *no = b.make(e.shape, e.size)) return no;
+    for (int i = 0; i < e.shape.sides(); i++) {
+      ShapeBody::Wall w;
+      if ((i != side && !all) || !b.wall(e.shape, i, w) || (i != side && hand.first > w.high * 1000 - 100)) continue;
+      take_(e, i);
+      WallAbove q = hand;
+      q.side = i;
+      e.shape.above.push_back(q);
+    }
+    return nullptr;
+  }
+  static void take_(Edit &e, int side) {
+    std::vector<WallAbove> &v = e.shape.above;
+    v.erase(std::remove_if(v.begin(), v.end(), [&](const WallAbove &q) { return q.side == side; }), v.end());
   }
 };

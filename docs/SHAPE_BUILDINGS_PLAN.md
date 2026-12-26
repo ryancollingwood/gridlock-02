@@ -2,7 +2,7 @@
 
 Shapes can already be combined into objects. What they lack to pass for a building of the city: textures that fit, and shop fronts, windows and doors. A bridge out of shapes lacks a road that traffic uses. And a finished shape needs a lock.
 
-**Built so far:** the lock (step 1), scene `harness lock`; the texture (step 2), scene `harness texture`; shop fronts and doors (step 3), scene `harness fronts`.
+**Built so far:** the lock (step 1), scene `harness lock`; the texture (step 2), scene `harness texture`; shop fronts and doors (step 3), scene `harness fronts`; windows, roofs and whole buildings (step 4), scene `harness walls`.
 
 Asked for on 2026-12-27. Where this page says *suggested*, whoever builds it may choose otherwise and says so here.
 
@@ -90,6 +90,16 @@ This was read out of the code. Nothing of it has been tried yet.
 - Lights at night as in the city.
 
 Done when a box dressed this way, beside a building of the city of the same kind, passes for one in pictures by day, by night and from afar.
+
+**Built.** Windows, roofs and buildings are in the catalogue below the fronts. What came out:
+
+- **Eleven kinds of windows** as the houses of the city have them, one line for a side. Where they begin and how high a floor is can be chosen; the number of rows and of windows in a row follows from the size, so that only whole ones are drawn.
+- **Fire escapes** come with tenements of three floors and more, wider than 5 m, whose windows begin above 3.2 m. Most looks have one, as in the city, and nobody can climb them.
+- **The edge of a roof** is drawn where the side ends at the top of the shape. It has no solids: one walks over it. On the roof itself nothing is added; water tanks, sheds and billboards of the city are not among it.
+- **Dress it like a building** takes colours, heights and style from `CityPlan::dress`, the same dice as for a new house. The side that is pointed at gets the ground floor of its kind, with shops beside it where the city has them; every other flat side gets plain walls with barred windows. A shape that is too low for the ground floor is refused with the reason; one that is too thin for a hall gets a house door. Steps, plazas, building sites, parking lots and gardens are not among the kinds.
+- **Limits:** one line for a side. In a tile each counts as one front, so the 96 are enough for about eight dressed buildings. Measured (`TIME=1 harness walls 1`): a dressed building of ordinary size has 600 to 8,200 triangles, at most 250 from afar, and adds 0.04 to 0.35 ms to a tile. The building of the city in its place adds 450 to 6,000. The block around it has 23,000 to 90,000 and takes 1.0 to 3.7 ms.
+- **Looked at** in New York, in the place of a house of the same kind and with the same neighbours: by day and by night all fourteen kinds; from afar tenement, brownstone, loft, both apartment houses, hotel, glass tower, shops and workshop. The others were hidden behind their neighbours there. What gives a shape away from above is its bare roof. The offices, new apartments and glass tower of the city are higher than the 40 m that a shape can have; several shapes on top of each other do that.
+- **Windows and fronts keep apart:** windows that would begin lower than a front of the same side is high are refused, and so is the other way round.
 
 ## Step 5: one road over another, a trial
 

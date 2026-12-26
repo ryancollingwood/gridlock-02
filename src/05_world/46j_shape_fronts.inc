@@ -49,6 +49,71 @@
       if (memcmp(v.c, c, 4) || memcmp(v.m, k, 4)) continue;
       v.m[0] = (uint8_t)to.mat, v.m[1] = MB::b8(to.rough), v.m[2] = MB::b8(to.emis), v.m[3] = MB::b8(to.param);
       const vec2 on{dot(v.p - e.p, t), v.p.y - e.p.y};
-      if (dot(v.n, n) > .99f) v.uv = skin ? skin->at(on) : on;
+      if (dot(v.n, n) > .99f) v.uv = skin ? skin->at(on) : on, v.c[3] = OWN_PATTERN;
     }
+  }
+
+  // ---- what is above them: rows of windows, and the edge of the roof. As Kit::raise and Kit::roof do it for a house ----
+  static Finish aboveTar(const WallAbove &q) {
+    static const unsigned tar[] = {0x3c3a38, 0x4a4744, 0x5e5850, 0x8a8a86, 0x55504a};
+    return S(tar[q.look % 5], M_ROOF, .9f);
+  }
+  static Lot aboveLot(const WallAbove &q, float high) {
+    Lot l{};
+    l.p = {{4000, 4000}};  // nowhere: the look follows from the seed alone
+    l.use = q.def().use, l.seed = q.look, l.mat = q.def().style < 0 ? M_CURTAIN : M_FACADE, l.style = q.def().style < 0 ? q.look % 6 : q.def().style;
+    l.G = q.first / 1000.f, l.F = q.floor / 1000.f, l.H = high, l.floors = (int)((high - l.G) / l.F + .05f);
+    l.wall = (unsigned)q.wall, l.trim = (unsigned)q.trim;
+    return l;
+  }
+  void sideAbove(const Edit &e, const ShapeBody &b, const WallAbove &q, bool far) {
+    ShapeBody::Wall wall;
+    if (!b.wall(e.shape, q.side, wall)) return;
+    const vec3 f = yawDir(e.yaw), r{-f.z, 0, f.x}, u = f * (float)wall.ux + r * (float)wall.uz, n = cross(u, vec3{0, 1, 0});
+    const vec3 foot = e.p + f * (float)wall.ax + r * (float)wall.az;
+    MB m = facade(foot, u, n);
+    const float w = (float)wall.L, H = (float)wall.high;
+    const Lot l = aboveLot(q, H);
+    UpperLook o = upperLook(l);
+    if (q.win && l.mat == M_FACADE) o.win = q.win - 1;
+    if (q.roof > 1) o.edge = q.roof - 2;
+    const bool was = farView, small = smallHouse(l);
+    farView = far;
+    float y0 = l.G;
+    if (!far && small && w > 3 && y0 + l.F < H - .1f) {
+      upperFloor(m, l, o, w, y0, l.seed + q.side);
+      y0 += l.F;
+    }
+    if (!l.floors) {  // no room for one: a wall with the edge of a roof, as over shops with nothing above them
+      m.st = wallOf(l);
+      flatWall(m, 0, w, y0, H);
+    } else {
+      if (y0 < H - .1f) windows(m, l, w, 0, w, y0, H, 0, &o);
+      upperDress(m, l, o, w, l.G, H, true);
+    }
+    if (hasEscape(l, w) && l.G > 3.2f && l.floors) {  // its ladder hangs down 3 m
+      const float ew = std::min(w * .55f, 4.2f);
+      escapeLite(m, (w - ew) * .5f, ew, l.G, l.floors, l.F, l.seed);
+    }
+    if (!far && l.G > .3f) {
+      m.st = S(l.trim, M_STONE, .7f, 0, 1);
+      m.bbox({0, l.G - .08f, 0}, {w, l.G + .16f, .2f});
+    }
+    if (q.roof && H > e.size.y - .001f) {  // the side goes up to the roof
+      const float ph = l.H < 9 ? .6f : .85f;
+      MB t = facade(foot + vec3{0, H, 0}, u, n);
+      if (o.edge == RE_MANSARD)
+        mansard(t, l, w, o);
+      else {
+        t.st = S(rgb(small ? l.wall : l.trim) * .95f, small ? M_BRICK : M_STONE, .9f, 0, .5f);
+        flatWall(t, 0, w, 0, ph);
+        if (!far) {
+          t.quad({w, 0, -.28f}, {0, 0, -.28f}, {0, ph, -.28f}, {w, ph, -.28f});
+          t.st = S(rgb(l.trim) * .9f, M_STONE, .8f, 0, 1);
+          t.bbox({0, ph, -.32f}, {w, ph + .08f, .04f}, 3);
+        }
+        roofEdge(t, l, o, w, ph);
+      }
+    }
+    farView = was;
   }
