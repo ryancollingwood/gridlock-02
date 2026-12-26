@@ -39,6 +39,7 @@ static void pass(IO &io, Stroke &s) {
   io.real(s.amount);
   io.whole(s.cover, 1, 0, MC_COUNT - 1);
   io.real(s.till);
+  io.flag(s.walks);
 }
 template <class IO>
 static void pass(IO &io, vec2 &p) {
@@ -51,7 +52,7 @@ static void pass(IO &io, MapStep &s) {
   io.whole(s.what, 1, 0, MapStep::WHATS - 1);
   io.whole(s.id, 4, 0, 1 << 30);
   io.whole(s.type, 1, 0, 15);
-  list(io, s.dab, MapStep::DABS, 32);
+  list(io, s.dab, MapStep::DABS, 33);
   list(io, s.p, MapStep::POINTS, 8);
 }
 template <class IO>

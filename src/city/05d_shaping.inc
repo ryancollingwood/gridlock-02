@@ -33,6 +33,7 @@ struct Stroke {
   float R = 8;         // of the brush; half the width of a ramp
   float amount = .5f;  // metres up or down; how much of the way for LEVEL and SMOOTH
   int cover = MC_GRASS;
+  bool walks = false;  // footways that came with the map change, too; its roads and tram tracks never do
   float till = FREE;  // the height at which RAISE stops, up or down
 };
 
@@ -102,7 +103,7 @@ struct Shaping {
     const float L = len(way);
     for (int j = r.j0; j <= r.j1; j++)
       for (int i = r.i0; i <= r.i1; i++) {
-        if (const int was_ = m.under[j * m.GX + i] & 15; was_ == MC_ROAD || was_ == MC_WALK || was_ == MC_TRACK) continue;  // a street of the city
+        if (const int was_ = m.under[j * m.GX + i] & 15; was_ == MC_ROAD || was_ == MC_TRACK || (was_ == MC_WALK && !s.walks)) continue;  // a street of the city
         if (!bare(i, j) || (s.tool == Stroke::PAINT && s.cover == MC_WET && needed(mid(i), mid(j, true)))) continue;
         const int c = j * m.GX + i;
         const vec3 at{mid(i) - s.p.x, 0, mid(j, true) - s.p.z};

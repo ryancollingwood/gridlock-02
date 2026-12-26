@@ -57,7 +57,7 @@ What a cross points to is still named below the cross, in one line, as long as t
 
 **Built.** On a map of one's own, with land, roads or blocks as the tool, whatever the cross points to is outlined in orange if it came with the map: a structure out of blocks, or a building of the model. Its size stands below the cross, and **X** takes it away. T brings it back, as long as nobody has changed roads or buildings since. A structure comes before a road or a block; pointing at the ground still means the road or the block.
 
-A pull with a brush that begins on a structure, or on a street that came with the map, says that it changes nothing there.
+A pull with a brush that begins on a structure, or on a street that came with the map, says that it changes nothing there. Footways can be unlocked: see below.
 
 ### A height for the land
 
@@ -69,6 +69,12 @@ A pull with a brush that begins on a structure, or on a street that came with th
 | G, H | The locked height lower, higher by 0.1 m; held, it goes on; with SHIFT by 1 m |
 
 A locked height stays the same wherever the mouse goes and with all three brushes. Level makes everything that high. Raise and Dig stop there, and leave alone what is beyond it. A ring shows it in the air, and below the cross stands how far the ground is from it.
+
+### Footways
+
+**Built.** The land tools leave the roads, tram tracks and footways of a copied city as they are. **V** unlocks its footways for the brushes, the slope and the paint, and locks them again; the inspector shows which it is. They are locked when the game starts. Roads and tram tracks stay as they are either way, so beside an unlocked footway the kerb becomes a step where the land is raised.
+
+This is also the way to level bits of footway that are left over where a structure was taken away. On a map that was begun in the editor there is no such key: its footways follow their roads.
 
 ### What has been clicked stays in place
 

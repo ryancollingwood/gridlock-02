@@ -647,6 +647,10 @@ struct Editor {
       else
         map.hold(at), light(PK_LIFT);
     }
+    if (hit_(K_V) && map.footways()) {
+      map.walks = !map.walks;
+      tell(map.walks ? "The brushes change footways, too." : "Footways stay as they are.");
+    }
     if (const int d = in.down[K_HORN] - in.down[K_BOARD]; d && map.toLock()) {  // a step at once, and more while it is held
       if (in.hit[K_HORN] || in.hit[K_BOARD]) liftT = .4f, map.lift(d, in.down[K_MANUAL]);
       else if ((liftT -= dt) <= 0) liftT += .07f, map.lift(d, in.down[K_MANUAL]);
@@ -1005,6 +1009,7 @@ struct Editor {
       if (map.line()) {
         o.about = map.p.empty() ? "Click where it begins" : map.slope() ? "Click where it ends" : "Click where it goes on";
         if (map.slope()) row(PK_LONG, "Width", fmt("%.0f m", map.R * 2), wide, "U", "O");
+        if (map.footways()) row(-1, "Footways", map.walks ? "Unlocked" : "Locked", -1, nullptr, "V");
         if (!map.p.empty()) row(-1, "Points", fmt("%d", (int)map.p.size()), -1, nullptr, nullptr);
         if (map.p.size() > 1) row(-1, "Length", fmt("%.0f m", map.length()), -1, nullptr, nullptr);
         key("CLICK", "Set a point");
@@ -1021,6 +1026,7 @@ struct Editor {
         if (t.kind == MapTool::BRUSH && (hit || map.toLock()))
           map.toLock() ? row(PK_LIFT, "Locked height", fmt("%.2f m", map.height(at)), -1, "G", "H")
                        : row(PK_LIFT, "Height", fmt("%.2f m", map.height(at)), -1, nullptr, nullptr);
+        if (map.footways()) row(-1, "Footways", map.walks ? "Unlocked" : "Locked", -1, nullptr, "V");
         key("CLICK", t.kind == MapTool::PAINT ? "Hold to paint" : "Hold to shape");
         if (map.locks()) key("SPACE", map.locked ? "Unlock the height" : "Lock the height");
       }
@@ -1102,6 +1108,7 @@ struct Editor {
     if (group == LAND && mapping())
       add({{"CLICK", "Hold to shape or paint"}, {"U O", "Smaller, larger (or wheel)"}, {"K I", "Weaker, stronger"},
            {"SPACE", "Lock the height"}, {"G H", "Locked height"}, {"RMB", "Point back; select"}});
+    if (group == LAND && mapping() && map.footways()) add({{"V", "Lock, unlock footways"}});
     if (group == ROADS) add({{"CLICK", "Set a point"}, {"F", "Build the road"}, {"RMB", "Point back; select"}, {"X", "Road away"}});
     if (group == BLOCKS) add({{"CLICK", "Fill the block"}, {"J L", "Other houses"}, {"RMB", "Select"}, {"X", "Houses away"}});
     if (group == HOUSES && !mapping())
