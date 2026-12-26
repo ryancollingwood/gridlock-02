@@ -37,7 +37,7 @@ struct Touch {
       if (mapKey(c) == key) return c;
     return -1;
   }
-  static float tall() { return inGame() ? ink.tallNow(ink.pw, ink.ph) : 720.f; }
+  static float tall() { return inGame() ? ink.tallNow(ink.pw, ink.ph) : game.mode == Game::EDIT ? 720.f : front.tall(); }
   static vec2 canvas(float x, float y) { return {x * tall() * ink.pw / std::max(1, ink.ph), y * tall()}; }  // x and y as shares of the picture
   static bool inGame() { return game.mode == Game::PLAY || game.mode == Game::REPLAY; }
   static bool chartOpen() { return !inGame() && front.page == Front::CHART; }
@@ -110,6 +110,7 @@ struct Touch {
     const float H = tall(), W = H * ink.pw / std::max(1, ink.ph), xr = W - ink.inR * W;
     if (chartOpen()) {
       pads.push_back({K_PAUSE, xr - 74, H - 104, 44, "CLOSE", Ink::CAB});
+      if (gSeat->dash.pinOn) pads.push_back({K_X, xr - 184, H - 104, 50, "CLEAR PIN", Ink::NIGHT});
       return;
     }
     if (game.mode == Game::REPLAY) {
@@ -156,19 +157,28 @@ struct Touch {
   // The words on the buttons take the place of keys in what the game says: "Press RIDE to get in".
   static std::string say(const std::string &key);
 
+  // How far to lean for a thumb so many rings from the middle: gently at first, all the way at the ring.
+  static float leanOf(float x) {
+    const float q = sat((fabsf(x) - .08f) / .92f);
+    return sgn(x) * powf(q, 1.6f);
+  }
   void steer(Held &held, Input &in) {
     bool k[5] = {};
+    in.lean = 0;
     for (auto &f : fingers) {
       if (f.role != Finger::STICK) continue;
       const vec2 d = f.at - f.from;
       const float l = len(d) / R0;
-      const bool wheel = gSeat->hero.mode == PM_CAR || (gSeat->hero.mode == PM_BIKE && Hud::guide(PM_BIKE, gSeat->hero.veh) == GU_MOTO);  // gas and brake have pads of their own
+      const bool wheel = gSeat->hero.mode == PM_CAR || (gSeat->hero.mode == PM_BIKE && Hud::guide(PM_BIKE, gSeat->hero.veh) == GU_MOTO);
+      in.lean = leanOf(d.x / R0);
       if (l < .22f) continue;
       const float x = d.x / R0, y = d.y / R0, e = std::max(.22f, .38f * std::min(1.f, l));
-      k[0] = y < -e && !wheel, k[1] = y > e && !wheel, k[2] = x < -(wheel ? .24f : e), k[3] = x > (wheel ? .24f : e);
+      const float go = wheel ? .35f : e;  // forwards is gas and backwards the brake, beside the pads; steering alone should not touch them
+      k[0] = y < -go, k[1] = y > go, k[2] = x < -(wheel ? .24f : e), k[3] = x > (wheel ? .24f : e);
       k[4] = l > 1.25f && (gSeat->hero.mode == PM_FOOT || gSeat->hero.mode == PM_SWIM);  // pushed beyond the ring: run
     }
-    static const int K[5] = {K_UP, K_DOWN, K_LEFT, K_RIGHT, K_MANUAL};
+    for (auto &f : fingers)  // GAS and BRAKE as buttons win over the opposite on the stick, or neither would do anything
+      if (f.role == Finger::PRESS) k[0] &= f.key != K_DOWN, k[1] &= f.key != K_UP;
     for (int i = 0; i < 5; i++) {
       bool other = false;
       for (auto &f : fingers) other |= f.role == Finger::PRESS && f.key == K[i];
@@ -176,7 +186,8 @@ struct Touch {
       was[i] = k[i];
     }
   }
-  bool was[5] = {};
+  static constexpr int K[5] = {K_UP, K_DOWN, K_LEFT, K_RIGHT, K_MANUAL};
+  bool was[5] = {};  // which of them the stick holds
   void none() {
     for (auto &f : fingers) f.role = Finger::IDLE;
     memset(was, 0, sizeof was);
@@ -187,6 +198,7 @@ struct Touch {
   }
 
   void down(long long id, float x, float y, Held &held, Input &in) {
+    if (!on) in.lean = 0;  // the mouse lets go when the fingers take over
     on = true;
     ink.glass = true;
     up(id, held, in);
@@ -217,6 +229,8 @@ struct Touch {
         f.role = Finger::LOOK;
     }
     fingers.push_back(f);
+    if (f.role == Finger::PRESS) steer(held, in);
+    if (chartOpen() && fingers.size() > 1) chart.pinched = true;  // two fingers set no pin, even if they never move
     spread = 0;
   }
   void move(long long id, float x, float y, Held &held, Input &in) {
@@ -239,6 +253,9 @@ struct Touch {
       const float s = std::max(20.f, len(fingers[0].at - fingers[1].at));
       if (spread > 0) front.wheel += logf(s / spread) / .12f;
       spread = s;
+      chart.between = (fingers[0].at + fingers[1].at) * .5f;
+      if (!chart.pinch) chart.betweenWas = chart.between;  // each pinch begins at its own middle
+      chart.pinch = true;
     }
   }
   void up(long long id, Held &held, Input &in) {
@@ -246,15 +263,17 @@ struct Touch {
       if (fingers[i].id == id) {
         const Finger f = fingers[i];
         fingers.erase(fingers.begin() + (long)i);
-        if (f.role == Finger::STICK) steer(held, in);
+        if (f.role == Finger::STICK || f.role == Finger::PRESS) steer(held, in);
         if (f.role == Finger::PRESS) {
           bool more = false;
           for (auto &o : fingers) more |= o.role == Finger::PRESS && o.key == f.key;
+          for (int k = 0; k < 5; k++) more |= was[k] && K[k] == f.key;
           if (!more) held.set(source(f.key), false, in);
         }
         break;
       }
     spread = 0;
+    chart.pinch = false;
   }
 
   void paint(GLuint fb, int pw, int ph) {
@@ -295,7 +314,7 @@ inline std::string Touch::say(const std::string &key) {
   if (key == "ESC") return "X";
   if (key == "WASD" || key == "A" || key == "D") return "STICK";
   if (key == "W" || key == "S") return wheel ? key == "W" ? "GAS" : "BRAKE" : "STICK";
-  if (key == "MOUSE") return "DRAG";
+  if (key == "MOUSE") return g == GU_BOARD ? "" : "DRAG";  // on the board the stick does that
   if (key == "SHIFT" && (g == GU_FOOT || g == GU_SWIM)) return "STICK FAR";
   if (key == "M" && (ink.guide < 0 || (g != GU_BOARD && g != GU_BMX && !wheel))) return "MAP";
   if (key == "C") return "VIEW";

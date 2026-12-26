@@ -309,7 +309,9 @@ struct Input {
   bool down[K_COUNT] = {}, hit[K_COUNT] = {}, rel[K_COUNT] = {};
   bool any = false;
   float mx = 0, my = 0;
-};  // mx, my: mouse travel since the last tick, points
+  float lean = 0;
+};  // mx, my: mouse travel since the last tick, points. lean: how far the stick on the glass or the mouse is pushed to the side, -1 to 1; 0: only the keys count.
+    // The board alone asks for it. It is not sent to a host, who goes by the keys that the stick presses as well.
 
 static float gTime = 0;  // world time in seconds; drives water, signs and signals (rewinds during replay)
 

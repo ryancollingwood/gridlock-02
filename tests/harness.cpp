@@ -36,6 +36,7 @@
 //   harness repairs [seed]                      small faults that were found once, each looked at by itself
 //   harness host [port] [seconds] [guests]     runs a city for others, in real time: see tests/net.sh
 //   harness menu [port]                        every way through the page for playing with others
+//   harness sizes                              the menus in every size, pages, map and stick with fingers
 //   harness chat [port]                        the line that players write to each other with, and its limits
 //   harness rubbish [seed] [seconds]           damaged messages are given to host and guest
 //   harness guest [number] [port] [seconds]    joins it and presses random keys
@@ -132,6 +133,13 @@ static void testSaves() {
   SaveData back;
   check(Saves::parse(good, back), "a good save is recognised");
   check(Saves::text(back) == good, "a good save comes back word for word");
+  const size_t from = good.find("menu_size"), to = good.find('\n', from);
+  check(from != std::string::npos, "the size of the menus is in it");
+  for (auto &q : {std::pair<const char *, int>{"menu_size 5", 10}, {"menu_size 999", 300}, {"", 100}}) {  // too small, too large, and a save from before
+    SaveData o;
+    Saves::parse(good.substr(0, from) + q.first + good.substr(to), o);
+    check(o.size == q.second, fmt("'%s' is read as %d", q.first, o.size));
+  }
 
   Rng r(5);
   for (int n = 0; n < 20000; n++) {
@@ -1508,6 +1516,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #include "closed_test.inc"
 #include "leaps_test.inc"
 #include "repairs_test.inc"
+#include "sizes_test.inc"
 // ---- looks -------------------------------------------------------------------
 // The cities share the code of their buildings, so work on one can change the other unnoticed. A line per block: triangles near and far, then sums over
 // the corners of where they are, of their colours and of what they are made of. Built without a picture: the shaders are not part of it.
@@ -1702,6 +1711,8 @@ int main(int c, char **v) {
     testBuilders(atoi(v[2]), atoi(v[3]));
   else if (mode == "menu")
     testMenu(c > 2 ? atoi(v[2]) : 27700);
+  else if (mode == "sizes")
+    testSizes();
   else if (mode == "chat")
     testChat(c > 2 ? atoi(v[2]) : 27800);
   else if (mode == "rubbish")

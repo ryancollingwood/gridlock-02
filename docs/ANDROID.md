@@ -16,7 +16,7 @@ The plan for running the game on Android phones and tablets, and how far it is.
 | Playing with others | Left out, in New York and in Melbourne: no entry in the menu, and the app does not ask Android for the network | Not needed, as agreed on 25 December 2026. The code is still compiled in, but without that permission Android refuses it every connection |
 | Levels | Left out as well: no entry in the menu. The editor has no controls for fingers yet, and every new level begins in it | A task of its own |
 | HUD | A layout of its own: larger, map at the upper left, speed in one line at the foot, lower corners for the thumbs | The one for keyboards has the map and the speedometer where the thumbs go |
-| Controls | Stick and buttons on the glass, made from the same keys as a keyboard; gamepads too | The rules see only keys, so replays, tests and the network do not change |
+| Controls | Stick and buttons on the glass, made from the same keys as a keyboard; gamepads too | The rules see only keys, so replays, tests and the network do not change. The one exception is `Input::lean`: how far the stick is pushed to the side, for steering the board finely. It is not sent to a host, who goes by the keys: a good lean of the mouse counts as one there |
 
 ## Stages
 
@@ -29,6 +29,15 @@ The plan for running the game on Android phones and tablets, and how far it is.
 7. **Proof.** Build the APK, play it in the emulator, run every test on the Mac again.
 
 **Done when** the APK starts in the emulator, both cities can be played with touch, a game is saved and found again, and the Mac tests give the same results as before.
+
+## The stick, the menus and the map
+
+- **On the board** the stick steers by degrees: gently near the middle, as much as a key at the ring. With a mouse, moving it sideways does the same (`Game::MouseSteer`); it goes back to the middle by itself, *Mouse speed* applies, and A and D go first.
+- **At the wheel and on a motorcycle** the stick forwards is gas and backwards the brake, then reverse. The buttons GAS and BRAKE do the same, and win when the stick says the opposite.
+- **The menus** are one and a half times as large as they were, on every system. *Menu size* in OPTIONS makes them from 10% to 300% of that (`Front::size`, saved as `menu_size`, for each city by itself). What does not fit is rolled with a finger, the wheel or the keys, and the list of controls has three, two or one columns. Below 60% and above 200% there is a button NORMAL SIZE that is always equally large.
+- **The entries on the left** can be pressed from every page. When a page no longer fits beside them, on a phone above about 140%, it takes their place, and *Back* leads to them. The entry under the mouse is highlighted, also while a page is open. On the title the name of the game stands at the upper right, so that all entries fit at the normal size; where there is no room beside them it stands above, smaller.
+- **The map** zooms in until 300 feet fill the width. Its legend and texts follow the menu size as far as there is room. CLEAR PIN takes the pin away, on a keyboard X.
+- The HUD and the buttons on the glass do not follow the menu size.
 
 ## Automated testing
 
@@ -47,7 +56,7 @@ All seven stages are done, and `merge/android-and-level-editor` builds cleanly, 
 
 Not tried yet:
 
-- **A real phone or tablet**: speed, heat, memory, and whether the buttons are where thumbs want them. A phone without `GL_EXT_disjoint_timer_query` cannot say how busy its GPU is; there `Renderer::guess` lowers the resolution by looking at the time between pictures.
+- **More of a real phone, and a tablet**: f3a5e52 ran on a Pixel 8 Pro, but nobody has written down speed, heat and memory there, or whether the buttons are where thumbs want them. A phone without `GL_EXT_disjoint_timer_query` cannot say how busy its GPU is; there `Renderer::guess` lowers the resolution by looking at the time between pictures.
 - **A gamepad.** The table of its buttons is in `src/platform/sdl.inc`.
 - BMX, motorcycle, swimming and weapons. They use the same code as what was tried.
 - The graphics being lost while the app is in the background: the game then starts again from its save.

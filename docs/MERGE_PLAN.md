@@ -76,6 +76,16 @@ Once more on 26 December 2026 on an M1 Max with 32 GB. The game is that of 90fba
 | `tests/net.sh release` | all `ok` in the end. Three times before, the computer was too busy to say: Docker and the indexing of macOS took the processor |
 | Builds with Cocoa, SDL, and SDL with plain lettering | no message |
 
+And once more on the same day and the same Mac, with the larger menus, the map and the steering changed after the game had been tried on a phone:
+
+| Check | Result |
+| --- | --- |
+| `release`, 82 scenes, 8 at a time | all `ok` |
+| `asan`, 82 scenes, 6 at a time, and the network tests | all `ok` |
+| `tests/net.sh release` | `ok` by itself afterwards. In the full run the computer was twice too busy to say |
+| `tests/android.py` in the emulator | passes, with the new checks of menus, map and stick |
+| `tsan` | not run again: nothing about threads was changed |
+
 ### What is still open
 
 - `closed 10 0 0 melbourne` and, on some runs, seeds 23 and 35 (on 26 December: 35, not 23) fail "elsewhere traffic goes on". Queues form, and `refill()` then lets fewer cars come on purpose. The same happens in some streets without any wall. The seeds in `run.sh` pass.
@@ -131,7 +141,7 @@ Keys could only be tapped, not held. So nobody has driven or skated any distance
 - [ ] Build on Windows and start it, and run `tests/run.sh` there. Nobody has reported that since 95219ee; the branch with the tools tried only the script and the guards.
 - [x] Build for Android and try it in the emulator. Its author reports that it builds cleanly and passes `tests/android.py` in the Android 15 emulator (`-gpu host -feature GuestAngle`).
 - [x] Run the changed `tests/android.py` in the emulator once more. It passes, also after the corrections of 26 December.
-- [ ] Start it on a real phone, by hand. Nobody has yet.
+- [x] Start it on a real phone, by hand. The build of f3a5e52 ran on a Pixel 8 Pro on 26 December 2026.
 - [x] Start it on a Mac in a real window, the editor too: see step 5.
 - [ ] Play it there by hand for a while: drive, skate, listen, full screen, shape a map. Copy the saved games first.
 - [ ] Look once more, just before, whether `main` or `level-editor-plan` has moved. On 26 December, at noon, everything on both was here: `main` at fcf5222 on GitHub, `level-editor-plan` at 6267322.

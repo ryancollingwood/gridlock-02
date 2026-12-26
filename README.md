@@ -30,7 +30,7 @@ The game also builds and runs on Windows 10 and 11, with SDL 3 and with other fo
 
 ## Android
 
-There is a version for phones and tablets with Android 8 or later and OpenGL ES 3.1, with controls on the screen or a gamepad. Playing with others and levels are left out there. It is new and has been tried only in the emulator. [CONTRIBUTING.md](CONTRIBUTING.md#on-android) says how to build it.
+There is a version for phones and tablets with Android 8 or later and OpenGL ES 3.1, with controls on the screen or a gamepad. Playing with others and levels are left out there. It is new, and has been tried in the emulator and on a Pixel 8 Pro. [CONTRIBUTING.md](CONTRIBUTING.md#on-android) says how to build it.
 
 ## First ride
 
@@ -39,13 +39,13 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | Key | Action |
 | --- | --- |
 | WASD or arrow keys | Move or steer |
-| Mouse | Look around |
+| Mouse | Look around. On the skateboard: steer finely |
 | F | Get in or out of a vehicle |
 | G | Get on or off the skateboard |
 | Space | Jump, ollie, hop or use the handbrake |
 | Shift | Sprint, manual or wheelie |
 | E | Talk, buy something or answer the phone |
-| M | Open the city map |
+| M | Open the city map. There, Q and E or the wheel zoom, ENTER or a click sets a pin, and X clears it |
 | Z | Replay the last trick, stunt or crash |
 | Y | Write to the others, when you play together. Alone in a level: change between playing and building |
 | 0 | In a level: change between playing and building |

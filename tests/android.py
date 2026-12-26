@@ -192,9 +192,9 @@ class AndroidRunner:
         coords, label = v.split("|", 1)
         x, y = coords.split()
         st["pads"].append((float(x), float(y), label))
-      elif k in ("ready", "frame", "gl_err", "sane_count", "veh", "weapon", "dead", "busted", "ride_ready", "sk8_st", "stolen", "touch_on", "active_fingers", "cash", "sk8_score", "sk8_best"):
+      elif k in ("ready", "frame", "gl_err", "sane_count", "veh", "weapon", "dead", "busted", "ride_ready", "sk8_st", "stolen", "touch_on", "active_fingers", "cash", "sk8_score", "sk8_best", "menu_size", "pin"):
         st[k] = int(v)
-      elif k in ("fps", "chart_mag", "chart_mag_to", "speed", "yaw", "cam_yaw", "hp", "armor", "heat", "secs"):
+      elif k in ("fps", "chart_mag", "chart_mag_to", "speed", "yaw", "cam_yaw", "hp", "armor", "heat", "secs", "board_yaw"):
         st[k] = float(v)
       elif k in ("pos", "way", "win", "near_car"):
         st[k] = [float(x) for x in v.split()]
@@ -378,6 +378,16 @@ class AndroidRunner:
     ox, oy = self.find_spot(st, "OPTIONS")
     self.tap_norm(ox, oy)
     st = self.wait_for(lambda s: s.get("page") == "OPTIONS", 10, "OPTIONS page")
+    if st["menu_size"] != 100:
+      raise TestFailure(f"expected the menus at 100%, got {st['menu_size']}")
+    time.sleep(0.4)
+    self.shot("08_options")
+    # another entry on the left opens at once, without going back
+    (cx, cy), _ = self.wait_spot("CONTROLS")
+    self.tap_norm(cx, cy)
+    st = self.wait_for(lambda s: s.get("page") == "KEYS", 10, "CONTROLS straight from OPTIONS")
+    time.sleep(0.4)
+    self.shot("09_controls")
     self.shell("input keyevent KEYCODE_BACK")
     st = self.wait_for(lambda s: s.get("page") == "HOME", 10, "HOME page after back")
 
@@ -450,6 +460,20 @@ class AndroidRunner:
     if skated < 4.0:
       raise TestFailure(f"expected skateboard movement > 4m, got {skated:.2f}m")
 
+    # A little to the side turns the board a little, all the way a lot
+    turned = []
+    for x in (0.182, 0.232):
+      self.send_cmd("clear")
+      time.sleep(0.5)
+      a = self.state()["board_yaw"]
+      self.send_cmd(f"hold 0 0.16 0.72 {x} 0.72 500")
+      time.sleep(0.8)
+      b = self.state()["board_yaw"]
+      turned.append(abs(math.remainder(b - a, 2 * math.pi)))
+    print(f"[ok] NY fine steering: {turned[0]:.3f} and {turned[1]:.3f} rad")
+    if not 0.01 < turned[0] < turned[1] * 0.6:
+      raise TestFailure(f"expected a small and a large turn, got {turned}")
+
     # 4. Car stealing & driving
     print("[test] NY walking to nearest car, stealing, and driving")
     (fx, fy), _ = self.wait_pad("OFF")
@@ -492,8 +516,7 @@ class AndroidRunner:
       dx_pad, dy_pad = self.find_pad(st, "BRAKE")
       hx, hy = self.find_pad(st, "HORN") or (0.0, 0.0)
       self.send_cmd(
-          f"hold 1 {gx:.4f} {gy:.4f} {gx:.4f} {gy:.4f} 2200",
-          "hold 0 0.16 0.72 0.22 0.72 900",
+          "hold 0 0.16 0.72 0.162 0.50 2200",  # forwards on the stick is gas
       )
       deadline = time.time() + 2.3
       horned = False
@@ -505,6 +528,26 @@ class AndroidRunner:
             horned = True
             self.send_cmd(f"hold 2 {hx:.4f} {hy:.4f} {hx:.4f} {hy:.4f} 250")
         time.sleep(0.15)
+      fast = self.state()["speed"]
+      for _ in range(3):  # something may have stood in the way: back off, turn, and try again
+        if fast > 3:
+          break
+        self.send_cmd("hold 0 0.16 0.60 0.20 0.80 1500")
+        time.sleep(1.7)
+        self.send_cmd("hold 0 0.16 0.72 0.162 0.50 1600")
+        time.sleep(1.4)
+        fast = self.state()["speed"]
+      if fast <= 3:
+        raise TestFailure(f"the stick could not be tried as a brake: only {fast:.1f} m/s")
+      self.send_cmd("hold 0 0.16 0.60 0.16 0.80 400")  # and backwards the brake
+      time.sleep(0.55)
+      slow = self.state()["speed"]
+      if slow > fast * 0.8:
+        raise TestFailure(f"expected the stick to brake, got {fast:.1f} -> {slow:.1f} m/s")
+      print(f"[ok] stick: gas to {peak_speed:.1f} m/s, brake {fast:.1f} -> {slow:.1f} m/s")
+      # the buttons still work beside it
+      self.send_cmd(f"hold 1 {gx:.4f} {gy:.4f} {gx:.4f} {gy:.4f} 900", "hold 0 0.16 0.72 0.20 0.72 500")
+      time.sleep(1.0)
       self.send_cmd(f"hold 1 {dx_pad:.4f} {dy_pad:.4f} {dx_pad:.4f} {dy_pad:.4f} 600")
       time.sleep(0.75)
       exit_pad = "OUT"
@@ -547,7 +590,23 @@ class AndroidRunner:
     print(f"[ok] NY map pinch: mag {mag_before:.4f} -> {mag_after:.4f}")
     if abs(mag_after - mag_before) < 0.05:
       raise TestFailure(f"expected map zoom to change on pinch, got {mag_before:.4f} -> {mag_after:.4f}")
+    if st["pin"]:
+      raise TestFailure("a pinch has set a pin")
+    for _ in range(6):
+      self.send_cmd("slide 1 0.45 0.50 0.15 0.50 400", "slide 2 0.55 0.50 0.75 0.50 400")
+      time.sleep(0.7)
+    st = self.state()
+    feet = 720 * st["win"][0] / st["win"][1] / st["chart_mag_to"] / 0.3048
+    print(f"[ok] NY map as close as it goes: {feet:.0f} feet across")
+    if abs(feet - 300) > 5:
+      raise TestFailure(f"expected 300 feet across the screen, got {feet:.0f}")
+    self.tap_norm(0.40, 0.55)
+    st = self.wait_for(lambda s: s.get("pin") == 1, 5, "a tap sets a pin")
     self.shot("05_ny_map")
+    (cx, cy), _ = self.wait_pad("CLEAR PIN")
+    self.tap_norm(cx, cy)
+    self.wait_for(lambda s: s.get("pin") == 0, 5, "CLEAR PIN removes it")
+    print("[ok] NY map: pin set and cleared")
     (cx, cy), _ = self.wait_pad("CLOSE")
     self.tap_norm(cx, cy)
     st = self.wait_for(lambda s: s.get("mode") == "PLAY", 10, "back to PLAY from map")
@@ -668,7 +727,7 @@ class AndroidRunner:
   @staticmethod
   def clear_results():
     """What an earlier run left must not look like the result of this one."""
-    for old in [*SHOT_DIR.glob("0[1-7]_*.png"), SHOT_DIR / "app_stderr.log", SHOT_DIR / "logcat_filtered.log", SHOT_DIR / "logcat_failed.log"]:
+    for old in [*SHOT_DIR.glob("0[1-9]_*.png"), SHOT_DIR / "app_stderr.log", SHOT_DIR / "logcat_filtered.log", SHOT_DIR / "logcat_failed.log"]:
       old.unlink(missing_ok=True)
 
   def keep_evidence(self):

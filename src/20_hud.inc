@@ -59,6 +59,7 @@ static const KeySheet &keySheet(int g) {  // with one row more while others play
          {{"W", "Push"},
           {"S", "Brake"},
           {"A D", "Steer, spin in the air"},
+          {"MOUSE", "Steer a little"},
           {"SPACE", "Hold, let go to ollie"},
           {"SHIFT", "Hold: manual, W S balance"},
           {"A D", "Balance on a rail"},
@@ -376,8 +377,9 @@ struct Hud {
     }
     return w;
   }
-  // Fills a box with a mode's keys in columns; returns the height used.
-  static float list(int g, float x, float y, float w, float h, float z = 16, bool draw = true) {
+  // Fills a box with a mode's keys in columns; returns the height used. most: no more columns than this.
+  inline static float lowest = 0;  // the last line drawn of a page that is rolled: the tests look whether it can be reached
+  static float list(int g, float x, float y, float w, float h, float z = 16, bool draw = true, int most = 3) {
     std::vector<KeyGroup> all;
     for (auto &q : keySheet(g).all) {
       auto r = rowsFor(q, g);
@@ -386,7 +388,7 @@ struct Hud {
     const float rh = z * 1.5f, hh = z * 1.75f;
     size_t rows = 0;
     for (auto &q : all) rows += q.row.size();
-    int cols = rows > 11 ? 3 : 2;
+    int cols = std::min(most, rows > 11 ? 3 : 2);
     float cw = w / cols, X = x, Y = y, low = y;
     int col = 0;
     float total = 0;
@@ -409,6 +411,7 @@ struct Hud {
       for (auto &r : q.row) {
         if (draw) {
           ink.keys(X, Y + rh * .42f, r.k, z * .74f);
+          lowest = std::max(lowest, Y + rh * .42f);
           ink.fit(FN_BODY, z, X + kw + 10, Y + rh * .42f, C(Ink::PAPER), r.d, cw - kw - 26);
         }
         Y += rh;

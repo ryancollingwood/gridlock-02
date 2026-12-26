@@ -19,7 +19,7 @@ struct SaveData {
   double secs = 0, way[4] = {};
   bool gone = false, asked = false, pinned = false;  // gone: the Vesper at the barricade has been taken; asked: Murray has rung about his cars
   bool music = true, shake = true, invert = false, mute = false;
-  int gain = 2, sky = 0, view[2] = {};  // the options, which outlive a game. mute: car radios stay off; view: the cameras
+  int gain = 2, sky = 0, size = 100, view[2] = {};  // the options, which outlive a game. mute: car radios stay off; size: of the menus, in percent; view: the cameras
   int quests[QUEST_N] = {};  // Melbourne: how often each was done
   Big seed = 3000;           // and what the places in them are drawn from
   std::vector<int> made;     // jobs that a level has added and he has done, the same way
@@ -78,10 +78,11 @@ struct SaveData {
     v.num("mouse", gain, 0, 4);
     v.num("weather", sky, 0, 3);
     v.num("radio_off", mute, 0, 1);
+    v.num("menu_size", size, 10, 300);
     v.row("camera", view, 2, 0, 2);
   }
   void like(const SaveData &o) {  // takes over the options
-    music = o.music, shake = o.shake, invert = o.invert, mute = o.mute, gain = o.gain, sky = o.sky;
+    music = o.music, shake = o.shake, invert = o.invert, mute = o.mute, gain = o.gain, sky = o.sky, size = o.size;
     std::copy(o.view, o.view + 2, view);
   }
   // What fits by itself but not together.

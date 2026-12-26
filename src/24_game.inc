@@ -356,6 +356,7 @@ struct Game {
       fog0 = gEnv.fog;
     }
     mode = REPLAY;
+    mouseSteer = MouseSteer();  // or he would go on turning after the tape
     snd.play(SX_TAPE, .8f);
   }
   void endReplay() {
@@ -515,6 +516,7 @@ struct Game {
     }
     if (mode != REPLAY) {
       turnCameras();
+      steerByMouse(dt);
       if (mode == PLAY) {
         float g = Front::gainOf(front.gain);
         mcam.look(gSeat->in.mx * g, gSeat->in.my * (front.invert ? -g : g));
@@ -608,16 +610,35 @@ struct Game {
     mode = PLAY;
     if (gLevel.on) gSeat->dash.say(gLevel.name, "0 builds here, if the host lets you", 0x7dff9a, 6);
   }
+  // On the board the mouse steers. It works like a stick that goes back to its middle: a swipe leans him over, and going on keeps him there.
+  struct MouseSteer {
+    static constexpr float FULL = 160;  // so many points lean him all the way
+    float push = 0, at = 0;             // travel since the last picture, and where the stick is
+    void step(Input &in, bool on, float gain, float dt) {
+      if (ink.glass || !on || in.down[K_LEFT] || in.down[K_RIGHT]) {  // fingers have a stick of their own, and keys go first
+        if (!ink.glass) in.lean = 0;
+        push = at = 0;
+        return;
+      }
+      at = damp(clampf(at + push * gain / FULL, -1, 1), 0, 3, dt);
+      push = 0;
+      in.lean = fabsf(at) < .02f ? 0 : at;
+    }
+  } mouseSteer;
+  void steerByMouse(float dt) { mouseSteer.step(gSeat->in, mode == PLAY && gSeat->hero.mode == PM_BOARD, Front::gainOf(front.gain), dt); }
   // A picture for somebody whose city is on another computer: no rules, only what he is told.
   View lookOn(float dt) {
     turnCameras();
+    steerByMouse(dt);
     const bool play = mode == PLAY, build = mode == EDIT || (mode == PAUSE && back == EDIT);
     if (play) {
       const float g = Front::gainOf(front.gain);
       mcam.look(gSeat->in.mx * g, gSeat->in.my * (front.invert ? -g : g));
     }
     const vec3 along = norm(gSeat->hero.mode == PM_BOARD ? yawDir(cam.yaw) : yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0});
-    guest.press(gSeat->in, play, build ? editor.eye : gSeat->hero.mode == PM_BOARD ? cam.eye : mcam.eye, along, build);
+    Input keys = gSeat->in;  // the host knows only keys, so a good lean goes to him as one
+    if (fabsf(keys.lean) > .35f) keys.down[keys.lean < 0 ? K_LEFT : K_RIGHT] = true;
+    guest.press(keys, play, build ? editor.eye : gSeat->hero.mode == PM_BOARD ? cam.eye : mcam.eye, along, build);
     guest.send(netNow());
     memset(gSeat->in.hit, 0, sizeof gSeat->in.hit);
     gSeat->in.any = false;
@@ -740,14 +761,14 @@ struct Held {
     memset(on, 0, sizeof on);
     memset(in.down, 0, sizeof in.down);
     memset(in.hit, 0, sizeof in.hit);
-    in.mx = in.my = 0;
+    in.mx = in.my = in.lean = 0;
   }
 };
 // Writing to the others; true when the event belongs to that. Whatever is held down when the line opens is let go.
 static bool talk(const DeskEvent &e, Held &held, Input &in) {
   const bool was = chat.open;
   const Chat::Took q = chat.event(e);
-  if (chat.open && !was) held.none(in);
+  if (chat.open && !was) held.none(in), game.mouseSteer = Game::MouseSteer();
   if (q == Chat::ENTER) speak(chat.draft) ? chat.shut() : void(chat.hurry = 2);
   return q != Chat::NOT_MINE;
 }
@@ -1003,6 +1024,7 @@ struct Window final : DeskOwner {
     if (e.kind == E::LEFT_UP) held.set(SRC_LEFT, false, in);
     if (e.kind == E::RIGHT_UP) held.set(SRC_RIGHT, false, in);
     if (e.kind == E::MOVE && grabbed) {
+      if (game.mode == Game::PLAY) game.mouseSteer.push += e.dx;
       in.mx += e.dx;
       in.my += e.dy;
       return false;
@@ -1130,6 +1152,7 @@ struct Window final : DeskOwner {
       Addr a;
       front.sent = true;
       front.go(Front::NET);
+      front.at(9);
       if (Addr::parse(front.toHost, NET_PORT, a) && !game.join(a, front.name)) front.notice = guest.why;
       front.toHost.clear();
     }

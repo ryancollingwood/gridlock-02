@@ -150,6 +150,9 @@ struct TestHook {
     out += fmt("city=%s\n", cityStr());
     out += fmt("mode=%s\n", modeName(game.mode));
     out += fmt("page=%s\n", pageName(front.page));
+    out += fmt("menu_size=%d\n", front.size);
+    out += fmt("pin=%d\n", gSeat->dash.pinOn ? 1 : 0);
+    out += fmt("board_yaw=%.4f\n", gSeat->sk8->yaw);
     out += fmt("chart_mag=%.4f\n", chart.mag);
     out += fmt("chart_mag_to=%.4f\n", chart.magTo);
     out += fmt("hero_mode=%s\n", heroModeName(gSeat->hero.mode));
@@ -186,15 +189,17 @@ struct TestHook {
     }
     if (bestK >= 0) out += fmt("near_car=%.2f %.2f %.2f %d\n", bestD, bestDx, bestDz, bestK);
 
-    // Front spots use 720p canvas coordinates.
-    const float fH = 720.f, fW = fH * std::max(1, win.pw) / std::max(1, win.ph);
+    // Front spots use the canvas of the menus.
+    const float fH = front.tall(), fW = fH * std::max(1, win.pw) / std::max(1, win.ph);
     const auto items = front.items();
     for (const auto &s : front.spots) {
       std::string label;
-      if (front.page == Front::HOME && s.id >= 0 && s.id < (int)items.size())
+      if (front.page != Front::CHART && s.id >= 0 && s.id < (int)items.size())
         label = items[(size_t)s.id].first;
       else if (s.id == 99)
         label = "BACK";
+      else if (s.id == Front::NORMAL)
+        label = "NORMAL SIZE";
       else
         label = fmt("%d", s.id);
       out += fmt("spot=%.4f %.4f|%s\n", (s.x + s.w * .5f) / fW, (s.y + s.h * .5f) / fH, label.c_str());

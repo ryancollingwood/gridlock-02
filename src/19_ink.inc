@@ -709,6 +709,7 @@ struct Ink {
   // Shrinks the lettering until it fits.
   float fit(Face f, float sz, float x, float y, vec4 c, const std::string &s, float room, int align = -1, const Fx &fx = Fx()) {
     float w = width(f, sz, s, fx.track);
+    if (room <= 0) return 0;  // a size below nothing would stand on its head
     if (w > room) sz *= room / w;
     text(f, sz, x, y, c, s, align, fx);
     return sz;

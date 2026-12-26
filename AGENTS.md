@@ -44,7 +44,7 @@ clang++ -std=c++17 -O2 gridlock.cpp -o gridlock \
 - **One full test run at a time on a computer,** counting those of other worktrees. The network tests run in real time and fail when something else needs the processor.
 - `tests/compare.sh` cannot say `same` between a version before 94e0a85 and one after it on Apple silicon: since then every step of a formula is rounded as written.
 - `tests/compare.sh` compares with the last commit, so run it before you commit, or name an older commit.
-- The tests do not cover the real window, keyboard and sound device, and hardly cover the menus. Say so in your report if you changed those and nobody has played it.
+- The tests do not cover the real window, keyboard and sound device, and cannot tell whether the menus look right. Say so in your report if you changed those and nobody has played it.
 - A test has failed? See [Debugging](CONTRIBUTING.md#debugging).
 
 ## Commit
