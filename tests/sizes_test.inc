@@ -22,8 +22,8 @@ struct SizesTest {
   void still(int n = 1) {
     for (int i = 0; i < n; i++) game.advance(1 / 60.f);
   }
-  const Front::Spot *spot(int id) const {
-    for (auto &s : front.spots)
+  const Spots::Spot *spot(int id) const {
+    for (auto &s : front.spots.all)
       if (s.id == id) return &s;
     return nullptr;
   }
@@ -39,7 +39,7 @@ struct SizesTest {
     still();
   }
   bool tap(int id) {
-    const Front::Spot *s = spot(id);
+    const Spots::Spot *s = spot(id);
     if (!s) return false;
     const vec2 p = share({s->x + s->w * .5f, s->y + s->h * .5f});
     drag(p, p);
@@ -58,14 +58,14 @@ struct SizesTest {
     gSeat->in = Input();
   }
   void whole(int id, float tall_, const std::string &what) {  // it can be seen and pressed
-    const Front::Spot *s = spot(id);
+    const Spots::Spot *s = spot(id);
     const float H = front.tall(), W_ = H * w / h;
     check(s && s->h > tall_ * .75f && s->y >= -.5f && s->y + s->h <= H + .5f && s->x < W_ - 20, what + (s ? fmt(": at %.0f, %.0f, %.0f high", s->x, s->y, s->h) : ": nowhere"));
   }
   void ends(const std::string &what) {  // rolled to its end, the page shows the last line that is drawn
     Hud::lowest = 0;
     draw();
-    const Front::Roll &r = front.roll[1];
+    const Roll &r = front.roll[1];
     check(Hud::lowest > r.y0 && Hud::lowest + 6 <= r.y1, what + fmt(": the last line is at %.0f, and %.0f to %.0f can be seen", Hud::lowest, r.y0, r.y1));
   }
   void sizes() {
@@ -145,13 +145,13 @@ struct SizesTest {
     touch.on = false, w = 960, h = 540;
     front.go(Front::HOME), front.pageT = 9, front.roll[0].at = 0, draw(), draw();
     auto to = [&](int id) {
-      const Front::Spot *s = spot(id);
+      const Spots::Spot *s = spot(id);
       check(s, "there is such an entry");
       if (!s) return;
       const vec2 p = share({s->x + s->w * .5f, s->y + s->h * .5f});
       front.point(p.x, p.y), still();
     };
-    if (const Front::Spot *s = spot(entry(4))) {  // on the word: the strip that can be pressed is longer while no page is open
+    if (const Spots::Spot *s = spot(entry(4))) {  // on the word: the strip that can be pressed is longer while no page is open
       const vec2 p = share({s->x + 60, s->y + s->h * .5f});
       drag(p, p), draw(), still();
     }
@@ -190,7 +190,7 @@ struct SizesTest {
     drag({.6f, .8f}, {.6f, .4f});
     check(front.roll[1].at > 20 && front.size == was && front.page == Front::OPTIONS, fmt("a page is rolled by %.0f", front.roll[1].at));
     front.size = 100, front.go(Front::OPTIONS), draw(), draw();
-    const Front::Spot s = *spot(200);
+    const Spots::Spot s = *spot(200);
     const vec2 more = share({s.x + s.w - 40, s.y + s.h * .5f});
     drag(more, more);
     check(front.size == 110, fmt("the size goes up: %d", front.size));
@@ -202,7 +202,7 @@ struct SizesTest {
     snd.music = music;
     front.size = 10, front.go(Front::OPTIONS), draw(), draw();
     for (const float right : {0.f, 1.f}) {
-      const Front::Spot o = *spot(200);
+      const Spots::Spot o = *spot(200);
       const vec2 p = share({front.valueX + (right ? 60 : -60), o.y + o.h * .5f});
       drag(p, p), draw();
       check(front.size == (right ? 20 : 10), fmt("at the smallest size the other arrow works: %d", front.size));
@@ -340,7 +340,7 @@ struct SizesTest {
         in = Input();
       };
       for (int g = 0; g < GU_TAPE; g++) {
-        const Front::Spot s = *spot(100 + g);
+        const Spots::Spot s = *spot(100 + g);
         touch.layout();
         check(touch.over({s.x + s.w * .5f, s.y + s.h * .5f}) < 0, at + fmt(": no button lies over way %d", g));
         check(tap(100 + g) && front.tab == g, at + fmt(": way %d can be chosen", g));

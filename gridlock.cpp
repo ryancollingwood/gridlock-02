@@ -179,6 +179,7 @@ using std::min;
 #include "src/18_missions.inc"
 #include "src/18a_drawing.inc"
 #include "src/19_ink.inc"
+#include "src/19a_rolling.inc"
 #include "src/20_hud.inc"
 #include "src/20a_chat.inc"
 #include "src/21_chart.inc"

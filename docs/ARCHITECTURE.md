@@ -52,6 +52,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 18 | Missions | [`18_missions.inc`](../src/18_missions.inc) | 19 | `DEF` (the job table), `Job` (one job while it is done), `Missions missions` (the city's jobs: those that run, and those on offer) |
 | 18a | Drawing | [`18a_drawing.inc`](../src/18a_drawing.inc) | 12 | `drawPlayer`, `drawCrowd` and so on, `EffectsArt fxArt`, `GunArt`, `PlacesArt`, `Harbor` |
 | 19 | Ink | [`19_ink.inc`](../src/19_ink.inc) |  | `Ink ink`, flat drawing for the HUD and menus |
+| 19a | Rolling and hitting | [`19a_rolling.inc`](../src/19a_rolling.inc) |  | `Roll`: a part of the picture in which something longer is rolled. `Spots`: what the mouse can hit. For the menus and the catalogue of the editor |
 | 20 | HUD | [`20_hud.inc`](../src/20_hud.inc) |  | `Hud hud` |
 | 20a | Chat | [`20a_chat.inc`](../src/20a_chat.inc) |  | `Chat chat`: the line being typed and the last few messages. They travel through 22a |
 | 21 | City plan | [`21_chart.inc`](../src/21_chart.inc) |  | `Chart chart`, radar and full map |

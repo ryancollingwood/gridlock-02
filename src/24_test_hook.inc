@@ -193,7 +193,7 @@ struct TestHook {
     // Front spots use the canvas of the menus.
     const float fH = front.tall(), fW = fH * std::max(1, win.pw) / std::max(1, win.ph);
     const auto items = front.items();
-    for (const auto &s : front.spots) {
+    for (const auto &s : front.spots.all) {
       std::string label;
       if (front.page != Front::CHART && s.id >= 0 && s.id < (int)items.size())
         label = items[(size_t)s.id].first;
