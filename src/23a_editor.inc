@@ -622,7 +622,9 @@ struct Editor {
   }
   void grab(bool copy) {
     if (!under.on || under.hidden) return tell(under.hidden ? "It is hidden. X brings it back." : "There is nothing here to take.");
-    const Edit e = under.e;
+    Edit e = under.e;
+    if (e.locked && !copy) return tell("It is locked. ; takes the lock off.");
+    e.locked = false;  // a copy of it is free
     if (e.kind == ED_HOUSE) {
       copy = false;
       if (const char *no = Houses::no(e)) return refuse(no);
@@ -766,6 +768,33 @@ struct Editor {
       const auto &v = shelf(SKATE);
       for (size_t i = 0; e && i < v.size(); i++)
         if (v[i].kind == ED_STAND && v[i].what == e->of) ware[SKATE] = (int)i;
+    });
+  }
+  // The lock of what is under the cross, of what is selected, or of all that he has chosen: on if one of those has none, and else off.
+  void lock() {
+    std::vector<int> ids = some;
+    if (ids.empty()) {
+      if (inside) return tell("It is open. A lock is for a whole object: close it first.");
+      if (full && !(resting() && hand.id)) return tell("Put it down first. Then it can be locked.");
+      const Edit &e = full ? hand : under.e;
+      if (!full && (!under.on || under.city)) return tell("Point to a shape or an object to lock it.");
+      if (e.kind != ED_SHAPE && e.kind != ED_STAND) return tell("Only shapes and objects have a lock.");
+      ids = {e.id};
+    }
+    if (full) drop();
+    bool on = false;
+    std::vector<ChangeS> c;
+    for (int id : ids)
+      if (const Edit *e = gLevel.find(id)) on |= !e->locked;
+    for (int id : ids)
+      if (const Edit *q = gLevel.find(id); q && q->locked != on) {
+        Edit e = *q;
+        e.locked = on, c.push_back(Building::set(e));
+      }
+    building.change(std::move(c), [this, on, n = (int)ids.size()](int id, const std::string &why) {
+      if (!id) return refuse(why);
+      snd.play(SX_CLICK, .5f, 0, on ? .7f : 1.2f);
+      tell(on ? fmt("Locked. Nobody can change %s now. ; takes the lock off.", n > 1 ? "them" : "it") : "Not locked any more.", 0x7dff9a);
     });
   }
   // SHIFT and a click: one more, or one less, of those that he has chosen together.
@@ -1738,6 +1767,7 @@ struct Editor {
     if (mapping() && map.now().kind == MapTool::HOME && !sheet.open && !tray.open && e.kind == DeskEvent::KEY_DOWN && !e.cmd && (e.code == 33 || e.code == 30))
       return home.nextWall(e.code == 33 ? -1 : 1), light(PK_INK), true;
     if (sheet.open || e.kind != DeskEvent::KEY_DOWN || e.cmd || e.again) return false;
+    if (e.code == 41 && group == SKATE && !brush.on && !lines.on && !naming.open && !tray.open) return lock(), true;  // ;
     if (mapping() && map.hand.on && !tray.open && partEvent(e.code)) return true;
     if (const int i = e.code == 26 ? 6 : e.code == 28 ? 7 : e.code == 25 ? 8 : e.code == 27 ? 9 : tools(); i < tools()) return pick(toolAt(i)), true;
     if (e.code == 44 || (e.text && !strcmp(e.text, "?"))) return help = !help, true;
@@ -1981,7 +2011,7 @@ struct Editor {
       key("Z C", "Another part"), key("RMB", "Close it");
     } else if (!some.empty() && !full) {
       o.title = fmt("%d chosen", (int)some.size()), o.about = "To be one object";
-      key("SHIFT CLICK", "One more, or less"), key("F", "Make one object"), key("X", "Take them away"), key("RMB", "Let go");
+      key("SHIFT CLICK", "One more, or less"), key("F", "Make one object"), key(";", "Lock them, or not"), key("X", "Take them away"), key("RMB", "Let go");
     } else if (full && hand.kind == ED_HOUSE) {
       const HouseTool::Size z = HouseTool::measure(hand);
       o.title = z.name ? z.name : "Building", o.about = hand.id ? "Changed by this level" : "Of the city";
@@ -2061,6 +2091,7 @@ struct Editor {
       if (aims() && worry) o.worry = std::string(worryText(worry)) + ".", o.bad = worry & WO_TRACK;
       if (pinned && hand.kind == ED_SHAPE) key("F", "Open its corners");
       if (pinned && hand.kind == ED_STAND && hand.id) key("F", "Open the object");
+      if (resting() && hand.id && group == SKATE && (hand.kind == ED_SHAPE || hand.kind == ED_STAND)) key(";", "Lock it");
       if (pinned)
         key("^ v < >", "Move"), key("SPACE", "Move with the mouse"), key("CLICK", "Done"), key("RMB", "Leave as it was");
       else {
@@ -2074,6 +2105,8 @@ struct Editor {
         o.title = nameOf(*s), o.about = "Open: only its shapes can be chosen";
         row(-1, "Shapes in it", fmt("%d", s->things), -1, nullptr, nullptr);
         row(-1, "Copies that change with it", fmt("%d", copies(s->of)), -1, nullptr, nullptr);
+        const int shut = (int)std::count_if(gLevel.list.begin(), gLevel.list.end(), [&](const Edit &e) { return e.kind == ED_STAND && e.of == s->of && e.locked; });
+        if (shut) row(-1, "Copies that are locked", fmt("%d", shut), -1, nullptr, nullptr), o.worry = "Its shapes stay as they are as long as a copy is locked.", o.bad = true;
         if (!under.on) key("F", "Take it apart"), key("SPACE", "Keep it for other levels");
         key("RMB", "Close it");
       }
@@ -2083,11 +2116,15 @@ struct Editor {
         key("X", "Bring it back");
       else if (under.on && under.e.kind == ED_HOUSE)
         key("CLICK", "Change it"), key("X", under.e.use == CityPlan::US_EMPTY ? "Bring it back" : "Take it away");
-      else if (under.on) {
+      else if (under.on && under.e.locked) {
+        if (!inside) o.title = nameOf(under.e), o.about = "Locked: nobody can change it";
+        key(";", "Take the lock off"), key("F", "Copy it");
+      } else if (under.on) {
         const bool job = under.e.jobs(), made_ = under.e.made();
         key("CLICK", "Select it"), key("F", job || made_ ? "Its sheet" : "Copy it");
         if (made_) key("SPACE", "Try the job from here");
         if (!(under.city && job)) key("X", "Take it away");
+        if (group == SKATE && !inside && !under.city && (under.e.kind == ED_SHAPE || under.e.kind == ED_STAND)) key(";", "Lock it");
       } else {
         key("W A S D", "Fly"), key("E Q", "Up, down");
         if (group != HOUSES && !inside) take_ = "Take: " + chosenName(), key("RMB", take_.c_str());
@@ -2156,7 +2193,7 @@ struct Editor {
     if (group < HOUSES) {
       add({{"CLICK", "Put down, or select"}, {"^ v < >", "Move what is selected"}, {"SPACE", "Move it with the mouse"}});
       add({{"RMB", "Put away; take again"}, {"J L", "Turn (or wheel)"}});
-      if (group == SKATE) add({{"U O", "Shorter, longer; a shape: smaller, larger"}, {"K I", "Lower, higher"}, {"N M", "Narrower, wider"}, {"SHIFT CLICK", "Choose several shapes"}, {"F", "Open what is selected"}});
+      if (group == SKATE) add({{"U O", "Shorter, longer; a shape: smaller, larger"}, {"K I", "Lower, higher"}, {"N M", "Narrower, wider"}, {"SHIFT CLICK", "Choose several shapes"}, {"F", "Open what is selected"}, {";", "Lock a shape or an object, or not"}});
       if (group == PROP && MapRoom::can()) add({{"U O", "Trees: smaller, larger"}});
       if (group == FIND) add({{"U O", "Cheaper, dearer"}, {"K I", "Back sooner, later"}, {"N M", "Less, more cash"}});
       add({{"G H", "Sink, raise"}, {"V", "Half metres"}, {"F", group == JOBS ? "Sheet of a job" : "Copy"}, {"X", "Take away, bring back"}});
@@ -2326,6 +2363,16 @@ struct Editor {
     }
     if (!stays) put(PK_TURN, fmt("%d deg", degrees(hand.yaw)), {hand.p + f * (b.hx + .7f)}, hand.p);
   }
+  static constexpr unsigned LOCKED = 0xb49aff;  // the colour of what nobody can change
+  static void padlock(vec2 p) {
+    const vec4 c = Ink::C(LOCKED), dark = Ink::C(Ink::NIGHT);
+    for (int i = 0; i < 2; i++)
+      for (int k = 0; k < 8; k++) {
+        const float a = PI + PI * k / 8, b = PI + PI * (k + 1) / 8;
+        ink.line({p.x + cosf(a) * 5, p.y - 2 + sinf(a) * 6}, {p.x + cosf(b) * 5, p.y - 2 + sinf(b) * 6}, i ? 2.2f : 4.6f, i ? c : dark);
+      }
+    ink.box(p.x - 9, p.y - 3, 18, 14, 3, dark), ink.box(p.x - 7.5f, p.y - 1.5f, 15, 11, 2, c), ink.disc(p.x, p.y + 4, 2, dark);
+  }
   void paint(const View &v, float dt, GLuint fb, int pw, int ph) {
     ink.begin(fb, pw, ph);
     const float X = ink.W * .5f, Y = ink.H * .5f;
@@ -2405,7 +2452,7 @@ struct Editor {
     } else if (under.on && !full && under.e.kind == ED_HOUSE)
       walls(under.e, 2, Ink::C(under.e.use == CityPlan::US_EMPTY ? 0xff5a4a : under.city ? Ink::PAPER : Ink::CAB, .95f));
     else if (under.on && !full && under.e.kind != ED_AMBIENT)  // those have marks
-      frame(l, under.e, 2, Ink::C(under.hidden ? 0xff5a4a : under.city ? Ink::PAPER : Ink::CAB, .95f));
+      frame(l, under.e, 2, Ink::C(under.hidden ? 0xff5a4a : under.e.locked ? LOCKED : under.city ? Ink::PAPER : Ink::CAB, .95f));
     if (mapping() && map.hand.on && (hit || map.hand.set)) {
       const PartHand::Tally &q = map.hand.tally(map.put(at));
       const int c = !q.no ? 0x7dff9a : map.hand.moves() && !q.stay ? 0xffa24a : 0xff5a4a;
@@ -2442,7 +2489,11 @@ struct Editor {
       }
     }
     for (int id : some)
-      if (const Edit *e = gLevel.find(id)) frame(l, *e, 2.4f, Ink::C(Ink::CAB, .95f));
+      if (const Edit *e = gLevel.find(id)) {
+        frame(l, *e, 2.4f, Ink::C(e->locked ? LOCKED : Ink::CAB, .95f));
+        const Edit::Box b = e->box();
+        if (const vec3 top{b.p.x, b.y1 + .3f, b.p.z}; e->locked && l.depth(top) > .5f) padlock(l.at(top));
+      }
     if (const Edit *e = gLevel.find(inside)) frame(l, *e, 1.4f, Ink::C(0x6ac8ff, .8f));
     for (int i = 0; i < 2; i++) {
       const float t = i ? 2.f : 4.f;
@@ -2451,7 +2502,8 @@ struct Editor {
       ink.line({X, Y - 11}, {X, Y - 4}, t, c), ink.line({X, Y + 4}, {X, Y + 11}, t, c);
     }
     if (!full && !mapping() && under.on) {
-      const std::string a = nameOf(under.e) + (under.hidden ? ", hidden" : (under.city ? ", of the city" : "") + sizes(under.e));
+      const std::string a = nameOf(under.e) + (under.hidden ? ", hidden" : (under.city ? ", of the city" : under.e.locked ? ", locked" : "") + sizes(under.e));
+      if (under.e.locked) padlock({X, Y + 74});
       ink.text(FN_BODY, 18, X, Y + 46, Ink::C(Ink::PAPER), a, 0, Hud::ol(2));
     }
     if (trees.there() && !trees.on)

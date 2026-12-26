@@ -2,7 +2,7 @@
 
 Shapes can already be combined into objects. What they lack to pass for a building of the city: textures that fit, and shop fronts, windows and doors. A bridge out of shapes lacks a road that traffic uses. And a finished shape needs a lock.
 
-**Built so far: nothing of this page.**
+**Built so far:** the lock (step 1), scene `harness lock`.
 
 Asked for on 2026-12-27. Where this page says *suggested*, whoever builds it may choose otherwise and says so here.
 
@@ -37,6 +37,13 @@ This was read out of the code. Nothing of it has been tried yet.
 - Undo must not change what is locked now. Setting and taking off the lock can itself be undone.
 - Works on a selection. The inspector shows it, and the thing itself has a mark while it is under the cross.
 - Decals on a locked shape stay free: they are things of their own.
+
+**Built.** The key is `;`. What was decided while building:
+
+- The lock goes on and off alone. A change that also moves or paints the thing is refused, so nobody changes something locked by taking the lock off in the same breath.
+- An undo or redo that would change something locked is refused, and that step is forgotten, as with things that somebody else has changed since. Kept, it would stand in the way of everything done before it.
+- Shaping the land still lifts and lowers what stands on it, also what is locked. Otherwise it would hang in the air.
+- Whoever has a thing in hand keeps it: nobody else can lock it meanwhile.
 
 ## Step 2: size, place and direction of a texture
 

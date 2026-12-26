@@ -101,6 +101,7 @@ struct Edit {
   float low = 0, high = 0;
   int things = 1;
   bool part() const { return kind == ED_SHAPE && of; }  // of an object
+  bool locked = false;  // ED_SHAPE that is no part, and ED_STAND: it stays as it is until somebody takes the lock off: Level::shut
   bool placed() const { return kind != ED_OBJECT && !part(); }  // it has a place of its own in the city
   int from = 0, to = 0, hue = 0;  // ED_AMBIENT: hours, the same twice: always; the colour of a light as in HUES
   bool hides() const { return kind >= ED_HIDE && kind <= ED_HIDE_TAPE; }
@@ -111,7 +112,7 @@ struct Edit {
   bool solid() const { return kind == ED_PIECE || kind == ED_PROP || (kind == ED_SHAPE && !of) || kind == ED_STAND; }
   bool operator==(const Edit &o) const {
     auto same = [](vec3 a, vec3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
-    return id == o.id && kind == o.kind && what == o.what && same(p, o.p) && yaw == o.yaw && same(size, o.size) && price == o.price && back == o.back &&
+    return id == o.id && kind == o.kind && what == o.what && same(p, o.p) && yaw == o.yaw && locked == o.locked && same(size, o.size) && price == o.price && back == o.back &&
            sum == o.sum && pay == o.pay && needs == o.needs && closed == o.closed && text == o.text && std::equal(after, after + AFTER, o.after) &&
            of == o.of && order == o.order && car == o.car && who == o.who && time == o.time && amount == o.amount && radius == o.radius &&
            use == o.use && floors == o.floors && wall == o.wall && std::equal(in, in + 4, o.in) && shape == o.shape &&
@@ -224,6 +225,16 @@ struct Level {
       e.solids += q->solids;
     }
   }
+  // Why nobody may change this as it is now, or nullptr. A copy that is locked protects what it is made of too, or one could reshape it through another copy.
+  const char *shut(const Edit &e) const {
+    if (e.locked) return "it is locked";
+    const int of = e.kind == ED_OBJECT ? e.id : e.part() ? e.of : 0;
+    return of && std::any_of(list.begin(), list.end(), [&](const Edit &q) { return q.kind == ED_STAND && q.of == of && q.locked; }) ? "a copy of it is locked" : nullptr;
+  }
+  static bool alone(Edit a, const Edit &b) {  // whether they differ in nothing but the lock
+    a.locked = b.locked;
+    return a == b;
+  }
   void refit(const Edit &now) {  // that has come, gone or changed
     const int id = now.kind == ED_OBJECT ? now.id : now.part() || now.kind == ED_STAND ? now.of : 0;
     if (!id) return;
@@ -275,6 +286,7 @@ struct Level {
       if (e.of < OWN || e.of >= LAST || e.of == e.id) return "it belongs to nothing";
     if (e.part() && !(fabsf(e.p.x) <= FAR_ && fabsf(e.p.z) <= FAR_ && fabsf(e.p.y) <= FAR_)) return "it is too far from the rest of it";
     if (place && !(e.p.x > -2040 && e.p.x < 2016 && e.p.z > -1460 && e.p.z < 1220 && e.p.y > -30 && e.p.y < 400)) return "it is outside the city";
+    if (e.kind != ED_STAND && (e.kind != ED_SHAPE || e.of)) e.locked = false;
     if (e.ambient()) return checkAmbient(e);
     e.from = e.to = e.hue = 0;
     if (e.kind == ED_PIECE) {
@@ -678,11 +690,11 @@ struct Level {
       }
       case ED_SHAPE:
         return (e.of ? fmt("shape %d of %d", e.id, e.of) : fmt("shape %d", e.id)) + at + fmt(" yaw %.3f size %.3f %.3f %.3f look %s %06x", e.yaw, e.size.x, e.size.y, e.size.z, SHAPE_LOOKS[e.shape.look].key, e.shape.colour) +
-               plan(e.shape);
+               plan(e.shape) + (e.locked ? " locked" : "");
       case ED_OBJECT:
         return fmt("object %d ", e.id) + e.text;
       case ED_STAND:
-        return fmt("stand %d %d", e.id, e.of) + at + fmt(" yaw %.3f", e.yaw);
+        return fmt("stand %d %d", e.id, e.of) + at + fmt(" yaw %.3f", e.yaw) + (e.locked ? " locked" : "");
       case ED_AMBIENT: {
         const AmbientDef &d = AMBIENTS[e.what];
         std::string o = fmt("ambient %d %s", e.id, d.key) + at;
@@ -817,8 +829,9 @@ struct Level {
         s.rises++;
       }
       if (!s.rises) return false;
-      if (f == "across") s.across = true, f = "";
+      if (f == "across") s.across = true, f = w.more() ? w.word() : "";
     }
+    if (f == "locked" && !e.of) e.locked = true, f = "";  // a part has no lock of its own
     return w.ok && f.empty() && !w.more();
   }
   static bool read(Words &w, const std::string &verb, Edit &e) {
@@ -835,6 +848,7 @@ struct Level {
       e.p = w.place();
       if (w.word() != "yaw") return false;
       e.yaw = (float)w.number();
+      if (w.more() && !(e.locked = w.word() == "locked")) return false;
       return w.ok && !w.more();
     }
     if (verb == "tape") {

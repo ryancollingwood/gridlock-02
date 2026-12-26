@@ -264,7 +264,9 @@ struct Building {
     const double now = netNow();
     switch (q.what) {
       case WANT_HOLD: {
-        if (!gLevel.find(q.id)) return no_("it is gone");
+        const Edit *e = gLevel.find(q.id);
+        if (!e) return no_("it is gone");
+        if (e->locked) return no_("it is locked");
         if (const std::string w = free(q.id, seat, false); !w.empty()) return no_(w);
         held[seat] = q.id, since[seat] = now;
         a.id = q.id;

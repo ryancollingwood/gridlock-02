@@ -638,6 +638,8 @@ Building what no ready-made piece can be: a dome, a stand with a curved front, a
 - **Limits:** 2000 solids in a tile of 64 m, 1500 shapes in a level, 30 parts in an object.
 - **Blocks of a map** can be cut and painted (tool 7). Those are steps of the map, like a stroke of the brush.
 
+- **A lock** (`;`) is the word `locked` at the end of the line of a shape that stands alone, or of a copy. A version of the game from before the lock refuses a level that has one. The host refuses every change of what is locked, also a part of its object. The rule is `Level::shut`, and `Workshop` asks it. Putting a lock on or taking it off is a change alone: together with another one it is refused. Undo and redo do not touch what is locked now: such a step is forgotten, like one of something that somebody else has changed since. Only shaping the land under it still lifts and lowers what is locked. The scene is `harness lock`.
+
 What it cannot do: holes in a shape, something hollow, and an underside that leans, which is solid down to its lowest edge.
 
 ### 18. What makes a place alive
