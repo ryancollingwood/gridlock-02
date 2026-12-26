@@ -35,6 +35,7 @@ static const char *worryText(int w) {  // the worst of them
 // Only what can be seen from the plan and the loaded city: whether a player can get there, nobody knows. A tile that is not loaded has no walls.
 static int worries(const Edit &e) {
   if (e.kind == ED_JUMP) return 0;  // somebody has made it: he was there
+  if (e.kind == ED_DECAL) return 0;  // it is as thin as paint; what is wrong with it the tool for decals says
   if (!e.solid()) {
     bool in = false;
     W.near(e.p.x, e.p.z, .1f, [&](int, const Solid &s) {

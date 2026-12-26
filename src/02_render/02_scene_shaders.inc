@@ -74,6 +74,9 @@ static const char *VS_SCENE = R"GLSL(
 layout(location=0) in vec3 aP; layout(location=1) in vec4 aN; layout(location=2) in vec2 aUV; layout(location=3) in vec4 aC; layout(location=4) in vec4 aM;
 layout(location=5) in vec4 aI0; layout(location=6) in vec4 aI1; layout(location=7) in vec4 aI2; layout(location=8) in vec4 aTint; layout(location=9) in float aDef;
 uniform mat4 uVP; uniform sampler2D uDef; uniform float uGust;
+#ifdef P_DECAL
+uniform vec4 uGone; uniform int uGoneId; uniform vec3 uCam;
+#endif
 #ifdef MIRROR
 uniform float uPlane;
 #ifdef CLIP_BY_HAND
@@ -103,6 +106,10 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
 #ifdef COLOUR
   vN=vec4(dot(aI0.xyz,n),dot(aI1.xyz,n),dot(aI2.xyz,n),amt); vec3 c=aC.rgb; if(m==17&&aTint.w>0.) c*=aTint.rgb; c=pow(c,vec3(2.2)); c*=.94-.30*pow(dot(c,vec3(.33)),1.5); vC=vec4(c,aM.y);
   if(m==19||m==6) gl_Position.z-=gl_Position.w*5e-7;                 // paint and posters win over the surface they lie on, however far away
+#ifdef P_DECAL
+  if(m==31){ vec3 e=uCam-w.xyz; vec4 q=uVP*vec4(w.xyz+e*min(.04/max(length(e),1e-3),.5),1.); gl_Position.z=(q.z/q.w-1.5e-6)*gl_Position.w;      // and a decal over those: as if it were 4 cm nearer, because what the city has painted on its walls stands out so far
+    if(uGone.w>0.&&int(aC.a*255.+.5)==uGoneId&&distance(w.xyz,uGone.xyz)<uGone.w) gl_Position=vec4(2.,2.,2.,1.); }      // but not the one that somebody is changing
+#endif
 #endif
 #if defined(P_BASE)&&defined(COLOUR)
   vB=aP; vK=sq;
@@ -132,7 +139,7 @@ float leafLayer(float par,float metres){ return par>.75?2.:par>.4?3.:par>.15?4.:
 vec2 leafUV(vec2 uv,float par){ if(par>.75) return uv; vec2 k=floor(uv),f=uv-k; float h=fract(sin(dot(k,vec2(12.98,78.23)))*437.5); if(h>.5) f.x=1.-f.x; if(fract(h*7.)>.5) f.y=1.-f.y; return f; }
 )GLSL";
 
-// The scene shader is compiled once per family of materials (P_BASE, P_GROUND, P_WALL, P_RICH, P_CUT, P_PANE): small programs keep far more pixels in flight on
+// The scene shader is compiled once per family of materials (P_BASE, P_GROUND, P_WALL, P_RICH, P_CUT, P_PANE, P_DECAL): small programs keep far more pixels in flight on
 // the GPU than one that knows everything. LOW: the mirror image in puddles.
 static const char *FS_SCENE = R"GLSL(
 in vec3 vP; in vec4 vN; in vec2 vUV; in vec4 vC; flat in int vId;
@@ -500,6 +507,23 @@ void main(){
   { vec3 R=reflect(-V,N); float F=.06+.94*pow(1.-clamp(dot(N,V),0.,1.),5.); vec3 c=mix(alb*.25*uPal[16].w,ENV(R,.05),F),dl=vec3(0.),sl=dl; lamps(vP,N,V,.15,0.,dl,sl); c+=uSunCol*pow(max(dot(R,uSun),0.),700.)*5.*shadowAt(vP,N)+sl*.6; oC=out_(c,clamp(F+.16+par,0.,1.)); return; }      // clear panes, blended
 #endif
 
+#ifdef P_DECAL
+  {                                                // stuck to a surface: letters, paint, paper or a stain. rough: how much of it is there, em: how worn it is, par: see DF_LETTER in 46i_decals.inc
+    int fl=int(par*255.+.5),how=fl&3; float share=rough,wear=float((vId>>16)&255)/255.; vec4 t=texture(uAtlas,vec3(fract(uv.x),uv.y,floor(uv.x))); emi=vec3(0.); alpha=t.a;
+    if((fl&4)!=0){ float s=pow(t.r,.4545),big=1.-smoothstep(.4,1.,fw*2048.); vec2 k=vec2(t.a,s); k=mix(k,clamp((k-.5)/max(fwidth(k),vec2(.02))+.5,0.,1.),big);      // letters stay sharp when somebody stands right before them
+      if((fl&8)!=0){ alpha=k.x; alb=(fl&16)!=0?vec3(.62,.61,.58):vec3(.012,.011,.016); } else { alpha=k.x*k.y; alb=vC.rgb; } }
+    else alb=desat(t.rgb,.92)*vC.rgb;
+    vec3 R3=normalize(cross(vec3(0,1,0),N)+vec3(1e-4,0.,0.)); vec2 q=abs(N.y)>.7?vP.xz:vec2(dot(vP,R3),vP.y); float n1=ns(q*.31+.17),n2=ns(q*1.7),n3=texture(uNoise,q*3.1).b,n=n1*.40+n2*.38+n3*.22;
+    float cutAt=wear*.55, soft=.03+fwidth(n);
+    if(how==2){ float keep=smoothstep(cutAt+.10-soft,cutAt+.10+soft,n*.85+.16*n1+.12*(1.-wear)); if(wear<.01) keep=1.;      // paper: torn away in pieces, with a white edge, and the rest has yellowed
+      float fibre=1.-smoothstep(0.,.055,n*.85+.16*n1+.12*(1.-wear)-cutAt-.10); alb=mix(alb,vec3(.55,.53,.48),fibre*step(.01,wear)); alb=mix(alb,desat(alb,.35)*vec3(.95,.88,.70)+.03,wear*.65); alb*=1.-.22*wear*smoothstep(.45,.75,ns(q*vec2(.9,.07))); alpha*=keep; rough=.62; }
+    else if(how==1){ float keep=smoothstep(cutAt-soft,cutAt+soft,n+.10*(1.-wear)); if(wear<.01) keep=1.; alb=mix(alb,desat(alb,.55)*.8+.05,wear*.6); alpha*=keep*mix(.97,.80,wear); rough=.70; }      // paint: flakes off, and the sun takes its colour
+    else { alpha*=1.-wear*(.55+.5*smoothstep(.62,.38,n)); alpha*=.80+.35*n2; rough=.92; }
+    alb*=.84+.24*ns(vP.xz*.4+vP.y*.3); alpha=clamp(alpha,0.,1.)*share; if(alpha<.004) discard;
+    if(Ng.y>.6){ film=pools(vP.xz); alpha*=1.-.65*film.y*film.z; }      // under a puddle it is hard to see
+  }
+#endif
+
 #ifdef P_BASE
   if(id==7){                                // metal; param = bare metal amount
     metal=par; float s=ns(uv*vec2(.7,3.)); rough=clamp(rough*(.75+.5*s),.05,1.); alb*=.82+.3*s; float rust=smoothstep(.60,.86,ns(uv*vec2(.37,.21)+vP.zx*.043)*.65+ns(uv*vec2(1.9,.55))*.45)*(1.-par); alb=mix(desat(alb,.82)*mix(.92,1.,par),vec3(.16,.075,.035),rust*.40); clear=(1.-par)*.35*(1.-rust);
@@ -560,7 +584,7 @@ void main(){
   c=mix(c,glass+ls*.5,pane);
 #endif
   c+=emi;
-#ifdef P_CUT
+#if defined(P_CUT)||defined(P_DECAL)
   oC=out_(c,alpha);
 #else
   oC=out_(c,mw*(1.-hazeAmt(vP)));

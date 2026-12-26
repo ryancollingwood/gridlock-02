@@ -47,6 +47,7 @@
 //   harness reshape [seed]                      a thousand changes to the map around a player who rides across it, and all of them taken back
 //   harness networks [seed] [maps] [seconds]    traffic and walkers on roads drawn at random
 //   harness building [seed]                     several people change one level: who may, who holds what, undo for each
+//   harness decals [seed]                       what sticks to floors, walls and ceilings: files, limits, letters, the keys of the editor
 //   harness own [seed]                          a level on a map that somebody has made: its files, the menu, starting, shifts
 //   harness builders 0|1|2 [port]               the same over a network, a host and two guests: 500 changes, and the second guest comes in the middle
 //
@@ -1523,6 +1524,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #include "leaps_test.inc"
 #include "repairs_test.inc"
 #include "sizes_test.inc"
+#include "decals_test.inc"
 // ---- looks -------------------------------------------------------------------
 // The cities share the code of their buildings, so work on one can change the other unnoticed. A line per block: triangles near and far, then sums over
 // the corners of where they are, of their colours and of what they are made of. Built without a picture: the shaders are not part of it.
@@ -1718,6 +1720,8 @@ int main(int c, char **v) {
     testTaking(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "own")
     testOwn(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "decals")
+    testDecals(c > 2 ? atoi(v[2]) : 1);
 #endif
   else if (mode == "town" && c > 3)
     testTown(atoi(v[2]), atoi(v[3]));

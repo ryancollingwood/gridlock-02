@@ -16,7 +16,9 @@ struct Renderer {
   static constexpr float CELL = 7;  // shadow map size and cascades, light grid cells and their size in metres, lights and bent vehicles per frame
   Prog scene[FM_N], low[FM_N], depth, depthCut, sky, part, rainP, linz, ssr, ssrMix, air, copy, meter, ao, blur, down, up, post, ui;
   GpuMesh dyn;
-  std::vector<const GpuMesh *> statics, glassy;
+  std::vector<const GpuMesh *> statics, glassy, stuck;  // stuck: decals, which are blended over what is solid
+  vec4 gone;                                          // a decal that is not drawn, because somebody is changing it: its middle and how far it reaches
+  int goneId = 0;                                     // and the last eight bits of its number, which its corners carry
   struct Fade {
     const GpuMesh *m;
     float k;
@@ -74,7 +76,7 @@ struct Renderer {
   }  // farther away lampGlow in the shaders takes over
 
   void init(const std::function<void(float)> &show) {  // show: told now and then how far it has come, 0 .. 1 of the whole start
-    static const char *fam[FM_N] = {"P_BASE", "P_GROUND", "P_WALL", "P_RICH", "P_CUT", "P_PANE"};
+    static const char *fam[FM_N] = {"P_BASE", "P_GROUND", "P_WALL", "P_RICH", "P_CUT", "P_PANE", "P_DECAL"};
     for (int f = 0; f < FM_N; f++) {
       std::string d = std::string("#define COLOUR\n#define ") + fam[f] + "\n" + (f == FM_CUT ? LEAF_GLSL : "");
       scene[f] = makeProg(fam[f], VS_SCENE, FS_SCENE, d);

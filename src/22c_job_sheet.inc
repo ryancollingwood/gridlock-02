@@ -64,7 +64,7 @@ struct JobMarks {
 // ---- the sheet ----
 // While it is open letters are letters, up and down choose a line, left and right what is in it. Nothing is changed before it is closed with ENTER.
 struct JobSheet {
-  enum About { CITY, MADE, STAGE };
+  enum About { CITY, MADE, STAGE, DECAL };  // DECAL: no job, but what is written on a wall, and in which colour
   struct Row {
     std::string what;
     std::string *text = nullptr;  // a line to type in: letters, or figures only
@@ -119,6 +119,7 @@ struct JobSheet {
       if (JobMarks::first() + i != m) could(JobMarks::first() + i, bits >> i & 1);
   }
   void show(const Edit &e) {  // something that the level has added
+    if (e.kind == ED_DECAL) return begin(DECAL, e.what), words = e.text, how = e.edge, void(name = fmt("%06X", std::max(0, e.ink)));
     if (e.kind == ED_STOP) {
       if (const Edit *s = gLevel.find(e.of)) show(*s);
       return;
@@ -146,6 +147,12 @@ struct JobSheet {
     auto pick = [&](const std::string &what, int &to, std::vector<std::string> names, int id = -1) {
       r.push_back({what, nullptr, 0, false, false, &to, std::move(names), id});
     };
+    if (about == DECAL) {
+      if (Decals::lettering(m)) text("Text", words, Decals::LETTERS);
+      text("Colour, six figures", name, 6, true);
+      if (Decals::lettering(m)) pick("Outline", how, {"none", "dark", "white"});
+      return r;
+    }
     const std::vector<std::string> people(CAST_NAME, CAST_NAME + C_ROLES);
     if (about != STAGE) {
       text("Name", name, 32, true);
@@ -319,9 +326,10 @@ struct JobSheet {
     }
     float y = std::max(16.f, (ink.H - h) * .5f);
     ink.plate(x, y, w, h, .93f);
-    const Edit *e = about == CITY ? nullptr : gLevel.find(m);
+    const Edit *e = about == CITY || about == DECAL ? nullptr : gLevel.find(m);
     ink.fit(FN_STEN, 25, x + 22, y + 28, Ink::C(Ink::CAB),
-            about == CITY ? std::string(JobMarks::job(m))
+            about == CITY    ? std::string(JobMarks::job(m))
+            : about == DECAL ? DECALS[m].name
             : e           ? (about == MADE ? e->text : JobMarks::name(*e))
                           : "It is gone",
             w - 44);

@@ -19,12 +19,14 @@ enum EditKind {
   ED_STOP,
   ED_HOUSE,
   ED_JUMP,
+  ED_DECAL,
   ED_KINDS
 };
 // ED_GIVER to ED_CALL change jobs that the city has: where somebody stands who gives one, where it leads, its terms, and what he says when he calls. ED_MADE to
 // ED_STOP are jobs that the city does not have: the job, a stage of it, and a further place of a stage.
 // ED_HOUSE changes a building that the city has, or takes it away: 06b_houses.inc.
 // ED_JUMP is a stunt jump: p and yaw say where and which way one takes off, size.x how far it goes, size.y how much higher it ends, text its name.
+// ED_DECAL sticks to a surface: p is its middle there, out where that faces, yaw its turn on it, size.x and size.y width and height: 05i_decals.inc.
 enum PieceKind { PC_KICKER, PC_QUARTER, PC_BLOCK, PC_RAIL, PC_WALL, PC_DECK, PC_BARRIER, PC_N };
 // What can be built, for +x at yaw 0 like all street furniture. size: length along x, height, width along z, each with its smallest and largest value.
 struct PieceDef {
@@ -78,6 +80,9 @@ struct Edit {
   // colour; -1: as in the city. in: metres that its front, back, left and right wall are moved inwards, seen from the street; below 0: outwards
   int use = -1, floors = -1, wall = -1;
   float in[4] = {};
+  // ED_DECAL, with text for letters of his own. ink: colour, -1: it has its own. wear, fade: 0 to 100; 100 is all there. edge: as in EDGE_KEY
+  vec3 out{};
+  int ink = -1, wear = 0, fade = 100, edge = 0;
   bool hides() const { return kind >= ED_HIDE && kind <= ED_HIDE_TAPE; }
   bool jobs() const { return kind >= ED_GIVER && kind <= ED_CALL; }
   bool ofCity() const;  // the same, but not the call for a new job
@@ -88,7 +93,8 @@ struct Edit {
     return id == o.id && kind == o.kind && what == o.what && same(p, o.p) && yaw == o.yaw && same(size, o.size) && price == o.price && back == o.back &&
            sum == o.sum && pay == o.pay && needs == o.needs && closed == o.closed && text == o.text && std::equal(after, after + AFTER, o.after) &&
            of == o.of && order == o.order && car == o.car && who == o.who && time == o.time && amount == o.amount && radius == o.radius &&
-           use == o.use && floors == o.floors && wall == o.wall && std::equal(in, in + 4, o.in);
+           use == o.use && floors == o.floors && wall == o.wall && std::equal(in, in + 4, o.in) &&
+           same(out, o.out) && ink == o.ink && wear == o.wear && fade == o.fade && edge == o.edge;
   }
   // Its box: middle on the ground, half length and width, from where to where it reaches. Leaning parts of a prop do not count.
   struct Box {
@@ -99,6 +105,10 @@ struct Edit {
     if (kind == ED_PICK || kind == ED_TAPE) return {p, .4f, .4f, p.y, p.y + 1.3f};  // it floats there
     if (kind == ED_GIVER || kind == ED_MADE) return {p, .4f, .4f, p.y, p.y + 1.9f};
     if (jobs() || made() || kind == ED_JUMP) return {p, 1, 1, p.y, p.y + 1.6f};
+    if (kind == ED_DECAL) {
+      const vec3 r = DecalFrame(p, out, yaw).reach(size.x, size.y);
+      return {p, std::max(r.x, .05f), std::max(r.z, .05f), p.y - r.y, p.y + r.y};
+    }
     if (kind != ED_PIECE) {
       const PropDef &d = PROPS[kind == ED_PROP || kind == ED_HIDE ? what : PR_CONE];
       return {p, d.r, d.r, p.y, p.y + d.h};
@@ -114,6 +124,7 @@ struct Level {
   static const int MOST = 4000, CELL = 400, FINDS = 200, OWN = 1000, LAST = 1000000000;  // edits in all, solid ones in one tile, pickups and tapes each; numbers start
                                                                                        // at OWN, because lower ones are the city's
   static const int JUMPS_MOST = 60;
+  static const int DECALS_MOST = 600, DECALS_CELL = 120;  // in all, and in one tile
   static constexpr float TILE = 64;
   bool on = false;
   uint64_t id = 0;  // drawn once: finds are saved under it
@@ -164,6 +175,8 @@ struct Level {
     } else if (e.kind == ED_JUMP) {
       if (!(e.size.x >= 3 && e.size.x <= 300 && fabsf(e.size.y) <= 150)) return "nobody jumps like that";
       e.size.z = 0;
+    } else if (e.kind == ED_DECAL) {
+      e.size.z = 0;  // the rest: checkDecal
     } else
       e.size = {};
     if ((e.kind == ED_PROP || e.kind == ED_HIDE) && (e.what < 0 || e.what >= PR_COUNT || !*PROP_KEY[e.what])) return "there is no such thing";
@@ -192,18 +205,20 @@ struct Level {
       if (e.text.empty()) return "it has no name";
     } else {
       e.pay = e.needs = -1, e.closed = false;
-      e.text = e.kind == ED_CALL || e.kind == ED_STAGE ? spoken(e.text) : e.kind == ED_JUMP ? plain(e.text) : "";
+      e.text = e.kind == ED_CALL || e.kind == ED_STAGE ? spoken(e.text) : e.kind == ED_JUMP ? plain(e.text) : e.kind == ED_DECAL ? e.text : "";
       if (e.kind == ED_JUMP && e.text.empty()) return "it has no name";
       if (e.kind == ED_CALL && e.text.empty()) return "nothing is said";
     }
     if (const char *no = checkStage(e)) return no;
     if (const char *no = checkHouse(e)) return no;
+    if (const char *no = checkDecal(e)) return no;
     if (!place) {
       if (!e.jobs() && (e.what < 0 || e.what >= 64)) return "there is no such find";
       e.p = {};
     } else if (e.kind == ED_TAPE || e.kind == ED_JUMP)
       e.what = 0;
-    if (!e.solid() && e.kind != ED_PICK && e.kind != ED_GIVER && e.kind != ED_MADE && e.kind != ED_STAGE && e.kind != ED_JUMP) e.yaw = 0;
+    if (!e.solid() && e.kind != ED_PICK && e.kind != ED_GIVER && e.kind != ED_MADE && e.kind != ED_STAGE && e.kind != ED_JUMP && e.kind != ED_DECAL)
+      e.yaw = 0;
     return nullptr;
   }
   // The rest of it for jobs that a level adds: what a kind of stage has no use for is put back.
@@ -262,6 +277,26 @@ struct Level {
     if (e.use == CityPlan::US_EMPTY) std::fill(e.in, e.in + 4, 0.f);
     return nullptr;
   }
+  static const char *checkDecal(Edit &e) {
+    if (e.kind != ED_DECAL) {
+      const Edit n;
+      e.out = n.out, e.ink = n.ink, e.wear = n.wear, e.fade = n.fade, e.edge = n.edge;
+      return nullptr;
+    }
+    if (e.what < 0 || e.what >= DECAL_KINDS) return "there is no such decal";
+    const DecalDef &d = DECALS[e.what];
+    auto in = [](float v) { return v >= Decals::LEAST - .0005f && v <= Decals::LARGEST + .0005f; };
+    if (!in(e.size.x) || !in(e.size.y)) return "it is too large or too small";
+    if (!(fabsf(e.out.x) < 2 && fabsf(e.out.y) < 2 && fabsf(e.out.z) < 2)) return "it faces nowhere";
+    e.out = neat(e.out);
+    if (fabsf(len(e.out) - 1) > .01f) return "it faces nowhere";
+    if (e.ink < -1 || e.ink > 0xffffff || e.wear < 0 || e.wear > 100 || e.fade < 10 || e.fade > 100 || e.edge < 0 || e.edge >= EDGES)
+      return "its numbers are out of range";
+    e.ink = d.ink < 0 ? -1 : e.ink < 0 ? d.ink : e.ink;
+    if (d.how != DH_TEXT) return e.edge = 0, e.text.clear(), nullptr;
+    if (e.text.empty()) return "nothing is written";
+    return e.text == Decals::letters(e.text) ? nullptr : "nobody can write that";
+  }
   // Whether nobody could say which of two jumps he has made.
   static bool alike(const Edit &a, const Edit &b) {
     return a.kind == ED_JUMP && b.kind == ED_JUMP && len(a.p - b.p) < 3 && dot(yawDir(a.yaw), yawDir(b.yaw)) > .72f;
@@ -306,7 +341,7 @@ struct Level {
     if (const Edit *old = find(e.id); old && (old->kind != e.kind || (e.made() && old->of != e.of) || (e.kind == ED_STAGE && old->what != e.what)))
       return "it is something else";
     if (e.kind == ED_MADE && e.needs >> cityJobs()) return "it needs a job that does not exist";
-    int all = 0, near = 0, same = 0;
+    int all = 0, near = 0, same = 0, stuck = 0;
     for (const Edit &q : list) {
       if (q.id == e.id) continue;
       if ((e.jobs() || e.kind == ED_HOUSE) && q.kind == e.kind && q.what == e.what) return "the level changes that already";
@@ -314,11 +349,14 @@ struct Level {
       all++;
       same += q.kind == e.kind;
       near += q.solid() && e.solid() && cell(q.p) == cell(e.p);
+      stuck += q.kind == ED_DECAL && e.kind == ED_DECAL && cell(q.p) == cell(e.p);
     }
     if (all >= MOST) return "the level is full";
     if (near >= CELL) return "too much stands here already";
     if ((e.kind == ED_PICK || e.kind == ED_TAPE) && same >= FINDS) return "there are too many of these";
     if (e.kind == ED_JUMP && same >= JUMPS_MOST) return "there are too many of these";
+    if (e.kind == ED_DECAL && same >= DECALS_MOST) return "there are too many of these";
+    if (e.kind == ED_DECAL && stuck >= DECALS_CELL) return "too much sticks here already";
     return nullptr;
   }
   static std::string plain(const std::string &s) {  // a name that every font and file system can take
@@ -402,6 +440,15 @@ struct Level {
         return fmt("stop %d of %d at %d", e.id, e.of, e.order) + at;
       case ED_JUMP:
         return fmt("jump %d", e.id) + at + fmt(" yaw %.3f far %.3f fall %.3f name ", e.yaw, e.size.x, -e.size.y) + e.text;
+      case ED_DECAL: {
+        std::string o = fmt("decal %d %s", e.id, DECALS[e.what].key) + at;
+        o += fmt(" face %.3f %.3f %.3f turn %.3f size %.3f %.3f", e.out.x, e.out.y, e.out.z, e.yaw, e.size.x, e.size.y);
+        if (e.ink >= 0) o += fmt(" colour %06x", e.ink);
+        if (e.wear) o += fmt(" wear %d", e.wear);
+        if (e.fade < 100) o += fmt(" fade %d", e.fade);
+        if (e.edge) o += std::string(" edge ") + EDGE_KEY[e.edge];
+        return e.text.empty() ? o : o + " text " + e.text;
+      }
       default:
         break;
     }
@@ -457,7 +504,7 @@ struct Level {
     return -1;
   }
   static bool verb(const std::string &k) {  // whether a line that begins like this is an edit
-    static const char *const V[] = {"put", "pick", "tape", "hide", "giver", "place", "change", "call", "job", "stage", "stop", "house", "jump"};
+    static const char *const V[] = {"put", "pick", "tape", "hide", "giver", "place", "change", "call", "job", "stage", "stop", "house", "jump", "decal"};
     return std::any_of(std::begin(V), std::end(V), [&](const char *v) { return k == v; });
   }
   // One line alone, as other players send it. Whether it fits into the level is another question: see room.
@@ -491,6 +538,35 @@ struct Level {
       return w.ok;
     }
     const std::string k = w.word();
+    if (verb == "decal") {
+      e.kind = ED_DECAL;
+      if ((e.what = Decals::find(k)) < 0) return false;
+      e.p = w.place();
+      if (w.word() != "face") return false;
+      e.out = w.place();
+      if (w.word() != "turn") return false;
+      e.yaw = (float)w.number();
+      if (w.word() != "size") return false;
+      e.size.x = (float)w.number(), e.size.y = (float)w.number();
+      while (w.ok && w.more()) {
+        const std::string f = w.word();
+        if (f == "colour") {
+          const std::string h = w.word();
+          if (h.size() != 6 || h.find_first_not_of("0123456789abcdef") != std::string::npos || DECALS[e.what].ink < 0) return false;
+          e.ink = (int)strtoul(h.c_str(), nullptr, 16);
+        } else if (f == "wear")
+          e.wear = w.whole();
+        else if (f == "fade")
+          e.fade = w.whole();
+        else if (f == "edge" && Decals::lettering(e.what)) {
+          if ((e.edge = index(EDGE_KEY, w.word())) < 0) return false;
+        } else if (f == "text" && Decals::lettering(e.what))
+          e.text = w.rest();
+        else
+          return false;
+      }
+      return w.ok;
+    }
     if (verb == "stage" || verb == "stop") {
       e.kind = verb == "stage" ? ED_STAGE : ED_STOP;
       e.of = w.whole();
@@ -703,8 +779,8 @@ struct Level {
       return false;
     };
     if (s.size() > 1 << 20) return why = "the file is too large", false;
-    std::unordered_map<int, int> cells;
-    int finds[2] = {}, jumps = 0;
+    std::unordered_map<int, int> cells, stuck;
+    int finds[2] = {}, jumps = 0, decals = 0;
     for (size_t i = 0; i < s.size() && !end;) {
       const size_t e = std::min(s.size(), s.find('\n', i));
       std::string q = s.substr(i, e - i);
@@ -754,6 +830,8 @@ struct Level {
           if (std::any_of(l.list.begin(), l.list.end(), [&](const Edit &q) { return alike(d, q); })) continue;
           if (++jumps > JUMPS_MOST) return bad("there are too many of these");
         }
+        if (d.kind == ED_DECAL && ++decals > DECALS_MOST) return bad("there are too many of these");
+        if (d.kind == ED_DECAL && ++stuck[cell(d.p)] > DECALS_CELL) return bad("too much sticks here already");
         l.list.push_back(d);
       } else {
         if (l.other.size() >= (size_t)MOST) return bad("the level is full");

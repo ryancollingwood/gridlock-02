@@ -1,5 +1,5 @@
-// Families of materials, one shader each. Ground never casts shadows; panes are blended last.
-enum Fam : uint8_t { FM_BASE, FM_GROUND, FM_WALL, FM_RICH, FM_CUT, FM_PANE, FM_N };
+// Families of materials, one shader each. Ground never casts shadows; panes are blended last, decals right after all that they can lie on.
+enum Fam : uint8_t { FM_BASE, FM_GROUND, FM_WALL, FM_RICH, FM_CUT, FM_PANE, FM_DECAL, FM_N };
 static Fam famOf(uint8_t m) {
   switch (m) {
     case M_ASPHALT:
@@ -26,6 +26,8 @@ static Fam famOf(uint8_t m) {
       return FM_CUT;
     case M_PANE:
       return FM_PANE;
+    case M_DECAL:
+      return FM_DECAL;
     default:
       return FM_BASE;
   }

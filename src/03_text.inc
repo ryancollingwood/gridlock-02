@@ -99,6 +99,13 @@ struct Atlas {  // pages of a texture array. A UV's page is the whole part of it
   static constexpr size_t BYTES = (size_t)N * N * 4;
   std::vector<uint8_t *> page;
   std::vector<CGContextRef> ctx;
+  // For every 8 x 8 pixels whether all of them are covered. The pictures themselves are only on the graphics chip later on.
+  static const int BLOCK = 8;
+  std::vector<std::vector<uint8_t>> closed;
+  bool full(vec2 uv) const {
+    const int p = (int)floorf(uv.x), n = N / BLOCK, x = (int)((uv.x - p) * n), y = (int)(uv.y * n);
+    return p >= 0 && p < (int)closed.size() && y >= 0 && y < n && closed[(size_t)p][(size_t)(y * n + x)];
+  }
   int cx = 4, cy = 4, rowH = 0;
   void turn() {
     page.push_back((uint8_t *)takePages(BYTES));
@@ -146,6 +153,10 @@ struct Atlas {  // pages of a texture array. A UV's page is the whole part of it
                    nullptr);  // all sizes at once, and every page waited for: else the driver keeps two more copies of the lot, 400 MB
     for (size_t k = 0; k < page.size(); k++) {
       uint8_t *px = page[k];
+      const int cells = N / BLOCK;
+      closed.emplace_back((size_t)cells * cells, 1);
+      for (size_t i = 0; i < (size_t)N * N; i++)
+        if (px[i * 4 + 3] < 250) closed.back()[i / N / BLOCK * cells + i % N / BLOCK] = 0;
       if (half)
         for (size_t y = 0; y < (size_t)S; y++)
           for (size_t x = 0; x < (size_t)S * 4; x++) {

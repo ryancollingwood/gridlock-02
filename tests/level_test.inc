@@ -10,6 +10,10 @@ static Edit anyEdit(Rng &r, vec3 around, float R) {
     const PieceDef &d = PIECES[e.what];
     e.size = {r.r(d.lo.x, d.hi.x), r.r(d.lo.y, d.hi.y), r.r(d.lo.z, d.hi.z)};
     if (e.what == PC_QUARTER) e.size.y = std::min(e.size.y, e.size.x * .9f);
+  } else if (k > .92f) {
+    e.kind = ED_DECAL, e.what = r.i(DECAL_KINDS), e.out = r.i(2) ? vec3{0, 1, 0} : yawDir(e.yaw), e.wear = r.i(101), e.fade = 10 + r.i(91);
+    e.size = {r.r(.2f, 6), r.r(.2f, 4), 0}, e.ink = DECALS[e.what].ink;
+    if (Decals::lettering(e.what)) e.text = fmt("%d #", r.i(99)), e.edge = r.i(EDGES);
   } else {
     e.kind = ED_PROP;
     do e.what = r.i(PR_COUNT);
@@ -572,6 +576,20 @@ struct EditTest {
     game.swap = true;
     frames(2);
   }
+  static bool stroke(int code, const char *text = nullptr, bool down = true) {  // a key that the game itself does not know: see Editor::event
+    DeskEvent e;
+    e.kind = down ? DeskEvent::KEY_DOWN : DeskEvent::KEY_UP, e.code = code, e.text = text;
+    return editor.event(e);
+  }
+  // Another tool by its key, whichever that is in this city.
+  void tool(int t) {
+    static const int CODE[] = {26, 28, 25, 27};  // 7 8 9 -
+    const int i = Editor::place(t);
+    check(i < Editor::tools() && Editor::toolAt(i) == t, "the tool is on the rail");
+    if (i < 6) return tap((Key)(K_1 + i));
+    check(stroke(CODE[i - 6]), "its key is for the editor");
+    frames(1);
+  }
   // Puts the eye where it sees p from the side, and the cross on it.
   void aim(vec3 p, vec3 from = {-7, 5, 0}) {
     editor.eye = p + from;
@@ -586,8 +604,11 @@ struct EditTest {
     photo(name);
   }
   void photo(const char *name) {
-    std::vector<uint8_t> px((size_t)PW * PH * 4), row(PW * 3);
     game.draw(v, 1 / 60.f, fb, PW, PH, 1);
+    photoAsIs(name);
+  }
+  void photoAsIs(const char *name) {
+    std::vector<uint8_t> px((size_t)PW * PH * 4), row(PW * 3);
     if (shots.empty()) return;  // drawn all the same: that has to work too
     glBindFramebuffer(GL_FRAMEBUFFER, fb);
     glReadPixels(0, 0, PW, PH, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
@@ -799,8 +820,9 @@ static void testScene(EditTest &T, bool eight) {
   };
   const Env sky = gEnv;
   const int before = editor.last;
-  check(eight ? digit(28) : !digit(28) && !digit(26), "8 is a tool on a map only");
-  if (!eight) T.tap(K_6);
+  static const int CODE[] = {26, 28, 25, 27};  // 7 8 9 -
+  for (int i = Editor::tools(); i < 10; i++) check(!digit(CODE[i - 6]), "a key without a tool does nothing");
+  T.tool(Editor::SCENE);
   check(editor.group == Editor::SCENE && !editor.full && !editor.mapping() && !editor.under.on, "the last tool is the scene");
   check(editor.last == before && !s.any(), "at first it is as in the game");
   gEnv.hour = 23.5f, gEnv.rain = gEnv.wet = gEnv.fog = 1;
@@ -872,7 +894,7 @@ static void testScene(EditTest &T, bool eight) {
   T.swap();
   check(game.mode == Game::PLAY && !game.builds(), "he plays");
   T.swap();
-  eight ? (void)digit(28) : T.tap(K_6);
+  T.tool(Editor::SCENE);
   T.tap(K_FIRE), T.tap(K_ENTER);
   check(!editor.full && editor.group == Editor::SCENE, "a click takes nothing");
   T.tap(K_X);

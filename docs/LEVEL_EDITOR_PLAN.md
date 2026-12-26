@@ -82,10 +82,12 @@ change 1022 flatwhite pay 450 needs nothing name FLAT WHITE, FAST
 call 1023 flatwhite Dex! Bring a lid this time.
 change 1024 council closed
 jump 1025 52.10 9.30 316.00 yaw 1.571 far 14.200 fall 1.350 name OVER THE LANE
+decal 1026 text-block 40.20 10.10 318.00 face 0.000 0.000 1.000 turn 0.000 size 3.600 1.000 colour 3ad0e8 wear 20 edge dark text RAIL 427
+decal 1027 crack-long 44.00 8.30 322.00 face 0.000 1.000 0.000 turn 0.700 size 3.000 0.900 colour 18161a
 end
 ```
 
-All of this is what `src/city/06a_level.inc` reads and writes. `size` is length, height and width. A `jump` begins where the player took off; `far` is how far he flew, and `fall` how much lower he came down.
+All of this is what `src/city/06a_level.inc` reads and writes. `size` is length, height and width. A `jump` begins where the player took off; `far` is how far he flew, and `fall` how much lower he came down. A `decal` has its middle on a surface; `face` is where that surface faces, `turn` its turn on it against the clock, `size` width and height. `colour`, `wear` (0 to 100), `fade` (100 is all there) and `edge` can be left out; `text` comes last and goes to the end of the line. The names are in `src/city/05i_decals.inc`.
 
 - Plain text, one edit on each line, sorted by ID, so that two versions can be compared.
 - `id` is drawn once and never changes. Finds are saved under it, so a level can be renamed or passed on. A copy that is developed further on its own gets a new one.

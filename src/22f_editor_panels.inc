@@ -6,7 +6,7 @@
 //      worked out by Editor::panel; here it is only drawn.
 // ============================================================================
 
-enum PanelKey { PK_LONG, PK_HIGH, PK_WIDE, PK_LIFT, PK_TURN };  // which pair of keys changes a value: U O, K I, N M, G H, J L
+enum PanelKey { PK_LONG, PK_HIGH, PK_WIDE, PK_LIFT, PK_TURN, PK_INK, PK_FADE, PK_EDGE };  // which pair of keys changes a value: U O, K I, N M, G H, J L, [ ], , . and ;
 struct PanelRow {
   std::string name, value;
   float share = -1;                             // where the value lies between its least and its most; -1: there is no such thing
@@ -28,7 +28,7 @@ struct Goods {
 };
 // The catalogue and the pointer over it. It is open as long as TAB is held; what has been clicked is dealt with in Editor::step.
 struct Tray {
-  enum { NOWHERE = -1, SELECT = 100, TOOL = 101, KEYS = 110, GOODS = 1000 };  // what lies where: TOOL and GOODS are the first of several
+  enum { NOWHERE = -1, SELECT = 100, TOOL = 101, KEYS = 900, GOODS = 1000 };  // what lies where: TOOL and GOODS are the first of several
   bool open = false;
   Spots spots;
   Roll roll;
@@ -99,21 +99,22 @@ struct EditorPanels {
   }
   // now: the tool in use. full: it is in his hand; otherwise the hand is empty, and he selects.
   void rail(float y, const std::vector<Tool> &tools, int now, bool full, Tray &tray) {
-    const Box b{RIM, y, RAIL, (tools.size() + 1) * CELL + 60};
+    const float cell = std::min((float)CELL, (ink.H - 14 - y - 60) / (tools.size() + 1)), k = cell / CELL;  // ten tools are more than fit at their full size
+    const Box b{RIM, y, RAIL, (tools.size() + 1) * cell + 60};
     plate(b);
     const int over = tray.open ? tray.over() : -1;
     for (int i = -1; i < (int)tools.size(); i++) {
-      const float t = y + 4 + (i + 1) * CELL, x = RIM + RAIL * .5f;
+      const float t = y + 4 + (i + 1) * cell, x = RIM + RAIL * .5f;
       const bool on = i < 0 ? !full : full && i == now;
       const int id = i < 0 ? (int)Tray::SELECT : Tray::TOOL + i;
       const vec4 c = Ink::C(on ? Ink::NIGHT : Ink::PAPER);
-      if (tray.open) tray.spots.add(RIM + 5, t, RAIL - 10, CELL - 2, id);
-      if (!on && over == id) ink.box(RIM + 5, t, RAIL - 10, CELL - 2, 6, Ink::C(0x4a4752));
-      if (on) ink.box(RIM + 5, t, RAIL - 10, CELL - 2, 6, Ink::C(Ink::CAB));
-      if (!on && i == now) ink.box(RIM + 5, t, RAIL - 10, CELL - 2, 6, Ink::C(0x34313b), {0, 0, 0, -1}, 1.6f, Ink::C(Ink::CAB));  // what he goes back to
-      ink.icon(i < 0 ? (int)IC_SELECT : tools[(size_t)i].icon, x, t + 15, 21, c);
-      ink.text(FN_BODY, 15, x, t + 33, c, i < 0 ? "Select" : tools[(size_t)i].name, 0);
-      ink.text(FN_CAPS, 11, x, t + 48, Ink::C(on ? Ink::NIGHT : Ink::PAPER, on ? 1 : .6f), i < 0 ? "RMB" : std::to_string(i + 1), 0);
+      if (tray.open) tray.spots.add(RIM + 5, t, RAIL - 10, cell - 2, id);
+      if (!on && over == id) ink.box(RIM + 5, t, RAIL - 10, cell - 2, 6, Ink::C(0x4a4752));
+      if (on) ink.box(RIM + 5, t, RAIL - 10, cell - 2, 6, Ink::C(Ink::CAB));
+      if (!on && i == now) ink.box(RIM + 5, t, RAIL - 10, cell - 2, 6, Ink::C(0x34313b), {0, 0, 0, -1}, 1.6f, Ink::C(Ink::CAB));  // what he goes back to
+      ink.icon(i < 0 ? (int)IC_SELECT : tools[(size_t)i].icon, x, t + 15 * k, 21 * k, c);
+      ink.text(FN_BODY, 15 * sqrtf(k), x, t + 33 * k, c, i < 0 ? "Select" : tools[(size_t)i].name, 0);
+      ink.text(FN_CAPS, 11, x, t + 48 * k, Ink::C(on ? Ink::NIGHT : Ink::PAPER, on ? 1 : .6f), i < 0 ? "RMB" : i == 9 ? "-" : std::to_string(i + 1), 0);
     }
     auto foot_ = [&](float t, const char *k, const char *s, bool lit) {
       ink.key(RIM + 9, t, k, 10.5f);

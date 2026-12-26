@@ -70,7 +70,7 @@ struct Game {
     View v;
     v.eye = {at.x - 5, 1.6f, at.z};
     v.at = {at.x, 1.4f, at.z};
-    static const Mat mat[FM_N] = {M_METAL, M_ASPHALT, M_BRICK, M_SHOPWIN, M_SIGN, M_PANE};
+    static const Mat mat[FM_N] = {M_METAL, M_ASPHALT, M_BRICK, M_SHOPWIN, M_SIGN, M_PANE, M_DECAL};
     GpuMesh one[FM_N];
     for (int k = 0; k < 2 * FM_N; k++) {
       const int f = k % FM_N;
@@ -86,7 +86,7 @@ struct Game {
       R.insts.clear();
       R.lights.clear();
       R.statics.assign(1, &one[f]);
-      R.glassy = R.statics;
+      R.glassy = R.stuck = R.statics;
       R.fades.assign(1, {&one[f], .25f + k % 4 * .25f, false});
       R.fades.push_back({&one[f], k % 4 * .25f, true});
       R.inst(&one[f], mat4());
@@ -106,6 +106,7 @@ struct Game {
     for (auto &q : one) q.free();
     R.statics.clear();
     R.glassy.clear();
+    R.stuck.clear();
     R.fades.clear();
     R.insts.clear();
     R.parts.clear();
@@ -724,6 +725,7 @@ struct Game {
       tramArt.draw(b, s, v);
     drawMissions(b, s, v);
     if (mode == EDIT) editor.show();
+    else R.gone = {};
     R.dyn.upload(m, true);
     fxArt.emitQuads(v, here(Setting::SMALL));
     std::copy(fx.rip, fx.rip + 8, R.rip);

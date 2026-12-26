@@ -248,6 +248,26 @@
       glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
       glDisable(GL_BLEND);
     };
+    // Decals: over all that is solid, before the sky and the glass. The mirror strength of wet ground in the alpha stays as it is.
+    auto decals = [&](Prog &p, const mat4 &vp, vec3 cam, float w, float h, float small, const Veil *veil_, bool mirrored) {
+      if (stuck.empty()) return;
+      see(Cull(vp, true), stuck, cam, small, 0, 1e9f, veil_);
+      if (runs[FM_DECAL].empty()) return;
+      glEnable(GL_BLEND);
+      glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+      glDepthMask(GL_FALSE);
+      glEnable(GL_CULL_FACE);  // it belongs to one side of its wall
+      glFrontFace(mirrored ? GL_CW : GL_CCW);
+      common(p, cam, w, h);
+      p.m("uVP", vp);
+      p.f("uPlane", plane);
+      glUniform4f(p.u("uGone"), gone.x, gone.y, gone.z, gone.w);
+      p.i("uGoneId", goneId);
+      play(FM_DECAL);
+      glDisable(GL_CULL_FACE);
+      glDepthMask(GL_TRUE);
+      glDisable(GL_BLEND);
+    };
     static std::vector<const GpuMesh *> all;
     all = statics;
     all.push_back(&dyn);
@@ -263,6 +283,7 @@
       see(Cull(RVP, true), all, rcam, px * 3, 0, 260);
       float w = (float)refl.w, h = (float)refl.h;
       opaque(low, RVP, rcam, w, h, inMirror);
+      decals(low[FM_DECAL], RVP, rcam, w, h, px * 3, nullptr, true);
       glDisable(GL_CLIP_DISTANCE0);
       drawSky(RVP, rcam, w, h);
       glEnable(GL_BLEND);
@@ -309,6 +330,7 @@
       see(view, {}, v.eye, px);
       opaque(scene, VP, v.eye, fw, fh, b);
     });
+    decals(scene[FM_DECAL], VP, v.eye, fw, fh, px, &veil, false);
     drawSky(VP, v.eye, fw, fh);
     glEnable(GL_BLEND);
     glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);

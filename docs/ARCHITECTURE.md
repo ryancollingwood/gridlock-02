@@ -22,7 +22,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 2 | Renderer | [`02_render.inc`](../src/02_render.inc) | 14 | `Mesh`, `MB` (mesh builder), GLSL sources, `Renderer R` |
 | 3 | Signage and text | [`03_text.inc`](../src/03_text.inc) |  | `Paint`, `Atlas gAtlas`, `UI ui` |
 | 4a | Printing for vehicles | [`04a_vehicle_printing.inc`](../src/04a_vehicle_printing.inc) |  | `CarSigns`, `LawSigns`: plates, liveries, badges, dials |
-| 5 | The world | [`05_world.inc`](../src/05_world.inc) | 51 | `Kit` (builds geometry), `TileArt`, `PropArt`, loading of tiles, `drawCity` |
+| 5 | The world | [`05_world.inc`](../src/05_world.inc) | 53 | `Kit` (builds geometry), `TileArt`, `PropArt`, loading of tiles, `drawCity` |
 | 6 | Characters | [`06_people.inc`](../src/06_people.inc) | 9 | `Look`, `solveBody`, skinning, poses, clips |
 | 7 | Vehicles | [`07_vehicles.inc`](../src/07_vehicles.inc) | 16 | `VehSpec`, `Vehicle`, `Garage cars`, `CarShapes`, `CarArt` |
 | 7a | Effects | [`07a_effects.inc`](../src/07a_effects.inc) |  | `Fx fx`: sparks, smoke, fire, tyre marks |
@@ -64,6 +64,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 22d | Changing a building | [`22d_house_tool.inc`](../src/22d_house_tool.inc) |  | `HouseTool`: what the keys of the editor make of a building of the city |
 | 22f | Panels of the editor | [`22f_editor_panels.inc`](../src/22f_editor_panels.inc) |  | `EditorPanels`: draws the rail, the inspector, the strip of keys, the sizes at the thing and the catalogue. What they show is a `Panel`, which `Editor::panel` works out. `Tray` is the catalogue: what can be clicked while TAB is held |
 | 22g | Scene while building | [`22g_scene.inc`](../src/22g_scene.inc) |  | `Setting`: the time of day, the sky and what is left out in the picture of the editor. `Game::draw` puts it on for one picture and takes it off again: the game never sees it |
+| 22j | Decals in the editor | [`22j_decal_tool.inc`](../src/22j_decal_tool.inc) |  | `DecalTool`: what exactly the cross points to, how a decal follows its surface, its keys, and the warning when it hangs over an edge |
 | 23a | Editor | [`23a_editor.inc`](../src/23a_editor.inc) |  | `Editor editor`: building a level. It changes nothing itself: it asks `building`, which decides at once or asks the host |
 | 23b | Touch | [`23b_touch.inc`](../src/23b_touch.inc) |  | `Touch touch`: a stick and buttons on the glass, which press the keys of a keyboard, and say how far to lean on the board. Included by 24 |
 | 23c | A postcard | [`23c_postcard.inc`](../src/23c_postcard.inc) |  | `Postcard`: F12. A picture as PNG, and a text for the clipboard that says where it was taken |
@@ -124,6 +125,18 @@ In `24_game.inc`; `Desk` and `Speaker` are in `src/platform/`, once for Cocoa an
 - **Gameplay does not touch the recorder, the replay or the cameras.** It reads the last tick from `gPast`, and reads the viewpoint and asks for camera turns through `gSeat->viewer`. `tests/ownership.py` checks this too.
 - **`gTime` rewinds during replay** and is restored by `endReplay`.
 - **`Game::sane` hides NaNs** by removing the affected car or person, or by moving the player back. When debugging physics, put a breakpoint there.
+
+## Decals
+
+What a level sticks to walls, floors and ceilings (`ED_DECAL`) is no board in front of a wall. `Kit::stick` cuts the triangles that a tile has already with the box of the decal, and what is left of them, 3 mm further out, is its mesh. So it follows steps and slopes, and where nothing is below it nothing is seen.
+
+- **One draw call for a tile.** All its decals are one mesh of the material `M_DECAL`, in the order of their numbers: the later one lies on top. They are blended after everything solid and before the sky and the glass, take light and shade like any wall, and cast no shadow. Larger ones, from 4 m², are also cut out of the distant look of the tile.
+- **Pictures and letters are in `gAtlas`.** They are painted after everything else, so that nothing else changes its place there.
+- **A decal belongs to every tile that it may touch** (`sticks`), and each cuts its own part.
+- **What it sticks to:** everything that a tile builds, and props that nobody can knock over; not water, leaves, wire fences, glass panes and lamps, and nothing that moves.
+- **When what is below changes or goes,** the decal stays in the level and is cut out of what is there now. If that is nothing, nobody sees it; it comes back with its surface. The editor counts it among the changes that are in vain and shows its outline to whoever has the tool for decals. On a map that is being shaped it goes up and down with the ground.
+- **Limits:** 600 in a level, 120 in a square of 64 m, 6000 triangles each, 28 letters, 0.1 to 24 m.
+- **The editor needs the exact surfaces,** which are given away once a tile is on the graphics chip. `Walls` (`05_world/48a_surfaces.inc`) lets a worker build the tiles near the cross once more, aside, as long as somebody has the tool for decals.
 
 ## Coordinates
 
@@ -289,6 +302,7 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 | What a building can become | `HOUSE_USE` in `city/06a_level.inc`, `Houses::remake`, and `CityPlan::dress` in `city/04_lot_plans.inc` |
 | Stunt jumps of a level | `Finds::leap`, `Places::note` and `Places::flying` in `17_places.inc`, and `Editor::flown` |
 | What can be put into a level | `PIECES` and `PROP_KEY`, `PICK_KEY` in `city/06a_level.inc`, `Kit` in `05_world/46f_level_pieces.inc`, and `Editor::shelf` in `23a_editor.inc` |
+| Decals of a level | `DECALS` in `city/05i_decals.inc` (names, sizes), `Kit::decals_` in `05_world/46i_decals.inc` (pictures, by the same names), and the part `P_DECAL` of `02_render/02_scene_shaders.inc` (how they age) |
 | Radio stations | `ST_NAME` and `Band` in `08_audio/08_station_tunes.inc` |
 
 ## Running it without a window

@@ -17,7 +17,9 @@ struct Tile {
   std::vector<Edit> plan, made;
   int want = 0, got = 0, farGot = 0;
   int houses = 0, housesGot = 0, housesFar = 0;  // the same count for changed buildings alone, which can be seen from afar: a new distant look for them as well
-  std::vector<int> hid;  // those of made that have found what they are to hide
+  int skin = 0;        // the same count without decals: they lie on the surfaces of a tile and are none
+  bool aside = false;  // it is built only for its surfaces: see Walls
+  std::vector<int> hid;  // those of made that have found what they are to hide, or to stick to
   std::unique_ptr<Tile> next;
   std::vector<Emitter> emit;
   vec4 fountain{0, 0, 0, 0};
@@ -364,7 +366,8 @@ struct World {
   // The land is only changed while no worker reads it: hush is set, the tiles that are being built are waited for, and then still() says so.
   bool hush = false;  // no new tiles for the workers just now
   bool still() const {
-    return std::none_of(tile.begin(), tile.end(), [](const auto &t) { return t->state == Tile::QUEUED || (t->next && t->next->state == Tile::QUEUED); });
+    auto busy = [](const auto &t) { return t->state == Tile::QUEUED || (t->next && t->next->state == Tile::QUEUED); };
+    return std::none_of(tile.begin(), tile.end(), busy) && std::none_of(asides.begin(), asides.end(), busy);
   }
   void reland(float x0, float x1, float z0, float z1);  // the map has changed there
   static bool dim(const Tile &t) { return t.kind == TK_EDIT ? t.farGot != t.want : t.houses != t.housesFar; }  // it looks different from afar by now
@@ -379,6 +382,7 @@ struct World {
   std::mutex mx;
   std::condition_variable cv;
   std::deque<Tile *> jobs;
+  std::vector<std::unique_ptr<Tile>> asides;  // tiles that are built once more for their surfaces alone; here, so that they outlive the workers
   bool stop = false;
   int workers = 1;
   void run() {

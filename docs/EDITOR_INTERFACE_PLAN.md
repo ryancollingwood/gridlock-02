@@ -50,9 +50,12 @@ What a cross points to is still named below the cross, in one line, as long as t
 | 1, 2, 3 | Skate, Props, Find | The same |
 | 4 | Jobs: those of the city, and new ones | Jobs: new ones only |
 | 5 | Houses | Land: brushes and paint |
-| 6 | Scene | Roads and footpaths |
-| 7 | | Blocks |
-| 8 | | Scene |
+| 6 | Decals | Roads and footpaths |
+| 7 | Scene | Blocks |
+| 8 | | Decals |
+| 9 | | Scene |
+
+A tenth tool has the key **-**, because 0 changes between playing and building. The cells of the rail shrink when there are more of them than fit.
 
 ### The scene
 
