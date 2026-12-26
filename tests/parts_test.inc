@@ -449,7 +449,14 @@ struct PartsTest : BlocksTest {
     printf("  %-34s %7.1f ms\n", "copied", mapRoom.worst);
     mapRoom.worst = 0, check(now(undo), "taken back: " + why);
     printf("  %-34s %7.1f ms\n", "taken back", mapRoom.worst);
-    check(a < 200 && b < 200, "soon enough for whoever holds it");
+    // The limit is for players. A sanitizer takes several times as long, more so beside other tests, and that says nothing about them.
+    float slower = 1;
+#if defined(__has_feature)
+#if __has_feature(thread_sanitizer) || __has_feature(address_sanitizer)
+    slower = 10;
+#endif
+#endif
+    check(a < 200 * slower && b < 200 * slower, "soon enough for whoever holds it");
   }
 #include "parts_keys_test.inc"
 };
