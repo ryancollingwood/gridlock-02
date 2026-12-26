@@ -525,12 +525,58 @@ struct OverTest {
     }
     printf("%d of 200 damaged files could be read, and be worked with\n", read);
   }
+  // With the keys, as a person does it.
+  void keys(int seed) {
+    if (!begin(seed)) return;
+    check(now(plain(1, {{-150, 0}, {150, 0}})), "a street: " + why);
+    T.frames(5);
+    if (game.mode == Game::PLAY) T.swap();
+    check(game.mode == Game::EDIT, "he builds");
+    T.tool(Editor::ROADS);
+    for (size_t i = 0; i < MapTool::tools().size(); i++)
+      if (MapTool::tools()[i].kind == MapTool::LINE && MapTool::tools()[i].type == 1) editor.map.choose((int)i);
+    check(editor.map.roads(), "a street is in his hand");
+    auto at = [&](vec3 p) { T.aim(p, {-6, 14, -6}); };
+    auto click = [&] { gSeat->in.hit[K_FIRE] = true, T.frames(1); };
+    at({0, 4, -140}), click();
+    check(editor.map.p.size() == 1 && !editor.map.rises(), "the first point is on the ground");
+    at({0, 4, -40});
+    T.tap(K_OLLIE);
+    check(editor.map.locked && fabsf(editor.map.lock - 4) < .3f, fmt("SPACE locks the height of the ground: %.2f", editor.map.lock));
+    gSeat->in.down[K_MANUAL] = true;
+    for (int i = 0; i < 7; i++) T.tap(K_HORN);
+    gSeat->in.down[K_MANUAL] = false;
+    const float y = editor.map.lock;
+    check(fabsf(y - 11) < .3f, fmt("SHIFT with the key for up goes by whole metres: %.2f", y));
+    at({0, y, -40}), click();
+    at({0, y, 40}), T.look("over-keys"), click();
+    check(editor.map.p.size() == 3 && editor.map.set_(2) && len(editor.map.p[2] - vec3{0, y, 40}) < .5f, "points lie in the plane of that height");
+    at({0, y, 70});
+    check(MapTool::steep(editor.map.route(true, {0, y, 70}), 3) < .01f, "level so far");
+    T.tap(K_OLLIE);
+    check(!editor.map.locked, "SPACE lets go of it");
+    at({0, 4, 70});
+    const MapTool::Way w = editor.map.route(true, {0, 4, 70});
+    check(MapTool::steep(w, w.p.size() - 1) > .1f && editor.panel().worry.find("steep") != std::string::npos, "down in 30 m is too steep, and he is told");
+    T.aim({0, 6, 55}, {-24, 14, -24}), T.look("over-keys-steep");
+    at({0, 4, 140}), click();
+    check(editor.panel().worry.empty(), "down in 100 m is not: " + editor.panel().worry);
+    const size_t roads = m().road.size();
+    T.tap(K_ENTER);
+    // not while a worker reads the land
+    for (int i = 0; i < 600 && m().road.size() == roads; i++) T.frames(1), std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    T.frames(5);
+    check(m().road.size() == roads + 1 && editor.map.p.empty(), "F builds it: " + editor.say);
+    check(m().road.back().high && fabsf(m().deck(0, 0) - y) < .1f && fabsf(m().land(0, 0) - 4) < .1f, "a bridge over the street");
+    W.stream({0, 4, 0}, {0, 0, 0}, true), T.frames(6), W.stream({0, 4, 0}, {0, 0, 0}, true), T.aim({0, y - 2, 0}, {-34, 14, -30}), T.look("over-keys-built");
+    T.swap();
+  }
 };
 static void testOver(int seed, float minutes) {
   OverTest o;
   if (const char *l = getenv("LOOK")) o.T.shots = l;
   o.trial(seed, minutes);
-  o.rules(seed), o.random(seed), o.hostile(seed);
+  o.rules(seed), o.random(seed), o.hostile(seed), o.keys(seed);
   check(glGetError() == GL_NO_ERROR, "no OpenGL error");
   W.shut();
 }

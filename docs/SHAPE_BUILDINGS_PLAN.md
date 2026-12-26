@@ -2,7 +2,7 @@
 
 Shapes can already be combined into objects. What they lack to pass for a building of the city: textures that fit, and shop fronts, windows and doors. A bridge out of shapes lacks a road that traffic uses. And a finished shape needs a lock.
 
-**Built so far: step 5.**
+**Built so far: steps 5 and 6,** the roads.
 
 Asked for on 2026-12-27. Where this page says *suggested*, whoever builds it may choose otherwise and says so here.
 
@@ -102,6 +102,24 @@ If that needs large parts of traffic or of the land to be rebuilt, the work stop
 - A road that begins at an existing junction or road takes its height.
 - Shapes are not touched by it. The guide says how much room traffic needs, so that a bridge of shapes can be built around the road: nothing between 0.13 and 3.6 m above a lane.
 - One step of the map (`MapStep`), with its heights in it, that comes out the same on every computer. Old steps stay as they are.
+
+**Built.** With a road in the hand (**6**):
+
+| Key | What it does |
+| --- | --- |
+| SPACE | Locks the height of what the cross points to, and lets go of it. Points that are set meanwhile lie at that height, others on the ground |
+| G, H | The locked height lower, higher by 0.1 m; with SHIFT by 1 m |
+| CLICK, RMB, F | Set a point, take one back, build it, as before |
+
+- The cross then moves in the plane of the locked height. The panel shows how high that is above the ground, and how steep the road gets; a piece that is too steep is red.
+- **Between two points** of which one was set the road runs evenly, at most 10% steep, and level for up to 14 m beside a junction or an end. Between two others it follows the ground.
+- **At its ends** it takes the height of the road or junction there. Where two lie over each other, that of the one nearer to the height of the point.
+- **30 points** at most, half of what an ordinary road can have, because the heights travel in the same list. Heights from -20 to 200 m.
+- 3 m or less above the ground is a bank, below the ground a cutting, more a bridge.
+- A road without any height joins and crosses others as ever, but passes below or above one of these where there is room.
+- The step is `HIGH_ROAD`. In the file such a road is called `high-road`; versions from before refuse a map that has one. All others are written as before.
+- **For a bridge out of shapes:** leave everything between 0.13 and 3.6 m above a lane free, and the footways too.
+- A road that has such heights cannot be changed afterwards. Take it away with X, or back with T, and draw it again.
 
 ## Checks
 
