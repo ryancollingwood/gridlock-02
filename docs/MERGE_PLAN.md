@@ -1,6 +1,6 @@
 # Merging Windows, Melbourne's buildings, Android and the level editor
 
-Everything comes together on the branch `merge/android-and-level-editor`, made from local `main` (e80a274). No other branch is changed. It goes into `main` through a pull request.
+Everything comes together on the branch `merge/android-and-level-editor`, made from local `main` (e80a274). No other branch is changed. It goes into `main` through a pull request: https://github.com/ryancollingwood/gridlock-02/pull/4. With `gh`, say `-R ryancollingwood/gridlock-02`; without it, number 4 is one of the original repository.
 
 **State:** steps 1 to 5 are done. What is left is the list at the end.
 
@@ -54,7 +54,7 @@ Each fault gets a commit of its own after the merges, so that it can be read and
 
 `tests/run.sh` with `release`, `asan` and `tsan`, on the finished branch, and builds with Cocoa, SDL and plain lettering.
 
-On a Mac `run.sh` starts all scenes at once. With those of the merged version, `asan` used over 40 GB of swap here and took very long, so run fewer at a time.
+On a Mac `run.sh` starts all scenes at once. With those of the merged version, `asan` used over 40 GB of swap here and took very long, so run fewer at a time: `MOST=6 tests/run.sh asan`.
 
 Results at 73add54, on a Mac, with 5 to 12 scenes at a time. The pull request has those for 90fba3b, after the small faults were fixed: 80 scenes, all `ok` in the end.
 
@@ -66,11 +66,21 @@ Results at 73add54, on a Mac, with 5 to 12 scenes at a time. The pull request ha
 | Builds with Cocoa, SDL, and SDL with plain lettering | no message |
 | `tests/compare.sh 8ca12d9`, the state after step 1 | `same` in all eight scenes |
 
+Once more on 26 December 2026 on an M1 Max with 32 GB. The game is that of 90fba3b, with the tools of step 5 on top:
+
+| Check | Result |
+| --- | --- |
+| `release`, 80 scenes, 8 at a time | all `ok` |
+| `asan`, 80 scenes, 6 at a time, and the network tests | all `ok`, in 20 minutes |
+| `tsan`, 23 scenes, 6 at a time, and the network tests | all `ok`, in 22 minutes |
+| `tests/net.sh release` | all `ok` in the end. Three times before, the computer was too busy to say: Docker and the indexing of macOS took the processor |
+| Builds with Cocoa, SDL, and SDL with plain lettering | no message |
+
 ### What is still open
 
-- `closed 10 0 0 melbourne` and, on some runs, seeds 23 and 35 fail "elsewhere traffic goes on". Queues form, and `refill()` then lets fewer cars come on purpose. The same happens in some streets without any wall. The seeds in `run.sh` pass.
+- `closed 10 0 0 melbourne` and, on some runs, seeds 23 and 35 (on 26 December: 35, not 23) fail "elsewhere traffic goes on". Queues form, and `refill()` then lets fewer cars come on purpose. The same happens in some streets without any wall. The seeds in `run.sh` pass.
 - `closed 2 0 0 fresh` fails: a car appears 114 m away, from behind the corner of a house. See `CLOSED_STREETS_RETEST.md`.
-- `closed 2` (New York) fails with `asan` alone, and did so before the traffic fixes. Nobody has looked for the cause.
+- `closed 2` (New York) used to fail with `asan` alone. At 90fba3b it no longer does: 11 of 11 runs pass, eight of them at once, all with the same numbers. What cured it is not known.
 - M1 to M3 in `FINDINGS.md`. M1 matters for play between a Mac and a Windows computer.
 
 ## Step 5: tools for Windows and Android
@@ -82,7 +92,7 @@ Both came on 26 December 2026, on top of 90fba3b. Neither changes the game: with
 | Android, fab9d12 | `tests/android.py` plays the game in the emulator through a hook that only `-PtestHook=1` compiles in | In this branch |
 | Windows, 7f3d3b0 to 5e53f26 | `tools/install-windows-deps.ps1`; a list of what Windows needs; tests that cannot run there now say so | Merged, without a conflict |
 
-Checked on a Mac, on a trial merge of both: `layers.py`, `ownership.py`, `headers.sh` and `join.py` pass; the game compiles with Cocoa, with SDL, and with SDL and the hook; the checksum of SDL 3.4.22 is the one that its release page gives. The Android test and the PowerShell script have not been run here: what is said about them below comes from reading.
+Checked on a Mac, on a trial merge of both: `layers.py`, `ownership.py`, `headers.sh` and `join.py` pass; the game compiles with Cocoa, with SDL, and with SDL and the hook; the checksum of SDL 3.4.22 is the one that its release page gives. When they were merged, neither the Android test nor the PowerShell script had been run here.
 
 **Corrected after the merge:**
 
@@ -92,7 +102,27 @@ Checked on a Mac, on a trial merge of both: `layers.py`, `ownership.py`, `header
 - `install-windows-deps.ps1` says when clang is installed but not on `PATH`, and what to do about it.
 - `CONTRIBUTING.md` gives a command that Windows does not refuse.
 
-**Not tried yet:** the changed Android test was tried with a made-up `adb` only, not in the emulator or with a phone. The changed PowerShell script has not been run at all, and nobody has let it install anything: before the change it was run only where everything was there already.
+**Corrected after a review on 26 December 2026:**
+
+- `tests/android.py` was content with the state from before when it brought the game back from the background, so that check could not fail. Now it waits for new pictures. It also refuses to guess between several devices, changes nothing on a phone before its question, keeps the logs after a failure, and gives up when `adb` does not answer.
+- `install-windows-deps.ps1` swallowed what `winget` says.
+- `MOST` limits how many scenes `tests/run.sh` plays at once, also with the bash of macOS. `tests/compare.sh` no longer calls two programs identical that it cannot read. A `lockf` that does not work no longer makes the tests wait for ever. On Windows the tests take SDL 3.4.22 if several versions are there.
+
+**Not tried yet:** the Android test with a phone; its refusals were tried with a made-up `adb`. The changed PowerShell script has not been run at all, and nobody has let it install anything: before the change it was run only where everything was there already.
+
+**To look at when it is run on Windows,** found by reading and left alone, because it cannot be tried here:
+
+- `winget` ends with -1978335189 when a package is there already and up to date. The script takes that for a failure and stops: for example when the Build Tools are there without the C++ part.
+- If an install fails, the table and the advice about `PATH` are not printed.
+- It says OK to the Build Tools without looking for a Windows SDK, and to those of 2017.
+- Python from the Microsoft Store counts as missing.
+- On old versions of Windows 10 the download of SDL may need TLS 1.2 to be switched on.
+
+### Played in a real window on a Mac
+
+On 26 December 2026, driven by a program that presses keys and clicks, with saved games of its own: title, New York and Melbourne, on the board, on foot and into a car, map, list of keys, pause. In LEVELS a level was begun, for which the game started itself anew; a ramp was put down, taken back and put down again, saved, stood on, and there again after the next start. Pictures and text were as they should be.
+
+Keys could only be tapped, not held. So nobody has driven or skated any distance in the window, listened to the sound, used full screen, looked around with the mouse, or shaped a map of one's own.
 
 ## Before it goes into `main`
 
@@ -100,9 +130,10 @@ Checked on a Mac, on a trial merge of both: `layers.py`, `ownership.py`, `header
 - [ ] Run `tools/install-windows-deps.ps1` on Windows, with `-CheckOnly` first.
 - [ ] Build on Windows and start it, and run `tests/run.sh` there. Nobody has reported that since 95219ee; the branch with the tools tried only the script and the guards.
 - [x] Build for Android and try it in the emulator. Its author reports that it builds cleanly and passes `tests/android.py` in the Android 15 emulator (`-gpu host -feature GuestAngle`).
-- [ ] Run the changed `tests/android.py` in the emulator once more.
+- [x] Run the changed `tests/android.py` in the emulator once more. It passes, also after the corrections of 26 December.
 - [ ] Start it on a real phone, by hand. Nobody has yet.
-- [ ] Play it on a Mac in a real window, the editor too. Copy the saved games first.
-- [ ] Look once more, just before, whether `main` or `level-editor-plan` has moved. On 26 December everything on both was here: `main` at fcf5222 on GitHub, `level-editor-plan` at 6267322.
+- [x] Start it on a Mac in a real window, the editor too: see step 5.
+- [ ] Play it there by hand for a while: drive, skate, listen, full screen, shape a map. Copy the saved games first.
+- [ ] Look once more, just before, whether `main` or `level-editor-plan` has moved. On 26 December, at noon, everything on both was here: `main` at fcf5222 on GitHub, `level-editor-plan` at 6267322.
 
 Then merge the pull request with a merge commit. Do not squash it: the fixes are separate commits so that each can be taken back alone.
