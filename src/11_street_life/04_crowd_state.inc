@@ -7,6 +7,7 @@ struct Circle {
   std::vector<std::pair<float, int>> pool;                                     // running length of the walks near him
   int count = 0, figs = 0;
   bool wasBailed = false;
+  vec3 nestAt{1e6f, 0, 1e6f};  // where he was when places were last chosen for his pigeons
 };
 // The members of Circle are those of the player whom the crowd is dealing with at the moment: turnTo() changes that. Outside step() it is the first.
 struct Life : Circle {
@@ -89,8 +90,8 @@ struct Life : Circle {
   struct Bird {
     vec3 p, v, home, tgt;
     float yaw = 0, flap = 0, t = 0, fly = 0, peck = 0, pt = 0, scare = -1, top = 0, low = 0;
-    int st = 0;
-  };  // st: -1 none, 0 on the ground, 1 in the air
+    int st = 0, of = 0, next = -1;
+  };  // st: -1 none, 0 on the ground, 1 in the air. of: whose flock it belongs to, by seat. next: whom it will go to as soon as nobody sees it
   Ragdoll rag[RAG_N];
   int ragOf[RAG_N];
   Npc npc[NPC_ALL];
@@ -104,7 +105,7 @@ struct Life : Circle {
   int ranInto[SEATS];      // step() writes here whom each player ran into, or -1
   int ids = 0;
   long tick = 0;
-  vec3 nestAt{1e6f, 0, 1e6f};
+  uint32_t keepers = 1;  // the players who have a flock, a bit for each: those who stand together share one
   float hitT[NPC_N] = {}, hushT = 0, fightT = 0, gawkT = 0, calling = 0, wingT = -9;
   int seenVer = -1;
   const char *heard[32] = {};
@@ -133,6 +134,27 @@ struct Life : Circle {
     if (gTaken == 1) return len(p - me) > R;
     for (const Seat &s : seats())
       if (len(p - s.hero.p) <= R) return false;
+    return true;
+  }
+  // The walks are others now. Those who play a part in a job stay, and everybody does if only the ground has moved; else the streets fill anew.
+  // False if the walks have the numbers they had.
+  bool relay() {
+    const WalkNet was = std::move(net);
+    net = WalkNet();
+    net.build();
+    bool same = was.link.size() == net.link.size();
+    for (size_t i = 0; i < net.link.size() && same; i++) same = was.link[i].a == net.link[i].a && was.link[i].b == net.link[i].b;
+    seenVer = -1;
+    if (same) return false;
+    for (int i = 0; i < NPC_N; i++) {
+      if (!npc[i].on) continue;
+      if (npc[i].mode != M_PUPPET) drop(i);
+      npc[i].link = npc[i].next = npc[i].site = -1;
+    }
+    for (Fig &f : fig) f = Fig();
+    sites.clear();
+    for (Circle &c : others) c = Circle();
+    static_cast<Circle &>(*this) = Circle();  // he has come from far away, so to speak
     return true;
   }
   void init() {

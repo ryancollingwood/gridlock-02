@@ -17,9 +17,21 @@ struct Prog {
 };
 // Every sampler keeps one texture unit for good, so a pass only binds what changes.
 enum Unit { TU_NOISE, TU_ATLAS, TU_REFL, TU_SHADOW, TU_WEAR, TU_LDAT, TU_LIDX, TU_WAVE, TU_WORDS, TU_DEF, TU_A, TU_B, TU_C, TU_D, TU_E, TU_LEAF, TU_METER };
+#ifdef GRIDLOCK_SMALL
+static const int SHADOW_MAP = 1024;
+#define SHADOW_MAP_GLSL "#define SHADOW_MAP 1024.\n"
+#else
+static const int SHADOW_MAP = 2048;
+#define SHADOW_MAP_GLSL "#define SHADOW_MAP 2048.\n"
+#endif
 static GLuint compileStage(GLenum t, const char *name, const char *src, bool common, const std::string &defs) {
   GLuint s = glCreateShader(t);
-  const char *p[5] = {"#version 410 core\n", melbourne() ? "#define MELB true\n" : "#define MELB false\n", defs.c_str(), common ? GLSL_COMMON : "", src};
+#ifdef GRIDLOCK_ES
+  const char *const head = ES_HEAD;
+#else
+  const char *const head = "#version 410 core\n";
+#endif
+  const char *p[5] = {head, cellLand() ? SHADOW_MAP_GLSL "#define MELB true\n" : SHADOW_MAP_GLSL "#define MELB false\n", defs.c_str(), common ? GLSL_COMMON : "", src};
   glShaderSource(s, 5, p, nullptr);
   glCompileShader(s);
   GLint ok;

@@ -20,7 +20,7 @@ class Kind(enum.IntEnum):
 
 
 class Cover(enum.IntEnum):
-    """What lies on a cell of land. The numbers are those of enum MelCover in the game."""
+    """What lies on a cell of land. The numbers are those of enum LandCover in the game."""
     NONE = 0
     ROAD = 1
     WALK = 2
@@ -32,6 +32,24 @@ class Cover(enum.IntEnum):
     STONE = 8
 
 
+class Side(enum.IntEnum):
+    LEFT = 0
+    RIGHT = 1
+
+
+@dataclasses.dataclass
+class Places:
+    """[map.places]: what a map file needs besides the city. Places that are not given are made up, on a footway not far from the origin."""
+    name: str = ''  # of the map; without one it is called by the prefix
+    slogan: str = ''  # under the title
+    drive: Side = Side.LEFT
+    home: Place | None = None  # where a new game begins
+    flat: Place | None = None  # the door of his home
+    hospital: list[Place] = dataclasses.field(default_factory=list)
+    police: list[Place] = dataclasses.field(default_factory=list)
+    paint: list[Place] = dataclasses.field(default_factory=list)
+
+
 @dataclasses.dataclass
 class Map:
     """[map]: which part of the world is the city, and where it lies in the game."""
@@ -41,6 +59,7 @@ class Map:
     levels: tuple[int, int]  # the lowest level that matters, and the first above that does not
     origin: Place  # becomes 0, 0 in the game
     sea: float  # the level that becomes height 0
+    places: Places = dataclasses.field(default_factory=Places)  # only for a map file
 
     def __post_init__(self):
         if not self.levels[0] < self.levels[1]:

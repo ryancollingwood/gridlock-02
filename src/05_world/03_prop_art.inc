@@ -359,7 +359,7 @@
       unsigned c, o;
       const char *f;
       float r;
-    } tg[] = {{"KROM", 0x3ad0e8, 0x10103a, F_MARK, .08f},       {"ZEPH 1", 0xf23c78, 0x2a0a20, F_CHALK, -.05f}, {"SK8 NYC", 0xf7d02c, 0x1a1a1a, F_MARK, .03f},
+    } tg[] = {{"KROM", 0x3ad0e8, 0x10103a, F_MARK, .08f},       {"ZEPH 1", 0xf23c78, 0x2a0a20, F_CHALK, -.05f}, {cityDef().look == LOOK_MELBOURNE ? "SK8 MELB" : "SK8 NYC", 0xf7d02c, 0x1a1a1a, F_MARK, .03f},
               {"OLLIE", 0x7ee04a, 0x103010, F_FUTURA, -.06f},   {"DUSK", 0xb070ff, 0x180830, F_IMPACT, .1f},    {"TRE 02", 0xff7a2a, 0x2a1000, F_MARK, -.1f},
               {"no comply", 0xf0f0f0, 0x202020, F_BRUSH, .05f}, {"RAD!", 0xe23030, 0xffffff, F_FUTURA, .12f}};
     for (int i = 0; i < 8; i++)

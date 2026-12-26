@@ -13,56 +13,71 @@
     if (x1 - x0 > .01f && y1 - y0 > .01f) m.quad({x0, y0, z}, {x1, y0, z}, {x1, y1, z}, {x0, y1, z});
   }
   static Finish wallOf(const Lot &l, float shade = 1) {
+    if (l.skin == WS_BANDS) return S(rgb(l.wall) * shade, M_BRICK, .9f, 0, .5f);
+    if (l.skin) return S(rgb(l.wall) * shade, M_STONE, .9f, 0, (l.skin == WS_BLUESTONE ? 3 : 4) / 255.f);  // two block sizes that the shader knows
     return S(rgb(l.wall) * shade, l.mat == M_CURTAIN || (l.style >= 1 && l.style <= 5) ? M_STONE : M_BRICK, .9f, 0, .5f);
+  }
+  // What the M_FACADE shader takes apart again: the style, the kind of window and, where the shader has MELB, the skin.
+  static float facadeParam(int style, int win = 0, int skin = 0) {
+    return cellLand() ? (style * 32 + win * 4 + skin) / 255.f : (style + win / 8.f) / 8.f;
   }
   // The upper floors: one quad whose shader draws the windows, scaled so that a whole number of bays fits.
   static void windows(MB &m, const Lot &l, float W, float x0, float x1, float y0, float y1, float z = 0) {
-    float bay = l.mat == M_CURTAIN ? 1.6f : 3.2f, k = std::max(1.f, roundf(W / bay)) * bay / W, u = l.seed * 64.f, v = 2 * l.F - l.G;
-    m.st = S(l.wall, l.mat, .9f, 0, l.style / 8.f);
+    const UpperLook o = upperLook(l);
+    float k = baysIn(l, o, W) * (l.mat == M_CURTAIN ? 1.6f : 3.2f) / W, u = l.seed * 64.f, v = 2 * l.F - l.G;
+    m.st = S(l.wall, l.mat, .9f, 0, l.mat == M_CURTAIN ? l.style / 8.f : facadeParam(l.style, o.win, l.skin));
     m.quadUV({x0, y0, z}, {x1, y0, z}, {x1, y1, z}, {x0, y1, z}, {u + x0 * k, y0 + v, u + x1 * k, y1 + v});
   }
 
   // ---- ground floor modules, each x0..x0+w wide and G high ----
-  void shopLite(MB &m, float x0, float w, float G, int k, unsigned trim, int seed) {
-    const Fascia &s = fascias()[k];
+  void shopLite(MB &m, float x0, float w, const Lot &l, int k, int seed) {
+    const unsigned trim = l.trim;
+    const char trade = fascias()[k].trade;
     Rng r(seed);
-    const float gt = 2.85f, sg = 3.0f, sh = .84f, st = sg + sh + .06f;
-    static const char *kinds = "dprbygsvefchxojlntqm";
+    const float gt = 2.85f;
     static const uint8_t neon[] = {0, 2, 8, 8, 8, 0, 11, 4, 6, 22, 11, 16, 0, 8, 17, 7, 12, 8, 11, 8},
-                         room[] = {0,  2, 8, 8,  2, 2,  11, 4,  3, 10, 11,
+                         room[] = {0,  2, 8, 8,  2, 0,  11, 4,  3, 10, 11,
                                    10, 0, 9, 13, 7, 12, 13, 11, 10};  // per trade: the neon word, and the interior M_SHOPWIN draws (0 4 10 11 shelves, 2 8
                                                                       // food, 3 screens, 7 washers, 9 13 desks, 12 barber)
-    const int tr = (int)(strchr(kinds, s.trade) - kinds);
-    float sw = std::min(w - .5f, sh * 8), u0 = (float)r.i(4),
-          u = (room[tr] + 14 * (s.trade == 'b'                      ? 3
-                                : strchr("rpyg", s.trade) && u0 > 2 ? s.trade == 'r'
+    const int tr = (int)(strchr(TRADES, trade) - TRADES);
+    float u0 = (float)r.i(4),
+          u = (room[tr] + 14 * (trade == 'b'                      ? 3
+                                : strchr("rpy", trade) && u0 > 2 ? trade == 'r'
                                                                     : u0)) *
                   25.2f +
               r.r(2.7f, 12);  // the same trade comes in four kinds: a bar has bottles, a restaurant tables or a kitchen
+    const int shape = shopShape(l, trade, w, seed);
+    const Shopfront f = {x0, w, l.G, k, u, x0 + .3f, trim, seed & 0xffffff, l.wall, shopLook(l, k, shape, w, seed)};
+    if (shape) return shapedShop(m, shape, f);
+    const Fascia &s = f.look.s;
+    const float lift = f.look.lift, sg = 3.0f + lift, st = sg + .9f;
     if (farView) {
-      m.st = S(0xffffff, M_SHOPWIN, .1f);
-      m.quadUV({x0 + .3f, 0, -.04f}, {x0 + w - .3f, 0, -.04f}, {x0 + w - .3f, sg, -.04f}, {x0 + .3f, sg, -.04f}, {u, 0, u + w - .6f, sg});
-      m.st = S({.8f, .8f, .8f}, M_SIGN, .5f, .05f, 1);
-      m.quadUV({x0 + .1f, sg, .1f}, {x0 + w - .1f, sg, .1f}, {x0 + w - .1f, st, .1f}, {x0 + .1f, st, .1f}, tFascia[k]);
+      if (!shopShutter(m, f, x0 + .3f, x0 + w - .3f, gt)) shopPane(m, f, x0 + .3f, x0 + w - .3f, 0, 3, .02f);
+      if (lift > 0) shopPane(m, f, x0 + .3f, x0 + w - .3f, 3.02f, sg - .1f, .02f, lift);
+      shopSign(m, f, sg, st, .1f);
+      shopAwning(m, f, x0 + .28f, x0 + w - .28f, 2.98f);
       return;
     }
-    const float a = x0 + .28f, b = x0 + w - .28f, bh = s.trade == 'q' || s.trade == 'y' ? .25f : r.chance(.5f) ? .5f : .7f, dw = 1.1f;
-    bool shut = strchr("fjlmo", s.trade) && r.chance(.3f);
+    const float a = x0 + .28f, b = x0 + w - .28f, bh = trade == 'q' || trade == 'y' ? .25f : r.chance(.5f) ? .5f : .7f, dw = 1.1f;
     float dx = r.chance(.6f) ? (r.chance(.5f) ? a + .1f : b - dw - .1f) : (a + b - dw) * .5f;
     Finish pil = S(trim, M_STONE, .8f, 0, .5f), dark = S(0x1c1f20, M_PLAIN, .5f),
-           met = S(s.look == 1 || s.trade == 'q' ? 0x8a7444 : 0xa8acae, M_METAL, .35f, 0, .8f);
+           met = S(s.look == 1 || trade == 'q' ? 0x8a7444 : 0xa8acae, M_METAL, .35f, 0, .8f);
     m.st = pil;
     for (float q : {x0, b}) m.bbox({q, 0, -.3f}, {q + .28f, sg, .08f}, 16 | 4 | 8);
-    m.st = S(rgb(s.bg) * .82f, M_PLAIN, .55f);
-    m.bbox({x0 + .05f, sg, -.3f}, {x0 + w - .05f, st, .15f}, 16);
-    m.st = pil;
-    flatWall(m, x0, x0 + w, st, G);
-    float c = x0 + w * .5f;
-    m.st = S({.82f, .82f, .82f}, M_SIGN, .5f, .05f, 1);
-    m.quadUV({c - sw * .5f, sg + .03f, .156f}, {c + sw * .5f, sg + .03f, .156f}, {c + sw * .5f, sg + .03f + sw / 8, .156f},
-             {c - sw * .5f, sg + .03f + sw / 8, .156f}, tFascia[k]);
-    if (shut) {
-      rollGate(m, a, 0, b - a, gt - .3f, tGate, r.chance(.7f) ? r.i(8) : -1);
+    shopFrieze(m, f, st);
+    shopSign(m, f, sg, st, .15f);
+    shopAwning(m, f, a, b, 2.98f);
+    shopHang(m, f, x0 + w - .45f, 2.88f);
+    if (lift > 0) {  // small panes over the window, in a room as high as the front
+      shopPane(m, f, a, b, 3.0f, sg - .1f, -.12f, lift);
+      m.st = dark;
+      m.bbox({a, sg - .1f, -.2f}, {b, sg, .02f}, 16 | 3);
+      shopBars(m, a, b, 3.0f, sg - .1f, -.08f, .022f, .95f);
+    }
+    const float c = f.mid();
+    if (shopShutter(m, f, a, b, gt)) {
+      m.st = dark;
+      m.bbox({a, gt, -.2f}, {b, 3.0f, .02f}, 16 | 8 | 3);
       return;
     }
     m.st = S(0xffffff, M_SHOPWIN, .1f);
@@ -74,7 +89,7 @@
     m.bbox({a, 0, -.2f}, {dx, bh, -.02f}, 16 | 4);
     m.bbox({dx + dw, 0, -.2f}, {b, bh, -.02f}, 16 | 4);
     m.st = dark;
-    m.bbox({a, gt, -.2f}, {b, sg, .02f}, 16 | 8 | 3);
+    m.bbox({a, gt, -.2f}, {b, 3.0f, .02f}, 16 | 8 | 3);
     m.quad({dx, .012f, -.02f}, {dx + dw, .012f, -.02f}, {dx + dw, .012f, -.8f}, {dx, .012f, -.8f});
     m.st = pil;
     m.quad({dx, 0, -.02f}, {dx, 0, -.75f}, {dx, gt, -.75f}, {dx, gt, -.02f});
@@ -100,24 +115,12 @@
       if (q > dx - .62f && q < dx + dw) continue;
       decal(m, {q, r.r(bh + .1f, 1.7f), -.112f}, {.52f, 0, 0}, {0, .72f, 0}, tPosters[r.i(12)]);
     }
-    if (strchr("rbyp", s.trade)) decal(m, {dx > c ? dx - .6f : dx + dw + .1f, 1.1f, -.10f}, {.5f, 0, 0}, {0, .42f, 0}, tMenuBoard);
+    if (strchr("rbyp", trade)) decal(m, {dx > c ? dx - .6f : dx + dw + .1f, 1.1f, -.10f}, {.5f, 0, 0}, {0, .42f, 0}, tMenuBoard);
     if (r.chance(.45f)) {
       float q = dx > c ? a + .3f : b - 1.6f;
-      decal(m, {q, 2.1f, -.105f}, {1.2f, 0, 0}, {0, .46f, 0}, tNeon[s.trade == 'n' && strstr(s.name, "NAIL") ? 18 : neon[tr]], .30f);
+      decal(m, {q, 2.1f, -.105f}, {1.2f, 0, 0}, {0, .46f, 0}, tNeon[trade == 'n' && strstr(s.name, "NAIL") ? 18 : neon[tr]], .30f);
     }
-    if (strchr("dgrylnc", s.trade) && r.chance(.62f)) {  // awning, striped or plain with a scalloped edge
-      bool stripe = r.chance(.4f);
-      int n = stripe ? std::max(5, (int)(w / .55f)) : std::max(3, (int)(w / 1.6f));
-      float d = r.r(.9f, 1.3f);
-      for (int i = 0; i < n; i++) {
-        float p = lerp(a, b, (float)i / n), q = lerp(a, b, (i + 1.f) / n), y = 2.42f;
-        m.st = S(stripe && !(i & 1) ? rgb(0xd8d2c4) : rgb(s.trade == 'r' || s.look == 5 ? s.trim : s.bg) * .9f, M_CLOTH, .9f);
-        m.quad({p, y, d}, {q, y, d}, {q, sg - .02f, .1f}, {p, sg - .02f, .1f});
-        m.quad({p, y - .16f, d}, {q, y - .16f, d}, {q, y, d}, {p, y, d});
-      }
-      m.st = met;
-      for (float q : {a + .08f, b - .08f}) m.cyl({q, 2.4f, d - .02f}, {q, 2.75f, .02f}, .013f, .013f, 4, false);
-    } else
+    if (f.look.awning == AW_NONE && f.look.sign == SG_BOARD)
       for (float q : {.28f, .72f}) {
         float t = x0 + w * q;
         m.st = dark;
@@ -622,13 +625,13 @@
   void module(MB &m, const Lot &l, const Module &q, int seed, float walk) {
     switch (q.kind) {
       case MD_SHOP:
-        shopLite(m, q.x, q.w, l.G, q.art, l.trim, seed);
+        shopLite(m, q.x, q.w, l, q.art, seed);
         break;
       case MD_OLD:
         if (farView) {
           m.st = S(0xffffff, M_SHOPWIN, .1f);
           float u = q.art * 25.2f + 2.7f;
-          m.quadUV({q.x + .3f, 0, -.04f}, {q.x + q.w - .3f, 0, -.04f}, {q.x + q.w - .3f, 3.05f, -.04f}, {q.x + .3f, 3.05f, -.04f}, {u, 0, u + q.w, 3});
+          m.quadUV({q.x + .3f, 0, .02f}, {q.x + q.w - .3f, 0, .02f}, {q.x + q.w - .3f, 3.05f, .02f}, {q.x + .3f, 3.05f, .02f}, {u, 0, u + q.w, 3});
           m.st = S({.8f, .8f, .8f}, M_SIGN, .5f, .05f, 1);
           m.quadUV({q.x + .1f, 3.05f, .1f}, {q.x + q.w - .1f, 3.05f, .1f}, {q.x + q.w - .1f, 3.95f, .1f}, {q.x + .1f, 3.95f, .1f}, tShop[q.art]);
         } else {

@@ -80,6 +80,13 @@ static Seat &nearestSeat(vec3 p) {
   return *b;
 }
 static float fromSeats(vec3 p) { return len(flat(p - nearestSeat(p).hero.p)); }
+// The same through the air: whoever is on a roof is far from what lies in the street.
+static float awayFromSeats(vec3 p) {
+  float d = len(p - gSeats->hero.p);
+  for (int i = 1; i < gTaken; i++)
+    if (gSeats[i].here) d = std::min(d, len(p - gSeats[i].hero.p));
+  return d;
+}
 inline int Seat::no() const { return int(this - gSeats); }
 static Seat &seatOf(int driver) { return gSeats[driver - DR_PLAYER]; }  // only if isPlayer(driver)
 // It is somebody's turn until the end of the block: { const Turn turn(seatOf(c.driver)); ... }

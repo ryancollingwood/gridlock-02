@@ -44,6 +44,7 @@ static int code(SDL_Scancode s) {  // the number a Mac gives to the key in this 
   switch (s) {
     case SDL_SCANCODE_RETURN: return 36;
     case SDL_SCANCODE_KP_ENTER: return 76;
+    case SDL_SCANCODE_AC_BACK:  // the way back on a phone
     case SDL_SCANCODE_ESCAPE: return 53;
     case SDL_SCANCODE_TAB: return 48;
     case SDL_SCANCODE_SPACE: return 49;
@@ -62,7 +63,55 @@ static bool byKey() { return Desk::now() - shortcut < 1; }
 // While the window is being resized the system does not let go of the main thread; SDL then only calls those who watch.
 static bool SDLCALL watch(void *desk, SDL_Event *e) {
   if (e->type == SDL_EVENT_WINDOW_EXPOSED && e->window.data1 == 1) ((Desk *)desk)->owner->redraw();
+  if (e->type == SDL_EVENT_WILL_ENTER_BACKGROUND) ((Desk *)desk)->owner->sleep();  // on a phone; after this no more events come until the game is back
   return true;
+}
+
+// ---- a gamepad presses the keys that lie under its buttons in this table ----
+static SDL_Gamepad *stick = nullptr;
+static bool padDown[32] = {}, padShift = false;
+static double padAt = 0;
+static void pad(DeskOwner *o) {
+  const double t = Desk::now(), dt = std::min(.05, t - padAt);
+  padAt = t;
+  auto send = [&](int i, int key, bool down) {
+    if (padDown[i] == down) return;
+    padDown[i] = down;
+    DeskEvent d;
+    d.kind = down ? DeskEvent::KEY_DOWN : DeskEvent::KEY_UP;
+    d.code = key;
+    o->event(d);
+  };
+  auto axis = [](SDL_GamepadAxis a) { return stick ? SDL_GetGamepadAxis(stick, a) / 32767.f : 0.f; };
+  auto button = [](SDL_GamepadButton b) { return stick && SDL_GetGamepadButton(stick, b); };
+  static const std::pair<SDL_GamepadButton, int> KEY[] = {
+      {SDL_GAMEPAD_BUTTON_SOUTH, 49},          {SDL_GAMEPAD_BUTTON_EAST, 3},        {SDL_GAMEPAD_BUTTON_WEST, 38},     // jump; get in; punch, kickflip
+      {SDL_GAMEPAD_BUTTON_NORTH, 14},          {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, 12},                                  // use; aim
+      {SDL_GAMEPAD_BUTTON_DPAD_UP, 5},         {SDL_GAMEPAD_BUTTON_DPAD_DOWN, 4},   {SDL_GAMEPAD_BUTTON_DPAD_LEFT, 8},  // board; horn; camera
+      {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, 11},     {SDL_GAMEPAD_BUTTON_START, 53},      {SDL_GAMEPAD_BUTTON_BACK, 46},      // radio; pause; map
+      {SDL_GAMEPAD_BUTTON_LEFT_STICK, 7},      {SDL_GAMEPAD_BUTTON_RIGHT_STICK, 9}};                                    // crouch; look back
+  int i = 0;
+  for (auto &k : KEY) send(i++, k.second, button(k.first));
+  const float x = axis(SDL_GAMEPAD_AXIS_LEFTX), y = axis(SDL_GAMEPAD_AXIS_LEFTY), gas = axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER), brake = axis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
+  send(i++, 13, y < -.45f || gas > .3f);
+  send(i++, 1, y > .45f || brake > .3f);
+  send(i++, 0, x < -.35f);
+  send(i++, 2, x > .35f);
+  if (const bool s = button(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER); s != padShift) {
+    padShift = s;
+    DeskEvent d;
+    d.kind = DeskEvent::SHIFTS;
+    d.shift = s;
+    o->event(d);
+  }
+  const float lx = axis(SDL_GAMEPAD_AXIS_RIGHTX), ly = axis(SDL_GAMEPAD_AXIS_RIGHTY);
+  if (fabsf(lx) > .15f || fabsf(ly) > .15f) {
+    DeskEvent d;
+    d.kind = DeskEvent::LOOK;
+    d.dx = lx * fabsf(lx) * (float)dt * 900;
+    d.dy = ly * fabsf(ly) * (float)dt * 600;
+    o->event(d);
+  }
 }
 }  // namespace sdl
 
@@ -74,6 +123,9 @@ void Desk::open(DeskOwner *o, const char *title) {
   owner = o;
   auto fail = [](const char *what) {
     fprintf(stderr, "%s: %s\n", what, SDL_GetError());
+#ifdef __ANDROID__
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, what, SDL_GetError(), sdl::win);
+#endif
 #ifdef _WIN32
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, what, SDL_GetError(), nullptr);  // started with a click it has no terminal
 #endif
@@ -86,19 +138,47 @@ void Desk::open(DeskOwner *o, const char *title) {
   SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");      // see nap()
   SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, "1");  // looking around is as fast as the player has set the pointer
   SDL_SetHint(SDL_HINT_MAC_SCROLL_MOMENTUM, "1");
+#ifdef __ANDROID__
+  SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+  SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+#endif
   if (!SDL_Init(SDL_INIT_VIDEO)) fail("SDL does not start");
+  SDL_InitSubSystem(SDL_INIT_GAMEPAD);  // the game goes without if there is none
+#ifdef GRIDLOCK_ES
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+#ifdef GRIDLOCK_GL_TALK
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG);
+#endif
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+#else
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
+#endif
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
   SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);  // the game draws into buffers of its own
   SDL_Rect r = {0, 0, 1280, 800};
   SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &r);
   double w = std::min(1440.0, r.w * .92), h = std::min(w * .5625, r.h * .9);
   w = h / .5625;
-  sdl::win = SDL_CreateWindow(title, (int)lround(w), (int)lround(h), SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+  sdl::win = SDL_CreateWindow(title, (int)lround(w), (int)lround(h), SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY
+#ifdef __ANDROID__
+                                                                      | SDL_WINDOW_FULLSCREEN
+#endif
+  );
   if (!sdl::win) fail("No window");
   SDL_SetWindowMinimumSize(sdl::win, 640, 360);
+#ifdef GRIDLOCK_ES
+  if (!SDL_GL_CreateContext(sdl::win)) fail("OpenGL ES 3.1 is not available");
+#ifdef GRIDLOCK_GL_TALK
+  es::talk();
+#endif
+  if (const char *what = es::lacks()) {
+    SDL_SetError("missing: %s", what);
+    fail("The graphics of this device are too old for the game");
+  }
+#else
   if (!SDL_GL_CreateContext(sdl::win)) fail("OpenGL 4.1 is not available");
+#endif
 #ifdef _WIN32
   if (const char *f = loadGL()) {
     SDL_SetError("%s is missing", f);
@@ -120,6 +200,18 @@ void Desk::icon(const uint8_t *rgba, int n) {
     SDL_SetWindowIcon(sdl::win, s);
     SDL_DestroySurface(s);
   }
+}
+void Desk::inset(float &left, float &right) {  // where a camera or a round corner takes a piece of the screen; in points
+  SDL_Rect r;
+  float w, h;
+  points(w, h);
+  left = right = 0;
+  if (!SDL_GetWindowSafeArea(sdl::win, &r)) return;
+  int all = 0;
+  SDL_GetWindowSize(sdl::win, &all, nullptr);
+  if (all <= 0) return;
+  left = std::max(0.f, r.x * w / all);
+  right = std::max(0.f, (all - r.x - r.w) * w / all);
 }
 void Desk::labels(char out[26]) {
   for (int i = 0; i < 26; i++) {
@@ -160,14 +252,15 @@ void Desk::pump() {
       case SDL_EVENT_KEY_UP: {
         const bool down = e.type == SDL_EVENT_KEY_DOWN;
         const SDL_Scancode s = e.key.scancode;
-        const bool alt = e.key.mod & SDL_KMOD_ALT, enter = s == SDL_SCANCODE_RETURN && alt;
-        d.cmd = (e.key.mod & SDL_KMOD_GUI) || enter || (alt && s == SDL_SCANCODE_F4);
+        const bool alt = e.key.mod & SDL_KMOD_ALT, full_ = (s == SDL_SCANCODE_RETURN && alt) || s == SDL_SCANCODE_F11;
+        d.glass = s == SDL_SCANCODE_AC_BACK;
+        d.cmd = (e.key.mod & SDL_KMOD_GUI) || full_ || (alt && s == SDL_SCANCODE_F4);
         d.again = e.key.repeat;
         d.code = sdl::code(s);
         d.kind = sdl::modifier(s) ? DeskEvent::SHIFTS : down ? DeskEvent::KEY_DOWN : DeskEvent::KEY_UP;
         if (down && d.cmd && !d.again) {
           if (s == SDL_SCANCODE_F4 || s == SDL_SCANCODE_Q || s == SDL_SCANCODE_W) sdl::shortcut = now();
-          if (enter || s == SDL_SCANCODE_F) {  // CMD F as on the Mac, ALT ENTER as elsewhere
+          if (full_ || s == SDL_SCANCODE_F) {  // CMD F as on the Mac, F11 or ALT ENTER as elsewhere
             turn(true);
             if (!SDL_SetWindowFullscreen(sdl::win, !full())) turn(false);
           }
@@ -183,11 +276,13 @@ void Desk::pump() {
         const bool down = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
         if (e.button.button == SDL_BUTTON_LEFT) d.kind = down ? DeskEvent::LEFT_DOWN : DeskEvent::LEFT_UP;
         if (e.button.button == SDL_BUTTON_RIGHT) d.kind = down ? DeskEvent::RIGHT_DOWN : DeskEvent::RIGHT_UP;
+        d.glass = e.button.which == SDL_TOUCH_MOUSEID;
         at(e.button.x, e.button.y, e.button.windowID);
         break;
       }
       case SDL_EVENT_MOUSE_MOTION:
         d.kind = DeskEvent::MOVE;
+        d.glass = e.motion.which == SDL_TOUCH_MOUSEID;
         d.dx = e.motion.xrel;
         d.dy = e.motion.yrel;
         at(e.motion.x, e.motion.y, e.motion.windowID);
@@ -197,10 +292,38 @@ void Desk::pump() {
         d.dy = e.wheel.y;
         at(e.wheel.mouse_x, e.wheel.mouse_y, e.wheel.windowID);
         break;
+      case SDL_EVENT_FINGER_DOWN:
+      case SDL_EVENT_FINGER_MOTION:
+      case SDL_EVENT_FINGER_UP:
+      case SDL_EVENT_FINGER_CANCELED: {
+        if (SDL_GetTouchDeviceType(e.tfinger.touchID) != SDL_TOUCH_DEVICE_DIRECT) continue;  // a trackpad is no screen
+        d.kind = e.type == SDL_EVENT_FINGER_DOWN ? DeskEvent::FINGER_DOWN : e.type == SDL_EVENT_FINGER_MOTION ? DeskEvent::FINGER_MOVE : DeskEvent::FINGER_UP;
+        d.finger = (long long)e.tfinger.fingerID;
+        d.glass = true;
+        float w, h;
+        points(w, h);
+        at(e.tfinger.x * w, e.tfinger.y * h, e.tfinger.windowID);
+        break;
+      }
+      case SDL_EVENT_GAMEPAD_ADDED:
+        if (!sdl::stick) sdl::stick = SDL_OpenGamepad(e.gdevice.which);
+        continue;
+      case SDL_EVENT_GAMEPAD_REMOVED:
+        if (sdl::stick && SDL_GetGamepadID(sdl::stick) == e.gdevice.which) {
+          SDL_CloseGamepad(sdl::stick);
+          sdl::stick = nullptr;
+          sdl::pad(owner);  // lets go of everything
+          owner->away();
+        }
+        continue;
+      case SDL_EVENT_RENDER_DEVICE_RESET:  // the graphics have forgotten everything: the program starts afresh, with the game that sleep() has saved
+        again({});
+        continue;
       default: break;
     }
     owner->event(d);
   }
+  if (sdl::stick) sdl::pad(owner);
 }
 void Desk::live(bool on) {
   if (on)

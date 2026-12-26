@@ -18,6 +18,7 @@ inline float Traffic::density(int id) const {
   if (q.kind == RK_STREET) k *= stHW(33) < q.hw ? .85f : ds == DS_HELLS || ds == DS_TURTLE ? .55f : .72f;
   if (q.kind == RK_BROADWAY) k *= 1.05f;
   if (l.spd > 16) k = std::min(k, 3.4f);
+  if (tramStreet(l)) k *= .5f;  // the trams' streets carry half the cars
   return k * day * .01f * geo[id].ease;
 }
 inline int Traffic::kindFor(int id) {
@@ -34,7 +35,7 @@ inline int Traffic::kindFor(int id) {
   float w[VK_N], sum = 0;
   for (int k = 0; k < VK_N; k++) w[k] = t[k];
   if (kerbLane(l) && (q.kind == RK_AVENUE || q.hw > 8) && !fast && ds != DS_JERSEY) w[VK_BUS] = night ? 3 : 11;
-  if (melbourne()) w[VK_CAB] *= .3f;
+  w[VK_CAB] *= cityDef().cabs;
   if (night) {
     w[VK_CAB] *= 1.4f;
     w[VK_BMX] = 0;
@@ -101,6 +102,7 @@ inline bool Traffic::put(int id, float s, bool open) {
   if (slot_ < 0) return false;
   for (auto &c : cars.v)
     if (c.on && c.mode != VM_RAIL && hits(c.p, c.s().half.x, c.s().half.z)) return false;
+  if (blocked(p + d * 6.f, d, sp.half.x + 7, sp.half.z + .2f)) return false;  // with room to stop
   if (!open && D < SIGHT && seen(p, SIGHT)) return false;
   float go = l.spd * .75f;
   go = std::min(go, sqrtf(3.2f * std::max(0.f, l.len - s - 5)));
@@ -195,8 +197,39 @@ inline void Traffic::settle(const Seat &s) {
     }
   }
 }
+inline void Traffic::relay() {
+  auto needed = [](int k) {  // somebody sits in it or gets in, or a job needs it
+    return cars.v[k].mission || Player::anyone(k);
+  };
+  for (auto &a : ag)
+    if (a.on) a.car >= 0 && needed(a.car) ? release(a.car) : drop(a);
+  for (const Spot &o : spot)
+    if (o.car >= 0 && slot[o.car] && cars.v[o.car].on && !needed(o.car)) cars.remove(o.car);
+  std::fill(slot, slot + VEH_MAX, 0u);
+  for (Vehicle &c : cars.v) c.lane = -1;
+  spot.clear(), near_.clear(), asks.clear(), stray.clear(), touched.clear(), ord.clear(), act.clear(), narrow.clear(), barred.clear();
+  fixedWas.clear(), bars.clear(), cityShut.clear();  // what a level closes is looked for again, on the new lanes
+  std::atomic_store(&gMap.shut, std::shared_ptr<const Closures>());
+  init();
+  fixedAt = -1;
+  reset();
+}
+inline bool Traffic::respot() {
+  if (!ready || !cellLand()) return false;
+  std::vector<Spot> now;
+  const auto stopped = stops;
+  now.swap(spot);
+  melKerbs();
+  now.swap(spot);
+  stops = stopped;
+  if (std::equal(now.begin(), now.end(), spot.begin(), spot.end(), [](const Spot &a, const Spot &b) { return a.kind == b.kind && a.p.x == b.p.x && a.p.z == b.p.z; }))
+    return false;
+  relay();
+  return true;
+}
 // The player has been moved: start again around the new place, with queues at the lights as if it had always been there.
 inline void Traffic::reset() {
+  if (gLevel.on) placed();
   for (auto &a : ag)
     if (a.on) {
       if (a.car >= 0 && a.car == gSeat->hero.veh)
@@ -308,6 +341,7 @@ inline void Traffic::refill() {
   if (!clean) return;
   const float w = a.wait * soon;
   jam += ((a.wait > 12) - jam) * .0015f;
+  if (!fixed.empty() && d > 25 && w > 20 && !seen(a.p)) return drop(a);  // things in the road make for tight corners that not everybody gets out of
   if (d > GONE || (d > (hunt > 1 ? 60 : 110) && ord.size() > all * 1.06f && !seen(a.p)) || (d > 120 && w > 10 && !seen(a.p)) ||
       (d > 60 && a.slow > 48 && !seen(a.p)) || (d > 90 && w > 22 && !seen(a.p)) || (d > 45 && w > 45 && !seen(a.p)) ||
       (d > 170 && gMap.lane[a.plan[0]].link == false && hi[a.plan[0]] - lo[a.plan[0]] > 3 + 26 * gMap.lane[a.plan[0]].len * .01f && !seen(a.p)))

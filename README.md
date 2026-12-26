@@ -28,6 +28,10 @@ The game uses macOS frameworks and needs no extra assets or libraries.
 
 The game also builds and runs on Windows 10 and 11, with SDL 3 and with other fonts than on a Mac. This is new and has been tried on one computer. [CONTRIBUTING.md](CONTRIBUTING.md#on-windows) says how to build it.
 
+## Android
+
+There is a version for phones and tablets with Android 8 or later and OpenGL ES 3.1, with controls on the screen or a gamepad. Playing with others and levels are left out there. It is new, and has been tried in the emulator and on a Pixel 8 Pro. [CONTRIBUTING.md](CONTRIBUTING.md#on-android) says how to build it.
+
 ## First ride
 
 Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land a trick or wreck a car, then hit **Z** to watch the replay.
@@ -35,14 +39,16 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | Key | Action |
 | --- | --- |
 | WASD or arrow keys | Move or steer |
-| Mouse | Look around |
+| Mouse | Look around. On the skateboard: steer finely |
 | F | Get in or out of a vehicle |
 | G | Get on or off the skateboard |
 | Space | Jump, ollie, hop or use the handbrake |
 | Shift | Sprint, manual or wheelie |
 | E | Talk, buy something or answer the phone |
-| M | Open the city map |
+| M | Open the city map. There, Q and E or the wheel zoom, ENTER or a click sets a pin, and X clears it |
 | Z | Replay the last trick, stunt or crash |
+| Y | Write to the others, when you play together. Alone in a level: change between playing and building |
+| 0 | In a level: change between playing and building |
 | Tab | Show all controls |
 | Esc | Pause |
 
@@ -52,11 +58,19 @@ Progress is saved in `~/Library/Application Support/GRIDLOCK 02/save.txt`.
 
 Up to eight Macs in the same home network can share one city. One player chooses **Multiplayer** on the title page, or in the pause menu, and opens the city. The others find it on the same page, or type the address shown there. All need the same version of the game.
 
-Everybody brings and keeps their own money, weapons, tapes and stunt jumps. Pickups are shared: what one player takes is gone for the others until it comes back. Races and jobs ask all players: press **T** to join. The city closes when the player who opened it quits. Anybody in your network can join an open city, and macOS may ask whether the game may use the network.
+Everybody brings and keeps their own money, weapons, tapes and stunt jumps. Pickups are shared: what one player takes is gone for the others until it comes back. Races and jobs ask all players: press **T** to join. Press **Y** to write to everybody: **Enter** sends the line, **Esc** closes it. The city closes when the player who opened it quits. Anybody in your network can join an open city, and macOS may ask whether the game may use the network.
+
+## Build your own
+
+**Levels** in the menus puts ramps, ledges, rails, street furniture, pickups, tapes and stunt jumps of your own into New York or Melbourne. Begin one there, then press **Y** in the street to build, and **Y** again to try it out. The keys are shown at the side while you build.
+
+Every level has a saved game of its own: money, weapons and tapes from it do not count in the normal game, and the other way round. What you find or earn while you build is not kept. Levels are text files in `levels`, beside `save.txt`, and can be passed on. `./gridlock --level <file>` starts with one, and `--edit <file>` starts building it. Others can play in a level and build in it with you, if you allow it on the page for playing together: 0 changes between playing and building.
+
+A level can also lie on a **map** of its own: a new one with a few streets on grass, or a copy of Melbourne. The page begins both. There **6** has the tools to shape land, paint it, draw roads and footpaths, and fill blocks with houses, while the game goes on. Maps are files in `maps`, beside `levels`; whoever gets a level from you needs its map as well. On such a map there are only the jobs, pickups and tapes that the level brings. It can be opened to others like a city: they get the map when they join. More about all of this is in [the plan](docs/LEVEL_EDITOR_PLAN.md).
 
 ## Melbourne
 
-**Fly to Melbourne** on the title page swaps New York for the middle of Melbourne: Swanston Street, Flinders Street Station, Federation Square, Princes Bridge and Southbank. Traffic keeps left, and trams run on four lines. `./gridlock --city melbourne` goes there directly, and `--city newyork` comes back; the game remembers the last city.
+**Fly to Melbourne** on the title page swaps New York for the middle of Melbourne: Swanston Street, Flinders Street Station, Federation Square, Princes Bridge and Southbank. Traffic keeps left, and trams run on four lines; Swanston Street and the Bourke Street Mall have no other traffic, but nobody stops you driving there. `./gridlock --city melbourne` goes there directly, and `--city newyork` comes back; the game remembers the last city.
 
 There is skating, driving, traffic, police, taxi shifts, stunt jumps, trick spots and hidden tapes. Instead of the twelve jobs there are eight quests, from a coffee run to a bus full of stranded friends. Their stops, cars and routes are drawn from a seed, so every new game and every repeat leads somewhere else. Melbourne has its own progress, in `melbourne.txt` beside `save.txt`.
 
@@ -65,3 +79,5 @@ The map was converted from the Minecraft world *Mini-Melbourne 2.0 (Education)*.
 ## Working on the code
 
 Start with [CONTRIBUTING.md](CONTRIBUTING.md). To get the whole game as a single file, run `tools/join.py -o build/gridlock.cpp`.
+
+[docs/CONTRIBUTORS.md](docs/CONTRIBUTORS.md) says who contributed what.

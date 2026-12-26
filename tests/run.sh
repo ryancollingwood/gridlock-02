@@ -3,6 +3,7 @@
 #   tests/run.sh            optimised build
 #   tests/run.sh asan       address and undefined-behaviour sanitizers
 #   tests/run.sh tsan       thread sanitizer
+#   MOST=8 tests/run.sh     no more than eight scenes at a time (at least 1)
 cd "$(dirname "$0")" || exit 1
 . ./system.sh
 kind=${1:-release}
@@ -12,23 +13,37 @@ case $kind in
   tsan) flags=(-O1 -gline-tables-only -fsanitize=thread) ;;
   *) echo "usage: tests/run.sh [release|asan|tsan]" >&2; exit 2 ;;
 esac
+if [ "$kind" = tsan ] && [ "$windows" = 1 ]; then
+  echo "tests/run.sh: tsan is not supported on Windows" >&2
+  exit 2
+fi
 $py ownership.py || exit 1
 ./headers.sh || exit 1
 $py layers.py || exit 1
+. ./lock.sh
 mkdir -p build
 bin=build/harness-$kind$exe
 echo "building $bin"
 clang++ -std=c++17 "${flags[@]}" harness.cpp -o "$bin" "${libs[@]}" || exit 1
 
-runs=("saves" "play 1 60" "play 2 60" "drive 3 90" "chase 4 90" "jobs 5 90" "audio 8 30"
+runs=("saves" "looks" "looks 1 1 melbourne" "looks 1 1 copy" "looks 1 1 fresh" "play 1 60" "play 2 60" "drive 3 90" "chase 4 90" "jobs 5 90" "audio 8 30"
   "saves 1 1 melbourne" "play 6 60 melbourne" "drive 7 90 melbourne" "chase 9 90 melbourne" "jobs 5 200 melbourne" "party 3 60 8" "party 4 60 8 melbourne"
   "hunted 5 60 8" "hunted 6 60 8 melbourne"
-  "shops 1 30" "shops 2 30 6 melbourne" "crew 1 110" "crew 2 110 6 melbourne" "jobs 5 90 4" "jobs 5 200 4 melbourne"
-  "race 1 2100" "race 5 1700 6 melbourne")
-[ "$kind" = tsan ] && runs=("play 3 20" "chase 4 20" "audio 8 30" "party 3 20 8" "hunted 5 25 8" "crew 1 110" "race 1 230" "shops 1 30")
+  "shops 1 30" "shops 2 30 6 melbourne" "dips 1 16" "dips 2 16 6 melbourne" "solo 1 45" "solo 2 45 6 melbourne" "early 1 45" "early 2 45 6 melbourne"
+  "eyes 1" "eyes 2 0 0 melbourne" "share 1" "share 2 0 0 melbourne" "shifts 1 120" "shifts 2 120 6 melbourne"
+  "around 1 230 2" "around 2 230 6 melbourne" "crew 1 110" "crew 2 110 6 melbourne" "jobs 5 90 4" "jobs 5 200 4 melbourne"
+  "race 1 2100" "race 5 1700 6 melbourne" "levels 1" "maps 1" "build 1" "build 2 0 0 melbourne" "placed 1 300" "placed 2 300 0 melbourne"
+  "closed 1" "closed 2 0 0 melbourne" "closed 7 0 0 fresh" "leaps 1" "leaps 2 0 0 melbourne" "repairs 1" "repairs 2 0 0 melbourne" "sizes" "sizes 1 1 melbourne" "reshape 1" "networks 1 8 60" "shapekeys 1"
+  "editor 1" "editor 2 0 0 melbourne" "finds 1" "finds 2 0 0 melbourne" "moved 5 90" "moved 5 200 1 melbourne"
+  "made 1" "made 2 4" "made 3 1 melbourne" "made 4 4 melbourne"
+  "shaping 1" "shaping 2" "building 1" "building 2 0 0 melbourne" "houses 1" "houses 2 0 0 melbourne"
+  "own 1" "play 1 60 fresh" "drive 3 60 fresh" "chase 4 60 fresh" "party 3 60 8 fresh" "made 1 1 fresh")
+[ "$kind" = tsan ] && runs=("play 3 20" "chase 4 20" "audio 8 30" "party 3 20 8" "hunted 5 25 8" "crew 1 110" "race 1 230" "shops 1 30" "dips 1 16" "solo 1 45"
+  "early 1 45" "eyes 1" "share 1" "shifts 1 120"
+  "around 1 230 2" "build 1" "build 2 0 0 melbourne" "editor 1" "finds 2 0 0 melbourne" "houses 1" "houses 2 0 0 melbourne" "reshape 1" "shapekeys 1")
 pids=()
 for i in "${!runs[@]}"; do
-  while [ "$(jobs -rp | wc -l)" -ge "$most" ]; do wait -n; done
+  while [ "$(jobs -rp | wc -l)" -ge "$most" ]; do wait -n 2>/dev/null || sleep .2; done  # the bash of macOS does not know wait -n
   # shellcheck disable=SC2086  # the words of a run are separate arguments
   "./$bin" ${runs[$i]} >"build/$kind-$i.log" 2>&1 &
   pids+=($!)

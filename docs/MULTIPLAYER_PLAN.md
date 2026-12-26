@@ -63,14 +63,16 @@ wave 3                   C7, then G
 
 **Problem.** `tests/net.sh` compares positions with fixed limits. When something else uses the processor, the Melbourne run (5% loss, 0.1 s delay) fails. It failed several times on 2026-12-24 while another session ran its tests, and once with the previous version on a quieter computer. A test that fails by chance gets ignored.
 
-1. **A1. One run at a time.** A lock shared by all worktrees, for instance a folder in `$TMPDIR` made with `mkdir`, taken by `tests/run.sh` and `tests/net.sh`. `run.sh` calls `net.sh`, which must not wait for itself. A lock left by a program that no longer exists is removed. Do this first and merge it at once.
-2. **A2. Tell a slow computer from a wrong picture.** Let host and guests log how long their pictures took. If pictures came too late, `net_compare.py` says "computer too busy" and the run is repeated once. It must not count as passed.
-3. **A3. The jump in position.** The test itself moves guests about, and now and then a comparison across such a move gives an error of hundreds of metres. Log the moves and leave those moments out.
-4. **A4. Cover what has not been tried over the network:** a whole race and a whole shared job with two guests; a paint job by a guest; and a picture of a guest's screen that shows a job's goal light. Guests did not see these lights until `a63b95f`, and nobody has looked at one since.
+1. **A1. One run at a time. Done:** `tests/lock.sh`, taken by `run.sh`, `net.sh` and `compare.sh`. The system holds the lock, so none can be left behind.
+2. **A2. Tell a slow computer from a wrong picture. Done.** Let host and guests log how long their pictures took. If pictures came too late, `net_compare.py` says "computer too busy" and the run is repeated once. It must not count as passed.
+3. **A3. The jump in position. Done.** The test itself moves guests about, and now and then a comparison across such a move gives an error of hundreds of metres. Log the moves and leave those moments out.
+4. **A4. Cover what has not been tried over the network. Done:** a whole race and a whole shared job with two guests; a paint job by a guest; and a picture of a guest's screen that shows a job's goal light. Guests did not see these lights until `a63b95f`, and nobody has looked at one since.
 
-**Done when** ten runs in a row pass on a quiet Mac, a run on a busy Mac says so, and a deliberately wrong position is still noticed.
+**Done.** Why `net menu` failed once is not proven; it has not come back. **Done when** ten runs in a row pass on a quiet Mac, a run on a busy Mac says so, and a deliberately wrong position is still noticed.
 
 ## B. Birds and debris
+
+**Done.** `Life::shareBirds` and `awayFromSeats`; `harness around` tries both. Nobody has watched it on a screen yet.
 
 **Problem.** Both still follow the host only.
 
@@ -101,9 +103,9 @@ wave 3                   C7, then G
 
 **Steps:**
 
-1. **C1. Dips for each player.** `Places::dip` has a single `dipT`, and a second request is silently dropped while one is running. With several jobs that can skip a step of a script. Move it into `Visitor`. Small.
-2. **C2. Take `Missions` apart, without any change in behaviour.** What belongs to one job goes into a `struct Job`, with the scripts as its members, since they use these fields everywhere and capture `this`. What belongs to the city stays: story progress, belongings, the people who offer jobs (`host`), the invitation. There is still exactly one `Job`. `compare.sh` must report `same`. This is the largest step; do it in several commits.
-3. **C3. Several jobs.** A list of them, each run in its own crew's turn, and rules 1 to 6. Things that jobs share today and that need an answer for several:
+1. **C1. Dips for each player. Done.** `Places::dip` has a single `dipT`, and a second request is silently dropped while one is running. With several jobs that can skip a step of a script. Move it into `Visitor`. Small.
+2. **C2. Take `Missions` apart, without any change in behaviour. Done:** `missions.job` is the one `Job`. What belongs to one job goes into a `struct Job`, with the scripts as its members, since they use these fields everywhere and capture `this`. What belongs to the city stays: story progress, belongings, the people who offer jobs (`host`), the invitation. There is still exactly one `Job`. `compare.sh` must report `same`. This is the largest step; do it in several commits.
+3. **C3. Several jobs. Done.** A list of them, each run in its own crew's turn, and rules 1 to 6. Things that jobs share today and that need an answer for several:
 
    | What | Now | With several jobs |
    | --- | --- | --- |
@@ -115,10 +117,12 @@ wave 3                   C7, then G
    | The talking scene and its camera | The first player's | Only with a single player in the city, as today |
    | `T` for "try again" | One failed job | One for each player |
 
-4. **C4. Skate spots** (`Missions::tricks`). The simplest: no cars and no people.
-5. **C5. Taxi** (`Missions::taxi`). Passengers for several drivers at once.
-6. **C6. Police shifts** (`Missions::vigil`). A suspect's car for each officer. Suspects must not count as the wanted player of `Police::hunt`. Watch `vehicleSlots()`.
-7. **C7. What a guest takes home.** Beaten skate spots belong to each player: send `beaten` along in `HelloS` and back in `SelfS`, as with tapes, and never take away what a guest already had. Cars are not part of this.
+4. **C4. Skate spots. Done** (`Job::tricks`). The simplest: no cars and no people.
+5. **C5. Taxi. Done** (`Job::taxi`). Passengers for several drivers at once.
+6. **C6. Police shifts. Done** (`Job::vigil`). A suspect's car for each officer. Suspects must not count as the wanted player of `Police::hunt`. Watch `vehicleSlots()`.
+7. **C7. What a guest takes home. Done.** Beaten skate spots belong to each player: send `beaten` along in `HelloS` and back in `SelfS`, as with tapes, and never take away what a guest already had. Cars are not part of this.
+
+All eight rules are built. Nobody has played any of it in a real window yet.
 
 Street races and The Pit are offered to everybody already. Rules 1 and 2 are all that changes for them.
 
@@ -129,6 +133,8 @@ Street races and The Pit are offered to everybody already. Rules 1 and 2 are all
 - A guest's skate spots are in his saved game afterwards.
 
 ## D. Chat
+
+**Done:** Y opens a line. Nobody has tried it in a real window yet.
 
 A key opens a line of text, Enter sends it, Esc closes it. Messages show for some seconds with the sender's name in their colour (`MAN_COL`).
 
@@ -166,12 +172,12 @@ In this order, stopping as soon as it feels right:
 
 ## G. Loose ends of shared jobs
 
-1. In a new game only the block party is offered, because the other jobs of the story need it. With several players there should be more to do at once.
-2. Go through the scripts: what can the others do while the boss does the work?
+1. **Done.** With several players nearly all jobs are open in a new game. What is done before its turn pays a quarter and does not count in the story. People and cars of a job no longer vanish or glide in view.
+2. **Done.** The scripts have been read, and the others have more to do in five jobs: see "What the others do" in MULTIPLAYER.md.
 
 ## H. Housekeeping
 
-`.DS_Store` is not ignored; two such files lie in the `multiplayer` worktree.
+Done: `.DS_Store` is ignored.
 
 ## Not in this plan
 

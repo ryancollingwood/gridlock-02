@@ -189,7 +189,7 @@ static void driveCar(Shell &b, float dt) {
         c.marking |= 1 << w;
         c.mark[w] = q;
       }
-      if (debris.r.chance((soft ? .06f * sat(a / 12) + mk * .2f : mk * mk * .34f)) && len(gp - gSeat->hero.p) < 90)
+      if (debris.r.chance((soft ? .06f * sat(a / 12) + mk * .2f : mk * mk * .34f)) && awayFromSeats(gp) < 90)
         fx.tyre(gp, c.v * .25f + u * (vx - c.wv[w] * s.wheelR) * .12f, soft ? sat(a / 14) : mk, sf);
     } else
       c.marking &= ~(1 << w);
@@ -272,7 +272,7 @@ static void driveCar(Shell &b, float dt) {
     c.exh = 0;
     fx.exhaust(b.world({-s.half.x - .05f, s.cy - s.half.y + .16f, s.half.z * .55f}), c.v * .4f - b.X * .9f, .3f + .5f * c.thr);
   }
-  c.lights = (c.lights & ~(VL_BRAKE | VL_HEAD | VL_REVERSE | VL_HORN | VL_FIRE)) | (brk > .1f || c.in.hand ? VL_BRAKE : 0) |
+  c.lights = (c.lights & ~(VL_BRAKE | VL_HEAD | VL_REVERSE | VL_HORN)) | (brk > .1f || c.in.hand ? VL_BRAKE : 0) |
              (gEnv.lamps() && !dead && c.driver != DR_NONE ? VL_HEAD : 0) | (rev && sp < 0 ? VL_REVERSE : 0) | (c.in.horn || c.stuck > 0 ? VL_HORN : 0);
 }
 

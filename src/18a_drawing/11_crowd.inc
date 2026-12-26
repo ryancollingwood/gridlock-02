@@ -540,7 +540,7 @@ static void drawCrowd(MB &b, const Snap &s, const View &v) {
     if (q[k].d < 60 && (o.hold || o.kit)) carry(b, o, l, sk, s, lod == 0);
   }
   for (const FarS &o : s.far) {
-    if (o.link < 0) continue;
+    if (o.link < 0 || o.link >= (int)life.net.link.size()) continue;  // the map may have changed after this picture was put together
     const auto &l = life.net.link[o.link];
     NpcS k;
     k.p = life.spot(l, o.s, o.lat / 16.f);

@@ -6,13 +6,15 @@
 # World, sound and picture must match exactly.
 # The harness of the working copy is used for both, if it compiles with both. Compare only on one machine: other compilers may round differently.
 cd "$(dirname "$0")/.." || exit 1
+case $(uname) in MINGW* | MSYS*) echo "tests/compare.sh: only supported on macOS" >&2; exit 2 ;; esac
 ref=${1:-HEAD}
 git rev-parse --verify --quiet "$ref^{commit}" >/dev/null || { echo "no such commit: $ref" >&2; exit 2; }
+. tests/lock.sh
 out=$PWD/tests/build/compare
 rm -rf "$out"
 mkdir -p "$out/old/tests"
 git archive "$ref" | tar -x -C "$out/old" || exit 1
-cp tests/harness.cpp tests/net_test.inc "$out/old/tests/"
+cp tests/harness.cpp tests/*_test.inc "$out/old/tests/"
 build() {  # <folder with gridlock.cpp> <program>
   clang++ -std=c++17 -O2 "$1/tests/harness.cpp" -o "$2" \
     -framework Cocoa -framework OpenGL -framework CoreText \
@@ -22,12 +24,14 @@ echo "building $ref and the working copy"
 # A harness that uses names which the old version does not have yet cannot be built with it: then each version gets its own.
 { build "$out/old" "$out/a" 2>"$out/a.log" || {
   echo "the harness of the working copy does not fit $ref; using the one from there"
-  { git show "$ref:tests/net_test.inc" >"$out/old/tests/net_test.inc"; } 2>/dev/null
-  git show "$ref:tests/harness.cpp" >"$out/old/tests/harness.cpp" && build "$out/old" "$out/a"; }; } & a=$!
+  git archive "$ref" tests | tar -x -C "$out/old" && build "$out/old" "$out/a"; }; } & a=$!
 build . "$out/b" & b=$!
 wait $a && wait $b || exit 1
 
 # Every section of the program, code and data; the identity stamp is not in a section.
+for v in a b; do
+  objdump -s "$out/$v" 2>/dev/null | tail -n +3 | grep -q . || { echo "objdump cannot read the programs, so they cannot be compared" >&2; exit 2; }
+done
 contents() { objdump -s "$1" | tail -n +3 | shasum; }
 if [ "$(contents "$out/a")" = "$(contents "$out/b")" ]; then
   echo "the compiled programs are identical"

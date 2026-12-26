@@ -38,7 +38,7 @@ All 59 direct changes to `hero` from outside now go through named functions: `He
 
 Two things to know when adding more functions like these:
 
-- **Keep a formula in one expression.** The compiler merges a multiplication and an addition only within one expression, so passing in a finished product, as in `heal(rate * dt)`, can change the rounding. That is why `Police::warm` takes `rate` and `dt` separately.
+- **Keep a formula in one expression.** `gridlock.cpp` tells the compiler to round every step as written (`FP_CONTRACT OFF`), so the order of the steps still counts: passing in a finished product, as in `heal(rate * dt)`, can change the rounding. That is why `Police::warm` takes `rate` and `dt` separately.
 - **`Police::forgive` is not `Police::clear`.** The first only sets the wanted level to zero, and `watch` clears the rest on its next turn.
 
 ## 4. Stop gameplay from depending on replays and cameras: done
@@ -107,6 +107,8 @@ Multiplayer has begun, and so has a map of Melbourne. Other operating systems fo
 
 ### New or different levels
 
+The plan for making levels and maps inside the game is in [LEVEL_EDITOR_PLAN.md](LEVEL_EDITOR_PLAN.md).
+
 City-specific facts are spread over:
 
 - `src/city/01_map.inc`, `04_lot_plans.inc` and `06_park_paths.inc`: the street grid, coastlines, bridge, park and New Jersey, as constants and formulas
@@ -120,7 +122,7 @@ City-specific facts are spread over:
 
 Window, keys, mouse, clock and sound output are behind `src/platform.h`, with one version for Cocoa and one for SDL 3. Files, memory and random numbers are in `src/platform/system.inc`, sockets in `src/net/`; both know Windows too. Outside them, direct use of macOS is limited to `03_text.inc` (lettering and drawing), `19_ink.inc` (type for the screen), the icon in `24_game.inc`, and a few drawing calls in `04a_vehicle_printing.inc` and five painting parts of `05_world/`.
 
-The game runs on Windows with SDL 3. `src/platform/lettering_windows.inc` gives it the drawing and lettering functions of macOS that it uses. **Linux is what is missing**: lettering, and small changes to files and sockets.
+The game runs on Windows with SDL 3. `src/platform/lettering_windows.inc` gives it the drawing and lettering functions of macOS that it uses. It runs on Android with SDL 3 and OpenGL ES: see [ANDROID.md](ANDROID.md). **Linux is what is missing**: `src/platform/lettering_plain.inc`, made for Android, can do its lettering; files and sockets need small changes.
 
 **For now:** do not add macOS calls anywhere else. Draw through `Paint`. `Mixer::render` already takes plain buffers; keep it that way.
 

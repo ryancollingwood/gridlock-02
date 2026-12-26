@@ -9,8 +9,9 @@
     unsigned bg, fg, trim;
     int font, look;
   };  // look: 0 framed board, 1 raised letters on dark, 2 split colour, 3 stripes, 4 roundel, 5 plain with a rule
+  static constexpr const char *TRADES = "dprbygsvefchxojlntqm";
   static const std::vector<Fascia> &fascias() {
-    if (melbourne()) return melFascias();
+    if (cityDef().look == LOOK_MELBOURNE) return melFascias();
     static const std::vector<Fascia> f = {{'d', "MIKE & TONY'S DELI", "HEROS * SALADS * COLD BEER", 0x0d5c36, 0xffffff, 0xf5c518, 0, 0},
                                           {'d', "44 GOURMET", "HOT BUFFET  SALAD BAR  24 HRS", 0x7a1420, 0xf7e27a, 0xf7e27a, 1, 5},
                                           {'d', "CURTAIN CALL DELI", "PASTRAMI * MATZO BALL SOUP", 0x1f3f9a, 0xffffff, 0xd8301f, 2, 3},
@@ -126,7 +127,7 @@
   static const std::vector<Inn> &inns() {
     static const std::vector<Inn> mel = {{"HOTEL WINDERMERE", 0x14301f, 0xe8d8a0, 5}, {"THE VICTORIA", 0x4a1020, 0xf0dcb0, 5}, {"HOTEL FEDERAL", 0x101a3a, 0xff6a5a, 2},
                                          {"SWANSTON INN", 0x1f5fae, 0xffffff, 1},     {"THE COLLINS", 0x26262c, 0xf0d070, 5},  {"HOTEL YARRA", 0x8a1a1a, 0xffffff, 3}};
-    if (melbourne()) return mel;
+    if (cityDef().look == LOOK_MELBOURNE) return mel;
     static const std::vector<Inn> s = {{"HOTEL WINTHROP", 0x14301f, 0xe8d8a0, 5},   {"THE BELCOURT", 0x4a1020, 0xf0dcb0, 5},
                                        {"HOTEL EDGEMONT", 0x101a3a, 0xff6a5a, 2},   {"MIDTOWN PLAZA INN", 0x1f5fae, 0xffffff, 1},
                                        {"THE COLLINS ARMS", 0x26262c, 0xf0d070, 5}, {"HOTEL ST. CLAIR", 0x8a1a1a, 0xffffff, 3}};
@@ -137,12 +138,13 @@
     return f[k];
   }
 
-  inline static std::vector<vec4> tFascia, tShow, tHouse, tInn, tInnUp, tAvName;
+  inline static std::vector<vec4> tFascia, tLetters, tHang, tShow, tHouse, tInn, tInnUp, tAvName, tDates;
   inline static vec4 tStName[ST_HI + 1], tBwayName, tArrow[3], tBusLane, tRail, tGrate, tPark, tRates, tBank, tGarage, tBoards[6], tFireHouse, tFreight,
       tNoPark, tOneWayL, tNewsTop, tCoffee, tMags, tStation[ST_HI - ST_LO + 1], tShed, tHoist, tAutoBody, tMenuBoard, tNumber[6];
   void paintCity() { pack(&Kit::city_); }
   void city_(Sheet &A) {
-    for (auto *v : {&tFascia, &tShow, &tHouse, &tInn, &tInnUp, &tAvName}) v->clear();
+    for (auto *v : {&tFascia, &tLetters, &tHang, &tShow, &tHouse, &tInn, &tInnUp, &tAvName, &tDates}) v->clear();
+    if (cellLand() || cityDef().look == LOOK_MELBOURNE) melDates(A), melLaneArt(A), melLaceArt(A);
     for (auto &s : fascias())
       tFascia.push_back(A.add(504, 63, [&](Paint &p) {
         CGContextScaleCTM(p.g, 504 / 640.f, 504 / 640.f);
@@ -172,6 +174,17 @@
         p.text(s.name, f, 60, tx, 50, s.fg, mw, 0, s.trim, s.look == 0 && s.font < 3 ? 2.f : 0.f);
         p.text(s.sub, F_HELV, 17, tx, 13, s.look == 2 ? s.bg : s.fg, mw);
       }));
+    for (auto &s : fascias())  // the same names in white and without a board, to be tinted: other colours, single letters, lit boxes
+      tLetters.push_back(A.add(504, 63, [&](Paint &p) { p.text(s.name, face(s.font), 54, 252, 32, 0xffffff, 484); }));
+    static const char *word[] = {"DELI", "PIZZA", "EAT", "BAR", "CAFE", "FOOD", "GIFTS", "VIDEO", "HI-FI", "CLOTH", "STYLE", "SHOES", "RX", "COPY", "GOLD", "WASH", "HAIR", "TIX", nullptr, nullptr};
+    for (const char *t : word)  // in the order of TRADES
+      tHang.push_back(A.add(126, 126, [t](Paint &p) {
+        p.ring(0xffffff, 63, 63, 55, 3);
+        if (t)
+          p.text(t, F_FUTURA, 50, 63, 63, 0xffffff, 92);
+        else
+          star(p, 0xffffff, 63, 63, 38, 8, .5f);
+      }));
     const char *av[AV_N] = {"12 AV", "11 AV", "10 AV", "9 AV", "8 AV", "7 AV", "6 AV", "5 AV", "MADISON AV", "PARK AV", "LEXINGTON AV", "3 AV", "2 AV", "1 AV"};
     auto blade = [&](const char *t) {
       return A.add(244, 50, [&](Paint &p) {
@@ -191,7 +204,7 @@
       tNumber[k] = A.add(244, 50, [&](Paint &p) {
         const char *t[] = {"1185", "340 WEST", "555", "ONE EAST", "228", "777 THIRD"};
         const char *mel[] = {"120", "257 COLLINS", "333", "ONE", "228", "80 BOURKE"};
-        p.text(melbourne() ? mel[k] : t[k], F_COPPER, 48, 122, 25, 0xd8b060, 236);
+        p.text(cityDef().look == LOOK_MELBOURNE ? mel[k] : t[k], F_COPPER, 48, 122, 25, 0xd8b060, 236);
       });
     tRail = A.add(256, 100, [](Paint &p) {
       for (int i = 0; i <= 12; i++) p.fill(0x1d2322, i * 20.7f, 0, 7, 100);
@@ -379,10 +392,11 @@
       p.text("LANE", F_HELV, 62, 125, 98, 0xe8e6de, 236);
       p.text("BUS", F_HELV, 62, 125, 32, 0xe8e6de, 236);
     });
-    const char *big[6][3] = {{"VOLT COLA", melbourne() ? "WAKE UP, MELBOURNE" : "WAKE UP, NEW YORK", ""},
+    const std::string wake = std::string("WAKE UP, ") + cityDef().caps, evening = std::string("GOOD EVENING, ") + cityDef().nick;
+    const char *big[6][3] = {{"VOLT COLA", wake.c_str(), ""},
                              {"AIR MERIDIAN", "LONDON $299", "every way."},
                              {"NIGHTHAWK", "THE NEW 2003 COUPE", "0-60 before the light changes"},
-                             {"CHANNEL 6", melbourne() ? "GOOD EVENING, MELBOURNE" : "GOOD EVENING, GOTHAM", "weeknights at 11"},
+                             {"CHANNEL 6", evening.c_str(), "weeknights at 11"},
                              {"FIZZ!", "LEMON SODA", "now with more lemon"},
                              {"KAGE", "KNOCKOFFS WON'T LAST", "watches"}};
     const unsigned bc[6][3] = {{0xc21d1d, 0xffffff, 0xffe04a}, {0x2f8fd0, 0xffffff, 0x14284a}, {0x14141a, 0xd8dce4, 0xf28a30},

@@ -611,7 +611,7 @@
     // median: a low granite trough down the middle of the avenue
     const float ma = za + stHW(n + 1) + 9, mb_ = zb - stHW(n) - 9;
     std::vector<vec2> med = {{ma, mb_}};
-    if (n == 34) med = {{ma, 950}, {973, mb_}};  // open where the jump over the dirt lot comes down
+    if (n == 34) med = {{ma, 950}};  // open from there on, where the jump over the dirt lot comes down
     for (vec2 q : med) {
       m.st = S(0x9a938a, M_STONE, .8f, 0, 1);
       m.bbox({xe - 1.2f, 0, q.x}, {xe + 1.2f, .34f, q.y}, 4);

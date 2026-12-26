@@ -49,7 +49,7 @@ inline void Traffic::promote() {
     Agent &a = ag[e.second];
     if (a.car >= 0) continue;
     if (cars.vacant() <= keep()) break;
-    if (a.at != tick) {
+    if (a.at != tick && a.st == T_DRIVE) {
       move(e.second, (tick - a.at) * DT);
       a.at = tick;
     }
@@ -119,6 +119,14 @@ inline void Traffic::parked() {
       }
     } else if (gTime - k.gone < 900)
       continue;
+    if (i < (int)barred.size() && barred[i]) {  // the space keeps its number: guests know it by that
+      if (k.car >= 0) {
+        slot[k.car] = 0;
+        cars.remove(k.car);
+        k.car = -1;
+      }
+      continue;
+    }
     float d = INF;
     for (const Seat &s : seats()) d = std::min(d, len(flat(k.p - (s.hero.p + flat(s.hero.v) * .5f))));
     for (auto &v : cars.v)

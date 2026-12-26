@@ -5,10 +5,16 @@
 #include <sys/stat.h>
 #include <cstdio>
 #include <cstdlib>
+#if !defined(_WIN32) && !defined(__ANDROID__)
+#include <pwd.h>
+#endif
 #ifdef _WIN32
 #include <io.h>
 #include <random>
+#else
+#include <dirent.h>
 #endif
+#include <vector>
 
 namespace disk {
 #ifdef _WIN32
@@ -38,12 +44,32 @@ static intptr_t put(int f, const char *p, size_t n) { return _write(f, p, (unsig
 static bool settle(int f) { return !_commit(f); }
 static bool shut(int f) { return !_close(f); }
 static int self() { return (int)GetCurrentProcessId(); }
+static std::vector<std::string> list(const std::string &d) {  // the names in a folder, in no order
+  std::vector<std::string> o;
+  WIN32_FIND_DATAW q;
+  const HANDLE h = FindFirstFileW(wide(d + "/*").c_str(), &q);
+  if (h == INVALID_HANDLE_VALUE) return o;
+  do {
+    std::string s((size_t)WideCharToMultiByte(CP_UTF8, 0, q.cFileName, -1, nullptr, 0, nullptr, nullptr), 0);
+    WideCharToMultiByte(CP_UTF8, 0, q.cFileName, -1, &s[0], (int)s.size(), nullptr, nullptr);
+    s.resize(s.size() - 1);
+    o.push_back(s);
+  } while (o.size() < 2000 && FindNextFileW(h, &q));
+  FindClose(h);
+  return o;
+}
 static bool find(const std::string &f, bool &plain, long long &size) {  // plain: a file, not a folder
   struct _stat64 st;
   if (_wstat64(wide(f).c_str(), &st)) return false;
   plain = (st.st_mode & _S_IFMT) == _S_IFREG;
   size = st.st_size;
   return true;
+}
+#else
+#ifdef __ANDROID__
+static std::string games() {  // the app's own folder, which goes when the app does
+  const char *p = SDL_GetAndroidInternalStoragePath();
+  return p ? p : "";
 }
 #else
 static std::string games() {
@@ -54,6 +80,7 @@ static std::string games() {
   }
   return h && *h == '/' ? std::string(h) + "/Library/Application Support/GRIDLOCK 02" : "";
 }
+#endif
 static FILE *read(const std::string &f) { return fopen(f.c_str(), "rb"); }
 static void folder(const std::string &d) { mkdir(d.c_str(), 0755); }
 static void drop(const std::string &f) { unlink(f.c_str()); }
@@ -63,6 +90,14 @@ static intptr_t put(int f, const char *p, size_t n) { return ::write(f, p, n); }
 static bool settle(int f) { return !fsync(f); }
 static bool shut(int f) { return !close(f); }
 static int self() { return getpid(); }
+static std::vector<std::string> list(const std::string &d) {
+  std::vector<std::string> o;
+  DIR *h = opendir(d.c_str());
+  if (!h) return o;
+  while (const dirent *q = o.size() < 2000 ? readdir(h) : nullptr) o.push_back(q->d_name);
+  closedir(h);
+  return o;
+}
 static bool find(const std::string &f, bool &plain, long long &size) {
   struct stat st;
   if (stat(f.c_str(), &st)) return false;

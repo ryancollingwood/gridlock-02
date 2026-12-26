@@ -325,7 +325,7 @@ struct PlacesArt {
   }
   void draw(MB &b, const Snap &s, const View &v) {
     auto near_ = [&](vec3 p, float d) { return len2(p - v.eye) < d * d; };
-    for (int i = 0; i < SPRAY_N; i++)
+    for (int i = 0; i < SPRAY.n(); i++)
       if (near_(SPRAY[i].p, 260)) {
         mat4 X = mAt(SPRAY[i].p, SPRAY[i].yaw);
         R.inst(&booth, X);
@@ -338,17 +338,19 @@ struct PlacesArt {
       if (near_(q.p, 160)) {
         R.inst(&stall, mAt(q.p, q.yaw - PI / 2));
       }
-    if (!melbourne() && near_(WANTED.p, 160)) R.inst(&board, mAt(WANTED.p, WANTED.yaw));
-    if (!melbourne() && near_(MOTORS.p, 90)) R.inst(&easel, mAt(MOTORS.p + vec3{0, 0, -1.3f}, MOTORS.yaw));
+    if (cityDef().jobs && near_(WANTED.p, 160)) R.inst(&board, mAt(WANTED.p, WANTED.yaw));
+    if (cityDef().jobs && near_(MOTORS.p, 90)) R.inst(&easel, mAt(MOTORS.p + vec3{0, 0, -1.3f}, MOTORS.yaw));
     for (auto &q : RAMPS)
       if (near_(q.p, 420)) R.inst(&ramp, mAt(q.p, q.yaw));
     clearBeacons();
     if (gSeat->viewer.replaying) return;
     if (!gunArt.gun[WP_BAT].n) gunArt.make();
-    auto item = [&](int kind, vec3 p, float t, bool lying) {
+    finds.follow();
+    const bool all = places.showAll;
+    auto item = [&](int kind, vec3 p, float t, bool lying, bool own = false) {
       float h = lying ? 1.02f : .85f + .07f * sinf(t * 2.2f);
       mat4 X = mTrans(p + vec3{0, h, 0}) * mYaw(lying ? 0 : t * 1.9f);
-      vec3 c = rgb(PICK_COL[kind]);
+      vec3 c = rgb(own ? OWN_TAPE_COL : PICK_COL[kind]);
       if (kind >= PU_BAT && kind <= PU_SMG) {
         int w = kind - PU_BAT + WP_BAT;
         mat4 G = w == WP_BAT ? mTrans({-.28f, 0, 0}) * mQuat(qaxis({0, 1, 0}, PI / 2)) : mTrans({-.09f, -.08f, 0}) * mQuat(qaxis({1, 0, 0}, -PI / 2));
@@ -369,11 +371,11 @@ struct PlacesArt {
         fx.ps.push_back(g);
       }
     };
-    for (int i = 0; i < PICK_N; i++)
-      if (places.back[i] <= 0 && near_(PICKS[i].p, 110) && (PICKS[i].kind != PU_BRIBE || gSeat->hero.heat > 0 || near_(PICKS[i].p, 40)))
-        item(PICKS[i].kind, onLand(PICKS[i].p), s.t + i, PICKS[i].price > 0);
-    for (int i = 0; i < TAPE_N; i++)
-      if (!places.my().tape[i] && near_(TAPES[i], 110)) item(PU_TAPE, onLand(TAPES[i]), s.t + i, false);
+    for (const Pick &q : finds.pick)
+      if ((q.back <= 0 || all) && near_(q.p, 110) && (all || q.kind != PU_BRIBE || gSeat->hero.heat > 0 || near_(q.p, 40)))
+        item(q.kind, onLand(q.p), s.t + q.id, q.price > 0);
+    for (const Reel &q : finds.tape)
+      if ((all || !places.my().tape.has(q.id)) && near_(q.p, 110)) item(PU_TAPE, onLand(q.p), s.t + q.id, false, q.id >= Finds::OWN);
     for (auto &c : places.coins)
       if (near_(c.p, 60)) R.inst(&mesh[PU_CASH], mTrans(c.p) * mYaw(c.t * 2));
     drawBeacons(b, v, s.t);
@@ -382,7 +384,7 @@ struct PlacesArt {
 static PlacesArt placesArt;
 // The television camera beside a unique jump.
 static void filmPlaces(View &v) {
-  if (places.dipT >= 0) v.fade *= 1 - places.dark();
+  if (places.my().dipT >= 0) v.fade *= 1 - places.dark();
   const Visitor &m = places.my();
   if (!m.camOn) return;
   vec3 at = gSeat->hero.p + vec3{0, .8f, 0};

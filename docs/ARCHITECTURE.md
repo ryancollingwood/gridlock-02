@@ -16,13 +16,13 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | # | Section | File | Parts | Main types and globals |
 | --- | --- | --- | --- | --- |
 | | **Core** | [`core.h`](../src/core.h) | 4 | `vec3`, `quat`, `mat4`, `Rng`, `Input`, `gTime`, `Env gEnv`, `EventBus gEvents` |
-| | **City** | [`city.h`](../src/city.h) | 7 | `RoadMap gMap`, terrain, `Solid`, `Prop`, `CityPlan`, `ParkPlan`, `Tile`, `World W` |
+| | **City** | [`city.h`](../src/city.h) | 13 | `RoadMap gMap`, terrain, `Solid`, `Prop`, `CityPlan`, `ParkPlan`, `Tile`, `World W`, `Level gLevel`, `Workshop workshop` |
 | | **Snapshot** | [`snapshot.h`](../src/snapshot.h) | 8 | `Skel`, `VehS`, `Snap`, `Hero`, `Dash`, `Viewer`, `Seat *gSeat`, `Past gPast`, `Recorder recd` |
 | | **Net** | [`net.h`](../src/net.h) | 4 | `Writer`, `Reader`, `Udp`, `Tcp`, `Teller`, `Listener` |
 | 2 | Renderer | [`02_render.inc`](../src/02_render.inc) | 14 | `Mesh`, `MB` (mesh builder), GLSL sources, `Renderer R` |
 | 3 | Signage and text | [`03_text.inc`](../src/03_text.inc) |  | `Paint`, `Atlas gAtlas`, `UI ui` |
 | 4a | Printing for vehicles | [`04a_vehicle_printing.inc`](../src/04a_vehicle_printing.inc) |  | `CarSigns`, `LawSigns`: plates, liveries, badges, dials |
-| 5 | The world | [`05_world.inc`](../src/05_world.inc) | 48 | `Kit` (builds geometry), `TileArt`, `PropArt`, loading of tiles, `drawCity` |
+| 5 | The world | [`05_world.inc`](../src/05_world.inc) | 51 | `Kit` (builds geometry), `TileArt`, `PropArt`, loading of tiles, `drawCity` |
 | 6 | Characters | [`06_people.inc`](../src/06_people.inc) | 9 | `Look`, `solveBody`, skinning, poses, clips |
 | 7 | Vehicles | [`07_vehicles.inc`](../src/07_vehicles.inc) | 16 | `VehSpec`, `Vehicle`, `Garage cars`, `CarShapes`, `CarArt` |
 | 7a | Effects | [`07a_effects.inc`](../src/07a_effects.inc) |  | `Fx fx`: sparks, smoke, fire, tyre marks |
@@ -46,16 +46,23 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 14e | Beats | [`14e_beats.inc`](../src/14e_beats.inc) |  | `Beat`, `Moment`: what was worth seeing again |
 | 15 | Replay and camera | [`15_replay.inc`](../src/15_replay.inc) | 5 | `Replay replay`, `ChaseCam cam`, `ModeCam mcam` |
 | 15a | Stunts | [`15a_stunts.inc`](../src/15a_stunts.inc) | 3 | `Garage::people`, bike tricks, `Moments` |
-| 16 | Traffic | [`16_traffic.inc`](../src/16_traffic.inc) | 9 | `Traffic` and `Trams` functions |
+| 15b | Letting go | [`15b_letting_go.inc`](../src/15b_letting_go.inc) |  | skaters and bikes leave a rail or ramp that a level takes away |
+| 16 | Traffic | [`16_traffic.inc`](../src/16_traffic.inc) | 10 | `Traffic` and `Trams` functions |
 | 17 | Things to find | [`17_places.inc`](../src/17_places.inc) |  | `Places places`, pickups, stunt jumps |
-| 18 | Missions | [`18_missions.inc`](../src/18_missions.inc) | 13 | `DEF` (the job table), `Missions missions` |
+| 18 | Missions | [`18_missions.inc`](../src/18_missions.inc) | 19 | `DEF` (the job table), `Job` (one job while it is done), `Missions missions` (the city's jobs: those that run, and those on offer) |
 | 18a | Drawing | [`18a_drawing.inc`](../src/18a_drawing.inc) | 12 | `drawPlayer`, `drawCrowd` and so on, `EffectsArt fxArt`, `GunArt`, `PlacesArt`, `Harbor` |
 | 19 | Ink | [`19_ink.inc`](../src/19_ink.inc) |  | `Ink ink`, flat drawing for the HUD and menus |
 | 20 | HUD | [`20_hud.inc`](../src/20_hud.inc) |  | `Hud hud` |
+| 20a | Chat | [`20a_chat.inc`](../src/20a_chat.inc) |  | `Chat chat`: the line being typed and the last few messages. They travel through 22a |
 | 21 | City plan | [`21_chart.inc`](../src/21_chart.inc) |  | `Chart chart`, radar and full map |
 | 22 | Saved progress | [`22_saves.inc`](../src/22_saves.inc) |  | `SaveData`, `Saves saves` |
-| 22a | Playing with others | [`22a_session.inc`](../src/22a_session.inc) | 4 | `Host host`, `Guest guest`, `Finder finder`, `sitDown`: see [MULTIPLAYER.md](MULTIPLAYER.md) |
+| 22a | Playing with others | [`22a_session.inc`](../src/22a_session.inc) | 5 | `Host host`, `Guest guest`, `Building building`, `Finder finder`, `sitDown`: see [MULTIPLAYER.md](MULTIPLAYER.md) |
+| 22b | Level files and maps | [`22b_levels.inc`](../src/22b_levels.inc) |  | `LevelFiles levelFiles` |
+| 22c | Jobs in the editor | [`22c_job_sheet.inc`](../src/22c_job_sheet.inc) |  | `JobMarks`, `JobSheet`: moving and rewriting the jobs of the city, and writing new ones |
 | 23 | Front end | [`23_front.inc`](../src/23_front.inc) |  | `Tally`, `Front front` |
+| 22d | Changing a building | [`22d_house_tool.inc`](../src/22d_house_tool.inc) |  | `HouseTool`: what the keys of the editor make of a building of the city |
+| 23a | Editor | [`23a_editor.inc`](../src/23a_editor.inc) |  | `Editor editor`: building a level. It changes nothing itself: it asks `building`, which decides at once or asks the host |
+| 23b | Touch | [`23b_touch.inc`](../src/23b_touch.inc) |  | `Touch touch`: a stick and buttons on the glass, which press the keys of a keyboard, and say how far to lean on the board. Included by 24 |
 | 24 | Game loop and window | [`24_game.inc`](../src/24_game.inc) |  | `Game game`, `Pacer`, `Window window`, `main` |
 
 The first three are **layers with a header**. Everything numbered may use all of them. The rest keep the numbers of the original file; 1 and 4 went into the layers, and so did some parts, so a few numbers are missing.
@@ -117,23 +124,41 @@ In `24_game.inc`; `Desk` and `Speaker` are in `src/platform/`, once for Cocoa an
 
 Metres; x is east, z is south, y is up. 47th Street is z = 0. Manhattan covers 34th to 60th Street and 12th to 1st Avenue; New Jersey is at negative x.
 
-In Melbourne the origin is the crossing of Swanston and Collins Streets, and the Yarra lies at about y = -2.2. The land is not flat there: ask `W.ground` or `MelLand::floor` for a height instead of assuming 0.
+In Melbourne the origin is the crossing of Swanston and Collins Streets, and the Yarra lies at about y = -2.2. The land is not flat there: ask `W.ground` or `CellMap::floor` for a height instead of assuming 0.
 
 ## The second city
 
-`gCity` is `NEW_YORK` or `MELBOURNE`, chosen by `Saves::city` from `--city` or `city.txt`. What differs:
+`gCity` is `NEW_YORK` or `MELBOURNE`, chosen by `Saves::city` from `--city` or `city.txt`. `OWN_MAP` is for a map from a file: see [LEVEL_EDITOR_PLAN.md](LEVEL_EDITOR_PLAN.md), steps 11 to 16.
+
+What is true of one city only is in its `CityDef` (`city/00_city_def.inc`): the side of the road, how it looks, its name and texts, and tables of its places. `cityDef()` is that of the city that is loaded. Ask it, or `keepLeft()` and `cellLand()`, and not for the name of the city; only the jobs and quests do that. The two cities of the program are in `city/01a_cities.inc`.
+
+There are two kinds of land:
+
+- **New York follows rules** that are code: `RoadMap::build`, `terrainY`, `blockAt`, and most of `05_world`. No other city can use them.
+- **Everything else is a `CellMap`** (`city/00b_cell_map.inc`): a grid of one-metre cells with nodes, roads, houses and places. It owns all it holds. Each node, road and house has a number that is never given to another. `cellMap()` is the one that is loaded.
+
+`MapFile` (`city/05c_map_file.inc`) writes a `CellMap` to a file and reads it; the format is described there. `useMap` takes one into use. It has to be called on the main thread before the city is built, because everybody reads the cells without a lock. While the game runs only `MapRoom` (`21b_map_room.inc`) changes them: it waits until no thread is building a tile, applies one `MapStep`, and has everything laid out again that depends on it (`relay` in traffic, trams, people, signals and the chart). Whatever keeps the number of a lane, a walk or a parked car has to be part of that.
+
+`MapFiles` (`22b_levels.inc`) keeps them in the folder `maps`, and a level names the one it lies on by its number: `LevelFiles::begin` loads both when the program starts. `Level::city` and `gCity` are then `OWN_MAP`. `cityWork()` says how many jobs the city itself has, which is none there, so do not take everything that is not Melbourne for New York. `Front::here()` is the city of the program to go back to.
+
+What differs:
 
 | What | Where |
 | --- | --- |
 | Land, deck, buildings and trees, as compressed data | `city/00_melbourne_data.inc`, **generated**: do not edit it |
-| Reading that data (`MelLand`), roads and districts | `city/00_melbourne_land.inc`, `city/01_map.inc` |
+| Reading that data into a `CellMap` | `city/00c_melbourne.inc` |
+| Places, districts, names on the map, footpaths, tram lines | `city/01a_cities.inc` |
+| Lanes and junctions from the roads | `RoadMap::lay` |
 | Ground, landmarks, rails and street furniture of a tile, shape of a tram | `05_world/46a_melbourne.inc` |
 | Trams: tracks, stops and junctions | `city/08_tram_lines.inc` |
 | Trams: running them, drawing them | `16_traffic/09_trams.inc`, `18a_drawing/12_trams.inc` |
 | Ordinary buildings: styles, shop names, verandahs | `05_world/46b_melbourne_houses.inc` |
-| Keeping left | `Streets::hand()`: +1 in New York, -1 in Melbourne |
+| The backs of those buildings along the lanes: doors, pipes, hoists | `05_world/46c_melbourne_lanes.inc` |
+| The towers of Melbourne: podiums, fins, panels, sunshades, frames, balconies | `05_world/46d_melbourne_towers.inc` |
+| Verandahs with iron lace and towers on street corners | `05_world/46e_melbourne_ironwork.inc` |
+| Keeping left | `keepLeft()`; `Streets::hand()`: +1 on the right, -1 on the left |
 | Pavements and paths | `WalkNet::buildMelbourne` |
-| Pickups, tapes, shops, jumps, trick spots | tables of type `Both`, one list for each city |
+| Pickups, tapes, jumps, trick spots | tables of type `Both`, one list for each city |
 | Map and radar | `Chart::buildMelbourne` |
 | Quests: people and texts | `18_missions/03a_melbourne_quests.inc` |
 | Quests: what the seed decides, stages | `18_missions/08a_melbourne_scripts.inc` |
@@ -159,7 +184,7 @@ python3 -I tools/minecraft/convert.py tools/melbourne/city.toml WORKDIR src/city
 | The rules, one class for each, and their order (`RULES`) | `tools/minecraft/rules/` |
 | What the rules read and change | `City` in `tools/minecraft/city.py` |
 | Reading and checking the TOML files | `tools/minecraft/config.py` |
-| Writing the data | `tools/minecraft/pack.py` |
+| Writing the data | `tools/minecraft/pack.py`, `tools/minecraft/mapfile.py` |
 
 To convert another world, write another `city.toml`. Each of its tables but `[map]` belongs to the rule of that name. The fields of the rule's class are the settings, and those with a default may be left out. So a threshold can be changed for one city, as with `leaves = 0.4` under `[find_trees]`. A setting that is unknown, missing or of the wrong kind stops the converter with a message that names it.
 
@@ -169,17 +194,17 @@ To add a rule, write a dataclass that derives from `Rule`, with a `table` and an
 - One block counts as one metre.
 - The land has two layers at most: the ground, and a deck over it. `Bridges` finds those of the bridges and tunnels named in `city.toml`. `Underpasses` finds the other ways below the street by itself, if one can walk into them. A third layer is left out, and rooms at street level are filled in.
 - Roads are not found: their courses have to be traced by hand in `city.toml`.
-- The game reads the data of Melbourne only. Another city needs its own reading code, as in `city/00_melbourne_land.inc`.
+- `pack.py` writes C++ for Melbourne only. For any other city `mapfile.py` writes a map file, when the last argument of `convert.py` ends in `.map` or is a folder. `[map.places]` in the settings says where home, hospitals, police and paint shops are; what is missing is made up. The number of the map comes from its name and source, so levels on it find a city that was converted again.
 
 ### Quests
 
-Melbourne has eight quests instead of the twelve jobs. The table `QUESTS` says who gives each one and where. `Missions::questStep` runs its stages, with the same tools as the jobs.
+Melbourne has eight quests instead of the twelve jobs. The table `CITY_QUESTS` says who gives each one and where; `QUESTS` is the same with the changes of a level. `Job::questStep` runs its stages, with the same tools as the jobs.
 
 `Missions::questPlan(q, round)` decides where a quest leads: stops, passengers, parked cars, race gates, target scores and time limits. It draws everything from three numbers: the seed of the saved game, the quest, and how often it has been done. It changes nothing and reads no clock, so the same numbers always give the same plan. A second try is therefore the same quest again, and the next round is a new one. Only places that a car can reach by road are used, and a bus never has to turn back in the road.
 
 The seed is `quest_seed` in `melbourne.txt`. It is 3000 for the first game, and **New game** draws another one. `quests` in the same file counts how often each quest has been done.
 
-To add a quest, extend `QuestId` and `QUESTS`, then add a case to `questPlan` and to `questStep`. `tests/harness jobs 5 200 melbourne` plays every quest twice and checks the plans of twelve seeds.
+To add a quest, extend `QuestId`, `CITY_QUESTS` and `JobKeys` (its name in level files), then add a case to `questPlan` and to `questStep`. `tests/harness jobs 5 200 melbourne` plays every quest twice and checks the plans of twelve seeds.
 
 ### Trams
 
@@ -189,7 +214,10 @@ Ten trams run on four lines, all the time and wherever the player is. `tramLines
 
 - The body is a solid of the `World` that moves (`World::shift`), so whatever stops at a wall stops at a tram. `Trams::velocity` tells the crash code how fast that wall moves.
 - `Trams::strike` handles whoever is run over, and wakes the cars that a tram touches.
-- Drivers see trams as `Ob` with `who` from `Traffic::TRAM` on. `Trams::comes` tells them to give way before the tracks, and `Trams::near` does so for people on foot.
+- Streets with trams have one lane for cars beside the tracks, so they carry half the usual cars and few drivers turn into them: `Traffic::tramStreet`, used by `density` and `pick`.
+- Swanston Street and the Bourke Street Mall have no traffic and no parked cars: `Traffic::carFree`. `Traffic::survey` marks their lanes `shut`, and with them the lane of Bourke Street that leads only there. The player, racers and police may drive there.
+- `Traffic::closeLanes` (`16_traffic/11_closed_lanes.inc`) closes lanes that a level blocks, on top of those the city closes itself (`cityShut`). It hands the result to `RoadMap::shut`, a new object after each change. `RoadMap::route` also runs on the thread for the radar: ask `closures()` there, not `shut`.
+- Drivers see trams as `Ob` with `who` from `Traffic::TRAM` on, and what a level has placed from `Traffic::FIXED` on. Ask `isTram(who)`, `isWalker(who)` and so on, instead of comparing numbers. `Trams::comes` tells them to give way before the tracks, and `Trams::near` does so for people on foot.
 - `Trams::power` is off during the quest LAST TRAM HOME. The trams then stop clear of the junctions, without lights.
 
 The harness checks in Melbourne that trams keep apart, stop at red, do not jump and get on. Nobody boards them: people do not get on or off, and the player can only ride on the roof.
@@ -206,6 +234,8 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 - Only the main thread calls `commit` (GL upload, collision grid) and `drop`.
 - Normally one tile is committed per frame, plus any within 12 m. With `block = true`, or if the tile under the player is missing, the main thread waits.
 - `hold` stops tiles being dropped during a replay.
+- What a level adds is in tiles of its own, `TK_EDIT`, over those of the city. What it hides is left out when the city's tile is built. After a change the new tile is built aside (`Tile::next`) and exchanged in one step, and `letGo` in `15b_letting_go.inc` takes players off what goes.
+- A level changes a building by its name in `Houses` (`city/06b_houses.inc`), which is its place in the plan of the city without any level: so changing one building never changes another. The tile of the city is then built again, near and far. A worker finds the changes in `Tile::made`, never in `gLevel`. What must stay as it is says `neededHouse` in `18_missions/06d_needed_houses.inc`.
 
 ## Threads
 
@@ -221,6 +251,7 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 ## Saves
 
 - Location: `~/Library/Application Support/GRIDLOCK 02/save.txt`, plain text, one field per line. Melbourne has `melbourne.txt`; `city.txt` holds the last city flown to.
+- **`Saves::file()` says which saved game it is:** one for each city, and one for each level, `levels/<id>.save.txt`.
 - `SaveData::each` (`22_saves.inc`) is the only list of fields. Reading, writing and comparing all use it, so a new field needs one line there plus `Saves::take` and `Saves::apply`.
 - Writes go to a temporary file, then `fsync`, then `rename`.
 - Values are clamped on load. Unknown lines are skipped. A file that does not reproduce itself exactly is copied to `save.bad.txt`.
@@ -230,12 +261,29 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 
 | To change | Look at |
 | --- | --- |
-| A job's giver, place, pay or prerequisites | `DEF` in `18_missions/03_job_list.inc` |
-| What happens in a job | `Missions::script` in `18_missions/07_job_scripts.inc` |
+| A job's giver, place, pay or prerequisites | `CITY_DEF` in `18_missions/03_job_list.inc`. `DEF` is what holds now, with the changes of a level: `Missions::follow` |
+| Where a job of New York leads | `JOB_PLACES` in `city/05a_job_places.inc`. The scripts ask `jobAt` |
+| What happens in a job | `Job::script` in `18_missions/07_job_scripts.inc` |
+| What a stage of a new job can be | `STAGES` in `city/05b_made_jobs.inc`, `Job::madeStep` in `18_missions/08b_made_jobs.inc`, and `JobSheet::rows` in `22c_job_sheet.inc` |
 | Vehicle handling | `VEH` in `07_vehicles/01_vehicle_specs.inc` and `Feel` in `09_crash/01_hulls_and_contacts.inc` |
-| Key bindings | `mapKey` in `24_game.inc` and `enum Key` in `core/01_maths_and_input.inc` |
+| Key bindings | `mapKey` in `24_game.inc` and `enum Key` in `core/01_maths_and_input.inc`. Y is `Chat::KEY`. The list that TAB shows is `keySheet` in `20_hud.inc` |
 | Wanted level | `Police::watch` in `14a_police_actions/03_wanted_level.inc`, and `Police::raise` |
 | Pickups | `PICKS` and `Places` in `17_places.inc` |
+| Shop names and trades | `fascias` in `05_world/10_city_art.inc`, `melFascias` in `05_world/46b_melbourne_houses.inc` |
+| What is sold where | `CityPlan::tradesAt` in `city/04_lot_plans.inc` for New York, `CityDef::trades` for other cities: a letter that stands twice is twice as likely. `deal` hands out the names |
+| Shapes of shop fronts | `ShopShape` and the weights in `shopShape`, `05_world/13a_shop_fronts.inc`. Each shape draws itself near and far |
+| Signs, awnings, shutters and hanging signs of shops | `shopLook`, `05_world/12_shop_parts.inc`, decides which shop gets which; `shopSign`, `shopAwning`, `shopShutter`, `shopHang` and `shopFrieze` draw them |
+| Colour versions of a shop's name | `shopColours`, `05_world/12_shop_parts.inc`: the table there gives sets of colours per trade |
+| Windows, cornices, bay windows and balconies of ordinary buildings | `upperLook`, `05_world/13b_upper_fronts.inc`, decides which building gets which. The patterns of windows themselves are drawn by `M_FACADE` in `02_render/02_scene_shaders.inc`; `UpperWin` is packed with the style in `facadeParam` |
+| What the buildings of each city may have, and how often | `05_world/13c_city_styles.inc` (New York), `05_world/46b_melbourne_houses.inc` (Melbourne) |
+| Bluestone, banded brick and render of Melbourne | `melLot` in `city/04a_melbourne_lots.inc` chooses `Lot::skin`, a `WallSkin`; `wallOf` and `facadeParam` hand it to the shaders `M_STONE` and `M_FACADE` |
+| Parapets of Melbourne with urns, names and years | `melParapet` and `melDates`, `05_world/46b_melbourne_houses.inc` |
+| Lanes of Melbourne: which are painted, murals, what stands on the walls | `laneWalls`, `melLaneArt` and `melLane`, `05_world/46c_melbourne_lanes.inc` |
+| Towers of Melbourne: which front a tower gets, podiums, the towers beyond the edge | `melTowerFront` and `melBackdropWall`, `05_world/46d_melbourne_towers.inc`; `melPodium`, `city/04a_melbourne_lots.inc` |
+| Verandahs and corner towers of Melbourne: which house gets one | `melVerandahKind` and `melHasTurret`, `05_world/46e_melbourne_ironwork.inc` |
+| What a building can become | `HOUSE_USE` in `city/06a_level.inc`, `Houses::remake`, and `CityPlan::dress` in `city/04_lot_plans.inc` |
+| Stunt jumps of a level | `Finds::leap`, `Places::note` and `Places::flying` in `17_places.inc`, and `Editor::flown` |
+| What can be put into a level | `PIECES` and `PROP_KEY`, `PICK_KEY` in `city/06a_level.inc`, `Kit` in `05_world/46f_level_pieces.inc`, and `Editor::shelf` in `23a_editor.inc` |
 | Radio stations | `ST_NAME` and `Band` in `08_audio/08_station_tunes.inc` |
 
 ## Running it without a window
@@ -244,4 +292,4 @@ Defining `GAME_TEST` before including `gridlock.cpp` removes `Window` and `main`
 
 `tests/run.sh` runs all of its scenes, and `tests/compare.sh` compares two versions of the game; [CONTRIBUTING.md](../CONTRIBUTING.md) explains when to use which. Logs and binaries go to `tests/build/`, which git ignores. The top of `harness.cpp` lists the single scenes.
 
-The same scene with the same seed always gives the same result, sound included, so a fault found in a test can be repeated exactly. The harness makes that possible by loading tiles with one thread and waiting for them, by waiting for the start-up sounds and for the route on the radar, by starting the fade of a new tile at a fixed moment, and by switching off the renderer's automatic quality control.
+With `TRACE` set, and always for races, the same scene with the same seed gives the same result, sound included, so a fault can be repeated exactly ([Debugging](../CONTRIBUTING.md#debugging)). `audio` is the exception. The harness makes that possible by loading tiles with one thread and waiting for them, by waiting for the start-up sounds and for the route on the radar, by starting the fade of a new tile at a fixed moment, and by switching off the renderer's automatic quality control.

@@ -64,7 +64,7 @@ static const int LIST_N = 8;
 static const vec3 LAP_AT{-1771, 27, 694};
 
 // A free place to stand on a pavement between r0 and r1 metres away.
-vec3 Missions::kerb(vec3 c, float r0, float r1) {
+vec3 JobTools::kerb(vec3 c, float r0, float r1) {
   static std::vector<int> ln;
   gMap.around(c, r1, ln);
   for (int tr = 0; tr < 60 && !ln.empty(); tr++) {
@@ -87,23 +87,8 @@ vec3 Missions::kerb(vec3 c, float r0, float r1) {
   }
   return {0, -1e6f, 0};
 }
-void Missions::sideBegin(int kind, int n) {
-  clean();
-  cur = kind;
-  story = false;
-  st = 0;
-  t = total = 0;
-  enter = true;
-  cnt = n;
-  shift = 0;
-  streak = 0;
-  for (auto &q : num) q = 0;
-  for (auto &a : act) a.on = false;
-  race = Race();
-  for (auto &d : drv) d = Driver();
-}
 
-void Missions::taxi(float dt) {
+void Job::taxi(float dt) {
   static const char *chat[] = {"Take the scenic route. No, the OTHER scenic route.",
                                "Is it always this fast, or am I having a stroke?",
                                "I'm late for my own surprise party.",
@@ -144,7 +129,7 @@ void Missions::taxi(float dt) {
       float way = 1e9f;
       for (int k = 0; k < 8; k++) {
         const vec3 q = kerb(gSeat->hero.p, 45, 125);
-        if (q.y < -1e5f) continue;
+        if (q.y < -1e5f || othersSee(q) || missions.waits(q)) continue;
         float l = 0;
         const auto w = gMap.route(gSeat->hero.p, q, c->fwd());
         for (size_t i = 1; i < w.size(); i++) l += len(w[i] - w[i - 1]);
@@ -163,7 +148,7 @@ void Missions::taxi(float dt) {
       return;
     }
     float d = len(flat(a.p - gSeat->hero.p));
-    if (d > 260) {
+    if (d > 260 && !othersSee(a.p)) {
       a.on = false;
       return;
     }
@@ -184,12 +169,20 @@ void Missions::taxi(float dt) {
         vec3 p = q.p[q.p.size() / 2];
         float d = len(flat(p - gSeat->hero.p));
         bool nj = p.x < -900, here = gSeat->hero.p.x < -900;
-        if (q.link || q.len < 40 || d < 260 || d > 800 || nj != here || (p.x > -900 && p.x < -450 && !melbourne())) continue;
+        if (q.link || q.len < 40 || d < 260 || d > 800 || nj != here || (p.x > -900 && p.x < -450 && !cellLand())) continue;
         l = &q;
         mark[0] = p;
         break;
       }
       if (!l) mark[0] = gMap.node[r.i((int)gMap.node.size())].p;
+      if (!l && gCity == OWN_MAP) {  // a small map has nothing so far away, and he may stand on that very junction: rather one of its farther streets
+        float most = 0;
+        std::vector<vec3> all;
+        for (const Lane &q : gMap.lane)
+          if (!q.link && q.len >= 40) all.push_back(q.p[q.p.size() / 2]), most = std::max(most, len(flat(all.back() - gSeat->hero.p)));
+        all.erase(std::remove_if(all.begin(), all.end(), [&](vec3 p) { return len(flat(p - gSeat->hero.p)) < most * .6f; }), all.end());
+        if (!all.empty()) mark[0] = all[(size_t)r.i((int)all.size())];
+      }
       mark[0].y += .5f;
       where = std::string(gMap.nameAt(mark[0])) + ", " + districtName(districtAt(mark[0]));
       const float d = len(flat(mark[0] - gSeat->hero.p));
@@ -235,7 +228,7 @@ void Missions::taxi(float dt) {
   }
 }
 
-void Missions::vigil(float dt) {
+void Job::vigil(float dt) {
   static const char *who[] = {"A man who microwaves fish at the office",
                               "The guy who sold the bridge. Twice",
                               "A dentist in Rotterdam's worst enemy",
@@ -272,7 +265,7 @@ void Missions::vigil(float dt) {
         if (gMap.lane[l].link || gMap.lane[l].len < 30) continue;
         vec3 d, p = gMap.at(l, gMap.lane[l].len * .5f, &d);
         float D = len(p - gSeat->hero.p);
-        if (D < 60 || D > 135 || cars.nearest(p, 6) >= 0) continue;
+        if (D < 60 || D > 135 || cars.nearest(p, 6) >= 0 || othersSee(p)) continue;
         static const int kd[] = {VK_SEDAN, VK_COMPACT, VK_MUSCLE, VK_VAN, VK_SUV, VK_SPORT};
         if (Vehicle *q = need(0, kd[r.i(6)], p + vec3{0, .5f, 0}, atan2f(d.z, d.x))) {
           q->driver = DR_GANG;
@@ -296,6 +289,13 @@ void Missions::vigil(float dt) {
     gSeat->dash.countMax = 0;
     if (!q) {
       next(0);
+      return;
+    }
+    if (isPlayer(q->driver)) {  // another player has pulled him out: the car is his now
+      q->mission = false;
+      car[0] = Slot();
+      gSeat->dash.talk("DISPATCH", "Somebody has taken his car. That is a different form. Next one.");
+      next(2);
       return;
     }
     nurse(.5f);
@@ -343,13 +343,13 @@ void Missions::vigil(float dt) {
 }
 
 // In the dark while the grid lines up the traffic is laid out anew (last), as thin as a race wants it.
-void Missions::street(float dt) {
+void Job::street(float dt) {
   const RaceDef &d = RACES[cnt];
   vec3 f = yawDir(d.yaw), s{-f.z, 0, f.x};
   if (st == 0) {
     if (num[1] > 0 || places.busy()) return;
     num[1] = 1;
-    places.dip([this, &d, f, s] {
+    dip([this, &d, f, s] {
       if (cur != STREET) return;
       for (int i = 1; i < 4; i++) {
         static const unsigned c[] = {0xf5c518, 0x1a9a4a, 0xd8201a};
@@ -381,9 +381,9 @@ void Missions::street(float dt) {
   num[0] = 0;
   nurse(.4f);
   if (raceStep(dt, d.name)) {
-    bool first = !(raced >> cnt & 1);
+    bool first = !(missions.raced >> cnt & 1);
     if (race.place == 1) {
-      raced |= 1u << cnt;
+      missions.raced |= 1u << cnt;
       long p = first ? d.purse : d.purse / 3;
       places.pay(p);
       gSeat->dash.say("FIRST PLACE", std::string(d.name) + "  $" + commas(p) + fmt("  in %d:%02d", (int)race.t / 60, (int)race.t % 60), 0xffc020, 4);
@@ -395,7 +395,7 @@ void Missions::street(float dt) {
   }
 }
 
-void Missions::cross(float dt) {
+void Job::cross(float dt) {
   if (fresh) {
     raceStart(NJ_TRACK, 1, 11, false);
     race.gate.push_back(NJ_TRACK[0]);
@@ -418,19 +418,19 @@ void Missions::cross(float dt) {
   gSeat->dash.count = race.at - 1;
   gSeat->dash.countMax = race.last();
   if (e) {
-    bool rec = best == 0 || race.t < best;
+    bool rec = missions.best == 0 || race.t < missions.best;
     const char *m = race.t < 62 ? "GOLD" : race.t < 75 ? "SILVER" : race.t < 95 ? "BRONZE" : "FINISHED";
     long p = race.t < 62 ? 1200 : race.t < 75 ? 600 : race.t < 95 ? 300 : 50;
     if (!rec) p /= 4;
-    if (rec) best = race.t;
+    if (rec) missions.best = race.t;
     places.pay(p);
-    gSeat->dash.say(fmt("%s  %.2f", m, race.t), rec ? "Best lap so far. $" + commas(p) : fmt("Your best is %.2f", best), 0xffc020, 4.5f);
+    gSeat->dash.say(fmt("%s  %.2f", m, race.t), rec ? "Best lap so far. $" + commas(p) : fmt("Your best is %.2f", missions.best), 0xffc020, 4.5f);
     snd.play(SX_CHEER, .7f);
     quit("");
   }
 }
 
-void Missions::tricks(float dt) {
+void Job::tricks(float dt) {
   const TrickDef &d = SPOTS[cnt];
   if (fresh) {
     num[0] = d.time;
@@ -448,12 +448,12 @@ void Missions::tricks(float dt) {
   noGoal("Skate or ride: bank the points before the time is up");
   beacons.add(onLand(d.p), .6f, 0xff8ad0, false);
   if (got >= d.score) {
-    bool first = !(beaten >> cnt & 1);
-    beaten |= 1u << cnt;
+    bool first = !(places.my().beaten >> cnt & 1);
+    places.my().beaten |= 1u << cnt;
     long p = first ? d.pay : d.pay / 4;
     places.pay(p);
-    gSeat->dash.say("SPOT CLEARED", fmt("%s  %d/%d  $%s", d.name, __builtin_popcount(beaten), SPOTS.n(), commas(p).c_str()), 0xff8ad0, 4);
-    if (first && __builtin_popcount(beaten) == SPOTS.n()) places.pay(5000, melbourne() ? "Every spot in town" : "Every spot in two states");
+    gSeat->dash.say("SPOT CLEARED", fmt("%s  %d/%d  $%s", d.name, __builtin_popcount(places.my().beaten), SPOTS.n(), commas(p).c_str()), 0xff8ad0, 4);
+    if (first && __builtin_popcount(places.my().beaten) == SPOTS.n()) places.pay(5000, melbourne() ? "Every spot in town" : "Every spot in two states");
     snd.play(SX_CHEER, .8f);
     quit("");
   } else if (len(flat(gSeat->hero.p - d.p)) > d.r)
@@ -466,7 +466,7 @@ void Missions::tricks(float dt) {
 
 // Lorraine takes any car that is on her list, whenever it rolls into the yellow bay.
 void Missions::yard() {
-  if (melbourne() || len2(flat(gSeat->hero.p - NJ_YARD)) > 100 * 100) return;
+  if (!cityDef().jobs || len2(flat(gSeat->hero.p - NJ_YARD)) > 100 * 100) return;
   if (!(done >> 2 & 1)) return;
   if (wanted.empty())
     for (int i = 0; i < LIST_N; i++) wanted.push_back(LIST[i].kind);
@@ -504,7 +504,7 @@ void Missions::yard() {
   }
 }
 
-void Missions::side(float dt) {
+void Job::side(float dt) {
   switch (cur) {
     case TAXI:
       taxi(dt);

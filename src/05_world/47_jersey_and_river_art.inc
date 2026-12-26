@@ -230,7 +230,7 @@
     });
   }
   void waterFar() {
-    if (melbourne()) {
+    if (cellLand()) {
       melSurroundings();
       return;
     }
@@ -242,14 +242,38 @@
     horizon();
   }
 };
-// Shops that suit a trade list, dealt without repeats: the same order for a block every time, different next door.
-inline int CityPlan::dealShop(const char *trades, int &hand, int salt) {
+// Draws a trade from the list, then a name in that trade that the row does not have yet, and among those one that is still rare. A trade whose names have all
+// been used is passed over; only if that happens again and again does a name come back, the one that is furthest away.
+inline CityPlan::Tenant CityPlan::dealShop(const Module &q, float at, Row &row, Rng &r) {
+  const float APART = 200;  // metres; no side of a block is much longer
   const auto &f = Kit::fascias();
-  int n = (int)f.size();
-  for (int k = 0; k < n * 2; k++) {
-    int i = (hand + salt * 29) % n;
-    hand += 37;
-    if (strchr(trades, f[i].trade)) return i;
+  const int OLD = 1000;  // the shops of the old street are numbered from here in a row
+  const bool old = q.kind == MD_OLD;
+  const int n = old ? (int)strlen(OLD_TRADES) : (int)f.size(), base = old ? OLD : 0;
+  auto trade = [&](int i) { return old ? OLD_TRADES[i] : f[i].trade; };
+  auto near = [&](int i) {
+    float d = 1e9f;
+    for (auto &h : row.had)
+      if (h.first == base + i) d = std::min(d, fabsf(at - h.second));
+    return d;
+  };
+  if (row.count.empty()) row.count.assign(OLD + 32, 0);
+  int best = -1;
+  for (int go = 0; go < 12 && best < 0; go++) {
+    const char t = q.trades[r.i((int)strlen(q.trades))];
+    int ties = 0;
+    for (int i = 0; i < n; i++) {
+      if (trade(i) != t || near(i) < APART) continue;
+      const int c = row.count[base + i], b = best < 0 ? 1 << 30 : row.count[base + best];
+      if (c < b) ties = 0;
+      if (c <= b && !r.i(++ties)) best = i;
+    }
   }
-  return 0;  // 37 shares no factor with the list length
+  if (best < 0)
+    for (int i = 0; i < n; i++)
+      if (strchr(q.trades, trade(i)) && (best < 0 || near(i) > near(best))) best = i;
+  best = std::max(best, 0);
+  row.had.push_back({base + best, at});
+  row.count[base + best]++;
+  return {best};
 }

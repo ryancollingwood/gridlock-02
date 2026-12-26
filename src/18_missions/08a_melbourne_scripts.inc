@@ -3,24 +3,24 @@ uint32_t Missions::questSeed(int q, int round) const { return seed * 7919u + (ui
 // On the pavement nearest to where the table puts him, looking at the road.
 void Missions::questPosts() {
   for (int q = 0; q < QUEST_N; q++) {
-    const vec3 want{QUESTS[q].x, 0, QUESTS[q].z};
+    const vec3 want{CITY_QUESTS[q].x, 0, CITY_QUESTS[q].z};
     float best = 1e9f;
     for (auto &l : life.net.link) {
       if (l.kind != WalkNet::SIDE || l.len < 4) continue;
       const vec3 p = l.p + l.d * clampf(dot(flat(want - l.p), l.d), 1.5f, l.len - 1.5f);
       if (const float d = len2(flat(p - want)); d < best) {
         best = d;
-        post[q] = p + vec3{0, .5f, 0};
+        cityPost[q] = p + vec3{0, .5f, 0};
       }
     }
     float s;
-    const int l = gMap.nearest(post[q], &s);
-    const vec3 w = l < 0 ? vec3{1, 0, 0} : gMap.at(l, s) - post[q];
-    postYaw[q] = atan2f(w.z, w.x);
+    const int l = gMap.nearest(cityPost[q], &s);
+    const vec3 w = l < 0 ? vec3{1, 0, 0} : gMap.at(l, s) - cityPost[q];
+    cityYaw[q] = atan2f(w.z, w.x);
   }
 }
 // The kerb lane beside a place on the pavement: where a car can stop for it.
-vec3 Missions::kerbSide(vec3 p, float *yaw) const {
+vec3 JobTools::kerbSide(vec3 p, float *yaw) {
   float s;
   int l = gMap.nearest(p, &s, {0, 0, 0}, false, 60);
   if (l < 0) return p;
@@ -81,7 +81,12 @@ QuestPlan Missions::questPlan(int q, int round) const {
   };
   const vec3 at0 = post[q];
   vec3 last = at0;
+  auto fixed = [&](vec3 p) {  // a level may say where the next stop is
+    const vec3 *s = stop(q, o.at.size());
+    return s ? *s : p;
+  };
   auto leg = [&](vec3 p, float speed, float extra, bool walk = false) {
+    if (q != Q_BUS || o.at.size() < 5) p = fixed(p);
     const float D = len(flat(p - last));
     o.time.push_back((walk ? D * 1.4f : clampf(metres(last, p), D * 1.3f, D * 2 + 60)) / speed + extra);
     o.at.push_back(p);
@@ -104,7 +109,7 @@ QuestPlan Missions::questPlan(int q, int round) const {
       break;
     case Q_RACE: {
       last = kerbSide(at0);
-      o.at.push_back(spot(last, last, 15, 110, 0, true));
+      o.at.push_back(fixed(spot(last, last, 15, 110, 0, true)));
       last = o.at[0];
       for (int n = 5 + d.i(3); n > 0; n--) {
         vec3 best = last;
@@ -113,20 +118,23 @@ QuestPlan Missions::questPlan(int q, int round) const {
           const vec3 p = spot(last, last, 130, 300, 90, true);
           if (const float s = metres(last, p) / std::max(1.f, len(flat(p - last))); s < bs) bs = s, best = p;
         }
-        o.at.push_back(best);
-        last = best;
+        o.at.push_back(fixed(best));
+        last = o.at.back();
       }
       break;
     }
     case Q_SKATE:
       o.pick = d.i(SPOTS.n());
+      if (const vec3 *s = stop(q, 0))  // the nearest of the places to skate
+        for (int i = 0; i < SPOTS.n(); i++)
+          if (len2(flat(SPOTS[i].p - *s)) < len2(flat(SPOTS[o.pick].p - *s))) o.pick = i;
       o.score = 2000 + 500 * d.i(5) + 500 * std::min(round, 8);
       o.at.push_back(SPOTS[o.pick].p);
       o.time.push_back(70 + 5 * d.i(5));
       break;
     case Q_THIEF:
       leg(spot(last, at0, 160, 380, 0, true), 6, 60);
-      for (int n = 0; n < 6; n++) o.at.push_back(spot(o.at.back(), o.at.back(), 200, 420, 60, true));
+      for (int n = 0; n < 6; n++) o.at.push_back(fixed(spot(o.at.back(), o.at.back(), 200, 420, 60, true)));
       static const unsigned coat[] = {0xe8e4d8, 0x7ac8d8, 0xd86a8a, 0xc8d84a};
       o.col = coat[d.i(4)];
       break;
@@ -138,38 +146,46 @@ QuestPlan Missions::questPlan(int q, int round) const {
   return o;
 }
 bool Missions::questOpen(int q) const {
+  return !terms[q].closed && ((several() && q != Q_BUS) || questTurn(q));  // several players need not wait for the first coffee
+}
+bool Missions::questTurn(int q) const {
+  if (terms[q].closed) return false;
+  if (terms[q].needs >= 0) {
+    uint32_t have = 0;
+    for (int i = 0; i < QUEST_N; i++) have |= (uint32_t)(quests[i] > 0) << i;
+    return met(terms[q].needs, have);
+  }
   if (q == Q_COFFEE) return true;
-  if (q != Q_BUS) return quests[Q_COFFEE] > 0;
+  if (q != Q_BUS) return quests[Q_COFFEE] > 0 || terms[Q_COFFEE].closed;
   for (int i = 0; i < Q_BUS; i++)
-    if (!quests[i]) return false;
+    if (!quests[i] && !terms[i].closed) return false;
   return true;
 }
-void Missions::questBegin(int q, bool again) {
+void Job::questBegin(int q, bool again) {
   save.m = -1;
   auto go_ = [this, q, again] {
     sideBegin(QUEST);
     story = true;
     rerun = again;
-    failed = -1;
-    failT = 0;  // T has nothing to try again any more
+    each([] { missions.my().failed = -1, missions.my().failT = 0; });  // T has nothing to try again any more
     quest = q;
-    plan = questPlan(q, quests[q]);
-    host[q].on = false;
-    act[0].put(QUESTS[q].who, post[q], postYaw[q]);
+    plan = missions.questPlan(q, missions.quests[q]);
+    missions.host[q].on = false;
+    act[0].put(QUESTS[q].who, missions.post[q], missions.postYaw[q]);
   };
   if (!again) {
     go_();
     return;
   }
   clean();
-  places.dip([this, q, go_] {
+  dip([this, q, go_] {
     if (gSeat->hero.veh >= 0) {
       cars.v[gSeat->hero.veh].driver = DR_NONE;
       cars.v[gSeat->hero.veh].in = VehCtl();
     }
-    const vec3 p = post[q] + yawDir(postYaw[q]) * 1.4f;
+    const vec3 p = missions.post[q] + yawDir(missions.postYaw[q]) * 1.4f;
     W.stream(p, {0, 0, 0}, true);
-    gSeat->player->toFoot(Player::freeNear(onLand(p), p.y + .5f), wrapPi(postYaw[q] + PI));
+    gSeat->player->toFoot(Player::freeNear(onLand(p), p.y + .5f), wrapPi(missions.postYaw[q] + PI));
     gSeat->player->board = true;
     gSeat->viewer.turnAll(gSeat->hero.yaw);
     gSeat->hero.healAll();
@@ -177,16 +193,16 @@ void Missions::questBegin(int q, bool again) {
     go_();
   });
 }
-void Missions::questPass() {
+void Job::questPass() {
   const QuestDef &d = QUESTS[quest];
-  const bool first = !quests[quest];
+  const bool first = !missions.quests[quest];
   const long p = first ? d.pay : d.pay / 2;
-  quests[quest] = std::min(quests[quest] + 1, 9999);
+  missions.quests[quest] = std::min(missions.quests[quest] + 1, 9999);
   int n = 0;
-  for (int k : quests) n += k > 0;
+  for (int k : missions.quests) n += k > 0;
   pay(p);
   gSeat->dash.say("QUEST DONE", first ? fmt("%s  $%s  (%d of %d)", d.name, commas(p).c_str(), n, (int)QUEST_N) : fmt("%s, round %d  $%s", d.name,
-      quests[quest], commas(p).c_str()),
+      missions.quests[quest], commas(p).c_str()),
             0xffc020, 5);
   snd.play(SX_PASSED, .75f);
   say(d.who, d.thanks);
@@ -194,25 +210,31 @@ void Missions::questPass() {
   clean();
   cur = -1;
   story = false;
-  restT = 6;
+  rest(6);
 }
 // Who has something to do for him, on the map and on the street.
 void Missions::questOffers(float dt) {
-  if (gStory && awake > 2.2f && callT <= 0 && restT <= 0 && gSeat->dash.line.empty())
+  if (gStory && awake > 2.2f && callT <= 0 && my().restT <= 0 && gSeat->dash.line.empty())
     for (int q = 0; q < QUEST_N; q++)
-      if (!quests[q] && questOpen(q) && !(told >> q & 1)) {
+      if (!quests[q] && questTurn(q) && !(told >> q & 1)) {
         told |= 1u << q;
         phone(QUESTS[q].who, QUESTS[q].call);
         callT = 25;
         break;
       }
+  const uint32_t free_ = idlers();
   for (int q = 0; q < QUEST_N; q++) {
-    if (!questOpen(q)) {
+    if (running(q)) {
       host[q].on = false;
       continue;
     }
+    if (!questOpen(q)) {
+      noOffer(host[q], dt);
+      continue;
+    }
     const bool again = quests[q] > 0;
-    for (Seat &s : seats()) s.dash.blip(post[q], again ? 0xffa050 : 0xffd040, again ? BI_JOB : BI_MISSION, !again, QUESTS[q].name);
+    for (Seat &s : seats())
+      if (free_ >> s.no() & 1) s.dash.blip(post[q], again ? 0xffa050 : 0xffd040, again ? BI_JOB : BI_MISSION, !again, QUESTS[q].name);
     const Turn turn(nearestSeat(post[q]));
     const float D = len(flat(post[q] - gSeat->hero.p));
     if (D > 150) {
@@ -223,14 +245,17 @@ void Missions::questOffers(float dt) {
     CastMember &h = host[q];
     if (!h.on) {
       h.put(QUESTS[q].who, post[q], postYaw[q]);
-      for (auto &a : act) a.on &= a.who != h.who;  // the same person, still there from the last round
+      comesBack(h);
     }
     h.step(dt);
     if (D < 9) h.face = atan2f(gSeat->hero.p.z - h.p.z, gSeat->hero.p.x - h.p.x);
     const vec3 spot = h.p + yawDir(postYaw[q]) * 1.5f;
     beacons.add(spot, .9f, again ? 0xff8a4a : 0xffc030, !again);
-    const bool free_ = gSeat->hero.mode == PM_FOOT || (gSeat->hero.mode == PM_BOARD && gSeat->sk8->st == SK_GROUND) || gSeat->hero.riding();
-    if (!free_ || restT > 0 || invitation.m >= 0 || !near2(spot, gSeat->hero.p, gSeat->hero.riding() ? 5.f : 1.9f) ||
+    Seat *const he = idler(post[q]);
+    if (!he) continue;
+    const Turn his(*he);
+    const bool can = gSeat->hero.mode == PM_FOOT || (gSeat->hero.mode == PM_BOARD && gSeat->sk8->st == SK_GROUND) || gSeat->hero.riding();
+    if (!can || my().restT > 0 || invitation.m >= 0 || !near2(spot, gSeat->hero.p, gSeat->hero.riding() ? 5.f : 1.9f) ||
         len(gSeat->hero.v) > (gSeat->hero.riding() ? 1.5f : 6.f)) continue;
     if (gTaken > 1) {
       ask(q, QUESTS[q].name);
@@ -245,12 +270,12 @@ void Missions::questOffers(float dt) {
       if (!gSeat->keys.act) continue;
       gSeat->keys.act = false;
     }
-    questBegin(q);
+    job.questBegin(q);
     return;
   }
 }
 
-void Missions::questStep(float dt) {
+void Job::questStep(float dt) {
   static const float CAP[QUEST_N] = {0, 0, 0, 2, 0, 0, 0, 0}, EASE[QUEST_N] = {1, 1, .6f, .6f, .3f, 1, .45f, .5f};
   const QuestDef &d = QUESTS[quest];
   const QuestPlan &P = plan;
@@ -278,7 +303,7 @@ void Missions::questStep(float dt) {
   auto waits = [&](int slot, int who, vec3 p) -> CastMember & {
     CastMember &a = act[slot];
     if (!a.on && len2(flat(p - gSeat->hero.p)) < 120 * 120 && Driver::loaded(p)) {
-      a.put(who, Player::freeNear(onLand(p), p.y + .5f), 0, questSeed(quest, quests[quest]) + slot);
+      a.put(who, Player::freeNear(onLand(p), p.y + .5f), 0, missions.questSeed(quest, missions.quests[quest]) + slot);
       a.face = a.yaw = atan2f(gSeat->hero.p.z - p.z, gSeat->hero.p.x - p.x);
     }
     if (a.on && len2(flat(a.p - gSeat->hero.p)) < 81) a.face = atan2f(gSeat->hero.p.z - a.p.z, gSeat->hero.p.x - a.p.x);
@@ -286,7 +311,7 @@ void Missions::questStep(float dt) {
   };
   auto leaves = [&](CastMember &a, vec3 from) { a.walk(a.p + norm(flat(a.p - from) + vec3{.01f, 0, 0}) * 12, 1.7f, true); };
   float yaw = 0;
-  const vec3 bay = kerbSide(post[quest], &yaw);
+  const vec3 bay = kerbSide(missions.post[quest], &yaw);
   const bool wheels = mine() && mine()->s().cls == VC_CAR && !mine()->wrecked;
 
   switch (quest) {
@@ -298,18 +323,23 @@ void Missions::questStep(float dt) {
         break;
       }
       if (fresh) num[0] = P.time[0];
+      if (fresh && crew & (crew - 1)) hint_("The blue light is the stop after this one. Somebody can wait there", 7);
       if (clock("That's not a flat white any more. That's soup.")) break;
       gSeat->dash.meter = sat(num[0] / P.time[cnt]);
       gSeat->dash.meterName = "HOT";
       count("CUPS", cnt, n);
-      CastMember &a = waits(1 + cnt, C_FARE, P.at[cnt]);
+      CastMember &a = [&]() -> CastMember & {
+        const Turn turn(nearestIn(P.at[cnt]));  // he may be there already
+        return waits(1 + cnt, C_FARE, P.at[cnt]);
+      }();
       goal(a.on ? a.p : P.at[cnt], fmt("Deliver coffee %d of %d while it is hot", cnt + 1, n), 1.6f);
-      if (a.on && at(a.p, 3.2f) && len(gSeat->hero.v) < 7.5f) {
+      if (cnt + 1 < n) nextStop(P.at[cnt + 1]);
+      if (a.on && anyone([&] { return at(a.p, 3.2f) && len(gSeat->hero.v) < 7.5f; })) {
         static const char *ta[] = {"You legend.", "Is that oat? I said oat. It's fine. Is it?", "Still steaming! Tell Gio I forgive him.",
                                    "I ordered this in the nineties.", "Finally. I had to speak to a colleague."};
-        gSeat->dash.talk("CUSTOMER", ta[(cnt + quests[quest]) % 5]);
+        gSeat->dash.talk("CUSTOMER", ta[(cnt + missions.quests[quest]) % 5]);
         pay(10 + (long)(20 * gSeat->dash.meter), "Tip");
-        leaves(a, gSeat->hero.p);
+        leaves(a, nearestIn(a.p).hero.p);
         if (++cnt == n) {
           questPass();
           break;
@@ -334,13 +364,17 @@ void Missions::questStep(float dt) {
         float bd = 1e9f;
         for (int i = 0; i < n; i++) {
           if (found >> i & 1) continue;
-          CastMember &a = waits(1 + i, C_FARE, P.at[i]);
-          if (a.on && at(a.p, 2.8f) && (gSeat->hero.mode == PM_FOOT || gSeat->hero.mode == PM_BOARD || len(gSeat->hero.v) < 2)) {
+          CastMember &a = [&]() -> CastMember & {
+            const Turn turn(nearestIn(P.at[i]));  // they look for them in different places
+            return waits(1 + i, C_FARE, P.at[i]);
+          }();
+          auto finds = [&] { return at(a.p, 2.8f) && (gSeat->hero.mode == PM_FOOT || gSeat->hero.mode == PM_BOARD || len(gSeat->hero.v) < 2); };
+          if (a.on && anyone(finds)) {
             static const char *lost[] = {"Is this Sydney?", "We were told there would be a penguin.", "I have photographed the same tram nine times.",
                                          "Four seasons in one day! I only packed for two.", "Excuse me, which way is the beach? Any beach.",
                                          "I found a laneway. Then it found another laneway."};
-            gSeat->dash.talk("TOURIST", lost[(i + quests[quest]) % 6]);
-            a.walk(post[quest], 2, true);
+            gSeat->dash.talk("TOURIST", lost[(i + missions.quests[quest]) % 6]);
+            a.walk(missions.post[quest], 2, true);
             snd.play(SX_CHECKPOINT, .6f);
             found |= 1 << i;
             num[1] = (float)found;
@@ -357,9 +391,9 @@ void Missions::questStep(float dt) {
           goal(act[1 + k].on ? act[1 + k].p : P.at[k], "Find the lost tourists, in any order", 1.6f);
       } else {
         if (clock("The coach has left. Priya waved.")) break;
-        waits(0, d.who, post[quest]);
-        goal(post[quest], "Report to Priya at the station", 1.6f);
-        if (at(post[quest], 4) && len(gSeat->hero.v) < 7.5f) questPass();
+        waits(0, d.who, missions.post[quest]);
+        goal(missions.post[quest], "Report to Priya at the station", 1.6f);
+        if (at(missions.post[quest], 4) && len(gSeat->hero.v) < 7.5f) questPass();
       }
       break;
     }
@@ -377,9 +411,9 @@ void Missions::questStep(float dt) {
           atWheel(0, "Get in Rosa's car, or bring another");
           break;
         }
-        CastMember &a = waits(0, C_ROSA, post[quest]);
+        CastMember &a = waits(0, C_ROSA, missions.post[quest]);
         const float D = len(flat(a.p - gSeat->hero.p));
-        goal(a.on ? a.p : post[quest], "Pull up beside Rosa", 2);
+        goal(a.on ? a.p : missions.post[quest], "Pull up beside Rosa", 2);
         if (a.on && D < 11 && len(gSeat->hero.v) < 1.5f) {
           a.walk(mine()->at({-.4f, 0, mine()->local(a.p).z > 0 ? 1.5f : -1.5f}), 2.2f);
           if (D < 3 || (num[6] += dt) > 6) {
@@ -424,7 +458,7 @@ void Missions::questStep(float dt) {
           questPass();
           break;
         }
-        say(C_ROSA, done_[(cnt + quests[quest]) % 3]);
+        say(C_ROSA, done_[(cnt + missions.quests[quest]) % 3]);
         snd.play(SX_DOOR);
         num[0] = std::min(num[0], 20.f) + P.time[cnt];
       }
@@ -462,7 +496,7 @@ void Missions::questStep(float dt) {
       gSeat->dash.meter = sat((veh(0)->health - .1f) / .9f);
       gSeat->dash.meterName = "BANDIT";
       goal(bay, gSeat->hero.heat > 0 ? "Lose the police, then bring the Bandit to Baz" : "Bring the Bandit to Baz", 3);
-      waits(0, C_BAZ, post[quest]);
+      waits(0, C_BAZ, missions.post[quest]);
       if (at(bay, 7) && len(gSeat->hero.v) < 1.5f) {
         if (gSeat->hero.heat > 0)
           gSeat->dash.hint("\"Not with THEM behind you!\" Lose the police first", .3f);
@@ -488,7 +522,7 @@ void Missions::questStep(float dt) {
         goal(P.at[0], "Drive to the starting line", 4);
         if (!at(P.at[0], 9) || len(gSeat->hero.v) > 4 || places.busy()) break;
         next();
-        places.dip([this] {
+        dip([this] {
           if (cur != QUEST || quest != Q_RACE || !mine()) return;
           float s;
           const int l = gMap.nearest(plan.at[0], &s);
@@ -506,7 +540,7 @@ void Missions::questStep(float dt) {
           }
           gSeat->viewer.turn(w);
           raceStart(plan.at, 1, 12, false);
-          const float quick = 15.5f + .5f * std::min(quests[quest], 6);
+          const float quick = 15.5f + .5f * std::min(missions.quests[quest], 6);
           for (int i = 1; i < 4; i++) {
             static const unsigned col[] = {0xf5c518, 0x1a9a4a, 0xd8201a};
             const vec3 p = grid(i);
@@ -558,19 +592,20 @@ void Missions::questStep(float dt) {
         num[0] = P.time[0];
         num[1] = (float)gSeat->sk8->score;
         gSeat->dash.say(s.name, fmt("%s points in %.0f seconds", commas(P.score).c_str(), num[0]), 0xff8ad0, 2.5f);
-        gSeat->sk8->recent.clear();
+        countTricks();
+        each([] { gSeat->sk8->recent.clear(); });
       }
       num[0] -= dt;
       gSeat->dash.timer = std::max(0.f, num[0]);
-      const Big got = gSeat->sk8->score - (Big)num[1];
-      count("POINTS", (int)got, (int)P.score);
+      const Big all = tricked(num[1]);
+      count("POINTS", (int)all, (int)P.score);
       noGoal("Bank the points before Jess finishes the form. Chain tricks for a multiplier");
-      if (got >= P.score)
+      if (all >= P.score)
         questPass();
-      else if (len(flat(gSeat->hero.p - s.p)) > s.r)
+      else if (offSpot(dt))
         fail("You rolled off. Jess has ticked 'nuisance'.");
-      else if (num[0] <= (gSeat->sk8->cb.on ? -12.f : 0.f))
-        fail(fmt("%s points short. Jess is writing 'loitering'.", commas(P.score - got).c_str()));
+      else if (num[0] <= (anyone([&] { return gSeat->sk8->cb.on && onSpot(); }) ? -12.f : 0.f))
+        fail(fmt("%s points short. Jess is writing 'loitering'.", commas(P.score - all).c_str()));
       break;
     }
 
@@ -589,11 +624,15 @@ void Missions::questStep(float dt) {
           next();
         break;
       }
-      Vehicle *q = need(1, VK_COMPACT, P.at[0], num[5], rgb(P.col));
+      Vehicle *q = [&] {
+        const Turn turn(nearestIn(P.at[0]));  // whoever finds it first
+        return need(1, VK_COMPACT, P.at[0], num[5], rgb(P.col));
+      }();
+      const auto near_ = [&] { return len(q->p - nearestIn(q->p).hero.p); };
       if (st == 2) {
         if (fresh) kerbSide(P.at[0], &num[5]);
         goal(q ? q->p : P.at[0], std::string("The hatchback was seen on ") + gMap.nameAt(P.at[0]), 3);
-        if (q && len(q->p - gSeat->hero.p) < 38) {
+        if (q && near_() < 38) {
           q->driver = DR_GANG;
           q->mode = VM_SIM;
           q->engine = true;
@@ -611,8 +650,10 @@ void Missions::questStep(float dt) {
       }
       if (clock("He finished the tin. There is no case.")) break;
       if (const float m = rammed(1)) q->health = std::max(.05f, q->health - m * .025f);
-      if (mine() && len(q->p - gSeat->hero.p) < q->s().half.x + mine()->s().half.x + 1.2f)
-        q->health = std::max(.05f, q->health - (len(q->v) < 3 ? .12f : .05f) * dt);
+      each([&] {  // two cars beside him wear him down twice as fast
+        if (mine() && len(q->p - gSeat->hero.p) < q->s().half.x + mine()->s().half.x + 1.2f)
+          q->health = std::max(.05f, q->health - (len(q->v) < 3 ? .12f : .05f) * dt);
+      });
       if (q->wrecked || q->health < .5f) {
         q->in = VehCtl();
         q->in.brk = 1;
@@ -621,7 +662,7 @@ void Missions::questStep(float dt) {
         break;
       }
       if (near2(P.at[cnt], q->p, 30, 12)) cnt = cnt + 1 < n ? cnt + 1 : 1;
-      drv[1].drive(*q, P.at[cnt], {0, 0, 0}, (13.f + .5f * std::min(quests[quest], 6)) * (len(q->p - gSeat->hero.p) > 110 ? .55f : 1.f), true, dt);
+      drv[1].drive(*q, P.at[cnt], {0, 0, 0}, (13.f + .5f * std::min(missions.quests[quest], 6)) * (near_() > 110 ? .55f : 1.f), true, dt);
       goal(q->p, "Ram the hatchback, or box it in", 1.5f);
       gSeat->dash.meter = sat((q->health - .5f) * 2);
       gSeat->dash.meterName = "BICKIES";

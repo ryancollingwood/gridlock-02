@@ -46,7 +46,10 @@ struct SignalArt {
       bar(b, -.034f, .026f, -.040f, -.010f, .0065f);
       m[MAN].upload(o);
     }
-    head.resize(gMap.node.size());
+    relay();
+  }
+  void relay() {
+    head.assign(gMap.node.size(), {});
     for (size_t i = 0; i < head.size(); i++)
       if (gMap.node[i].signal) CityPlan::signalHeads((int)i, head[i]);
   }

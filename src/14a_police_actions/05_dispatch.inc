@@ -195,7 +195,7 @@ void Police::dispatch(float dt) {
     for (auto &q : a) n += q.on && !q.out && q.role != AR_THUG && q.unit < 0 && len(q.p - gSeat->hero.p) < 110;
     if (n < (st < 2 ? 2 : 0) && !gSeat->hero.busted) {
       vec3 c = gSeat->hero.p + turned({1, 0, 0}, r.r(-PI, PI)) * r.r(45, 85);
-      if (melbourne()) {
+      if (cellLand()) {
         float s = 0;
         const int l = life.net.find(c + vec3{0, W.ground(c.x, c.z, gSeat->hero.p.y + 3).y - c.y, 0}, 30, &s);
         if (l >= 0 && life.net.link[l].kind != WalkNet::CROSS) {

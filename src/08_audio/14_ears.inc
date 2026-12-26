@@ -504,12 +504,12 @@ struct Ears {
       for (SirenIn &q : o.siren) q.gain /= all;  // three of them wail together, not three times as loud
   }
   static bool onBridge(vec3 p) {
-    if (melbourne()) return districtAt(p) == DS_BRIDGE;
+    if (cellLand()) return districtAt(p) == DS_BRIDGE;
     return p.x < BR_X0 - 60 && p.x > BR_X2 && fabsf(p.z - BR_Z) < BR_OUT && p.y > 6;
   }
   // How far it is to the Yarra; 0 over the water.
   static float yarra(vec3 p) {
-    const MelLand &l = melLand();
+    const CellMap &l = cellMap();
     for (float r = 0; r < 180; r += 15)
       for (float s : {-1.f, 1.f})
         if (const float w = l.water(p.x, p.z + s * r); w > -100 && w < -2) return r;
@@ -650,8 +650,8 @@ struct Ears {
     o.hum = CORE[ds] * (1.12f - .22f * night - .32f * late) * (.80f + .030f * std::min(moving, 18)) * (1 + .35f * gEnv.wet) * lerp(1, .8f, smooth(8, 60, p.y)) *
             cold;
     o.crowd = (o.crowd + FOLK[ds] * (1 - .30f * night) * (1 - .8f * late) * (1 - .8f * gEnv.rain)) * cold;
-    const bool mel = melbourne();
-    const float north = mel ? smooth(10, 60, p.x) * smooth(480, 520, p.z)
+    const bool mel = cellLand();
+    const float north = mel ? smooth(cityDef().garden.x, cityDef().garden.x + 50, p.x) * smooth(cityDef().garden.y, cityDef().garden.y + 40, p.z)
                             : smooth(PARK_Z1 + 30, PARK_Z1 - 60, p.z) * smooth(PARK_X0 - 30, PARK_X0 + 40, p.x) * smooth(PARK_X1 + 30, PARK_X1 - 40, p.x),
                 jersey = ds == DS_JERSEY ? smooth(NJ_SHORE, NJ_TOP - 80, p.x) : 0,
                 dw = mel ? yarra(p) : std::min(std::min(fabsf(p.x - SHORE_W), fabsf(p.x - SHORE_E)), fabsf(p.x - NJ_SHORE)),
@@ -720,7 +720,7 @@ struct Ears {
       }
     works = {b < .03f ? 0 : b, b > 0 ? pan(w) : 0};  // two sheds in five have somebody at work behind them
     float dx = 99;
-    if (!melbourne() && p.x > SHORE_W && p.x < SHORE_E && p.z > PARK_Z1 && p.y < 12)
+    if (!cellLand() && p.x > SHORE_W && p.x < SHORE_E && p.z > PARK_Z1 && p.y < 12)
       dx = std::min(std::min(fabsf(p.x - avX(A8)), fabsf(p.x - avX(A6))), std::min(fabsf(p.x - avX(ALEX)), fabsf(p.x - bwayX(p.z))));
     grate = smooth(24, 7, dx);
   }

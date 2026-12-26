@@ -24,6 +24,7 @@ struct Trams {
   bool ready = false;
 
   void step(float dt);
+  void relay() { ready = false; }  // the tracks are others now
   void write(Snap &s) const;
   vec3 velocity(int solid) const {  // of the tram that this solid of the World is; 0 for anything else
     for (auto &q : t)

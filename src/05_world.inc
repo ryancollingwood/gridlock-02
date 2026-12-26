@@ -8,12 +8,17 @@
 #include "05_world/09_old_street.inc"  // inside struct Kit: the original block: plaza, skate park, street, houses
 #include "05_world/10_city_art.inc"  // inside struct Kit: shop, show and hotel names; painted signs and road markings
 #include "05_world/11_corners_and_signals.inc"  // inside struct Kit: pads, signal housings, corner posts
+#include "05_world/12_shop_parts.inc"  // inside struct Kit: colours, signs, awnings and shutters of shops, and who gets which
 #include "05_world/13_ground_floors.inc"  // inside struct Kit: wall helpers; shops, lobbies, docks, garages, theatres, banks
+#include "05_world/13a_shop_fronts.inc"  // inside struct Kit: the shapes a shop front can have, and which shop gets which
+#include "05_world/13b_upper_fronts.inc"  // inside struct Kit: windows, cornices, bay windows and balconies of ordinary buildings, and who gets which
+#include "05_world/13c_city_styles.inc"  // inside struct Kit: per city, which of all these its buildings may have and how often; New York's table
 #include "05_world/14_upper_floors_and_roofs.inc"  // inside struct Kit: light fire escapes, roofs, raising a building, roof billboards
 #include "05_world/15_open_lots.inc"  // inside struct Kit: plaza furniture, pocket parks, parking lots, building sites
 #include "05_world/16_sidewalks_and_roads.inc"  // inside struct Kit: pavement, roadway, what stands on it
 #include "05_world/17_old_street_surroundings.inc"  // inside struct Kit: lots and walls round the old street, near and far
 #include "05_world/18_city_blocks_and_map_edge.inc"  // inside struct Kit: prop prototypes, whole blocks near and far, map edge
+#include "05_world/18a_changed_houses.inc"  // inside struct Kit: what goes with a building that a level has changed
 #include "05_world/19_west_side_toolkit.inc"  // inside struct Kit: west side walls, masses, signs, marquees, masonry, kerbs
 #include "05_world/20_west_side_art.inc"  // inside struct Kit: painted billboards, theatre boards and names
 #include "05_world/21_times_square.inc"  // inside struct Kit: its lots, theatres, ticker tower, islands, live screens
@@ -44,6 +49,10 @@
 #include "05_world/46_east_river_front.inc"  // inside struct Kit: East River shore, council building, its fountain
 #include "05_world/46a_melbourne.inc"  // inside struct Kit: Melbourne from its cells: walls, ground, deck, fences, roads, backdrop
 #include "05_world/46b_melbourne_houses.inc"  // inside struct Kit: Melbourne's ordinary buildings: shop names, styles, verandahs
+#include "05_world/46c_melbourne_lanes.inc"  // inside struct Kit: the backs of those buildings along the lanes: doors, pipes, hoists, murals
+#include "05_world/46d_melbourne_towers.inc"  // inside struct Kit: podiums, fins, panels, sunshades, frames and balconies of its towers
+#include "05_world/46e_melbourne_ironwork.inc"  // inside struct Kit: verandahs with iron lace, towers on street corners
+#include "05_world/46f_level_pieces.inc"  // inside struct Kit: ramps, ledges and rails that a level adds
 #include "05_world/47_jersey_and_river_art.inc"  // inside struct Kit: painted road signs and names; far water; Kit ends
 #include "05_world/48_world_streaming.inc"  // TileArt, PropArt; building, loading and dropping tiles; the global W
 #include "05_world/49_city_drawing.inc"  // drawCity(): the loaded tiles and their props

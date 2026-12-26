@@ -6,6 +6,8 @@ static void whereabouts() {  // tells the city whom to load for
   for (Seat &s : seats())  // where he will wake up: loaded while he lies there, or everybody would have to wait for it
     if (s.hero.dead || s.hero.busted) W.all.push_back({Player::refuge(s.hero.p, s.hero.busted).p, {0, 0, 0}});
   if (missions.invitation.m >= 0) W.all.push_back({missions.invitation.at, {0, 0, 0}});  // where the next job starts
+  for (const Seat &s : seats())
+    if (const int m = missions.worker[s.no()].soon; m >= 0) W.all.push_back({missions.whereIs(m), {0, 0, 0}});
 }
 // Lets one more person in, on foot near p. Returns the seat, or nullptr when all are taken.
 static Seat *sitDown(vec3 p) {
@@ -16,7 +18,7 @@ static Seat *sitDown(vec3 p) {
   const Turn turn(s);
   s.here = true;
   s.player->pretendAt(p);
-  if (gTaken == 1 && missions.cur >= 0) missions.crew = 1, missions.boss = 0;  // whoever was alone goes on with his job by himself
+  if (gTaken == 1 && missions.job.cur >= 0) missions.job.crew = 1, missions.job.boss = 0;  // whoever was alone goes on with his job by himself
   gTaken = std::max(gTaken, i + 1);
   whereabouts();
   if (!tileReady(p)) W.stream(p, {0, 0, 0}, true);
@@ -32,6 +34,8 @@ static void standUp(Seat &s) {
   const uint32_t bit = 1u << s.no();
   {
     const Turn turn(s);
+    const Job *j = missions.jobOf(s);
+    places.dipLeft(j ? j->crew : 0);  // first: it may put him into another car
     if (s.hero.mode == PM_ENTER) s.player->stopEnter();
     if (s.hero.veh >= 0) {
       Vehicle &c = cars.v[s.hero.veh];
@@ -44,7 +48,11 @@ static void standUp(Seat &s) {
   }
   places.visitor[s.no()] = Visitor();
   places.freebie &= ~bit;
-  missions.crew &= ~bit;
+  for (Job &j : missions.jobs) {
+    j.crew &= ~bit;
+    for (auto &q : j.race.racer) q.gone |= q.seat == s.no();
+  }
+  missions.worker[s.no()] = Missions::Worker();
   missions.invitation.yes &= ~bit;
   if (missions.invitation.by == s.no()) missions.invitation.off = true;
   Seat blank;
@@ -94,8 +102,8 @@ struct SelfS {
   float health = 1, hitT = 9;
   bool wrecked = false, siren = false;
   // Places
-  uint32_t there = 0;  // what lies about and has not been taken, a bit for each of PICKS
   uint64_t tapes = 0, jumps = 0;
+  uint32_t beaten = 0;
   float shut[SPRAY_N] = {}, dip = -1;
   bool filmed = false;
   vec3 film;
@@ -120,11 +128,9 @@ struct SelfS {
       v = c.v, health = c.health, hitT = c.hitT, wrecked = c.wrecked, siren = c.siren;
     }
     const Visitor &m = places.my();
-    there = 0;
-    for (int i = 0; i < PICK_N; i++) there |= (uint32_t)(places.back[i] <= 0) << i;
-    tapes = m.tapeBits(), jumps = m.jumpBits();
+    tapes = m.tape.bits(), jumps = m.jump.bits(), beaten = m.beaten;
     std::copy(places.shut, places.shut + SPRAY_N, shut);
-    dip = places.dipFor == gSeat->no() ? places.dipT : -1;
+    dip = m.dipT;
     filmed = m.camOn, film = m.camOn ? m.camAt : him.p;
   }
   void give() const {
@@ -141,10 +147,10 @@ struct SelfS {
     k.fade = fade, k.shake = shake, k.bal = bal, k.mBal = mBal, k.crouch = crouch, k.bannerT = bannerT, k.cb.base = base, k.cb.timer = timer;
     k.pos = him.p, k.vel = him.v, k.yaw = him.yaw;
     Visitor &m = places.my();
-    for (int i = 0; i < PICK_N; i++) places.back[i] = there >> i & 1 ? 0 : 1;
-    if ((tapes & ~m.tapeBits()) || (jumps & ~m.jumpBits())) m.found(tapes | m.tapeBits(), jumps | m.jumpBits());  // what he has found nobody can take away
+    if ((tapes & ~m.tape.bits()) || (jumps & ~m.jump.bits())) m.found(tapes, jumps);  // what he has found nobody can take away
+    m.beaten |= beaten;
     std::copy(shut, shut + SPRAY_N, places.shut);
-    places.dipT = dip, places.dipFor = gSeat->no();
+    m.dipT = dip;
     m.camOn = filmed, m.camAt = film;
   }
 };
@@ -184,9 +190,9 @@ static void pass(IO &io, SelfS &q) {
   arrow(io, q.v, 200);
   io.num(q.health, 0, 1);
   io.num(q.hitT, 0, 16);
-  io.whole(q.there, 4);
   io.whole(q.tapes, 8);
   io.whole(q.jumps, 4);
+  io.whole(q.beaten, 1, 0, (1 << SPOTS.n()) - 1);
   for (float &f : q.shut) io.small(f, 0, 1);
   io.num(q.dip, -1, 2);
   io.flag(q.filmed);
@@ -211,7 +217,7 @@ struct CoinS {
   vec3 p;
   float t = 0;
 };
-static_assert(Places::COINS == 60 && PICK_N <= 32 && TAPE_N <= 64 && JUMP_N <= 32, "make room for them in SlotMap and SelfS");
+static_assert(Places::COINS == 60, "make room for them in SlotMap");
 template <class IO>
 static void pass(IO &io, CoinS &q) {
   place(io, q.p);
@@ -255,9 +261,9 @@ struct CastS {
   vec3 p;
   float yaw = 0, sp = 0, ph = 0;
 };
-static const int ACTS = sizeof(Missions::act) / sizeof(CastMember), HOSTS = sizeof(Missions::host) / sizeof(CastMember);
-static_assert(ACTS + HOSTS <= 24, "make room for them in SlotMap and LOOKS");
-static CastMember &castOf(int i) { return i < ACTS ? missions.act[i] : missions.host[i - ACTS]; }
+static const int ACT_N = sizeof(Job::act) / sizeof(CastMember), ACTS = SEATS * ACT_N, HOSTS = sizeof(Missions::host) / sizeof(CastMember);
+static_assert(ACTS + HOSTS == CAST_N, "make room for them: see CAST_N");
+static CastMember &castOf(int i) { return i < ACTS ? missions.jobs[i / ACT_N].act[i % ACT_N] : missions.host[i - ACTS]; }
 template <class IO>
 static void pass(IO &io, CastS &q) {
   io.whole(q.who, 1, 0, (int)(sizeof CAST_NAME / sizeof *CAST_NAME) - 1);

@@ -242,6 +242,7 @@ void Desk::icon(const uint8_t *rgba, int n) {
   CGImageRelease(im);
   CGContextRelease(g);
 }
+void Desk::inset(float &left, float &right) { left = right = 0; }
 void Desk::labels(char out[26]) {
   memset(out, 0, 26);
   const void *layout = nullptr;

@@ -2,8 +2,17 @@
 //  24. GAME LOOP + WINDOW
 // ============================================================================
 
+#ifdef GRIDLOCK_TEST_HOOK
+static int gTestSane = 0;
+#endif
+
 struct Game {
-  enum Mode { TITLE, PLAY, REPLAY, PAUSE } mode = TITLE;
+  enum Mode { TITLE, PLAY, REPLAY, PAUSE, EDIT } mode = TITLE;
+  Mode back = PLAY;   // where the pause menu leads back to: PLAY or EDIT
+  float kept = 0, calm = 0;  // seconds since level and map were last written for changes of others, and since the land has changed
+  int landWas = 0;           // MapRoom::version at that moment
+  bool unkept = false;       // he knows that they cannot be written
+  bool swap = false;  // the key that changes between building and playing
   double acc = 0;
   Snap prev, cur, shown;
   float liveTime = 0;
@@ -19,9 +28,10 @@ struct Game {
     R.init(show);
     ui.init();
     show(.55f);
+    W.leaving = letGo;
     W.init(show);
     chart.init();
-    if (!melbourne()) Kit().puddles();
+    if (!cellLand()) Kit().puddles();
     {
       Mesh m;
       MB b(&m);
@@ -44,7 +54,7 @@ struct Game {
     show(.95f);
     snd.prepare();
     gSeat->player->well = homePoint();
-    gSeat->sk8->respawn(homePoint(), melbourne() ? -PI / 2 : 0);
+    gSeat->sk8->respawn(homePoint(), cityDef().homeYaw);
     gSeat->sk8->fade = 1;
     gSeat->sk8->animate();
     for (int i = 0; i < 4; i++) tick(false);
@@ -55,6 +65,7 @@ struct Game {
   // is first drawn with it, and nobody should meet that pause in the street.
   void warm(GLuint fb, int pw, int ph, float scale, const std::function<void(float)> &show = [](float) {}) {
     const Env sky = gEnv;
+    const bool lite = R.lite;
     const Puddle at = gPuddles.empty() ? Puddle{homePoint().x, homePoint().z, 1, 1} : gPuddles[0];
     View v;
     v.eye = {at.x - 5, 1.6f, at.z};
@@ -106,7 +117,7 @@ struct Game {
     R.gpuMs = 0;
     R.calm = 0;
     R.scale = 1;
-    R.lite = false;  // as if nothing had happened
+    R.lite = lite;  // as if nothing had happened
   }
   // A number that is none spreads to everything it touches. A car or a passer-by who has caught one is gone; the player is put back where he was well a moment
   // ago.
@@ -117,9 +128,17 @@ struct Game {
       if (c.on && !(fine(c.p) && fine(c.v) && fine(c.w) && fabsf(c.q.x) + fabsf(c.q.y) + fabsf(c.q.z) + fabsf(c.q.w) < 9)) {
         for (Seat &s : seats()) lost |= (uint32_t)(s.hero.veh == c.id) << s.no();
         cars.remove(c.id);
+#ifdef GRIDLOCK_TEST_HOOK
+        gTestSane++;
+#endif
       }
     for (auto &q : life.npc)
-      if (q.on && !(fine(q.p) && fine(q.v))) q.on = false;
+      if (q.on && !(fine(q.p) && fine(q.v))) {
+        q.on = false;
+#ifdef GRIDLOCK_TEST_HOOK
+        gTestSane++;
+#endif
+      }
     for (Seat &s : seats()) {
       const Turn turn(s);
       putRight(lost >> s.no() & 1);
@@ -131,6 +150,9 @@ struct Game {
         (gSeat->hero.mode == PM_BOARD && !(fine(gSeat->sk8->pos) && fine(gSeat->sk8->vel) && fabsf(gSeat->sk8->yaw) < 1e4f))) {
       him.toFoot(Player::freeNear(him.well, him.well.y + 1), 0);
       him.board = true;
+#ifdef GRIDLOCK_TEST_HOOK
+      gTestSane++;
+#endif
     } else if (++him.wellT % 60 == 0 && gSeat->hero.mode != PM_RAGDOLL)
       him.well = gSeat->hero.p;
   }
@@ -148,7 +170,8 @@ struct Game {
       auto is = [&](int car, uint32_t gen) { own |= car == c.id && gen == c.gen; };
       for (auto &q : police.u)
         if (q.on) is(q.car, q.gen);
-      for (auto &q : missions.car) is(q.i, q.gen);
+      for (auto &j : missions.jobs)
+        for (auto &q : j.car) is(q.i, q.gen);
       for (auto &q : lots.held) is(q.car, q.gen);
       if (own) {
         had[c.id] = c.gen;
@@ -243,6 +266,12 @@ struct Game {
       }
     vec3 home = gSeat->hero.p;
     if (mode == TITLE) gSeat->player->pretendAt(front.focus);  // on the title the city lives where the camera flies
+    if (mode == EDIT) gSeat->player->pretendAt(editor.eye + vec3{0, 6, 0});  // and here too, but nobody drives round a camera
+    vec3 body[SEATS];  // of the others who build
+    for (Seat &s : seats()) {
+      body[s.no()] = s.hero.p;
+      if (s.viewer.builds) s.player->pretendAt(s.viewer.from + vec3{0, 6, 0});
+    }
     traffic.step(DT);
     trams.step(DT);
     lots.step();
@@ -255,9 +284,16 @@ struct Game {
         const Turn turn(s);
         s.sk8->bump(flat(life.npc[h].p - s.sk8->pos));
       }
-    if (mode == TITLE)
-      gSeat->player->pretendAt(home);
-    else
+    if (mode == TITLE || mode == EDIT) gSeat->player->pretendAt(mode == EDIT ? editor.body : home);  // nobody pushes him about while he builds
+    for (Seat &s : seats())
+      if (s.viewer.builds) {
+        const Turn turn(s);
+        s.player->pretendAt(body[s.no()]);
+        Editor::safe();
+      }
+    if (mode == EDIT)
+      Editor::safe();
+    else if (mode != TITLE)
       front.tally.step(DT);
     missions.step(DT);
     nobodys();
@@ -283,10 +319,12 @@ struct Game {
   // Hands the audio thread everything that can be heard from the camera at this moment (Ears in 08_audio/14_ears.inc).
   void mix() {
     const bool rp = mode == REPLAY && replay.on, brd = shown.mode == PM_BOARD;
-    const vec3 eye = rp ? replay.eye : brd ? cam.eye : mcam.oldEye;
+    const bool fly = mode == EDIT || (mode == PAUSE && back == EDIT);
+    const vec3 eye = rp ? replay.eye : fly ? editor.eye : brd ? cam.eye : mcam.oldEye;
     ears.title = mode == TITLE;
     ears.hear(shown, eye,
               rp    ? replay.at - eye
+              : fly ? editor.dir()
               : brd ? yawDir(cam.yaw)
                     : mcam.oldAt - eye,
               rp, mode == PAUSE, rp && replay.cur < replay.shots.size() ? replay.shots[replay.cur].speed : 1, [](int i) { return life.npc[i].look.fem; });
@@ -318,6 +356,7 @@ struct Game {
       fog0 = gEnv.fog;
     }
     mode = REPLAY;
+    mouseSteer = MouseSteer();  // or he would go on turning after the tape
     snd.play(SX_TAPE, .8f);
   }
   void endReplay() {
@@ -335,6 +374,22 @@ struct Game {
     acc = 0;
     hud.t = 0;
   }
+  // ---- building ----
+  void build() {
+    if (const char *no = Editor::no()) {
+      if (gLevel.on) gSeat->dash.hint(no, 2.5f);
+      return;
+    }
+    editor.enter(gSeat->hero.mode == PM_BOARD ? cam.yaw : mcam.yaw);
+    mode = EDIT;
+  }
+  void pause() {
+    if (mode != PLAY && mode != EDIT) return;
+    if (mode == EDIT) editor.save();
+    back = mode;
+    mode = PAUSE;
+    front.openPause();
+  }
   // Keys that act on the game itself. Returns false when nothing below should see this frame's presses.
   void menu(float dt) {
     auto pressed = [&](Key k) {
@@ -346,16 +401,42 @@ struct Game {
     if (mode == TITLE || mode == PAUSE) {
       const Front::Act a = front.steer(gSeat->in, dt);
       if (a == Front::JOIN && !join(front.dest, front.name)) front.notice = guest.why;
+      if (a == Front::BUILD) mode = back, swap = back != EDIT, back = PLAY;
       if (a == Front::RESUME) {
         if (mode == TITLE) {
           front.leave();
           acc = DT;
         }
-        mode = PLAY;
+        mode = back;
+        back = PLAY;
+        swap = false;
       }
       memset(gSeat->in.hit, 0, sizeof gSeat->in.hit);
       return;
     }  // the title, the pause menu and the big map
+    if (swap) {
+      swap = false;
+      if (mode == EDIT) {
+        editor.leave();
+        mode = PLAY;
+      } else if (mode == PLAY)
+        build();
+    }
+    if (mode == EDIT) {
+      const float g = Front::gainOf(front.gain);
+      const Editor::Act a = editor.step(gSeat->in, dt, gSeat->in.mx * g, gSeat->in.my * (front.invert ? -g : g));
+      if (a == Editor::PAUSE) pause();
+      if (a == Editor::PLAY) {
+        editor.leave();
+        mode = PLAY;
+        AskS q;
+        q.what = WANT_TRY, q.id = editor.tryJob, q.from = editor.tryFrom;
+        building.ask(q, [](int id, const std::string &why) {
+          if (!id) gSeat->dash.hint("That does not work: " + why + ".", 4);
+        });
+      }
+      return;
+    }
     const bool stunt = gSeat->in.down[K_OLLIE] || (gSeat->hero.mode == PM_BOARD ? gSeat->sk8->st != SK_GROUND || gSeat->sk8->charging
                                                                   : gSeat->hero.mode == PM_BIKE && gSeat->hero.veh >= 0 &&
                                                                       gBikes[gSeat->hero.veh].mode != BM_ROLL);
@@ -377,8 +458,7 @@ struct Game {
       } else if (cam_ || rep)
         startReplay();
     } else if (pause && mode == PLAY) {
-      mode = PAUSE;
-      front.openPause();
+      this->pause();
     } else if (mode == PLAY && rep) {
       startReplay();
       if (mode != REPLAY) wantRep = 1.8f;
@@ -394,6 +474,20 @@ struct Game {
       }
     }  // Z in the air is kept until the landing
   }
+  // Others may change level and map while he does not look. Both are written after ten seconds. Packing a map as large as Melbourne stops the picture for
+  // about 0.15 s, so while the land is being shaped both wait until that has rested for a moment, but not for more than a minute.
+  // The level waits as well: what stands on the land belongs to the heights in the map's file.
+  void keep(float dt) {
+    calm = landWas == mapRoom.version ? calm + dt : 0;
+    landWas = mapRoom.version;
+    if (!workshop.dirty && !mapRoom.dirty) return;
+    kept += dt;
+    if (kept < 10 || (mapRoom.dirty && kept < 60 && (calm < 4 || !mapRoom.todo.empty()))) return;
+    const bool ok = editor.save();
+    kept = ok ? 0 : -50;  // it takes as long when it fails
+    if (!ok && !unkept && mode != EDIT) gSeat->dash.say("NOT SAVED", Editor::unsaved(), 0xff5a4a, 6);
+    unkept = !ok;
+  }
   // Advances the replay or the world by dt and returns the camera for this frame. The test harness calls this too.
   View advance(float dt, bool fixed = false) {
     View v;
@@ -401,7 +495,8 @@ struct Game {
     menu(dt);
     if (mode == TITLE) knock();
     if (gGuest) return lookOn(dt);
-    host.hear(mode == PLAY || mode == PAUSE);
+    host.hear(mode == PLAY || mode == PAUSE || mode == EDIT);
+    if (host.on) keep(dt);
     if (mode == REPLAY) {
       float sdt = 0;
       if (!replay.step(dt, sdt))
@@ -421,6 +516,7 @@ struct Game {
     }
     if (mode != REPLAY) {
       turnCameras();
+      steerByMouse(dt);
       if (mode == PLAY) {
         float g = Front::gainOf(front.gain);
         mcam.look(gSeat->in.mx * g, gSeat->in.my * (front.invert ? -g : g));
@@ -452,6 +548,7 @@ struct Game {
         cam.yaw = mcam.yaw;
       }
       if (mode == TITLE) v = front.fly(dt);
+      if (mode == EDIT || (mode == PAUSE && back == EDIT)) v = editor.view();
       if (mode == PLAY) {
         film(v);
         saves.step(dt);
@@ -469,12 +566,14 @@ struct Game {
     if (mode == REPLAY || mode == PAUSE) memset(gSeat->in.hit, 0, sizeof gSeat->in.hit);
     gSeat->in.any = false;
     gSeat->in.mx = gSeat->in.my = 0;
-    if (mode != REPLAY) W.stream(mode == TITLE ? front.focus : gSeat->hero.p, gSeat->hero.v);
+    mapRoom.step(dt);
+    if (mode != REPLAY)
+      W.stream(mode == TITLE ? front.focus : mode == EDIT || (mode == PAUSE && back == EDIT) ? editor.eye : gSeat->hero.p, gSeat->hero.v);
     return v;
   }
   // ---- going to somebody else's city, from the title ----
   bool join(const Addr &a, const std::string &name) {
-    if (gOnline || mode != TITLE || !guest.call(a)) return false;
+    if (gOnline || mode != TITLE || gLevel.on || !guest.call(a)) return false;
     guest.introduce(name, saves.held);
     return true;
   }
@@ -489,6 +588,14 @@ struct Game {
     if (!gGuest) {
       if (guest.state != Guest::OVER) return;
       front.notice = guest.why;
+      if (guest.newMap && !front.sent) {
+        front.toMap = MapFiles::visit(guest.land);
+        if (front.toMap.empty())
+          front.notice = "Their map cannot be written to the disk.";
+        else
+          front.again(Front::here(), guest.addr.text() + fmt(":%d", guest.addr.port()), "");
+        return;
+      }
       if (guest.wrongCity >= 0 && guest.wrongCity != (int)gCity && guest.wrongCity <= (int)MELBOURNE && !front.sent)
         front.again(guest.wrongCity, guest.addr.text() + fmt(":%d", guest.addr.port()), "");
       return;
@@ -501,23 +608,43 @@ struct Game {
     shown.mode = PM_FOOT;
     shown.t = gTime;
     mode = PLAY;
+    if (gLevel.on) gSeat->dash.say(gLevel.name, "0 builds here, if the host lets you", 0x7dff9a, 6);
   }
+  // On the board the mouse steers. It works like a stick that goes back to its middle: a swipe leans him over, and going on keeps him there.
+  struct MouseSteer {
+    static constexpr float FULL = 160;  // so many points lean him all the way
+    float push = 0, at = 0;             // travel since the last picture, and where the stick is
+    void step(Input &in, bool on, float gain, float dt) {
+      if (ink.glass || !on || in.down[K_LEFT] || in.down[K_RIGHT]) {  // fingers have a stick of their own, and keys go first
+        if (!ink.glass) in.lean = 0;
+        push = at = 0;
+        return;
+      }
+      at = damp(clampf(at + push * gain / FULL, -1, 1), 0, 3, dt);
+      push = 0;
+      in.lean = fabsf(at) < .02f ? 0 : at;
+    }
+  } mouseSteer;
+  void steerByMouse(float dt) { mouseSteer.step(gSeat->in, mode == PLAY && gSeat->hero.mode == PM_BOARD, Front::gainOf(front.gain), dt); }
   // A picture for somebody whose city is on another computer: no rules, only what he is told.
   View lookOn(float dt) {
     turnCameras();
-    const bool play = mode == PLAY;
+    steerByMouse(dt);
+    const bool play = mode == PLAY, build = mode == EDIT || (mode == PAUSE && back == EDIT);
     if (play) {
       const float g = Front::gainOf(front.gain);
       mcam.look(gSeat->in.mx * g, gSeat->in.my * (front.invert ? -g : g));
     }
     const vec3 along = norm(gSeat->hero.mode == PM_BOARD ? yawDir(cam.yaw) : yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0});
-    guest.press(gSeat->in, play, gSeat->hero.mode == PM_BOARD ? cam.eye : mcam.eye, along);
+    Input keys = gSeat->in;  // the host knows only keys, so a good lean goes to him as one
+    if (fabsf(keys.lean) > .35f) keys.down[keys.lean < 0 ? K_LEFT : K_RIGHT] = true;
+    guest.press(keys, play, build ? editor.eye : gSeat->hero.mode == PM_BOARD ? cam.eye : mcam.eye, along, build);
     guest.send(netNow());
     memset(gSeat->in.hit, 0, sizeof gSeat->in.hit);
     gSeat->in.any = false;
     gSeat->in.mx = gSeat->in.my = 0;
     guest.hear([] {});
-    if (guest.state == Guest::OVER && !front.quit) front.again((int)gCity, "", guest.why);  // his own city is gone: the program starts afresh
+    if (guest.state == Guest::OVER && !front.quit) front.again(Front::here(), "", guest.why);  // his own city is gone: the program starts afresh
     guest.show(shown, dt);
     if (!front.shake) shown.shake = gSeat->sk8->shake = 0;
     Hero me = gSeat->hero;
@@ -532,8 +659,12 @@ struct Game {
       v = mcam.update(shown, dt);
       cam.yaw = mcam.yaw;
     }
-    film(v);
-    front.tally.step(dt);
+    if (build)
+      v = editor.view();
+    else {
+      film(v);
+      front.tally.step(dt);
+    }
     saves.step(dt);
     if (!(fine(v.eye) && fine(v.at) && fabsf(v.fov) < 4)) {
       cam = ChaseCam();
@@ -544,7 +675,8 @@ struct Game {
       v.at = gSeat->hero.p + vec3{0, 1.2f, 0};
       v.eye = v.at + vec3{-3, 1, 0};
     }
-    W.stream(gSeat->hero.p, gSeat->hero.v);
+    mapRoom.step(dt);
+    W.stream(build ? editor.eye : gSeat->hero.p, gSeat->hero.v);
     fx.live = std::min(fx.live, shown.t);
     fx.step(shown, dt);
     return v;
@@ -576,16 +708,21 @@ struct Game {
     drawRiders(b, s, v);
     drawVehicles(s, v);
     drawSignals(b, v.eye);
-    if (!melbourne())
+    if (!cellLand())
       harbor.draw(b, v);
     else
       tramArt.draw(b, s, v);
     drawMissions(b, s, v);
+    if (mode == EDIT) editor.show();
     R.dyn.upload(m, true);
     fxArt.emitQuads(v);
     std::copy(fx.rip, fx.rip + 8, R.rip);
-    R.render(v, s.pos + vec3{0, .8f, 0}, fb, pw, ph);
-    front.paint(mode == PLAY, mode == REPLAY, s, v, dt, fb, pw, ph);
+    const bool fly = mode == EDIT || (mode == PAUSE && back == EDIT);
+    R.render(v, fly ? editor.eye + editor.dir() * 12.f : s.pos + vec3{0, .8f, 0}, fb, pw, ph);
+    if (mode == EDIT)
+      editor.paint(v, dt, fb, pw, ph);
+    else
+      front.paint(mode == PLAY, mode == REPLAY, s, v, dt, fb, pw, ph);
   }
 };
 static Game game;
@@ -593,14 +730,15 @@ static Game game;
 // ---- what the window needs besides the system, kept apart so that it can be tried without one ----
 // Everything that can be held down: the places of keys 0-127 as in DeskEvent, then shift, control and the two mouse buttons.
 enum { SRC_SHIFT = 128, SRC_CTRL, SRC_LEFT, SRC_RIGHT, SRC_N };
-static int mapKey(int code) {
+static const int BUILD_KEY = 29;  // 0
+static int mapKey(int code) {  // 16, Y, is Chat::KEY
   static const std::pair<int, int> k[] = {
       {13, K_UP},         {126, K_UP},        {1, K_DOWN},       {125, K_DOWN}, {0, K_LEFT},   {123, K_LEFT}, {2, K_RIGHT},  {124, K_RIGHT},
       {49, K_OLLIE},      {38, K_KICK},       {40, K_HEEL},      {37, K_SHOVE}, {32, K_TRE},   {34, K_HARD},  {31, K_IMP},   {45, K_INDY},
       {46, K_METHOD},     {6, K_REPLAY},      {8, K_CAM},        {15, K_RESET}, {11, K_MUSIC}, {35, K_PAUSE}, {53, K_PAUSE}, {48, K_HELP},
       {3, K_ENTER},       {5, K_BOARD},       {4, K_HORN},       {14, K_ACT},   {12, K_Q},     {7, K_X},      {9, K_V},      {17, K_T},
-      {18, K_1},          {19, K_2},          {20, K_3},         {21, K_4},     {23, K_5},     {36, K_OK},    {76, K_OK},    {SRC_SHIFT, K_MANUAL},
-      {SRC_CTRL, K_FIRE}, {SRC_LEFT, K_FIRE}, {SRC_RIGHT, K_AIM}};
+      {18, K_1},          {19, K_2},          {20, K_3},         {21, K_4},     {23, K_5},     {22, K_6},     {36, K_OK},    {76, K_OK},
+      {SRC_SHIFT, K_MANUAL}, {SRC_CTRL, K_FIRE}, {SRC_LEFT, K_FIRE}, {SRC_RIGHT, K_AIM}};
   for (auto &q : k)
     if (q.first == code) return q.second;
   return -1;
@@ -623,9 +761,17 @@ struct Held {
     memset(on, 0, sizeof on);
     memset(in.down, 0, sizeof in.down);
     memset(in.hit, 0, sizeof in.hit);
-    in.mx = in.my = 0;
+    in.mx = in.my = in.lean = 0;
   }
 };
+// Writing to the others; true when the event belongs to that. Whatever is held down when the line opens is let go.
+static bool talk(const DeskEvent &e, Held &held, Input &in) {
+  const bool was = chat.open;
+  const Chat::Took q = chat.event(e);
+  if (chat.open && !was) held.none(in), game.mouseSteer = Game::MouseSteer();
+  if (q == Chat::ENTER) speak(chat.draft) ? chat.shut() : void(chat.hurry = 2);
+  return q != Chat::NOT_MINE;
+}
 // The time between two pictures as the game should see it, and how often to show one. The clock is read at odd moments, but pictures appear on the beat of the
 // screen, so a step close to a whole number of beats becomes one; what was cut off is paid back little by little, so the game never runs fast or slow. A screen
 // with more than 90 beats a second gets a picture on every beat only while the work fits with room to spare: an even 60 looks better than a 120 that stumbles.
@@ -708,10 +854,17 @@ struct Pacer {
   }
 };
 
+#include "23b_touch.inc"
+
 #ifndef GAME_TEST
 // ---- the window, whatever the system: see platform.h ----
 static double now() { return Desk::now(); }
 static void rest(double s) { std::this_thread::sleep_for(std::chrono::duration<double>(s)); }
+
+#ifdef GRIDLOCK_TEST_HOOK
+struct Window;
+static void testHookStep(Window &win, bool force = false);
+#endif
 
 struct Window final : DeskOwner {
   Desk desk;
@@ -736,18 +889,17 @@ struct Window final : DeskOwner {
   // The player has gone elsewhere: nothing stays pressed, the pointer is free and the street waits.
   void away() override {
     held.none(gSeat->in);
+    touch.none();
     front.press = false;
     if (turning) return;
+    chat.shut();
     grab(false);
-    if (ready && game.mode == Game::PLAY) {
-      game.mode = Game::PAUSE;
-      front.openPause();
-    }
+    if (ready) game.pause();
   }
   // The gas is W and CMD lies next to the handbrake: a shortcut that would end the game in the middle of it is asked for twice. The mouse, the Dock and a
   // logout are taken at their word.
   bool sure(bool byKey) override {
-    if (!ready || (game.mode != Game::PLAY && game.mode != Game::REPLAY) || !byKey) return true;
+    if (!ready || (game.mode != Game::PLAY && game.mode != Game::EDIT && game.mode != Game::REPLAY) || !byKey) return true;
     if (game.mode == Game::REPLAY) game.endReplay();
     away();
     front.sel = (int)front.items().size() - 1;
@@ -758,10 +910,15 @@ struct Window final : DeskOwner {
   void turn(bool begins) override { turning = begins; }
   void placed() override { fresh = true; }
   void redraw() override { picture(); }
+  void sleep() override {
+    away();
+    if (ready) saves.rest();
+  }
   void leave() override {
     static bool done = false;
     if (done) return;
     done = true;
+    if (editor.used || workshop.dirty || mapRoom.dirty) editor.save();  // perhaps only his guests have built
     saves.quit();
     grab(false);
     desk.hide();
@@ -813,10 +970,36 @@ struct Window final : DeskOwner {
     Input &in = gSeat->in;
     const bool menu = game.mode == Game::TITLE || game.mode == Game::PAUSE;
     const int c = e.code;
+    if (e.kind == E::FINGER_DOWN || e.kind == E::FINGER_MOVE || e.kind == E::FINGER_UP) {
+      float w, h;
+      desk.points(w, h);
+      if (e.kind == E::FINGER_DOWN)
+        touch.down(e.finger, e.x / w, e.y / h, held, in);
+      else if (e.kind == E::FINGER_MOVE)
+        touch.move(e.finger, e.x / w, e.y / h, held, in);
+      else
+        touch.up(e.finger, held, in);
+      return true;
+    }
+    if (e.glass && e.kind != E::KEY_DOWN && e.kind != E::KEY_UP) {  // in the menus one finger does for the mouse
+      if (!menu) return true;
+      float w, h;
+      desk.points(w, h);
+      touch.on = true;
+      touch.layout();
+      if (const vec2 p = Touch::canvas(e.x / w, e.y / h); e.kind == E::LEFT_DOWN && (touch.over(p) >= 0 || (Touch::moving() && touch.onStick(p)))) return true;
+    } else if (e.kind == E::KEY_DOWN || e.kind == E::LOOK || e.kind == E::LEFT_DOWN)
+      touch.on = touch.on && (e.glass || front.typing());
+    if (e.kind == E::LOOK) {
+      if (!menu) in.mx += e.dx, in.my += e.dy;
+      return true;
+    }
     if (e.kind == E::KEY_DOWN && !e.cmd && menu && front.typing()) {
       if (c == 51 || c == 117) return front.type("", true), true;
       if (c != 36 && c != 76 && c != 53 && c != 125 && c != 126) return front.type(e.text ? e.text : "", false), true;
     }
+    if (game.mode == Game::EDIT && editor.sheet.event(e)) return true;
+    if (gOnline && (game.mode == Game::PLAY || game.mode == Game::EDIT) && talk(e, held, in)) return e.kind != E::SHIFTS;
     if (e.kind == E::TEXT) {
       if (menu && !e.cmd) front.type(e.text ? e.text : "", false);
       return true;
@@ -824,6 +1007,7 @@ struct Window final : DeskOwner {
     if (e.kind == E::KEY_DOWN) {
       const bool again = e.again || (c < SRC_SHIFT && held.on[c]);
       if (e.cmd && !again) return false;
+      if ((c == BUILD_KEY || (c == Chat::KEY && !gOnline)) && !again && gLevel.on) game.swap = !menu;  // alone he writes to nobody, and Y is easier to find
       if (!again && c < SRC_SHIFT) held.set(c, true, in);
       return true;
     }  // kept from the system, which would beep. A key that is held when CMD goes down is no shortcut
@@ -840,6 +1024,7 @@ struct Window final : DeskOwner {
     if (e.kind == E::LEFT_UP) held.set(SRC_LEFT, false, in);
     if (e.kind == E::RIGHT_UP) held.set(SRC_RIGHT, false, in);
     if (e.kind == E::MOVE && grabbed) {
+      if (game.mode == Game::PLAY) game.mouseSteer.push += e.dx;
       in.mx += e.dx;
       in.my += e.dy;
       return false;
@@ -860,10 +1045,11 @@ struct Window final : DeskOwner {
       return false;
     }  // the menus and the map follow the pointer
     if (e.kind == E::LEFT_DOWN && !grabbed) {
-      if (game.mode == Game::PLAY && inside(e.x, e.y, desk.full() ? 0 : 6)) grab(true);
+      if ((game.mode == Game::PLAY || game.mode == Game::EDIT) && inside(e.x, e.y, desk.full() ? 0 : 6)) grab(true);
     } else if (e.kind == E::LEFT_DOWN)
       held.set(SRC_LEFT, true, in);
     if (e.kind == E::RIGHT_DOWN && grabbed) held.set(SRC_RIGHT, true, in);
+    if (e.kind == E::WHEEL && game.mode == Game::EDIT) editor.wheel += e.dy;
     return e.kind != E::MOVE && e.kind != E::WHEEL && grabbed;  // the first click only takes hold of the mouse; the rim is for changing the window's size
   }
   // Follows the size of the window, the sharpness of its screen and the screen's beat.
@@ -877,7 +1063,11 @@ struct Window final : DeskOwner {
     pw = w;
     ph = h;
     desk.moved();
+#ifdef GRIDLOCK_SMALL
+    scale = std::min(1.f, 1280.f / pw);
+#else
     scale = std::min(1.f, 1700.f / pw);
+#endif
     pace.screen(desk.hz());
     R.budget = (float)std::min(13.5, 1000 / pace.hz * (pace.hz > 90 ? 1.62 : .82));
   }
@@ -899,8 +1089,28 @@ struct Window final : DeskOwner {
     const double t0 = now();
     const float dt = pace.step(t0);
     place();
+    ink.glass = touch.on;
+    if (touch.on) {
+      float w, h;
+      desk.points(w, h);
+      desk.inset(ink.inL, ink.inR);
+      ink.inL /= std::max(1.f, w);
+      ink.inR /= std::max(1.f, w);
+    } else
+      ink.inL = ink.inR = 0;
     game.frame(dt, 0, pw, ph, scale * R.scale);
+    touch.paint(0, pw, ph);
+#ifdef GRIDLOCK_GL_TALK
+    static double from = now();
+    static int many = 0;
+    if (many++, now() - from > 5) {
+      SDL_Log("%.0f pictures a second, %d x %d of %d x %d", many / (now() - from), R.W, R.H, pw, ph);
+      from = now();
+      many = 0;
+    }
+#endif
     pace.cost(std::max((float)(now() - t0) * 1000, R.gpuMs));
+    R.guess(dt * 1000, (float)(1000 * pace.each / pace.hz));
     show();
     busy = false;
   }
@@ -927,9 +1137,13 @@ struct Window final : DeskOwner {
   }
   void run() {
     desk.open(this, "Gridlock '02");
+#ifndef __ANDROID__  // there the app has one
     icon();
+#endif
+    ink.say = Touch::say;
     labels();
     saves.open(Saves::folder());
+    touch.load();
     game.init([this](float k) { loading(k); });
     game.warm(0, pw, ph, scale, [this](float k) { loading(.95f + .05f * k); });
     gSeat->in = Input();
@@ -939,15 +1153,24 @@ struct Window final : DeskOwner {
       Addr a;
       front.sent = true;
       front.go(Front::NET);
+      front.at(9);
       if (Addr::parse(front.toHost, NET_PORT, a) && !game.join(a, front.name)) front.notice = guest.why;
       front.toHost.clear();
     }
+    if (front.toEdit && gLevel.on) {  // started again to build
+      front.leave();
+      game.mode = Game::PLAY;
+      game.build();
+    }
     picture();
+#ifdef GRIDLOCK_TEST_HOOK
+    testHookStep(*this, true);
+#endif
     snd.start();
     desk.live(true);
     while (!quit && !front.quit) {
       Desk::Pool pool;
-      desk.typing((game.mode == Game::TITLE || game.mode == Game::PAUSE) && front.typing());
+      desk.typing((game.mode == Game::TITLE || game.mode == Game::PAUSE) ? front.typing() : chat.open || (game.mode == Game::EDIT && editor.sheet.open));
       desk.pump();
       const bool m0 = menus;
       menus = game.mode == Game::TITLE || game.mode == Game::PAUSE;
@@ -957,7 +1180,7 @@ struct Window final : DeskOwner {
         front.press = false;
         float x, y;
         desk.pointer(x, y);
-        if (desk.active() && inside(x, y, 0)) grab(true);
+        if (!touch.on && desk.active() && inside(x, y, 0)) grab(true);
       }
       if (menus != m0) labels();  // back in the street the mouse looks around again
       const bool here = desk.active(), see = desk.seen();
@@ -972,6 +1195,9 @@ struct Window final : DeskOwner {
         hidden = 0;
         if (R.dozing) rest(.04);
         picture();
+#ifdef GRIDLOCK_TEST_HOOK
+        testHookStep(*this);
+#endif
       } else {
         const double t = now();
         if (hidden == 0) hidden = t;
@@ -990,22 +1216,53 @@ struct Window final : DeskOwner {
   }
 };
 static Window window;
+#ifdef GRIDLOCK_TEST_HOOK
+#include "24_test_hook.inc"
+#endif
 
-int main(int n, char **arg) {
+int main(int n, char *arg[]) {
+#ifdef __ANDROID__
+  freopen((disk::games() + "/log.txt").c_str(), "w", stderr);  // nobody sees it otherwise
+  std::vector<std::string> note = noteLeft();
+  std::vector<char *> with{arg[0]};
+  for (auto &q : note) with.push_back(&q[0]);
+  n = (int)with.size();
+  with.push_back(nullptr);
+  arg = with.data();
+#elif defined(_WIN32)
+  std::vector<std::string> said = wordsSaid();
+  std::vector<char *> with;
+  for (auto &q : said) with.push_back(&q[0]);
+  if (!with.empty()) {
+    n = (int)with.size();
+    with.push_back(nullptr);
+    arg = with.data();
+  }
+#endif
   Saves::city(n, arg);
   for (int i = 1; i + 1 < n; i++) {
     if (!strcmp(arg[i], "--join")) front.toHost = arg[i + 1];
     if (!strcmp(arg[i], "--note")) front.notice = std::string(arg[i + 1]).substr(0, 100);
+    front.toEdit |= !strcmp(arg[i], "--edit");  // like --level, but he begins by building
   }
+  for (int i = 1; i + 1 < n && front.toHost.empty(); i++)  // whoever goes to somebody else's city leaves his level behind
+    if (std::string why; !strcmp(arg[i], "--level") || !strcmp(arg[i], "--edit")) {
+      if (!levelFiles.begin(arg[i + 1], Saves::folder() + "/maps", why)) front.notice = "That level cannot be opened: " + why + ".";
+    }
+  for (int i = 1; i + 1 < n && !front.toHost.empty(); i++)
+    if (std::string why; !strcmp(arg[i], "--map") && !MapFiles::visited(arg[i + 1], why)) front.notice = "Their map cannot be opened: " + why + ".";
   Desk::Pool pool;
   window.run();
   if (front.travel) {
-    const std::string to = (front.toCity < 0 ? !melbourne() : front.toCity == (int)MELBOURNE) ? "melbourne" : "newyork";
+    const std::string to = (front.toCity < 0 ? Front::here() == NEW_YORK : front.toCity == (int)MELBOURNE) ? "melbourne" : "newyork";
     if (front.toCity < 0) Saves::write(Saves::folder(), "city.txt", to + "\n");
     std::vector<std::string> args = {"--city", to};
-    if (!front.toHost.empty())
+    if (!front.toLevel.empty())
+      args.insert(args.end(), {front.toEdit ? "--edit" : "--level", front.toLevel});
+    else if (!front.toHost.empty()) {
       args.insert(args.end(), {"--join", front.toHost});
-    else if (!front.toNote.empty())
+      if (!front.toMap.empty()) args.insert(args.end(), {"--map", front.toMap});
+    } else if (!front.toNote.empty())
       args.insert(args.end(), {"--note", front.toNote});
     Desk::again(args);
   }

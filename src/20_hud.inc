@@ -21,7 +21,7 @@ struct KeySheet {
   std::vector<KeyRow> brief;
   std::vector<KeyGroup> all;
 };  // brief: the strip at the foot of the screen, most important first
-static const KeySheet &keySheet(int g) {
+static const KeySheet &keySheet(int g) {  // with one row more while others play
   static const KeyGroup GAME = {"GAME",
                                 {{"M", "City map"},
                                  {"TAB", "This list"},
@@ -29,7 +29,7 @@ static const KeySheet &keySheet(int g) {
                                  {"Z", "Replay"},
                                  {"C", "Camera"},
                                  {"B", "Music on / off"},
-                                 {"CMD F", "Full screen"}}},
+                                 {FULL_KEY, "Full screen"}}},
                         DIAL = {"GAME",
                                 {{"M", "City map"},
                                  {"TAB", "This list"},
@@ -37,8 +37,8 @@ static const KeySheet &keySheet(int g) {
                                  {"Z", "Replay"},
                                  {"C", "Camera"},
                                  {"B", "Next radio station"},
-                                 {"CMD F", "Full screen"}}};
-  static const KeySheet S[GU_N] = {
+                                 {FULL_KEY, "Full screen"}}};
+  static const std::vector<KeySheet> S = {
       {"ON FOOT",
        IC_WALK,
        {{"W A S D", "Move"}, {"SHIFT", "Sprint"}, {"SPACE", "Jump"}, {"F", "Take a ride"}, {"G", "Skateboard"}, {"J", "Punch"}, {"M", "Map"}},
@@ -59,6 +59,7 @@ static const KeySheet &keySheet(int g) {
          {{"W", "Push"},
           {"S", "Brake"},
           {"A D", "Steer, spin in the air"},
+          {"MOUSE", "Steer a little"},
           {"SPACE", "Hold, let go to ollie"},
           {"SHIFT", "Hold: manual, W S balance"},
           {"A D", "Balance on a rail"},
@@ -136,11 +137,52 @@ static const KeySheet &keySheet(int g) {
        IC_TAPE,
        {{"Z", "New angles"}, {"SPACE", "Back"}},
        {{"TAPE", {{"Z C", "New camera angles"}, {"SPACE P", "Back to the game"}, {"B", "Music on / off"}, {"TAB", "This list"}}}}}};
-  return S[g];
+  static const std::vector<KeySheet> TOGETHER = [] {
+    std::vector<KeySheet> s = S;
+    for (int i = 0; i < GU_TAPE; i++) s[(size_t)i].all.back().row.insert(s[(size_t)i].all.back().row.begin(), {"Y", "Write to the others"});
+    return s;
+  }();
+  return (gOnline ? TOGETHER : S)[(size_t)g];
+}
+
+// The same for fingers: what the buttons on the glass are called, and only the lines there is a button for.
+static std::vector<KeyRow> rowsFor(const KeyGroup &q, int g) {
+  if (!ink.glass || !ink.say) return q.row;
+  static std::vector<std::string *> kept;  // for good: a few hundred at most
+  std::vector<KeyRow> o;
+  ink.guide = g;
+  for (auto &r : q.row) {
+    std::string all, k;
+    if (strstr(r.k, "CMD")) continue;
+    for (char c : std::string(r.k) + " ") {
+      if (c != ' ') {
+        k += c;
+        continue;
+      }
+      const std::string w = ink.say(k);
+      if (!w.empty() && (" " + all + " ").find(" " + w + " ") == std::string::npos) all += (all.empty() ? "" : " ") + w;
+      k.clear();
+    }
+    if (all.empty()) continue;
+    const std::string *have = nullptr;
+    for (auto *s : kept)
+      if (*s == all) have = s;
+    if (!have) kept.push_back(new std::string(all)), have = kept.back();
+    o.push_back({have->c_str(), r.d});
+  }
+  ink.guide = -1;
+  return o;
 }
 
 struct Hud {
   typedef Ink::Fx Fx;
+  // ---- where things lie: with keys the map is at the lower left, with fingers at the upper left and the texts beside it ----
+  static float left() { return 28 + ink.inL * ink.W; }
+  static float right() { return ink.W - 28 - ink.inR * ink.W; }
+  static float mapR() { return ink.glass ? 60 : 84; }
+  static vec2 mapAt() { return ink.glass ? vec2{left() + 60, 28 + 60} : vec2{28 + 84, ink.H - 28 - 84}; }
+  static float column() { return ink.glass ? left() + 2 * 60 + 20 : 28; }
+  static float middle(float side, float most) { return std::max(300.f, std::min(ink.W - 2 * (ink.glass ? 440 : side), most)); }  // room for texts at the foot
   bool help = false;
   float helpA = 0, t = 0;
   mat4 VP;
@@ -335,19 +377,24 @@ struct Hud {
     }
     return w;
   }
-  // Fills a box with a mode's keys in columns; returns the height used.
-  static float list(int g, float x, float y, float w, float h, float z = 16, bool draw = true) {
-    const KeySheet &k = keySheet(g);
+  // Fills a box with a mode's keys in columns; returns the height used. most: no more columns than this.
+  inline static float lowest = 0;  // the last line drawn of a page that is rolled: the tests look whether it can be reached
+  static float list(int g, float x, float y, float w, float h, float z = 16, bool draw = true, int most = 3) {
+    std::vector<KeyGroup> all;
+    for (auto &q : keySheet(g).all) {
+      auto r = rowsFor(q, g);
+      if (!r.empty()) all.push_back({q.name, r});
+    }
     const float rh = z * 1.5f, hh = z * 1.75f;
     size_t rows = 0;
-    for (auto &q : k.all) rows += q.row.size();
-    int cols = rows > 11 ? 3 : 2;
+    for (auto &q : all) rows += q.row.size();
+    int cols = std::min(most, rows > 11 ? 3 : 2);
     float cw = w / cols, X = x, Y = y, low = y;
     int col = 0;
     float total = 0;
-    for (auto &q : k.all) total += hh + q.row.size() * rh + 8;
+    for (auto &q : all) total += hh + q.row.size() * rh + 8;
     float want = total / cols + rh;
-    for (auto &q : k.all) {
+    for (auto &q : all) {
       float need = hh + q.row.size() * rh;
       if (Y > y && col < cols - 1 && (Y + need * .62f > y + want || Y + need > y + h)) {
         col++;
@@ -364,6 +411,7 @@ struct Hud {
       for (auto &r : q.row) {
         if (draw) {
           ink.keys(X, Y + rh * .42f, r.k, z * .74f);
+          lowest = std::max(lowest, Y + rh * .42f);
           ink.fit(FN_BODY, z, X + kw + 10, Y + rh * .42f, C(Ink::PAPER), r.d, cw - kw - 26);
         }
         Y += rh;
@@ -374,7 +422,7 @@ struct Hud {
     return low - y;
   }
   void sheet(int g, float a) {  // the panel behind TAB
-    if (a < .01f) return;
+    if (a < .01f || ink.glass) return;
     Ink::Dim d(ink, a);
     const float w = std::min(ink.W - 64, 900.f), x = (ink.W - w) * .5f, top = 122 + 10 * (1 - a), h = list(g, 0, 0, w - 56, 400, 16, false) + 74;
     const KeySheet &k = keySheet(g);
@@ -394,7 +442,7 @@ struct Hud {
   float cashT = 9, hpA = 1, heatA = 0, starK = 0, coolT = 0, hurtT = 9, heatWas = 0, wantT = 9, clearT = 9, weapT = 9;
   int starsWas = 0, weapWas = 0;
   void corner(float dt) {
-    const float xr = ink.W - 28;
+    const float xr = right();
     float y = 24;
     if ((double)gSeat->hero.cash != cashFrom && fabs((double)gSeat->hero.cash - cashFrom) > .5) {
       gain = (long)((double)gSeat->hero.cash - cashFrom);
@@ -512,6 +560,10 @@ struct Hud {
     }
     nameT += dt;
     if (dialA < .02f || !c || !c->on) return;
+    if (ink.glass) {
+      speed(*c);
+      return;
+    }
     const VehSpec &q = c->s();
     const float r = 84, cx = ink.W - 28 - r, cy = ink.H - 28 - r + 50 * (1 - dialA), mph = len(c->v) * 2.237f;
     bool pedal = q.cls == VC_BICYCLE;
@@ -566,6 +618,30 @@ struct Hud {
     take(cx - r - 8, cy - r - 8, 2 * r + 40, 2 * r + 40);
     if (q.cls == VC_CAR) take(cx - r - 60, cy, 60, 100);
   }
+  // The same in one line at the foot, between the thumbs.
+  void speed(const Vehicle &c) {
+    const VehSpec &q = c.s();
+    const bool pedal = q.cls == VC_BICYCLE;
+    const float w = 176, h = 52, x = ink.W * .5f - w * .5f, y = ink.H - 14 - h + 60 * (1 - dialA), top = pedal ? 40 : ceilf(q.vmax * 2.237f * 1.08f / 20) * 20,
+                mph = len(c.v) * 2.237f;
+    Ink::Dim dim(ink, dialA);
+    needle = damp(needle, mph, 14, 1 / 60.f);
+    ink.plate(x, y, w, h, .82f, 9);
+    segments(x + 12, y + h - 13, w - 28, 6, sat(needle / top), 16, C(needle > top * .86f ? Ink::STOP : Ink::CAB), C(0x3a3741));
+    ink.text(FN_STEN, 35, x + 84, y + 21, C(0xffffff), fmt("%.0f", mph), 1);
+    ink.text(FN_CAPS, 13, x + 92, y + 27, C(Ink::CAB), "MPH");
+    if (!pedal) {
+      const float back = dot(c.v, c.fwd());
+      const std::string g = back < -.6f ? "R" : len(c.v) < .4f && c.thr == 0 ? "N" : fmt("%d", c.gear);
+      ink.box(x + w - 36, y + 9, 24, 23, 5, C(back < -.6f ? Ink::STOP : Ink::CAB));
+      ink.text(FN_CAPS, 17, x + w - 24, y + 21, C(Ink::NIGHT), g, 0);
+    }
+    take(x, y, w, h);
+    if (q.cls == VC_CAR)
+      shape(c, x - 34, ink.H - 14 - 46 + 60 * (1 - dialA));
+    else if (c.health < .75f && !pedal)
+      ink.icon(c.health < .3f ? IC_FLAME : IC_WRENCH, x - 24, y + h * .5f, 26, C(c.health < .3f ? Ink::STOP : Ink::CAB), ol(2));
+  }
   // The car from above: each part takes the colour of its state.
   void shape(const Vehicle &c, float cx, float cy) {
     const float L = clampf(c.s().half.x * 11.5f, 27, 42), B = clampf(c.s().half.z * 14.5f, 12, 17);
@@ -610,7 +686,7 @@ struct Hud {
   float distT = 9, streetT = 9, newT = 0, askT = 0, lift = 0;
   static std::string address(const char *n, vec3 p) {
     std::string s = n;
-    if (!s.empty() && isdigit((unsigned char)s[0]) && s.find("ST") != std::string::npos && !melbourne()) s = (p.x < avX(A5) ? "W " : "E ") + s;
+    if (!s.empty() && isdigit((unsigned char)s[0]) && s.find("ST") != std::string::npos && !cellLand()) s = (p.x < avX(A5) ? "W " : "E ") + s;
     return s;
   }
   void place(const Snap &s, float dt) {
@@ -634,11 +710,12 @@ struct Hud {
     }
     distT += dt;
     streetT += dt;
-    float y = ink.H - 28 - 168 - 26;
+    float y = ink.glass ? mapAt().y + mapR() + 28 : ink.H - 28 - 168 - 26;
+    const float edge = left();
     float a = sat(distT * 3) * sat((5.2f - distT) * 1.5f), b = sat(streetT * 4) * sat((4 - streetT) * 1.8f);
     if (b > .01f && !street.empty()) {
       Ink::Dim d(ink, b);
-      float w = ink.width(FN_DIN, 19, street, .04f) + 24, x = 30 - 16 * (1 - sat(streetT * 4));
+      float w = ink.width(FN_DIN, 19, street, .04f) + 24, x = edge + 2 - 16 * (1 - sat(streetT * 4));
       ink.shade(x - 1, y - 12, w + 2, 27, 4, 4, C(0, .4f));
       ink.box(x, y - 13, w, 26, 4, C(Ink::SIGN), {0, 0, 0, -1}, 1.6f, C(0xeaf4ec));
       Fx f;
@@ -649,18 +726,18 @@ struct Hud {
     if (a > .01f && dist >= 0) {
       const float up = b > .01f ? 1.f : 0.f;
       lift = a < .3f ? up : damp(lift, up, 16, dt);
-      y -= 32 * lift;
+      y += (ink.glass ? 34 : -32) * lift;
       std::string n = districtName(dist);
       Fx f = ol(2.8f, Ink::NIGHT, 2);
       f.track = .02f;
-      Ink::Turn r(ink, 30, y, -.03f);
-      ink.text(FN_MARK, 30, 30 - 20 * (1 - sat(distT * 3)), y, C(0xffffff, a), n, -1, f);
-      take(28, y - 24, ink.width(FN_MARK, 30, n, .02f), 42);
+      Ink::Turn r(ink, edge + 2, y, -.03f);
+      ink.text(FN_MARK, 30, edge + 2 - 20 * (1 - sat(distT * 3)), y, C(0xffffff, a), n, -1, f);
+      take(edge, y - 24, ink.width(FN_MARK, 30, n, .02f), 42);
     }
     if (nameT < 3.6f && dialA > .1f) {
       float q = sat(nameT * 4) * sat((3.6f - nameT) * 2.4f), z = 29;
       const std::string &n = dialName;
-      float w = ink.width(FN_MARK, z, n), x = ink.W - 30, yy = ink.H - 28 - 168 - 30;
+      float w = ink.width(FN_MARK, z, n), x = right() - 2, yy = ink.glass ? cornerY + 92 : ink.H - 28 - 168 - 30;
       Ink::Dim d(ink, q);
       Ink::Turn r(ink, x, yy, -.045f);
       {
@@ -725,7 +802,7 @@ struct Hud {
     scoreA = damp(scoreA, on ? 1.f : 0.f, 9, dt);
     if (scoreA < .02f) return y;
     Ink::Dim d(ink, scoreA);
-    float x = 30 - 30 * (1 - scoreA);
+    float x = column() + 2 - 30 * (1 - scoreA);
     Fx f = ol(2, Ink::NIGHT, 1);
     f.track = .08f;
     ink.text(FN_CAPS, 14, x, y + 8, C(Ink::CAB), "SCORE", -1, f);
@@ -751,7 +828,7 @@ struct Hud {
   }
   // The combo from yb upwards; returns the height it took.
   float combo(const Skater &k, float yb, float dt) {
-    const float X = ink.W * .5f, room = std::min(ink.W - 2 * 236, 780.f);
+    const float X = ink.W * .5f, room = middle(236, 780);
     int big = -1, prev = -1;
     float held = 0;
     for (int i = 0; i < (int)k.pops.size(); i++)
@@ -844,7 +921,7 @@ struct Hud {
       sum.clear();
       z = 40;
     }
-    z *= std::min(1.f, (ink.W - 2 * 236) / ink.width(FN_MARK, z, word)) * (lerp(1.7f, 1, 1 - (1 - in) * (1 - in)) + .06f * sinf(sat(k.bannerT / .3f) * PI));
+    z *= std::min(1.f, middle(236, 1e9f) / ink.width(FN_MARK, z, word)) * (lerp(1.7f, 1, 1 - (1 - in) * (1 - in)) + .06f * sinf(sat(k.bannerT / .3f) * PI));
     y += z * .55f;
     {
       Ink::Turn r(ink, X, y, -.045f);
@@ -882,7 +959,7 @@ struct Hud {
     const auto l = set(18, gSeat->dash.task, 262);
     float w = 0;
     for (auto &q : l) w = std::max(w, lineW(q, 18));
-    const float h = 16 + l.size() * 22.f, x = 28 - 30 * (1 - taskA), W_ = w + 58;
+    const float h = 16 + l.size() * 22.f, x = column() - 30 * (1 - taskA), W_ = w + 58;
     Ink::Dim d(ink, taskA);
     ink.plate(x, y, W_, h, .80f, 7);
     ink.stripes(x, y, 9, h, 0, 11, C(Ink::CAB), C(Ink::NIGHT), 0);
@@ -905,7 +982,7 @@ struct Hud {
     if (tipA < .02f || tipSet.empty()) return y;
     float w = 0;
     for (auto &l : tipSet) w = std::max(w, lineW(l, 18));
-    const float h = 14 + tipSet.size() * 26.f, x = 28 - 30 * (1 - tipA), W_ = w + 30 + (done ? 26 : 0);
+    const float h = 14 + tipSet.size() * 26.f, x = column() - 30 * (1 - tipA), W_ = w + 30 + (done ? 26 : 0);
     Ink::Dim d(ink, tipA);
     ink.plate(x, y, W_, h, .84f, 7);
     ink.box(x, y + 5, 3.5f, h - 10, 1.7f, C(done ? Ink::GO : Ink::CAB));
@@ -1099,7 +1176,7 @@ struct Hud {
       gSeat->dash.lineT = 0;
       return 0;
     }
-    const float X = ink.W * .5f, z = 22, room = std::min(ink.W - 2 * 240, 760.f), ww = l.who.empty() ? 0 : ink.width(FN_CAPS, z * .92f, l.who + ":") + 9;
+    const float X = ink.W * .5f, z = 22, room = middle(240, 760), ww = l.who.empty() ? 0 : ink.width(FN_CAPS, z * .92f, l.who + ":") + 9;
     auto v = ink.even(FN_BODY, z, l.text, room - ww);
     if (v.empty()) return 0;
     float h = v.size() * 27.f + 8, wide = 0;
@@ -1123,6 +1200,8 @@ struct Hud {
   unsigned did = 0;
   std::string coach(const Skater &k, const Snap &s, float dt, bool &done) {
     static const char *H1[] = {"Press W to push", "Hold SPACE to crouch, let go to ollie", "Press J in the air for a kickflip",
+                               "Land an ollie on a rail or ledge to grind it"};
+    static const char *G1[] = {"Push the stick up to roll", "Hold [OLLIE] to crouch, let go to jump", "Tap [KICK] in the air for a kickflip",
                                "Land an ollie on a rail or ledge to grind it"};
     const int N = 4;
     if (len(s.vel) > 3) did |= 1;
@@ -1148,7 +1227,7 @@ struct Hud {
     bool away = k.cb.on || k.st == SK_BAIL || k.bannerT < 2;
     if (!away) hintT += dt;
     done = hintDone > 0;
-    return away || hintT < .6f ? "" : H1[hint];
+    return away || hintT < .6f ? "" : ink.glass ? G1[hint] : H1[hint];
   }
 
   // ---- and a few things worth knowing, each told twice at most and never again once it has been done ----
@@ -1220,7 +1299,11 @@ struct Hud {
       lesson = -1;
       quiet = 20;
     }
-    return q.s;
+    static const char *const TOUCH[L_N] = {"Swim to a bank or a wall, tap [CLIMB] to get out", nullptr, nullptr, "Hold [AIM], tap [FIRE]. Tap the badge at the upper right to change weapons",
+                                           "Tap [JUMP] at a wall or a fence to climb it", "Tap [RIDE] next to any car to take it", "Tap [RADIO] for the next station",
+                                           "In the air: the stick flips the bike, the buttons are tricks", "Hold [MANUAL] when you land: it keeps the combo going",
+                                           "Tap the round map for the whole city: jobs, shops, your own pin"};
+    return ink.glass && TOUCH[lesson] ? TOUCH[lesson] : q.s;
   }
 
   // ---- the others who play: their names above their heads ----
@@ -1308,12 +1391,12 @@ struct Hud {
     modeT += dt;
     stillT = len(s.vel) > .4f ? 0 : stillT + dt;
     // while people talk to him there is only the picture, the bars of a film and the words
-    sceneA = damp(sceneA, missions.talking() ? 1.f : 0.f, missions.talking() ? 12 : 7, dt);
+    sceneA = damp(sceneA, missions.job.talking() ? 1.f : 0.f, missions.job.talking() ? 12 : 7, dt);
     if (sceneA > .01f) {
       const float b = H * .085f * sceneA;
       ink.box(0, 0, ink.W, b, 0, C(0));
       ink.box(0, H - b, ink.W, b, 0, C(0));
-      if (missions.talking()) {
+      if (missions.job.talking()) {
         talk(H - b - 10, dt);
         const char *m = "Next";
         float x = ink.W - 40 - ink.width(FN_BODY, 17, m);
@@ -1366,19 +1449,19 @@ struct Hud {
       promptT = damp(promptT, show ? 1.f : 0.f, 10, dt);
       if (promptT > .02f) {
         const char *m = k.last.bail ? "Watch the slam" : "Watch it again";
-        float x = 28 - 40 * (1 - promptT), w = 58 + ink.width(FN_BODY, 18, m);
+        float x = column() - 40 * (1 - promptT), gap = ink.glass ? ink.keyW("Z", 15) + 21 : 46, w = gap + 12 + ink.width(FN_BODY, 18, m);
         Ink::Dim d(ink, promptT);
         ink.plate(x, y, w, 34, .80f, 8);
         ink.key(x + 12, y + 17, "Z", 15, fmodf(t, 1.f) < .5f ? Ink::PAPER : Ink::CAB);
-        ink.text(FN_BODY, 18, x + 46, y + 17.5f, C(0xffffff), m);
+        ink.text(FN_BODY, 18, x + gap, y + 17.5f, C(0xffffff), m);
         take(x, y, w, 34);
         y += 43;
       }
       notes(k, y + 2);
     }
     // from the foot of the screen upwards
-    float yb = H - 14;
-    bool strips = (playT < 240 || modeT < 20 || stillT > 6) && !over;
+    float yb = H - 14 - (ink.glass ? 60 * dialA : 0);
+    bool strips = !ink.glass && (playT < 240 || modeT < 20 || stillT > 6) && !over;
     stripA = damp(stripA, strips ? 1.f : 0.f, 6, dt);
     const float side = 28 + 168 + 14, dialSide = dialA > .5f ? side + (s.mode == PM_CAR ? 58 : 0) : 28;
     float x0 = side, x1 = ink.W - dialSide;
@@ -1411,10 +1494,11 @@ struct Hud {
       if (rideA > .02f) {
         Ink::Dim d(ink, rideA);
         std::string m = std::string(stealing ? "Steal the " : "Take the ") + rideName;
-        float w = ink.width(FN_BODY, 19, m) + 58;
+        const float gap = ink.glass ? ink.keyW("F", 15.5f) + 21 : 46;
+        float w = ink.width(FN_BODY, 19, m) + gap + 12;
         ink.plate(X - w * .5f, yb - 36, w, 34, .82f, 8);
         ink.key(X - w * .5f + 12, yb - 19, "F", 15.5f, Ink::CAB);
-        ink.text(FN_BODY, 19, X - w * .5f + 46, yb - 18.5f, C(0xffffff), m);
+        ink.text(FN_BODY, 19, X - w * .5f + gap, yb - 18.5f, C(0xffffff), m);
         take(X - w * .5f, yb - 36, w, 34);
         yb -= 42 * rideA;
       }
@@ -1493,6 +1577,7 @@ struct Hud {
     ink.text(FN_STEN, 24, x, my, C(r.rec.bail ? 0xff6a4c : Ink::CAB), pts);
     float q = W_ - x;
     for (auto &e : {KeyRow{"Z", "New angles"}, KeyRow{"SPACE", go_}}) {
+      if (ink.glass) break;  // the buttons say it
       q -= ink.width(FN_BODY, 17, e.d);
       ink.text(FN_BODY, 17, q, my, C(Ink::PAPER), e.d);
       q -= 7 + ink.keyW(e.k, 13);

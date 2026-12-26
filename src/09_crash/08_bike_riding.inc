@@ -141,6 +141,11 @@ struct BikeSim {  // one tick of one bike
     b.blend = 0;
   }
 
+  // Falls and bumps wear a bike down but never set it on fire. One that burns already goes on burning.
+  void wear(float x) {
+    if (c.health > 0) c.health = std::max(.05f, c.health - x);
+  }
+
   // ---- the rider comes off ----
   void thrown(float mag, const char *why, vec3 kick, vec3 spin) {
     if (c.driver >= 0) {
@@ -160,7 +165,7 @@ struct BikeSim {  // one tick of one bike
     for (float &e : b.ex) e = 0;
     b.pose = 0;
     b.crank = 0;
-    c.health = std::max(.05f, c.health - mag * .012f);
+    wear(mag * .012f);
     bikeSfx(c, mag > 7 ? SX_CRASH : SX_BAIL, sat(mag / 14) * .7f + .25f);
     if (mag > 9 && k == 0) c.broken |= 1u << VP_LAMP_L;
   }
@@ -262,7 +267,7 @@ struct BikeSim {  // one tick of one bike
     if (lost > 0) {
       float v = len(vel);
       vel *= std::max(0.f, 1 - lost * 1.2f / std::max(v, 1.f));
-      c.health = std::max(.05f, c.health - lost * .006f);
+      wear(lost * .006f);
       if (lost > t.wall * .6f && c.driver >= 0) {
         c.v = vel;
         thrown(lost, "Slammed!", {0, 2.4f, 0}, Rt() * -3.f);
@@ -278,7 +283,7 @@ struct BikeSim {  // one tick of one bike
     if (hit > 2.5f) {
       fx.sparks(c.p + n * -.4f + vec3{0, .5f, 0}, vel, (int)hit);
       if (c.driver >= 0) gEvents.push(EV_CRASH, c.p, hit, c.id, c.driver);
-      c.health = std::max(.05f, c.health - hit * .006f);
+      wear(hit * .006f);
     }
     if (hit > t.wall * (1 + .55f * sat(1 - hit / (len(b.lastV) * .6f + .1f))) && c.driver >= 0) {
       c.v = vel;

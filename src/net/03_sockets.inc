@@ -2,6 +2,7 @@
 // Loss and delay on purpose, so that tests on one computer meet what a bad connection does. Nothing by default.
 struct Weather {
   float loss = 0, delay = 0;  // share of the packets, seconds each way
+  double patience = 8;        // seconds without a word until a guest or the host is taken for lost. Longer only in tests under a sanitizer
   Rng r{4711};
 };
 static Weather gWeather;
@@ -67,8 +68,10 @@ static std::vector<Addr> myAddrs() {
 #else
 static void hangUp(int fd) { ::close(fd); }
 static bool quietly(int fd) {
+#ifdef SO_NOSIGPIPE
   const int on = 1;
   setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
+#endif
   fcntl(fd, F_SETFD, FD_CLOEXEC);  // the game starts itself again to change cities
   return !fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
 }
@@ -149,6 +152,11 @@ struct Udp {
 // Messages in order and without loss: a length of three bytes, a type, and what it says.
 struct Tcp {
   static const size_t LONGEST = 1 << 16, HOARD = 8 << 20;  // of one message; of what waits to go out before the other side is given up
+#ifdef MSG_NOSIGNAL
+  static const int HUSH = MSG_NOSIGNAL;  // where a socket cannot be told once for all, as in quietly: else a side that has gone ends the program
+#else
+  static const int HUSH = 0;
+#endif
   int fd = -1;
   bool lost = false, calling = false;
   Addr peer;
@@ -201,7 +209,7 @@ struct Tcp {
       calling = false;
     }
     while (outAt < out.size()) {
-      const ssize_t k = ::send(fd, &out[outAt], out.size() - outAt, 0);
+      const ssize_t k = ::send(fd, &out[outAt], out.size() - outAt, HUSH);
       if (k > 0)
         outAt += (size_t)k;
       else if (k < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))

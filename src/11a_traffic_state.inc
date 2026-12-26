@@ -6,12 +6,19 @@
 struct Traffic {
   static const int AG = 980,
                    FAR_N = 30 * 29;  // agents, fewer than 1000 because of Ob::who; far records kept, 30 a second for as long as a replay can reach back
-  static const int WALKER = 3000, TRAM = 4000;  // from here on `who` of an Ob is a tram
+  static const int WALKER = 3000, TRAM = 4000, FIXED = 5000;  // where the numbers of Ob::who begin
+  // What the number in Ob::who, Hit::who and Agent::foe stands for.
+  static bool isCar(int who) { return who >= 1000 && who < 2000; }          // in `cars`, on nobody's rails
+  static bool isPerson(int who) { return who >= 2000 && who < TRAM; }       // passers-by and players on foot
+  static bool isWalker(int who) { return who >= WALKER && who < TRAM; }     // players on foot
+  static bool isTram(int who) { return who >= TRAM && who < FIXED; }
+  static bool isFixed(int who) { return who >= FIXED; }                     // what a level has put there
   static int agents() { return slotsFor(560, 60, AG); }  // so many of them are in use
   static int keep() { return 14 + 2 * (gTaken - 1); }  // slots of `cars` left to others
   static constexpr float SIGHT = 300, GONE = 330, INF = 1e9f;
   static const uint32_t PARKED = 0x40000000;               // agents appear in the open no nearer than SIGHT; PARKED + index is the gen of a parked car
-  enum Stage : uint8_t { T_DRIVE, T_HIT, T_BACK };         // on the lane; knocked off it, physics has the car; steering back to it
+  enum Stage : uint8_t { T_DRIVE, T_HIT, T_BACK, T_LEAVE };  // on the lane; knocked off it, physics has the car; steering back to it; turning round or
+                                                             // backing out of a street that a level has closed
   enum Halt : uint8_t { H_NONE, H_BUS, H_FARE, H_GOODS };  // bus stop; a cab letting somebody in or out; a van double-parked with its hazards on
   struct Agent {
     bool on = false;
@@ -34,14 +41,18 @@ struct Traffic {
     int askLane = -1, haltLane = -1, sig = 0,
         foe = -1;  // wait: seconds held up by something other than a light; slow: seconds in this queue, red lights included; clear: a siren is behind him and
                    // he makes room by going on over the crossing, give: he stops short of it because one is coming from the side; way: seconds left of making
-                   // way; back_: metres still to reverse; push: somebody in front needs him to back up; askLane: stuck and asking to be let into that lane;
-                   // shut: somebody is in the way of moving over; foe: what is in front, see Ob
+                   // way; back_: metres still to reverse; push: somebody in front needs him to back up, or behind him, when he backs out, to roll forward;
+                   // askLane: stuck and asking to be let into that lane; shut: somebody is in the way of moving over; foe: what is in front, see Ob
     uint32_t ticket = 0;
     long at = 0;
     int lights = 0;
     bool shut = false, run = false, limp = false, late = false, vacant = false;
     vec3 fear;  // at: tick of the last move    // ticket: order of entering the junction; run: going through on this yellow; late: the brakes are on
     float cd[3] = {};
+    int turnTo = -1;             // T_LEAVE: the lane he turns round into, -1: he backs out
+    int8_t gear = 1;             // and which way he goes just now
+    bool tried = false;          // there was no room to turn round
+    uint8_t hid = 0;             // for how many looks nobody has seen him: somebody behind a lamp post is not gone yet
     char why = 0;  // why: what the junction in front makes him wait for: l the light, x no room beyond it, c somebody crossing, y right of way (for tests).
                    // held: distance to the car ahead, the junction, anything else (for tests)
   };
@@ -49,7 +60,8 @@ struct Traffic {
     vec3 p, f, v;
     float hx, hz;
     int who, next;
-  };  // something solid on or near the road, as a box. who: agent index, 1000 + slot in cars, 2000 + pedestrian, WALKER + seat a player on foot, TRAM + tram
+  };  // something solid on or near the road, as a box. who: agent index, 1000 + slot in cars, 2000 + pedestrian, WALKER + seat a player on foot, TRAM + tram,
+      // FIXED + number of an edit
   struct Geo {
     bool line = true, level = true;
     vec3 d;
@@ -107,6 +119,25 @@ struct Traffic {
   std::vector<int> ord, near_;
   std::vector<int> lo, hi, touched;  // ord: agents by lane and distance; lo..hi: the part of it on each lane
   std::vector<Ob> ob;
+  // What a level has put on or beside the lanes and tracks, cut into pieces that a driver can judge. down: it has been knocked over.
+  struct Thing {
+    Ob o;
+    vec3 at;
+    int prop;  // PropKind, or -1
+    bool down;
+  };
+  std::vector<Thing> fixed;
+  struct Narrow {
+    int lane;
+    float s0, s1;
+  };
+  std::vector<Narrow> narrow;  // stretches of lanes where a car does not get past without leaving the lane
+  std::vector<char> barred;  // for each parking space: something stands in it
+  std::vector<Thing> fixedWas;     // as it was when lanes were last closed
+  std::vector<Closures::Bar> bars;  // where things of the level leave no way past
+  std::vector<char> cityShut;       // Geo::shut without a level
+  int fixedAt = 0, cityAt = -1;
+  size_t goneAt = 0;
   std::vector<int> cell;
   std::vector<std::vector<FarS>> rec;
   std::vector<float> recT;
@@ -136,6 +167,11 @@ struct Traffic {
 
   void init();
   void step(float dt);  // around all players
+  void relay();  // the roads are others now: everybody who was on them has gone, and the streets fill anew
+  bool respot();  // the land beside the roads is another now: relay() if there are other places to park, for they are known by their numbers
+  void heed() {  // closes and opens lanes at once after a change of the level, for whoever asks before the next tick
+    if (ready && (gLevel.on || !fixed.empty())) placed();
+  }
   void restart() { round[0].last.x += 1e6f; }  // the streets are laid out anew
   // For the police and the missions: take a car out of traffic for good (it keeps its driver and becomes VM_SIM), or give a VM_SIM car with a driver back to
   // it. The second returns false when it does not stand on a lane.
@@ -145,6 +181,7 @@ struct Traffic {
   void sweep(vec3 p, float R);  // adopt: takes over a car with its driver, steer: also one that stands askew; fetch: somebody on foot takes what stands about;
                                 // sweep: nobody within R of p any more, for places nobody can see
   FarS farOff(const Agent &a) const;  // as the distant traffic is written down
+  void placed();
   void nearby();                       // lists the parking spaces around the players anew if they have moved
   int count(int *moving = nullptr) const {
     int n = 0, m = 0;
@@ -165,13 +202,33 @@ struct Traffic {
   static bool his(int foe);
   void survey();
   void melKerbs();
-  static bool kerbLane(const Lane &l) { return (melbourne() ? l.left : l.right) < 0; }
-  static float toKerb(float d) { return melbourne() ? -d : d; }  // metres towards the kerb, as an offset to the right
+  static bool tramStreet(const Lane &l) { return cellLand() && !l.link && gMap.road[l.road].kind == RK_AVENUE; }  // see RoadMap::lay
+  static bool carFree(const Road &q);
+  static bool kerbLane(const Lane &l) { return (keepLeft() ? l.left : l.right) < 0; }
+  static float toKerb(float d) { return keepLeft() ? -d : d; }  // metres towards the kerb, as an offset to the right
   void coverage(bool now = false);
   void eval(int id, float s, vec3 &p, vec3 &d) const;
   void along(const Agent &a, float ds, vec3 &p, vec3 &d) const;
   void sort();
   void obstacles();
+  float narrowIn(int lane, float s) const;
+  void closeLanes();
+  void barsOf(int lane);
+  bool trapped(const Agent &a) const;
+  bool clean(const Agent &a) const { return a.car < 0 || (!cars.v[a.car].mission && !cars.v[a.car].stolen); }
+  bool circle(int i, int foe) const;
+  bool fits(int i, vec3 c, vec3 f, float pad) const;
+  bool bumps(int i, vec3 from, vec3 was) const;
+  void backStep(Agent &a, float ds) const;
+  int wayBack(const Agent &a, bool &free) const;
+  bool leave(int i);
+  void leaving(int i, float dt);
+  void turnRound(int i, float dt);
+  void backOut(int i, float dt);
+  void setOff(Agent &a, int lane, float s);
+  int leadsTo(int lane) const;
+  bool quiet(int link, int bold) const;
+  bool blocked(vec3 p, vec3 f, float hx, float hz) const;
   void refill();
   float density(int lane) const;
   int kindFor(int lane);
@@ -183,8 +240,8 @@ struct Traffic {
   void ponder(int i, float dt);
   void move(int i, float dt);
   void stand(Agent &a);
-  bool beside(const Agent &a, float lat);
-  float space(const Agent &a, int me, float way, int *who = nullptr) const;
+  bool beside(const Agent &a, float lat, bool fast = false);
+  float space(const Agent &a, int me, float way, int *who = nullptr, float side = .25f) const;  // side: how far he keeps from what he passes
   Hit probe(const Agent &a, float lat, float margin);
   float junction(Agent &a, float &hold);
   void gather_(const Agent &a, float reach);

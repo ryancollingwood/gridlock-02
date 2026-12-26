@@ -201,20 +201,20 @@ struct WalkNet {
   // ---- Melbourne: a pavement along either side of every road, joined at the corners, and walks through squares, lanes and gardens ----
   // Is there room for a person whose feet are at p?
   static bool open(vec3 p) {
-    const MelLand &l = melLand();
+    const CellMap &l = cellMap();
     for (int k = 0; k < 5; k++) {
       const int i = l.cx(p.x + (k == 1 ? .4f : k == 2 ? -.4f : 0)), j = l.cz(p.z + (k == 3 ? .4f : k == 4 ? -.4f : 0));
       if (!l.on(i, j) || l.outsideAt(i, j)) return false;
       const bool deck = l.deckAt(i, j) && fabsf(l.deckY(i, j) - p.y) < 1.5f;
       if (!deck && l.coverAt(i, j) == MC_WET) return false;
       const int c = j * l.GX + i;
-      for (const MelLand::Columns *o : {&l.stand, &l.thin})
+      for (const CellMap::Columns *o : {&l.stand, &l.thin})
         for (uint32_t n = o->first[c]; n < o->first[c + 1]; n++)
-          if (MEL_Y0 + o->run[n].b * .5f > p.y + .45f && MEL_Y0 + o->run[n].a * .5f < p.y + 1.9f) return false;
+          if (l.Y0 + o->run[n].b * .5f > p.y + .45f && l.Y0 + o->run[n].a * .5f < p.y + 1.9f) return false;
     }
     return true;
   }
-  static vec3 onto(float x, float z, float h) { return {x, melLand().level(x, z, h) + .02f, z}; }
+  static vec3 onto(float x, float z, float h) { return {x, cellMap().level(x, z, h) + .02f, z}; }
   static bool way(vec3 a, vec3 b) {
     const vec3 e = b - a;
     const int n = std::max(1, (int)ceilf(len(flat(e))));
@@ -238,7 +238,7 @@ struct WalkNet {
         bool ok = true;
         for (float t : {.1f, .3f, .5f, .7f, .9f}) {
           const vec3 q = p + e * t + r * ((s ? 1 : -1) * (w + .3f));
-          ok &= fabsf(melLand().level(q.x, q.z, q.y) - q.y) < .4f && open(onto(q.x, q.z, q.y));
+          ok &= fabsf(cellMap().level(q.x, q.z, q.y) - q.y) < .4f && open(onto(q.x, q.z, q.y));
         }
         if (!ok) break;
         w += .3f;
@@ -315,8 +315,20 @@ struct WalkNet {
       const vec3 c = gMap.node[n].p;
       auto put = [&](vec3 q) { return add(onto(q.x, q.z, c.y)); };
       if (v.size() == 1) {
-        v[0].right = put(c + side(v[0].d) * v[0].off + v[0].d * 1.f);
-        v[0].left = put(c - side(v[0].d) * v[0].off + v[0].d * 1.f);
+        const bool round = cellMap().road[(size_t)v[0].road].made;  // cars turn there, and the footway goes round behind them
+        const float R = std::max(Shaping::ROUND + IN, v[0].off), on = round ? sqrtf(R * R - v[0].off * v[0].off) : 1;
+        v[0].right = put(c + side(v[0].d) * v[0].off + v[0].d * on);
+        v[0].left = put(c - side(v[0].d) * v[0].off + v[0].d * on);
+        if (round) {
+          const float a = atan2f(v[0].off, on);
+          int last = v[0].right;
+          for (int k = 1; k <= 8; k++) {
+            const float t = a + (TAU - 2 * a) * k / 8;
+            const int next = k == 8 ? v[0].left : put(c + v[0].d * (cosf(t) * R) + side(v[0].d) * (sinf(t) * R));
+            lane(last, next, SIDE, -1);
+            last = next;
+          }
+        }
       } else
         for (size_t i = 0; i < v.size(); i++) {  // angles grow to the right, so the right side of one meets the left side of the next
           End &a = v[i], &b = v[(i + 1) % v.size()];
@@ -337,7 +349,7 @@ struct WalkNet {
         if (v.size() < 3 || e.right == e.left) continue;
         const vec3 p = node[e.right].p, w = node[e.left].p - p;
         bool dry = true;
-        for (float t = 0; t <= 1; t += .1f) dry &= fabsf(melLand().level(p.x + w.x * t, p.z + w.z * t, p.y + w.y * t) - p.y - w.y * t) < .8f;
+        for (float t = 0; t <= 1; t += .1f) dry &= fabsf(cellMap().level(p.x + w.x * t, p.z + w.z * t, p.y + w.y * t) - p.y - w.y * t) < .8f;
         if (!dry) continue;
         const int l = join(e.right, e.left, CROSS, -1.5f, 1.5f);
         if (l >= 0)
@@ -375,49 +387,26 @@ struct WalkNet {
         for (size_t k = 0; k + 1 < o.size(); k++) lane(o[k], o[k + 1], SIDE, -sg);
       }
     }
-    static const struct {
-      int kind;
-      float h;
-      std::vector<vec2> p;
-    } W_[] = {
-        // along the Yarra, north and south
-        {PATH, 0, {{-226, 366}, {-160, 376}, {-98, 386}, {-40, 393}, {-8, 399}, {18, 407}, {46, 418}, {80, 430}, {118, 449}, {160, 464}, {205, 480}, {240, 488}}},
-        {PATH, 0, {{-556, 441}, {-500, 428}, {-442, 419}, {-380, 419}, {-321, 422}, {-260, 436}, {-200, 449}, {-150, 460}, {-112, 453}, {-70, 474}, {-40, 482}}},
-        {PATH, 0, {{24, 501}, {60, 508}, {95, 517}, {150, 534}, {200, 548}, {250, 566}}},
-        // the squares
-        {PLAZA, 9, {{20, 262}, {21, 300}, {23, 343}, {45, 335}, {40, 300}, {30, 288}}},
-        {PLAZA, 9, {{62, 262}, {60, 290}, {72, 325}, {60, 340}, {40, 335}}},
-        {PLAZA, 8, {{14, 24}, {14, 60}, {16, 96}, {30, 92}, {30, 60}}},
-        {PLAZA, 8, {{-22, 640}, {-20, 690}, {-26, 722}, {-60, 724}}},
-        // lanes between the blocks
-        {PATH, 6, {{-74, 14}, {-74, 60}, {-74, 109}}},
-        {PATH, 6, {{-35, 52}, {-35, 109}}},
-        {PATH, 6, {{-132, 122}, {-132, 160}}},
-        {PATH, 4, {{-132, 196}, {-132, 218}}},
-        {PATH, 13, {{180, 122}, {180, 170}, {180, 217}}},
-        {PATH, 13, {{95, -218}, {95, -170}, {95, -124}}},
-        {PATH, 11, {{155, -450}, {155, -400}, {155, -356}}},
-        {PATH, 11, {{194, -450}, {194, -400}, {194, -356}}},
-        {PATH, 8, {{118, -340}, {118, -282}}},
-        // gardens
-        {PATH, 6, {{37, 655}, {44, 690}, {48, 735}, {56, 790}, {54, 830}, {48, 870}}},
-        {PATH, 6, {{44, 645}, {62, 668}, {90, 690}, {122, 700}, {160, 726}, {190, 748}}},
-        {PATH, 6, {{58, 668}, {74, 720}, {100, 766}, {126, 806}}},
-        {PATH, 5, {{58, 832}, {90, 822}, {125, 816}}},
-        {PATH, 5, {{40, 600}, {70, 628}, {110, 654}, {150, 676}, {190, 702}}},
-        {PATH, 2, {{24, 540}, {40, 566}, {66, 584}, {90, 596}, {130, 610}, {180, 624}, {236, 628}, {290, 628}}},
-        {PATH, 2, {{204, 700}, {214, 664}, {230, 634}}},
-        {PATH, 2, {{96, 520}, {94, 548}, {84, 580}}},
-    };
     std::vector<std::vector<int>> all;
-    for (auto &w : W_) all.push_back(walk(w.p, w.h, w.kind));
+    for (const Trail &w : cityDef().trail) all.push_back(walk(w.p, w.h, w.square ? PLAZA : PATH));
     for (auto &w : all)
       for (size_t i = 0; i < w.size(); i += 4) attach(w[i], 16, PATH);
     for (auto &w : all)
       if (!w.empty()) attach(w.back(), 16, PATH), attach(w[0], 22, WalkNet::DRIVE);
   }
+  // The ground has moved between these points: the walks go up and down with it. Whether they can still be walked, build() finds out.
+  void follow(float x0, float x1, float z0, float z1) {
+    auto in = [&](vec3 p) { return p.x >= x0 && p.x <= x1 && p.z >= z0 && p.z <= z1; };
+    for (Node &n : node)
+      if (in(n.p)) n.p = onto(n.p.x, n.p.z, n.p.y);
+    for (Link &l : link) {
+      const vec3 a = node[(size_t)l.a].p, e = node[(size_t)l.b].p - a;
+      if (!in(a) && !in(a + e)) continue;
+      l.p = a, l.len = len(e), l.d = e / l.len;
+    }
+  }
   void build() {
-    if (melbourne()) {
+    if (cellLand()) {
       buildMelbourne();
       index();
     } else

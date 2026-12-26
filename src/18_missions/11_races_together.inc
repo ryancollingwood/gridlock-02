@@ -2,8 +2,9 @@
 // Free for all: every racer has his own car, his own next gate and his own place, and is paid for that place as he crosses the line. There are GRID places to
 // start from; computer drivers take those that nobody has asked for. Alone, races run as they always have: see raceStep.
 static const float SHARE[] = {1, .5f, .25f, .1f};  // of the purse, for the first four
-// One lap of the motocross course. Alone it is ridden against the clock: see Missions::cross.
-static const int PIT = Missions::RACE_M + RACE_N;
+// One lap of the motocross course. Alone it is ridden against the clock: see Job::cross.
+static const int PIT = Missions::PIT;
+static_assert(PIT == Missions::RACE_M + RACE_N, "it comes after the street races");
 static const RaceDef &raceDef(int m) {
   static const RaceDef pit = [] {
     std::vector<vec3> g = NJ_TRACK;
@@ -24,7 +25,10 @@ struct Grid {
   float yaw = 0;
   const char *task = "";
 };
-const char *Missions::nameOf(int m) const { return m >= RACE_M ? raceDef(m).name : melbourne() ? QUESTS[m].name : DEF[m].name; }
+const char *Missions::nameOf(int m) const {
+  if (isMade(m)) return madeJob(m) ? madeJob(m)->name : "";
+  return m >= RACE_M ? raceDef(m).name : melbourne() ? QUESTS[m].name : DEF[m].name;
+}
 Grid Missions::gridFor(int m) const {
   Grid g;
   auto rows = [&](vec3 at_, float yaw, float back, float a, float b) {  // two and two
@@ -58,7 +62,7 @@ Grid Missions::gridFor(int m) const {
     g.yaw = atan2f(f.z, f.x);
   } else {
     const bool bikes = m == 4;
-    g.gate = bikes ? RUN_BIKES : RUN_CARS;
+    g.gate = jobWay(bikes ? JP_BIKES : JP_CARS);
     g.kind = bikes ? VK_SPORTBIKE : VK_SPORT;
     g.top = bikes ? 24 : 22;
     g.purse = DEF[m].pay;
@@ -75,19 +79,23 @@ Grid Missions::gridFor(int m) const {
 vec3 Missions::raceAt(int m) const { return gridFor(m).p[0]; }
 // Street races, for whoever comes to where they start. A car is waiting for each racer, so nobody has to bring one.
 void Missions::raceOffers() {
-  if (melbourne()) return;
-  for (int m = done & 2 ? (int)RACE_M : PIT; m <= PIT; m++) {
+  if (!cityDef().jobs) return;
+  for (int m = racesOpen() ? (int)RACE_M : PIT; m <= PIT; m++) {
+    if (running(m)) continue;
     const vec3 p = raceDef(m).gate[0];
-    for (Seat &s : seats()) s.dash.blip(p, 0xff6a3a, BI_JOB, false, raceDef(m).name);
-    const Turn turn(nearestSeat(p));
+    Seat *const he = idler(p);
+    if (!he) return;
+    for (Seat &s : seats())
+      if (idlers() >> s.no() & 1) s.dash.blip(p, 0xff6a3a, BI_JOB, false, raceDef(m).name);
+    const Turn turn(*he);
     if (len2(flat(p - gSeat->hero.p)) > 110 * 110) continue;
     const vec3 q = onLand(p);
     beacons.add(q, 1, 0xff6a3a, false);
-    if (restT <= 0 && invitation.m < 0 && near2(q, gSeat->hero.p, 6, 3)) ask(m, raceDef(m).name);
+    if (my().restT <= 0 && invitation.m < 0 && near2(q, gSeat->hero.p, 6, 3)) ask(m, raceDef(m).name);
   }
 }
 // Nobody else on the grid: neither the traffic nor a patrol car that was just passing.
-void Missions::gridClear(const vec3 *p) {
+void JobTools::gridClear(const vec3 *p) {
   auto patrol = [](const Vehicle &c) {  // the police mark their cars as taken, as jobs do
     for (auto &u : police.u)
       if (u.on && u.car == c.id && u.gen == c.gen) return true;
@@ -99,16 +107,19 @@ void Missions::gridClear(const vec3 *p) {
       if (c.on && (!c.mission || patrol(c)) && !Player::anyone(c.id) && len(c.p - p[i]) < (c.driver == DR_NONE ? 4.5f : 11.f)) cars.remove(c.id);
   }
 }
-void Missions::raceBegin(int m, uint32_t who) {
-  const Grid g = gridFor(m);
+void Job::raceBegin(int m, uint32_t who) {
+  const Grid g = missions.gridFor(m);
   crew = who;
+  shared = who & (who - 1);
   boss = __builtin_ctz(who);
   const Turn turn(gSeats[boss]);
   sideBegin(m == PIT ? (int)CROSS : m >= RACE_M ? (int)STREET : melbourne() ? (int)QUEST : m, m >= RACE_M ? m - RACE_M : 0);
-  if (melbourne()) quest = m;
-  failed = -1;
-  failT = 0;
-  traffic.thin = who;
+  if (melbourne())
+    quest = m;
+  else if (m < DEF_N)
+    early = !missions.open(m), repeat = missions.done >> m & 1;
+  each([] { missions.my().failed = -1, missions.my().failT = 0; });
+  traffic.thin |= who;
   if (!tileReady(g.p[0])) W.stream(g.p[0], {0, 0, 0}, true);
   raceStart(g.gate, g.laps, 12, g.lanes);
   race.contest = m;
@@ -155,33 +166,34 @@ void Missions::raceBegin(int m, uint32_t who) {
     s.viewer.turnAll(g.yaw);
     s.viewer.look = f;
     s.dash.tipT = 0;
-    s.dash.say(nameOf(m), fmt("Everybody for himself. First prize $%s", commas(racePrize(1)).c_str()), 0xffc020, 2.4f);
+    s.dash.say(missions.nameOf(m), fmt("Everybody for himself. First prize $%s", commas(racePrize(1)).c_str()), 0xffc020, 2.4f);
   }
   for (int i = (int)order.size(); i < GRID; i++)
     if (need(i, g.kind, g.p[i], g.yaw, rgb(COL[i]))) raceFoe(i, g.top + g.more * (float)(i - 1));
 }
 // What place n is worth. Whoever races against the computer only, and has won before, gets less, as he does when he plays alone.
-long Missions::racePrize(int n) const {
+long Job::racePrize(int n) const {
   if (n < 1 || n > GRID) return 0;
   const int m = race.contest;
   long p = m >= RACE_M ? raceDef(m).purse : melbourne() ? QUESTS[m].pay : DEF[m].pay;
-  const bool again = m == PIT ? best > 0 : m >= RACE_M ? raced >> (m - RACE_M) & 1 : melbourne() ? quests[m] > 0 : done >> m & 1;
+  if (early || repeat) return (long)((float)(p / 4) * SHARE[n - 1]);  // a race of the story, not in its turn: see Missions::offered
+  const bool again = m == PIT ? missions.best > 0 : m >= RACE_M ? missions.raced >> (m - RACE_M) & 1 : melbourne() ? missions.quests[m] > 0 : false;
   if (again && !(crew & (crew - 1)) && race.racer.size() < 2) p /= m >= RACE_M ? 3 : melbourne() ? 2 : 4;
   return (long)((float)p * SHARE[n - 1]);
 }
-Race::Racer *Missions::racer() {
+Race::Racer *Job::racer() {
   for (auto &q : race.racer)
     if (q.seat == gSeat->no() && !q.in && !q.out) return &q;
   return nullptr;
 }
 // The car the job needs, for F: in a race everybody has his own.
-int Missions::wantedCar() {
+int Job::wantedCar() {
   if (race.racer.empty()) return pull;
   const Race::Racer *q = racer();
   return q && veh(q->slot) ? car[q->slot].i : -1;
 }
 // Too long without wheels: back to his last gate with another set of the same.
-void Missions::raceAgain(Race::Racer &me) {
+void Job::raceAgain(Race::Racer &me) {
   me.off = 0;
   me.trail.clear();
   const vec3 a = race.g(me.at - 1), d = norm(flat(race.g(me.at) - a)), side{-d.z, 0, d.x};
@@ -206,7 +218,7 @@ void Missions::raceAgain(Race::Racer &me) {
   gSeat->dash.say("LAST GATE", "Somebody fished it out", 0xffc020, 1.6f);
 }
 // A computer driver on the dirt: along the middle of the course, slower where it bends. There are no streets that a Driver could find his way by.
-void Missions::dirt(Vehicle &c, Race::Foe &o, float top, float dt) {
+void Job::dirt(Vehicle &c, Race::Foe &o, float top, float dt) {
   const auto &way = njCourse().p;
   const int n = (int)way.size();
   int k = 0;
@@ -239,13 +251,12 @@ void Missions::dirt(Vehicle &c, Race::Foe &o, float top, float dt) {
   c.v = f * 3;
   c.w = {0, 0, 0};
 }
-void Missions::raceTogether(float dt) {
+void Job::raceTogether(float dt) {
   Race &q = race;
   t += dt;
   total += dt;
   pull = -1;
-  traffic.thin = crew;
-  traffic.ease = 1;
+  traffic.thin |= crew;
   auto wheels = [&]() -> Vehicle * {  // what he sits in, if it may race here
     Vehicle *m = mine();
     return m && !m->wrecked && (q.contest != PIT || m->s().cls != VC_CAR) ? m : nullptr;
@@ -276,7 +287,7 @@ void Missions::raceTogether(float dt) {
       for (int i = 3; i >= 1; i--)
         if (c > i && q.count <= i) gSeat->dash.say(std::to_string(i), "", 0xffc020, .8f);
       if (q.count <= 0) gSeat->dash.say("GO!", "", 0x7af08a, .9f);
-      gSeat->dash.task = nameOf(q.contest);
+      gSeat->dash.task = missions.nameOf(q.contest);
     }
     for (int i = 3; i >= 1; i--)
       if (c > i && q.count <= i) snd.play(SX_BELL, .5f, 0, .8f);
@@ -315,14 +326,14 @@ void Missions::raceTogether(float dt) {
     static const char *TH[] = {"FIRST PLACE", "SECOND PLACE", "THIRD PLACE", "FOURTH PLACE"};
     gSeat->dash.say(TH[a.place - 1], fmt("$%s  in %d:%02d", commas(p).c_str(), (int)q.t / 60, (int)q.t % 60), 0xffc020, 4);
     if (gSeat->front()) snd.play(a.place == 1 ? SX_CHEER : SX_PASSED, .7f);
-    if (cur == CROSS && gSeat->front() && (best <= 0 || q.t < best)) best = q.t;  // his record, as when he rides alone
+    if (cur == CROSS && gSeat->front() && (missions.best <= 0 || q.t < missions.best)) missions.best = q.t;  // his record, as when he rides alone
     if (a.place > 1 || cur == CROSS) continue;
     if (cur == STREET)  // the story is the host's: a race is won when anybody in his city has won it
-      raced |= 1u << cnt;
+      missions.raced |= 1u << cnt;
     else if (cur == QUEST)
-      quests[quest] = std::min(quests[quest] + 1, 9999);
-    else
-      done |= 1u << cur;
+      missions.quests[quest] = std::min(missions.quests[quest] + 1, 9999);
+    else if (!early)
+      missions.done |= 1u << cur;
   }
   const Race::Racer *lead = nullptr, *hind = nullptr;
   auto far_ = [&](const Race::Racer &a) { return q.along(a.at, hero_(a).p); };
@@ -379,7 +390,7 @@ void Missions::raceTogether(float dt) {
       continue;
     }
     beacons.who = 1u << a.seat;  // everybody sees his own gates only
-    goal(q.g(a.at), nameOf(q.contest), q.R * .55f);
+    goal(q.g(a.at), missions.nameOf(q.contest), q.R * .55f);
     if (a.at < q.last()) beacons.add(onLand(q.g(a.at + 1)), q.R * .35f, 0x8a7a40, false);
     const float me = far_(a);
     a.place = 1 + q.home;
@@ -427,7 +438,7 @@ void Missions::raceTogether(float dt) {
   beacons.who = ~0u;
 }
 // The last one is in, or time is up: everybody reads how it went.
-void Missions::raceOver() {
+void Job::raceOver() {
   Race &q = race;
   std::string all;
   for (int n = 1; n <= q.home; n++) {
@@ -435,22 +446,23 @@ void Missions::raceOver() {
     for (auto &a : q.racer)
       if (a.in && a.place == n) {
         const std::string &name = gSeats[a.seat].name;
-        who = (name.empty() ? fmt("player %d", a.seat + 1) : name) + " ($" + commas(prize[a.seat]) + ")";
+        who = (a.gone ? "somebody who has left" : name.empty() ? fmt("player %d", a.seat + 1) : name) + " ($" + commas(prize[a.seat]) + ")";
       }
     all += fmt("%s%d. ", n > 1 ? ",  " : "", n) + who;
   }
   for (auto &a : q.racer) {
     Seat &s = gSeats[a.seat];
+    if (a.gone) continue;
     if (!a.in && !a.out) s.dash.say("TIME IS UP", "No prize for whoever is still on the way", 0xff5a4a, 4);
     if (!all.empty()) s.dash.talk("RESULTS", all, 5);
   }
   for (Seat &s : seats())
     if (in(s)) s.dash.clearJob();
-  traffic.thin = 0;
+  traffic.thin &= ~crew;
   const Turn turn(gSeats[boss]);
   clean();
   race = Race();
   cur = -1;
   story = false;
-  restT = 6;
+  rest(6);
 }

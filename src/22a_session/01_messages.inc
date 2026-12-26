@@ -1,13 +1,20 @@
 // ---- messages ----
-static const int NET_VERSION = 2, NET_PORT = 27202;  // the version goes up with every change of what is sent
+static const int NET_VERSION = 10, NET_PORT = 27202;  // the version goes up with every change of what is sent
 static const uint32_t NET_MAGIC = 0x32304447;        // "GD02"
 enum NetMsg : uint8_t {
   MSG_HELLO, MSG_WELCOME, MSG_SORRY, MSG_NAMES, MSG_LOOK, MSG_DENT,
   MSG_SOUNDS, MSG_EFFECTS, MSG_MARKS, MSG_GONE, MSG_SPOUT, MSG_DASH, MSG_BIG, MSG_LINE, MSG_WISH, MSG_LABEL,
-  MSG_SPOTS, MSG_TRICKS, MSG_BUBBLE
+  MSG_SPOTS, MSG_TRICKS, MSG_BUBBLE,
+  MSG_SAY, MSG_CHAT,  // a guest says something; somebody has said something
+  MSG_TAKEN,          // what lies about has been taken, or is there again
+  // Building together: a guest wants something, is answered; some things are different now; who may and who holds what. What a guest brings along that he has
+  // found and earned in this level before, and what else of it he has found.
+  MSG_EDIT, MSG_ANSWER, MSG_EDITED, MSG_SHARED, MSG_MINE, MSG_FOUND,
+  // A map that somebody has made: a part of its file, a step that changes it, and what MapRoom::sum has to be now.
+  MSG_MAP, MSG_STEP, MSG_LAND
 };
-enum Sorry { SORRY_VERSION, SORRY_CITY, SORRY_FULL, SORRY_BUSY };
-static const int LOOKS = 4096 + 64 + 24;  // clothes by number: the wardrobe of the passers-by, the faces of the police, the cast
+enum Sorry { SORRY_VERSION, SORRY_CITY, SORRY_FULL, SORRY_BUSY, SORRY_MAP };
+static const int LOOKS = 4096 + 64 + CAST_N;  // clothes by number: the wardrobe of the passers-by, the faces of the police, the cast
 
 struct HelloS {
   uint32_t magic = NET_MAGIC, world = 0;
@@ -18,6 +25,8 @@ struct HelloS {
   int weapon = 0, guns = 1, ammo[WP_N] = {};
   Big score = 0, best = 0;
   uint64_t tapes = 0, jumps = 0;  // what he owns and has done, from his own saved game
+  uint32_t beaten = 0;
+  uint64_t map = 0;  // which map he has, if somebody has made it
 };
 template <class IO>
 static void pass(IO &io, HelloS &h) {  // the first fields stay as they are for ever, so that any two versions can tell each other apart
@@ -35,12 +44,56 @@ static void pass(IO &io, HelloS &h) {  // the first fields stay as they are for 
   io.whole(h.best, 8, 0, 1000000000000);
   io.whole(h.tapes, 8);
   io.whole(h.jumps, 4);
+  io.whole(h.beaten, 1, 0, (1 << SPOT_N) - 1);
+  io.whole(h.map, 8);
 }
+struct MapPartS {
+  static const int MOST = 60000, PARTS = MapFile::SIZE / MOST + 1;
+  uint64_t id = 0;
+  int part = 0, parts = 1;
+  std::string bytes;
+};
+template <class IO>
+static void pass(IO &io, MapPartS &q) {
+  io.whole(q.id, 8);
+  io.whole(q.part, 2, 0, MapPartS::PARTS - 1);
+  io.whole(q.parts, 2, 1, MapPartS::PARTS);
+  io.raw(q.bytes, MapPartS::MOST);
+}
+struct SayS {
+  std::string text;
+};
+template <class IO>
+static void pass(IO &io, SayS &s) {
+  io.text(s.text, Chat::LONGEST);
+}
+struct ChatS {
+  int seat = 0;  // the host knows who it was: a guest is not asked
+  std::string who, text;
+};
+template <class IO>
+static void pass(IO &io, ChatS &c) {
+  io.whole(c.seat, 1, 0, SEATS - 1);
+  io.text(c.who, 16);
+  io.text(c.text, Chat::LONGEST);
+}
+// How often somebody may speak: so many times in ten seconds.
+struct Pace {
+  std::deque<double> at;
+  bool may(double now, size_t most) {
+    while (!at.empty() && now - at.front() > 10) at.pop_front();
+    if (at.size() >= most) return false;
+    at.push_back(now);
+    return true;
+  }
+};
 struct WelcomeS {
   uint64_t key = 0;
   int seat = 1;
   float t = 0;
   vec3 p;
+  uint64_t level = 0;  // the one that this city has, or 0
+  std::string name;
 };
 template <class IO>
 static void pass(IO &io, WelcomeS &w) {
@@ -48,13 +101,22 @@ static void pass(IO &io, WelcomeS &w) {
   io.whole(w.seat, 1, 1, SEATS - 1);
   io.real(w.t);
   place(io, w.p);
+  io.whole(w.level, 8);
+  io.text(w.name, 32);
 }
 template <class IO>
 static void pass(IO &io, Look &l) {
   for (vec3 *c : {&l.skin, &l.top, &l.pants, &l.shoe, &l.hair, &l.hat, &l.bagC, &l.top2, &l.sole, &l.trim}) colour(io, *c);
-  for (int *i : {&l.hatT, &l.topT, &l.hairT, &l.bag, &l.shoeT, &l.beard, &l.hold}) io.whole(*i, 1, 0, 31);
+  io.whole(l.hatT, 1, 0, 8);  // the last of each kind there is: see Look. The picture looks some of them up in lists
+  io.whole(l.topT, 1, 0, 6);
+  io.whole(l.hairT, 1, 0, 9);
+  io.whole(l.bag, 1, 0, 4);
+  io.whole(l.shoeT, 1, 0, 2);
+  io.whole(l.beard, 1, 0, 3);
+  io.whole(l.hold, 1, 0, 2);
   io.whole(l.wear, 2, 0, 32767);
-  for (float *f : {&l.baggy, &l.scale, &l.bulk, &l.belly}) io.num(*f, 0, 4);
+  for (float *f : {&l.baggy, &l.bulk, &l.belly}) io.num(*f, 0, 4);
+  io.num(l.scale, .5f, 1.5f);  // never 0: the length of a step is divided by it
   for (bool *b : {&l.longS, &l.fem, &l.skirt, &l.stripes, &l.open, &l.glasses, &l.phones, &l.capBack, &l.hero}) io.flag(*b);
 }
 template <class IO>
@@ -113,6 +175,15 @@ template <class IO>
 static void pass(IO &io, SpotS &g) {
   io.whole(g.i, 3);
   io.real(g.t);
+}
+struct TakenS {  // one of Finds::pick, by its permanent number
+  int id = 0;
+  bool there = false;
+};
+template <class IO>
+static void pass(IO &io, TakenS &g) {
+  io.whole(g.id, 4, 0, 1 << 30);
+  io.flag(g.there);
 }
 struct LabelS {
   int i = 0;
