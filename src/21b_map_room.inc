@@ -13,13 +13,16 @@ struct MapStep {
   // FORGET: nobody can take back anything any more. LAID: layOut(). DROP: his last step (id: of those he has taken back) can no longer be taken back, and is
   // forgotten
   // ADD: blocks of a material (type) where there is air. RUB: they go. TINT: they get that material. SWAP: all of one material (id) on the map do. The others either in a Blocks::Region or at some spots, see job().
-  enum What { STROKES, ROAD, RUB_ROAD, PATH, RUB_PATH, FILL, CLEAR, TAKE, CUT, DYE, DRAIN, SURFACE, ADD, RUB, TINT, SWAP, BACK, AGAIN, FORGET, LAID, DROP, WHATS };
-  static const int DABS = 40, POINTS = 60, SPOTS = 64;
+  enum What { STROKES, ROAD, RUB_ROAD, PATH, RUB_PATH, FILL, CLEAR, TAKE, CUT, DYE, DRAIN, SURFACE, ADD, RUB, TINT, SWAP,
+              COPY, MOVE, GIVE, PUT, BACK, AGAIN, FORGET, LAID, DROP, WHATS };
+  // COPY, MOVE: a BlockPart of the map, to another place. GIVE: a piece of one that comes from a file, for that seat; PUT: it is put down.
+  static const int DABS = 40, POINTS = 60, SPOTS = 64, BYTES = 24000;
   int what = STROKES, id = 0, type = 0;  // id: STROKES that belong together, and are taken back together; which road goes; chance for the houses;
                                          // TAKE, DYE: how high the point is, in half metres above CellMap::Y0; CUT: from where to where, 10 bits each
   std::vector<Stroke> dab;
   std::vector<vec2> p;
   std::vector<Blocks::Spot> spot;
+  std::string bytes;  // GIVE
   // A CUT: p has its middle, half its size, and its direction. type: 1 if it is round.
   static MapStep cut(const Blocks::Region &q) {
     MapStep s;
@@ -29,7 +32,7 @@ struct MapStep {
   }
   Blocks::Region region() const {
     Blocks::Region q;
-    if ((what != CUT && what != ADD && what != RUB && what != TINT) || p.size() != 3) return q;
+    if ((what != CUT && what != ADD && what != RUB && what != TINT && !carries()) || p.size() != (carries() ? 8 : 3)) return q;
     q.round = what == CUT ? type == 1 : id >> 20 & 1, q.at = p[0], q.half = p[1], q.yaw = p[2].x, q.lo = id & 1023, q.hi = id >> 10 & 1023;
     return q;
   }
@@ -50,6 +53,30 @@ struct MapStep {
     s.what = SWAP, s.id = from, s.type = to;
     return s;
   }
+  // COPY and MOVE: p begins with a region as above, or with a point of the structure, whose height is in id. Then comes the sum of the part, so that nothing else
+  // is taken when somebody has changed it meanwhile, and where it is to come. PUT: only that, and the sum in id. All of them are whole numbers.
+  bool carries() const { return what == COPY || what == MOVE; }
+  void put(int sum, const BlockPart::Put &q) {
+    if (carries()) p.push_back({(float)(sum & 2047), (float)(sum >> 11)});
+    else id = sum;
+    p.push_back({(float)q.x, (float)q.z}), p.push_back({(float)q.lo, (float)(q.turn | q.mirror << 2 | q.pieces << 3)});
+    p.push_back({(float)q.times, (float)q.dy}), p.push_back({(float)q.dx, (float)q.dz});
+  }
+  bool putting(int &sum, BlockPart::Put &q) const {  // false: it makes no sense
+    const size_t n = p.size();
+    if (carries() ? n != 8 && n != 6 : what != PUT || n != 4) return false;
+    for (size_t i = n - (carries() ? 5 : 4); i < n; i++)
+      if (!(fabsf(p[i].x) < 4000 && fabsf(p[i].y) < 4000) || p[i].x != floorf(p[i].x) || p[i].y != floorf(p[i].y)) return false;
+    if (carries() && (p[n - 5].x < 0 || p[n - 5].y < 0)) return false;
+    const vec2 *v = p.data() + n - 4;
+    const int how = (int)v[1].y;
+    if (how < 0 || how > 15) return false;
+    q.x = (int)v[0].x, q.z = (int)v[0].y, q.lo = (int)v[1].x, q.turn = how & 3, q.mirror = how >> 2 & 1, q.pieces = how >> 3 & 1;
+    q.times = (int)v[2].x, q.dy = (int)v[2].y, q.dx = (int)v[3].x, q.dz = (int)v[3].y;
+    sum = carries() ? (int)v[-1].x | (int)v[-1].y << 11 : id;
+    return true;
+  }
+  bool partly() const { return carries() || what == PUT; }
   bool blocky() const { return what == ADD || what == RUB || what == TINT || what == SWAP; }
   Blocks::Job job() const {
     Blocks::Job t;
@@ -79,7 +106,8 @@ struct MapRoom {
     std::vector<int16_t> w0, w1;  // CellMap::pool
     std::shared_ptr<const Shaping::Net> n0, n1;
     std::shared_ptr<const std::array<Structure::Cut, 2>> s0, s1;  // the columns in r, if some of them were taken away: what stands, and what is thin
-    std::shared_ptr<const Blocks::Kept> kept;  // ADD and RUB: all that they have changed. Then r is empty, and roads and houses do not matter
+    bool whole = false;                        // it was moved: either all of it goes back or nothing
+    std::shared_ptr<const Blocks::Kept> kept;  // steps with blocks: all that they have changed. Then r is empty, and roads and houses do not matter
     int H2 = 0;                                // CellMap::H2 before that
     long at0 = 0, at1 = 0;  // MapRoom::net before and after
     long at = 0;            // as Workshop::Step::at
@@ -88,6 +116,13 @@ struct MapRoom {
   static constexpr float LINGER = .8f;  // seconds without a stroke before the walks are laid out on the new land
   std::deque<Wish> todo;
   std::vector<Past> done[SEATS], undone[SEATS];
+  struct Given {
+    std::string bytes;
+    int next = 0;  // the piece that has to come now
+    BlockPart part;
+    int sum = -1;  // of the part, when all of it is there
+  } given[SEATS];  // parts that somebody has sent, for PUT
+  static constexpr const char *RESEND = "the part has to be sent again", *CHANGED = "it has been changed since: take it again";
   long net = 0, nets = 0;  // which state roads, houses and paths are in; taking back leads to an earlier number
   int version = 0;         // changes with every step
   float walkT = 0;
@@ -105,7 +140,7 @@ struct MapRoom {
     return std::any_of(todo.begin(), todo.end(), [&](const Wish &w) { return w.seat == seat; });
   }
   void forget() {
-    for (int i = 0; i < SEATS; i++) done[i].clear(), undone[i].clear();
+    for (int i = 0; i < SEATS; i++) done[i].clear(), undone[i].clear(), given[i] = Given();
   }
   // Once per frame, before the tiles are looked after.
   void step(float dt) {
@@ -318,6 +353,7 @@ struct MapRoom {
       if (from.empty()) return why = "there is nothing to forget", false;
       return from.pop_back(), true;
     }
+    if (s.what == MapStep::GIVE) return give(seat, s, why);
     CellMap &m = *gMapInUse.cells;
     if (s.what < 0 || s.what >= MapStep::WHATS || s.dab.size() > (size_t)MapStep::DABS || s.p.size() > (size_t)MapStep::POINTS) return why = "that is no step", false;
     for (vec2 q : s.p)
@@ -327,16 +363,16 @@ struct MapRoom {
     const Stands old = stands();
     const bool cells = s.what == MapStep::STROKES || s.what == MapStep::DRAIN || s.what == MapStep::SURFACE;
     const long was = net;
-    bool tall = s.what == MapStep::TAKE || s.what == MapStep::CUT || s.what == MapStep::DYE || s.blocky();
+    bool tall = s.what == MapStep::TAKE || s.what == MapStep::CUT || s.what == MapStep::DYE || s.blocky() || s.partly();
     if (s.what == MapStep::BACK || s.what == MapStep::AGAIN) {
       const auto &from = s.what == MapStep::AGAIN ? undone[seat] : done[seat];
       tall = !from.empty() && (from.back().s0 || from.back().kept);
       if (!back(k, seat, s.what == MapStep::AGAIN, at, why)) return false;
-    } else if (s.blocky()) {
-      Blocks::Plan q = Blocks::plan(k, s.job());
-      if (!gGuest && s.what == MapStep::ADD && inTheWay(q.full)) return why = "somebody stands there", false;
+    } else if (s.blocky() || s.partly()) {
+      Blocks::Plan q = s.blocky() ? Blocks::plan(k, s.job()) : partly(k, seat, s);
+      if (!gGuest && !q.no && inTheWay(q.full)) return why = "somebody stands there", false;
       Past p;
-      p.H2 = m.H2, p.at0 = p.at1 = net, p.at = at, p.pull = s.spot.empty() ? 0 : s.id;
+      p.H2 = m.H2, p.at0 = p.at1 = net, p.at = at, p.pull = s.spot.empty() ? 0 : s.id, p.whole = s.what == MapStep::MOVE;
       if (!Blocks::run(k, q)) return why = k.why, false;
       auto &v = done[seat];
       if (p.pull && !v.empty() && v.back().kept && v.back().pull == p.pull)
@@ -368,7 +404,7 @@ struct MapRoom {
     mapChanged();
     version++, dirty = true;
     lift(old, k.changed);
-    if (s.what == MapStep::ADD || (tall && (s.what == MapStep::BACK || s.what == MapStep::AGAIN))) free(k.changed);
+    if (s.what == MapStep::ADD || s.partly() || (tall && (s.what == MapStep::BACK || s.what == MapStep::AGAIN))) free(k.changed);
     places.stand();
     const CellRect r = k.changed.wider(tall ? 44 : 2);  // walls are rounded by what is built within 21 cells of the coarser picture: see MelRound
     const float x0 = (float)m.X0 + r.i0, x1 = (float)m.X0 + r.i1 + 1, z0 = (float)m.Z0 + r.j0, z1 = (float)m.Z0 + r.j1 + 1;
@@ -379,6 +415,40 @@ struct MapRoom {
     else
       walkT = LINGER;
     return true;
+  }
+  bool give(int seat, const MapStep &s, std::string &why) {  // id: which piece, and how many there are
+    Given &g = given[seat];
+    const int no = s.id & 1023, all = s.id >> 10;
+    if (!no) g = Given();
+    if (no != g.next || all < 1 || all > BlockPart::ZIP / MapStep::BYTES + 1 || no >= all || s.bytes.empty() || g.sum >= 0)
+      return g = Given(), why = RESEND, false;
+    g.bytes += s.bytes, g.next++;
+    if (g.next < all) return true;
+    if (!BlockPart::unzip(g.bytes, g.part)) return g = Given(), why = "the part is damaged", false;
+    g.bytes.clear(), g.sum = g.part.sum();
+    return true;
+  }
+  // The part that a step speaks of, and where it stands. Returns why there is none, or nullptr.
+  static const char *source(const CellMap &m, const MapStep &s, BlockPart &o, BlockPart::Origin &at) {
+    if (s.p.size() == 8) return BlockPart::take(m, s.region(), o, at);
+    const Structure q = Structure::at(m, place(m, s));
+    if (!q.kind) return "nothing out of blocks stands there";
+    return BlockPart::take(m, q, o, at);
+  }
+  Blocks::Plan partly(const Shaping &k, int seat, const MapStep &s) const {
+    Blocks::Plan o;
+    int sum = 0;
+    BlockPart::Put q;
+    if (!s.putting(sum, q)) return o.no = "it has no place", o;
+    if (s.what == MapStep::PUT) {
+      const Given &g = given[seat];
+      return g.sum < 0 || g.sum != sum ? (o.no = RESEND, o) : BlockPart::plan(k, g.part.turned(q.turn, q.mirror), q, nullptr, {0, 0, 0});
+    }
+    BlockPart t;
+    BlockPart::Origin at{0, 0, 0};
+    if (const char *no = source(k.m, s, t, at)) return o.no = no, o;
+    if (t.sum() != sum) return o.no = CHANGED, o;
+    return BlockPart::plan(k, t.turned(q.turn, q.mirror), q, s.what == MapStep::MOVE ? &t : nullptr, at);
   }
   static void room(std::vector<Past> &v) {  // forgets what is too long ago, but not the last one, however large that was
     if (v.size() > KEEP) v.erase(v.begin());
@@ -464,7 +534,12 @@ struct MapRoom {
     }
     CellMap &m = k.m;
     if (p.kept) {
-      Blocks::back(k, *p.kept, again);
+      if (!Blocks::back(k, *p.kept, again, p.whole)) {  // a part of it would be lost, or there twice
+        MapStep s;
+        s.what = MapStep::DROP, s.id = again;
+        if (told) told(seat, s);
+        return why = "somebody has built there since", false;
+      }
       if (!again) {  // as high as before, unless somebody has built higher meanwhile
         m.H2 = p.H2;
         for (const CellMap::Columns *c : {&m.stand, &m.thin})

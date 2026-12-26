@@ -2,7 +2,7 @@
 
 A map that came out of Minecraft has holes, leftovers and simplified parts. The editor can take blocks away today: **X** removes a building, **7** cuts a box or a round piece out of it and gives blocks another material. It could not add a block. This plan closes that gap and the others that a touch-up runs into.
 
-**Built so far: steps 0, 1 and 2.**
+**Built so far: steps 0, 1, 2 and 3.**
 
 Decided on 2026-12-27: the block brush comes first. Where this page says *suggested*, whoever builds it may choose otherwise and says so here.
 
@@ -12,7 +12,7 @@ Decided on 2026-12-27: the block brush comes first. Where this page says *sugges
 | --- | --- | --- |
 | Adding blocks | **Built:** single blocks, a box, something round | 1 |
 | Painting | **Built:** single blocks, an area, everywhere. Before, only all touching blocks of one material | 2 |
-| Copying and moving parts of a building | Not possible | 3 |
+| Copying and moving parts of a building | **Built:** a structure, a box or something round; also in a row, and kept for other maps | 3 |
 | Finding leftovers and closing holes | Only by eye | 4 |
 | Trees that came with the map | Only a road that is drawn through them removes them. New ones can be planted as props | 5 |
 | Ordinary houses | Can be taken away. Not changed, and no single one can be put down: the tool Houses is for the built-in cities | 6 |
@@ -131,6 +131,30 @@ Measured like step 1: the largest box takes 2.6 ms to be painted. The most commo
 - A step names where it comes from and where it goes, not the blocks. Only a kept part has to be sent, in pieces and with a limit.
 
 **Done when** a part that is turned four times is as before, a move is taken back as one action, and a repeat gives the same on two computers.
+
+**Built.** The catalogue has the heading Copy and move with Copy a structure, Copy a box, Copy a round and Kept parts. A click takes the part into the hand, where it stays until the right button puts it away. In the hand:
+
+| Key | |
+| --- | --- |
+| **Click** | Copies it here. **F** moves it here |
+| **J L** or the wheel, **V** | A quarter turn; mirrored along x, however it is turned |
+| **G H** | Half a metre lower or higher, with **Shift** two metres |
+| **U O**, **N M**, **K I** | How many in a row, up to 20; to the east, south, west, north, or on top of each other; how far apart |
+| **Space** | Holds it in its place while he looks at it from all sides |
+| **[ ]** | All or nothing, which is how it begins; or only what fits |
+| **;** | Keeps it under a name. **, .** go through the kept ones |
+
+What was open, or is different:
+
+- **It has to fit as a whole.** Something in the way, a street, a needed place or the edge of the map, and nothing is done; the outline is red and the inspector says why. It is orange where the part can be moved but not copied, because only itself is in the way. Only copies can be put down in pieces, by choice. A move is always whole and always one, so no block is lost.
+- **Taking back a move** is whole as well. If somebody has built where the part came from, or changed it where it is, it stays where it is and says so. All other steps still go back cell by cell.
+- **What he saw is what he gets:** the step carries a sum of the part (22 bits). If somebody has changed it since, a move is refused. A copy is then sent from his hand, like a kept part: otherwise a copy beside the original, which grows together with it, could be made only once.
+- **On a slope** it stands as deep in the ground as before, measured in its middle. On top of blocks it stands on them.
+- **Limits:** 200 cells each way and 40,000 runs. The largest of 120 structures of Melbourne taken by chance has 33,000. Ordinary houses cannot be taken: they are not made of blocks.
+- **Files** are in `parts`, beside `objects`: a line with a checksum, the name, and the packed runs, at most 256 KB; at most 200 files. There is only one way to write a part, and whatever is not written that way is refused as a whole. Damaged files are left out and counted. The editor cannot delete one: that is done in the folder.
+- **Over the network** a kept part travels in pieces of 24 KB (`GIVE`) and is put down by its sum (`PUT`). Everybody keeps the last part of each seat. When somebody joins, all of them are forgotten and the editor sends its part again. `NET_VERSION` stays 17.
+
+Measured in the scene `parts`, on one Mac with other programs running, with a structure of 184 x 178 m and 18,500 runs: 0.9 ms to take it into the hand, 0.6 ms for a quarter turn, 20 ms to see whether five of them on top of each other fit (only when the outline has moved to another cell), 26 ms to build them, 3 ms to take them back. Packed it has 9 KB.
 
 ### 4. Leftovers and holes
 

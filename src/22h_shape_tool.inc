@@ -399,9 +399,9 @@ struct ShapeLines {
 
 // The name of an object, while somebody types it.
 struct Naming {
-  bool open = false;
+  bool open = false, part = false;  // part: for a BlockPart, not for an object
   std::string text;
-  void ask(const std::string &s) { open = true, text = s; }
+  void ask(const std::string &s, bool part_ = false) { open = true, text = s, part = part_; }
   bool event(const DeskEvent &e) {
     typedef DeskEvent E;
     if (!open || e.cmd) return false;

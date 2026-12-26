@@ -362,10 +362,7 @@ struct Blocks {
     if (todo.empty()) return no("that is outside the map");
     const Columns *const c[2] = {&m.stand, &m.thin};
     const std::vector<uint8_t> &under = m.under.empty() ? m.flag : m.under;
-    struct One {
-      std::vector<CellMap::Run> run[2];
-    };
-    std::vector<std::pair<uint32_t, One>> now;  // the columns that change, as they will be
+    std::vector<std::pair<uint32_t, One>> now;
     size_t had = 0, has = 0;
     for (size_t n = 0; n < todo.size();) {
       const int i = todo[n].i, j = todo[n].j;
@@ -438,10 +435,21 @@ struct Blocks {
       now.push_back({at, std::move(a)});
     }
     if (!o.blocks) return no(o.spared ? o.spared : t.work == Job::RUB ? "nothing out of blocks stands there" : paint ? "no block there needs that material" : "there is no air to be filled");
-    if (has > had && m.stand.run.size() + m.thin.run.size() + (has - had) > (size_t)MOST) return no("the map has as many blocks as it can hold");
+    return finish(k, now, had, has, t.work == Job::RUB, o), o;
+  }
+  struct One {  // a column as it will be
+    std::vector<CellMap::Run> run[2];
+  };
+  // The last part of a plan. now: the columns that change, in order; had, has: how many runs they have before and after; gone: blocks go, and what was below
+  // them can show.
+  static void finish(const Shaping &k, const std::vector<std::pair<uint32_t, One>> &now, size_t had, size_t has, bool gone, Plan &o) {
+    const CellMap &m = k.m;
+    const Columns *const c[2] = {&m.stand, &m.thin};
+    const std::vector<uint8_t> &under = m.under.empty() ? m.flag : m.under;
+    if (has > had && m.stand.run.size() + m.thin.run.size() + (has - had) > (size_t)MOST) return void(o.no = "the map has as many blocks as it can hold");
     // The ground below was never seen, so where it shows now it is paved: see Structure::take.
     std::map<uint32_t, uint8_t> paved;
-    if (t.work == Job::RUB) {
+    if (gone) {
       auto bare = [&](uint32_t at) {
         const auto q = std::lower_bound(now.begin(), now.end(), at, [](const auto &a, uint32_t b) { return a.first < b; });
         if (q != now.end() && q->first == at) return q->second.run[0].empty() && q->second.run[1].empty();
@@ -474,7 +482,6 @@ struct Blocks {
       keep(q.first, &q.second);
     }
     for (; p != paved.end(); ++p) keep(p->first, nullptr);
-    return o;
   }
   // Gives these cells other columns. All others only move along, which is quick also on a large map.
   static void put(Columns &c, const std::vector<uint32_t> &cell, const Structure::Cut &q) {
@@ -520,8 +527,8 @@ struct Blocks {
     return true;
   }
   // From one side of what was kept to the other. A cell that somebody else has changed since stays as it is, and so does one where a street or a house
-  // would now be built over.
-  static void back(Shaping &k, const Kept &q, bool again) {
+  // would now be built over. whole: all of it or nothing, because what was moved would be lost, or there twice. Returns whether it was done.
+  static bool back(Shaping &k, const Kept &q, bool again, bool whole = false) {
     CellMap &m = k.m;
     const Kept::Side &now = again ? q.was : q.is, &to = again ? q.is : q.was;
     Kept o;
@@ -557,10 +564,12 @@ struct Blocks {
       }
       for (int s = 0; s < 2; s++) x[s] += now.col[s].n[n], y[s] += to.col[s].n[n];
     }
+    if (whole && o.cell.size() != q.cell.size()) return false;
     put(m.stand, o.cell, o.is.col[0]), put(m.thin, o.cell, o.is.col[1]);
     highest(m, o.is.col[0]), highest(m, o.is.col[1]);
     ground(k, o.cell, o.is.under);
     k.changed.add(q.r);
+    return true;
   }
   // Two jobs of one pull, a before b, become one.
   static Kept merge(const Kept &a, const Kept &b) {

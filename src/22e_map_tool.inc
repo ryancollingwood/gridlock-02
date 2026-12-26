@@ -8,11 +8,12 @@
 // ============================================================================
 
 struct MapTool {
-  enum { BRUSH, PAINT, LINE, BLOCK, CUT, DYE, ADD, TINT, SWAP };  // kinds of tools. BLOCK: houses for one; from there on all are about what stands on the land
+  enum { BRUSH, PAINT, LINE, BLOCK, CUT, DYE, ADD, TINT, SWAP, PART };  // kinds of tools. BLOCK: houses for one; from there on all are about what stands on the land
   static const int PUDDLES = MC_COUNT;  // a PAINT that is no cover of its own
   struct Tool {
     const char *name;
-    int kind, type;  // type: Stroke::Tool, LandCover, number in ROAD_TYPES or -1 for a path, Character, 1 for a round cut, MM_..., or for ADD and TINT 0 single blocks, 1 a box, 2 something round
+    int kind, type;  // type: Stroke::Tool, LandCover, number in ROAD_TYPES or -1 for a path, Character, 1 for a round cut, MM_...
+                     // For ADD and TINT 0 single blocks, 1 a box, 2 something round; for PART 0 a structure, 1 and 2 the same, 3 one that was kept
     float sign;
   };
   static const std::vector<Tool> &tools() {
@@ -27,6 +28,8 @@ struct MapTool {
       o.push_back({"Cut a box", CUT, 0, 0}), o.push_back({"Cut a round", CUT, 1, 0});
       o.push_back({"Paint blocks", TINT, 0, 0}), o.push_back({"Paint a box", TINT, 1, 0}), o.push_back({"Paint a round", TINT, 2, 0});
       o.push_back({"Everywhere on the map", SWAP, 0, 0});
+      o.push_back({"Copy a structure", PART, 0, 0}), o.push_back({"Copy a box", PART, 1, 0}), o.push_back({"Copy a round", PART, 2, 0});
+      o.push_back({"Kept parts", PART, 3, 0});
       for (int i = MM_CORE + 1; i < MM_COUNT; i++) o.push_back({Blocks::name(i), DYE, i, 0});
       for (int i = 0; i < CH_N; i++) o.push_back({CHARACTERS[i], BLOCK, i, 0});
       return o;
@@ -119,10 +122,50 @@ struct MapTool {
   // ---- single blocks ----
   int stuff = MM_BRICK;  // the material
   bool half = false;     // half a metre high, not a whole one
-  bool boxy() const { return now().kind == CUT || ((now().kind == ADD || now().kind == TINT) && now().type); }
+  bool boxy() const {
+    const int k = now().kind, t = now().type;
+    return k == CUT || ((k == ADD || k == TINT) && t) || (k == PART && !hand.on && (t == 1 || t == 2));
+  }
   bool single() const { return (now().kind == ADD || now().kind == TINT) && !now().type; }
   bool paints() const { return now().kind == TINT || now().kind == SWAP; }
   bool stuffed() const { return now().kind == ADD || paints(); }  // it has a material, which [ and ] change
+  // ---- parts ----
+  PartHand hand;
+  bool repairs() const { return now().kind == PART; }
+  // On top of a block, beside its wall, or on the ground.
+  BlockPart::Put put(vec3 at) const {
+    const CellMap &m = cellMap();
+    return target.block ? hand.place({m.X0 + target.add.i + .5f, m.Y0 + target.add.lo * .5f, m.Z0 + target.add.j + .5f}, false) : hand.place(at, true);
+  }
+
+  // Whatever is under the cross, or the box, comes into his hand. Returns why not, or nullptr.
+  const char *grab(vec3 at) {
+    const CellMap &m = cellMap();
+    MapStep s;
+    if (now().type == 0) {
+      if (!over.kind) return "Point to something that is made of blocks.";
+      if (over.large) return "That is too large. Take a part of it with a box.";
+      s.p = {{overAt.x, overAt.z}}, s.id = std::max(0, (int)lroundf((overAt.y - m.Y0) * 2));
+    } else
+      s = MapStep::blocks(MapStep::ADD, region(at));
+    s.what = MapStep::COPY, s.type = 0;
+    BlockPart t;
+    BlockPart::Origin o{0, 0, 0};
+    if (now().type) s.p.resize(8);  // as many as it will have, so that it is a region
+    if (const char *no = MapRoom::source(m, s, t, o)) return no;
+    if (now().type) s.p.resize(3);
+    hand.from = s, hand.at = o, hand.kept = -1, set = false;
+    hand.hold(std::move(t));
+    return nullptr;
+  }
+  const char *holdKept(int i) {
+    const int n = (int)partFiles.all.size();
+    if (!n) return hand.drop(), "Nothing is kept yet. ; keeps what is in your hand.";
+    hand.kept = ((i % n) + n) % n;
+    hand.hold(partFiles.all[(size_t)hand.kept].part);
+    return nullptr;
+  }
+
   // What the cross points to: a block, or else the ground. add: where a new one goes, on that side of it.
   struct Target {
     bool on = false, block = false;
@@ -305,13 +348,15 @@ struct MapTool {
 
   // ---- the keys. ask: sends a step off ----
   void choose(int i) {
-    if (i == tool) return;
+    if (i == tool) return (void)(now().kind == PART && now().type == 3 && !hand.on && holdKept(hand.kept));
     const int had = now().kind;
     tool = i;
     pulling = false;
     if (!boxy()) set = false;
     if (now().kind == DYE) stuff = now().type;
     pullOf = Pull(), swapping = 0;
+    hand.drop();
+    if (now().kind == PART && now().type == 3) partFiles.look(), holdKept(0);
     if (now().kind != had || had != LINE || now().type < 0) p.clear();  // another width for the same road
   }
   void shape(int which, float d) {  // 0: wider, 1: stronger
@@ -372,6 +417,8 @@ struct MapTool {
     } else if (now().kind == ADD || now().kind == TINT) {
       ask(MapStep::blocks(paints() ? MapStep::TINT : MapStep::ADD, region(at_), stuff));
       set = false;
+    } else if (now().kind == PART) {
+      return now().type == 3 ? holdKept(hand.kept) : grab(at_);
     } else if (now().kind == SWAP) {
       if (swapping) return ask(MapStep::swap(swapping, stuff)), swapping = 0, nullptr;
       if (!target.block) return "Point to a block that has the old material.";
@@ -431,7 +478,7 @@ struct MapTool {
     const Shaping k(const_cast<CellMap &>(m));
     s = MapStep();
     if (now().kind == ADD) return s = MapStep::blocks(MapStep::RUB, region(at)), boxy();  // the same brush, the other way round
-    if (paints()) return false;
+    if (paints() || repairs()) return false;
     s.p = {{at.x, at.z}};
     if (over.kind && !(now().kind == BLOCK && ownHouse())) {  // a wall under the cross comes first, whatever the tool
       s.what = MapStep::TAKE, s.p = {{overAt.x, overAt.z}}, s.id = std::max(0, (int)lroundf((overAt.y - m.Y0) * 2));
@@ -459,7 +506,8 @@ struct MapTool {
   void look(bool hit, vec3 at, vec3 d, vec3 eye) {
     const CellMap &m = cellMap();
     from = eye, way = d;
-    target = single() || (stuffed() && hit) ? seek(hit, at) : Target();
+    target = single() || ((stuffed() || repairs()) && hit) ? seek(hit, at) : Target();
+    if (repairs() && (now().kind != PART || now().type || hand.on)) return over = Structure(), edge.clear(), overV = -1, void();
     if (stuffed()) return over = Structure(), edge.clear(), overV = -1, void();  // it is about blocks, not about what they belong to
     const vec3 q = at + d * .6f;
     const bool still = hit && overV == mapRoom.version;
@@ -600,6 +648,10 @@ struct MapTool {
         if (!paints()) cube(target.add, half ? 1 : 2, false);
         if (target.block) cube(target.hit, half ? 1 : 2, !paints());  // what X would take, or what is painted
       }
+      return;
+    }
+    if (hand.on) {
+      if (hit || hand.set) hand.lines(put(at), f);
       return;
     }
     if (boxy() && (hit || set)) {

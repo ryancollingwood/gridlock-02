@@ -79,8 +79,63 @@ struct ReshapeTest {
     s.what = MapStep::TAKE, s.id = m.stand.run[n].a + 1, s.p = {{m.X0 + c % m.GX + .5f, m.Z0 + c / m.GX + .5f}};
     return s;
   }
+  // A small part, as it would come from a file.
+  static const BlockPart &kept() {
+    static const BlockPart p = [] {
+      BlockPart o;
+      o.w = 3, o.d = 2, o.foot = 1;
+      o.col[0].n = {1, 0, 2, 1, 1, 0}, o.col[0].run = {{0, 6, MM_BRICK}, {0, 2, MM_STONE}, {2, 6, MM_BRONZE}, {4, 6, MM_BRICK}, {0, 1, MM_STONE}};
+      o.col[1].n = {0, 0, 0, 0, 0, 1}, o.col[1].run = {{1, 3, MM_BRONZE}};
+      return o;
+    }();
+    return p;
+  }
+  // Blocks that come, go, are painted and carried somewhere else.
+  static MapStep anyBlocks(Rng &r, int pull) {
+    const CellMap &m = map();
+    auto half = [&](int i, int j) { return BlockPart::ground(m, i, j); };
+    int i = m.cx(r.r(-60, 60)), j = m.cz(r.r(-60, 60));
+    if (!m.stand.run.empty() && r.chance(.6f)) {  // where something stands already
+      const uint32_t n = (uint32_t)r.i((int)m.stand.run.size());
+      const int c = (int)(std::upper_bound(m.stand.first.begin(), m.stand.first.end(), n) - m.stand.first.begin()) - 1;
+      i = c % m.GX, j = c / m.GX;
+    }
+    if (!m.on(i, j)) i = m.GX / 2, j = m.GZ / 2;
+    Blocks::Region q;
+    q.round = r.chance(.3f), q.at = {m.X0 + i + .5f, m.Z0 + j + .5f}, q.half = {1 + r.i(12) * .5f, 1 + r.i(12) * .5f}, q.yaw = r.chance(.5f) ? 0 : r.r(-3, 3);
+    q.lo = std::max(0, half(i, j) + r.i(5) - 1), q.hi = q.lo + 1 + r.i(12);
+    const int stuff = 1 + r.i(MM_COUNT - 1), k = r.i(12);
+    if (k == 0) return MapStep::swap(1 + r.i(MM_COUNT - 1), stuff);
+    if (k < 5) {
+      const int what = k < 3 ? MapStep::ADD : k == 3 ? MapStep::RUB : MapStep::TINT;
+      if (r.chance(.6f)) return MapStep::blocks(what, q, stuff);
+      std::vector<Blocks::Spot> v;
+      for (int n = 1 + r.i(9); n > 0; n--) v.push_back({i + r.i(5), j + r.i(5), q.lo + r.i(5)});
+      return MapStep::blocks(what, v, r.chance(.4f), 5000 + pull / 3, stuff);
+    }
+    BlockPart::Put to;
+    to.x = i + r.i(60) - 30, to.z = j + r.i(60) - 30, to.turn = r.i(4), to.mirror = r.chance(.5f), to.pieces = r.chance(.3f), to.times = r.chance(.3f) ? 1 + r.i(5) : 1;
+    to.lo = m.on(to.x, to.z) ? half(to.x, to.z) + (r.chance(.4f) ? 10 + r.i(50) : r.i(3) - 1) : 5, to.dx = r.i(20) - 10, to.dz = r.i(20) - 10, to.dy = r.i(4);
+    MapStep s;
+    if (k == 5) return s.what = MapStep::GIVE, s.id = 1 << 10, s.bytes = kept().zip(), s;
+    if (k < 8) return s.what = MapStep::PUT, s.put(kept().sum(), to), s;
+    if (r.chance(.4f)) {
+      s.p = {q.at}, s.id = q.lo;
+    } else
+      s = MapStep::blocks(MapStep::ADD, q);
+    s.what = r.chance(.5f) ? MapStep::COPY : MapStep::MOVE, s.type = 0;
+    if (s.what == MapStep::MOVE) to.pieces = false, to.times = 1;
+    BlockPart t;
+    BlockPart::Origin at{0, 0, 0};
+    MapStep of = s;
+    if (of.p.size() == 3) of.p.resize(8);
+    const bool there = !MapRoom::source(m, of, t, at);
+    s.put(there && !r.chance(.1f) ? t.sum() : r.i(1 << 22), to);
+    return s;
+  }
   static MapStep any(Rng &r, int pull) {
     MapStep s;
+    if (r.chance(.25f)) return anyBlocks(r, pull);
     if (!map().stand.run.empty() && r.chance(.15f)) return anyTake(r);
     const int k = r.i(10);
     if (k < 6) {

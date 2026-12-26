@@ -1521,6 +1521,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #include "shape_keys_test.inc"
 #include "taking_test.inc"
 #include "blocks_test.inc"
+#include "parts_test.inc"
 #include "props_test.inc"
 #include "town_test.inc"
 #include "houses_test.inc"
@@ -1733,6 +1734,8 @@ int main(int c, char **v) {
     testTaking(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "blocks")
     testBlocks(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "parts")  // parts out of blocks: copied, moved, turned, kept
+    testParts(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "own")
     testOwn(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "decals")

@@ -404,21 +404,20 @@ struct BlocksTest {
   }
 #include "blocks_keys_test.inc"
 };
-static void testBlocks(int seed) {
-  BlocksTest B(seed);
+// A level on a copy of Melbourne, and somebody in the middle of it. False if that cannot be.
+static bool beginBlocks(BlocksTest &B, const char *name) {
   EditTest &T = B.T;
   if (const char *l = getenv("LOOK")) T.shots = l;
   T.dir = testFolder();
   saves.dir = T.dir;
-  const uint64_t id = MapFiles::copy(MELBOURNE, 0, "BLOCKS", B.why);
+  const uint64_t id = MapFiles::copy(MELBOURNE, 0, name, B.why);
   check(id, "Melbourne can be copied: " + B.why);
   Level first;
-  first.id = 0x7a6f, first.name = "BLOCKS", first.city = OWN_MAP, first.map = id;
+  first.id = 0x7a6f, first.name = name, first.city = OWN_MAP, first.map = id;
   const std::string path = T.dir + "/levels/blocks.txt";
   check(LevelFiles::write(path, first.text()) && levelFiles.begin(path, T.dir + "/maps", B.why), "the level can be opened: " + B.why);
-  if (gCity != OWN_MAP) return;
-  if (!openGL(T.fb)) return check(false, "there is a picture");
-  srand((unsigned)seed);
+  if (gCity != OWN_MAP) return false;
+  if (!openGL(T.fb)) return check(false, "there is a picture"), false;
   R.budget = 1e9f;
   saves.open(T.dir);
   game.init();
@@ -428,6 +427,20 @@ static void testBlocks(int seed) {
   gEnv.hour = 13;
   T.frames(30);
   B.now(MapStep::blocks(MapStep::ADD, B.box(B.open(gSeat->hero.p, 12), 1, 1, 1), MM_BRICK)), B.now(B.undo);  // the land is kept apart from now on
+  return true;
+}
+static void endBlocks(BlocksTest &B) {
+  check(glGetError() == GL_NO_ERROR, "no OpenGL error");
+  W.shut();
+  for (const char *d : {"/levels", "/maps", "/parts", ""}) {
+    for (const std::string &f : disk::list(B.T.dir + d)) disk::drop(B.T.dir + d + "/" + f);
+    remove((B.T.dir + d).c_str());
+  }
+}
+static void testBlocks(int seed) {
+  BlocksTest B(seed);
+  srand((unsigned)seed);
+  if (!beginBlocks(B, "BLOCKS")) return;
   const uint32_t sum = MapRoom::sum();
   const vec3 p = B.open(gSeat->hero.p, 12);
   auto end = [&](const char *what) { check(MapRoom::sum() == sum, std::string("after ") + what + " the map is as it was"); };
@@ -439,11 +452,6 @@ static void testBlocks(int seed) {
   B.together(p), end("several people");
   B.times(p), end("the largest box");
   B.keys(p);
-  check(glGetError() == GL_NO_ERROR, "no OpenGL error");
-  W.shut();
-  for (const char *d : {"/levels", "/maps", ""}) {
-    for (const std::string &f : disk::list(T.dir + d)) disk::drop(T.dir + d + "/" + f);
-    remove((T.dir + d).c_str());
-  }
+  endBlocks(B);
 }
 #endif

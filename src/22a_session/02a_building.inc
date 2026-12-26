@@ -63,6 +63,7 @@ static void pass(IO &io, MapStep &s) {
   list(io, s.dab, MapStep::DABS, 32);
   list(io, s.p, MapStep::POINTS, 8);
   list(io, s.spot, MapStep::SPOTS, 6);
+  if (s.what == MapStep::GIVE) io.raw(s.bytes, MapStep::BYTES);
 }
 template <class IO>
 static void pass(IO &io, AskS &q) {
@@ -176,6 +177,14 @@ struct Building {
       return o.lo = {x, z}, o.hi = {x + cellMap().GX, z + cellMap().GZ}, o;
     }
     if (s.what == MapStep::CUT || s.blocky()) return s.p.size() == 3 ? o.add(s.p[0], std::min(60.f, len(s.p[1]))), o : o;
+    if (s.partly()) {  // from where, and to where; how large it is one knows only when its turn has come
+      int sum;
+      BlockPart::Put q;
+      if (!s.putting(sum, q)) return o;
+      if (s.carries()) o.add(s.p[0], s.p.size() == 8 ? std::min(60.f, len(s.p[1])) : 30);
+      for (int i : {0, q.times - 1}) o.add({cellMap().X0 + q.x + 20.f + (float)i * q.dx, cellMap().Z0 + q.z + 20.f + (float)i * q.dz}, 40);
+      return o;
+    }
     for (vec2 q : s.p) o.add(q, 12);
     if (s.what == MapStep::DRAIN || s.what == MapStep::SURFACE)  // all of the pond
       if (const CellRect r = MapRoom::reach(cellMap(), s); !r.none())
@@ -317,6 +326,7 @@ struct Building {
       case WANT_MAP: {
         if (!MapRoom::can()) return no_("only a map that somebody has made can be shaped");
         if (q.step.what >= MapStep::BACK) return no_("that is not possible");
+        if (q.step.what == MapStep::GIVE) return map(q.step);  // it changes nothing yet
         Plot p = plotOf(q.step);
         p.at = now;
         for (int i = 0; i < SEATS; i++)
@@ -403,7 +413,7 @@ struct Building {
   void left(int seat) {
     held[seat] = 0;
     plot[seat] = Plot();
-    mapRoom.done[seat].clear(), mapRoom.undone[seat].clear();
+    mapRoom.done[seat].clear(), mapRoom.undone[seat].clear(), mapRoom.given[seat] = MapRoom::Given();
     workshop.past.erase(seat);
   }
   SharedS shared() const {

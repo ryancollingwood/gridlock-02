@@ -519,7 +519,14 @@ struct Editor {
     lines.on = brush.on = false, some.clear();
     if (group != SKATE) inside = 0;
     if (group == SCENE) return drop();
-    if (mapping()) return map.choose(chosen().what), drop();
+    if (mapping()) {
+      map.choose(chosen().what);
+      if (map.now().kind == MapTool::PART && map.now().type == 3) {
+        if (partFiles.bad) tell(fmt("%d kept parts are damaged and were left out.", partFiles.bad), 0xffc27a);
+        else if (partFiles.all.empty()) tell("Nothing is kept yet. Copy something, then ; keeps it.");
+      }
+      return drop();
+    }
     if (group == HOUSES) return drop(), tell("Point to a building and click. Then Z and C change what it is.");
     const Ware &w = chosen();
     if (holding) building.want(WANT_FREE), holding = 0;
@@ -987,6 +994,81 @@ struct Editor {
       if (line) map.p.clear();
     });
   }
+  // ---- a part out of blocks in the hand ----
+  void keepPart() {
+    if (const char *no = partFiles.keep(naming.text, map.hand.part)) return refuse(no);
+    naming.open = false;
+    snd.play(SX_LAND, .5f);
+    tell("Kept. It is under \"Kept parts\", for every map of your own.", 0x7dff9a);
+  }
+  // what: COPY, MOVE or PUT. A copy whose original has changed since, perhaps by the copy before, is sent as what it is in his hand.
+  void layPart(int what, const BlockPart::Put &q, bool again = false) {
+    PartHand &h = map.hand;
+    if (what == MapStep::PUT && h.gave != h.sum) {
+      for (MapStep &s : h.give()) shapeMap(s, true);
+      h.gave = h.sum;
+    }
+    AskS a;
+    a.what = WANT_MAP, a.step = h.step(what, q);
+    building.ask(std::move(a), [this, what, q, again](int id, const std::string &why) {
+      if (!id && !again && map.hand.on && what == MapStep::PUT && why == MapRoom::RESEND) return map.hand.gave = -1, layPart(what, q, true);
+      if (!id && !again && map.hand.on && what == MapStep::COPY && why == MapRoom::CHANGED) return layPart(MapStep::PUT, q);
+      if (!id) return refuse(why);
+      snd.play(SX_LAND, .5f);
+      sayT = 0;
+      map.hand.set = false;
+      if (what == MapStep::MOVE) map.hand.drop();
+    });
+  }
+  void partKeys(Input &in, float dt) {
+    PartHand &h = map.hand;
+    auto hit_ = [&](Key k) {
+      const bool v = in.hit[k];
+      in.hit[k] = false;
+      return v;
+    };
+    if (const int d = hit_(K_SHOVE) - hit_(K_KICK) + (wheel > 0) - (wheel < 0)) h.spin(d), sayT = 0, light(PK_TURN), snd.play(SX_CLICK, .3f, 0, 1.6f);
+    wheel = 0;
+    if (hit_(K_V)) h.flip(), snd.play(SX_CLICK, .3f, 0, 1.4f);
+    // By single steps, and more while a key is held.
+    static const struct {
+      Key less, more;
+      int light;
+    } K[4] = {{K_TRE, K_IMP, PK_LONG}, {K_HEEL, K_HARD, PK_HIGH}, {K_INDY, K_METHOD, PK_WIDE}, {K_BOARD, K_HORN, PK_LIFT}};
+    int d = 0, which = -1;
+    for (int i = 0; i < 4; i++)
+      if (const int e = in.down[K[i].more] - in.down[K[i].less]) d = e, which = i;
+    bool now = false;
+    for (int i = 0; i < 4; i++)
+      if (const int e = hit_(K[i].more) - hit_(K[i].less)) d = e, which = i, now = true;
+    if (now) partT = .4f;
+    else if (which >= 0 && which != 2 && (partT -= dt) <= 0) partT += .08f, now = true;
+    if (now) h.change(which, d, in.down[K_MANUAL]), sayT = 0, light(K[which].light);
+    const bool there = hit || h.set;
+    if (hit_(K_OLLIE)) {
+      if (h.set) h.set = false;
+      else if (hit) h.setAt = map.put(at), h.set = true;
+      else tell("Point to where it is to be.");
+    }
+    if (hit_(K_FIRE)) there ? layPart(h.kept < 0 ? MapStep::COPY : MapStep::PUT, map.put(at)) : tell("Point to where it is to be.");
+    if (hit_(K_ENTER)) {
+      if (!there) tell("Point to where it is to be.");
+      else if (h.kept >= 0) tell("A kept part can only be copied. A click puts it down.");
+      else if (h.times > 1) tell("Only one can be moved. U takes back the row.");
+      else layPart(MapStep::MOVE, PartHand::alone(map.put(at)));
+    }
+    hit_(K_X);
+    if (hit_(K_AIM)) h.set ? h.set = false : h.on = false;
+  }
+  bool partEvent(int code) {  // [ ] , . ;
+    PartHand &h = map.hand;
+    sayT = 0;  // what he was told about it is over
+    if (code == 33 || code == 30) return h.pieces = code == 30, light(PK_INK), true;
+    if (code == 41) return naming.ask(partFiles.fresh(), true), true;
+    if (code != 43 && code != 47) return false;
+    if (h.kept < 0) return tell("\"Kept parts\" in the catalogue has the others."), true;
+    return map.holdKept(h.kept + (code == 43 ? -1 : 1)), true;
+  }
   // The keys of the scene. All others that would build something do nothing meanwhile.
   void sceneKeys(Input &in, float dt) {
     auto hit_ = [&](Key k) {
@@ -1012,6 +1094,7 @@ struct Editor {
     if (hit_(K_AIM)) group = last, drop();
     for (Key k : {K_FIRE, K_ENTER, K_V}) in.hit[k] = false;
   }
+  float partT = 0;  // the same for a part in the hand
   float liftT = 0;  // until the locked height goes on by itself
   void mapKeys(Input &in, float dt) {
     auto ask = [this](const MapStep &s) { shapeMap(s, !s.spot.empty() || (s.what == MapStep::STROKES && s.dab.size() && s.dab[0].tool != Stroke::RAMP)); };
@@ -1020,6 +1103,7 @@ struct Editor {
       in.hit[k] = false;
       return h;
     };
+    if (map.hand.on) return partKeys(in, dt);
     if (map.single()) {
       map.half = map.pullOf.on ? map.pullOf.tall == 1 : in.down[K_MANUAL];
       const int was = map.pull;
@@ -1194,7 +1278,7 @@ struct Editor {
   // While the catalogue is open the camera stands still, and of the keys only those count that choose something.
   Act step(Input &in, float dt, float mx, float my) {
     if (naming.open) {
-      if (in.hit[K_OK]) unite();
+      if (in.hit[K_OK]) naming.part ? keepPart() : unite();
       if (in.hit[K_PAUSE]) naming.open = false;
       Input none;
       memset(in.hit, 0, sizeof in.hit);
@@ -1289,7 +1373,8 @@ struct Editor {
       if (mapping() && group == BLOCKS && (!i || MapTool::tools()[(size_t)w.what].kind != MapTool::tools()[(size_t)shelf(group)[(size_t)i - 1].what].kind) &&
           MapTool::tools()[(size_t)w.what].kind != MapTool::SWAP) {
         const int k = MapTool::tools()[(size_t)w.what].kind;
-        g.head = k == MapTool::BLOCK ? "Houses for a block" : k == MapTool::ADD ? "Add" : k == MapTool::TINT || k == MapTool::SWAP ? "Paint" : k == MapTool::CUT ? "Take away" : "Paint all blocks that touch";
+        g.head = k == MapTool::BLOCK ? "Houses for a block" : k == MapTool::PART ? "Copy and move"
+                 : k == MapTool::ADD ? "Add" : k == MapTool::TINT || k == MapTool::SWAP ? "Paint" : k == MapTool::CUT ? "Take away" : "Paint all blocks that touch";
       }
       if (group == AMBIENT) g.head = AmbientTool::head(i);
       if (group == SCENE && (!i || i == Setting::CARS)) g.head = i ? "In the picture" : "Time of day";
@@ -1484,6 +1569,7 @@ struct Editor {
     if (mapping() && group == BLOCKS && map.stuffed() && !sheet.open && !tray.open && e.kind == DeskEvent::KEY_DOWN && !e.cmd && (e.code == 33 || e.code == 30))
       return map.nextStuff(e.code == 33 ? -1 : 1), light(PK_INK), true;
     if (sheet.open || e.kind != DeskEvent::KEY_DOWN || e.cmd || e.again) return false;
+    if (mapping() && map.hand.on && !tray.open && partEvent(e.code)) return true;
     if (const int i = e.code == 26 ? 6 : e.code == 28 ? 7 : e.code == 25 ? 8 : e.code == 27 ? 9 : tools(); i < tools()) return pick(toolAt(i)), true;
     if (e.code == 44 || (e.text && !strcmp(e.text, "?"))) return help = !help, true;
     return false;
@@ -1558,10 +1644,39 @@ struct Editor {
         } else if (map.target.block)
           row(-1, "At the cross", Blocks::name(map.target.m), -1, nullptr, nullptr);
         key("CLICK", map.swapping ? "Do it" : "Change this material"), key(map.swapping ? "RMB" : "F", map.swapping ? "Leave it" : "This material");
+      } else if (t.kind == MapTool::PART && map.hand.on) {
+        const PartHand &h = map.hand;
+        o.title = h.kept >= 0 ? partFiles.all[(size_t)h.kept].name : "A part in your hand";
+        o.about = h.set ? "Stays here" : "At the cross";
+        row(-1, "Size", fmt("%d x %d x %.1f m", h.now.w, h.now.d, h.now.high() * .5f), -1, nullptr, nullptr);
+        row(PK_TURN, "Turned", fmt("%d deg", h.turn * 90) + (h.mirror ? ", mirrored" : ""), -1, "J", "L");
+        row(PK_LIFT, "Above the cross", metres(h.up * .5f), -1, "G", "H");
+        row(PK_LONG, "How many", fmt("%d", h.times), (float)(h.times - 1) / (BlockPart::Put::TIMES - 1), "U", "O");
+        if (h.times > 1) {
+          row(PK_WIDE, "In a row to the", PartHand::wayName(h.way), -1, "N", "M");
+          row(PK_HIGH, "Space between", fmt("%d m", h.gap), -1, "K", "I");
+        }
+        row(PK_INK, "If it does not fit", h.pieces ? "What fits" : "Nothing", -1, "[", "]");
+        if (hit || h.set) {
+          const PartHand::Tally &q = h.tally(map.put(at));
+          if (!q.no) row(-1, "Blocks (0.5 m)", fmt("%d", (int)q.blocks), -1, nullptr, nullptr);
+          o.bad = h.moves() ? q.stay : q.no;
+          if (q.no && h.moves() && !q.stay) o.worry = std::string("It can be moved here, but not copied: ") + q.no + ".";
+          else if (q.no || q.spared) o.worry = q.no ? std::string("It does not fit: ") + q.no + "." : std::string("A part is left out: ") + q.spared + ".";
+        }
+        key("CLICK", h.times > 1 ? "Copy them here" : "Copy it here");
+        if (h.moves()) key("F", "Move it here");
+        key("V", "Mirror it"), key("SPACE", h.set ? "Move it with the mouse" : "Keep it here"), key(";", "Keep it for other maps");
+        if (h.kept >= 0 && partFiles.all.size() > 1) key(", .", "Another part");
+        key("RMB", h.set ? "Let go of it" : "Put it away");
+      } else if (t.kind == MapTool::PART && !map.boxy()) {
+        o.about = t.type == 3 ? "For every map of your own" : "It comes into your hand";
+        if (t.type == 3) row(-1, "Parts", fmt("%d", (int)partFiles.all.size()), -1, nullptr, nullptr);
+        key("CLICK", t.type == 3 ? "Take one" : "Take what is under the cross");
       } else if (map.boxy()) {
-        const bool cut = t.kind == MapTool::CUT;
+        const bool cut = t.kind == MapTool::CUT, takes = t.kind == MapTool::PART;
         o.about = map.set ? "Stays here" : "At the cross";
-        if (!cut) stuff();
+        if (map.stuffed()) stuff();
         const bool even = fabsf(map.cut.x - map.cut.z) < .01f;
         const float most = Blocks::Region::MOST * 2;
         row(PK_LONG, even ? "Across" : "Length and width", metres(map.cut.x), sqrtf(part(map.cut.x, 1, most)), "U", "O");
@@ -1569,13 +1684,14 @@ struct Editor {
         row(PK_WIDE, "Width alone", metres(map.cut.z), sqrtf(part(map.cut.z, 1, most)), "N", "M");
         row(PK_LIFT, "Begins above the cross", metres(map.cutLift), part(map.cutLift, -100, 60), "G", "H");
         row(PK_TURN, "Direction", fmt("%d deg", degrees(map.cutYaw)), degrees(map.cutYaw) / 360.f, "J", "L");
-        if (!cut && (hit || map.set)) {
+        if (map.stuffed() && (hit || map.set)) {
           const MapTool::Tally &q = map.tally(at);
           row(-1, map.paints() ? "To paint (0.5 m)" : "New blocks (0.5 m)", fmt("%d", (int)q.blocks), -1, nullptr, nullptr);
           o.bad = q.no;
           if (q.no || q.spared) o.worry = q.no ? std::string("Nothing: ") + q.no + "." : std::string("A part stays free: ") + q.spared + ".";
         }
-        key("CLICK", cut ? "Cut it out" : map.paints() ? "Paint what is in it" : "Fill the air in it"), key("SPACE", map.set ? "Move it with the mouse" : "Keep it here");
+        key("CLICK", cut ? "Cut it out" : takes ? "Take a copy of it" : map.paints() ? "Paint what is in it" : "Fill the air in it");
+        key("SPACE", map.set ? "Move it with the mouse" : "Keep it here");
       } else if (t.kind == MapTool::DYE) {
         o.about = "Another material for blocks";
         key("CLICK", "Paint all that touch");
@@ -1607,7 +1723,7 @@ struct Editor {
                  : t.kind == MapTool::BLOCK ? "Houses away"
                  : t.type < 0               ? "This path away"
                                             : "This road away");
-      key("Z C", "Another one");
+      key("Z C", map.hand.on ? "Another tool" : "Another one");
     } else if (brush.on) {
       o.title = "Paint", o.about = "A click gives a shape this look";
       row(-1, "Material", SHAPE_LOOKS[brush.look].name, -1, "Z", "C");
@@ -1784,6 +1900,11 @@ struct Editor {
     if (group == BLOCKS && map.now().kind == MapTool::ADD && map.boxy())
       add({{"CLICK", "Fill the air in it"}, {"X", "Erase what is in it"}, {"[ ]", "Material"}, {"F", "Material at the cross"}});
     if (group == BLOCKS && map.now().kind == MapTool::CUT) add({{"CLICK", "Cut it out"}});
+    if (group == BLOCKS && map.now().kind == MapTool::PART && !map.hand.on) add({{"CLICK", "Take it into your hand"}, {"RMB", "Select"}});
+    if (group == BLOCKS && map.hand.on)
+      add({{"CLICK", "Copy it here"}, {"F", "Move it here"}, {"J L", "Turn (or wheel)"}, {"V", "Mirror"}, {"G H", "Lower, higher"}, {"U O", "Fewer, more in a row"},
+           {"N M", "Where the row goes"}, {"K I", "Closer, wider apart"}, {"SPACE", "Keep it in its place"}, {"[ ]", "All or nothing; what fits"},
+           {";", "Keep it for other maps"}, {", .", "Another kept part"}, {"RMB", "Put it away"}});
     if (group == BLOCKS && map.boxy())
       add({{"U O", "Smaller, larger"}, {"K I", "Lower, higher"}, {"N M", "Narrower, wider"}, {"G H", "Begin lower, higher"},
            {"J L", "Turn (or wheel)"}, {"SPACE", "Keep it in its place"}, {"RMB", "Select"}});
@@ -2049,7 +2170,11 @@ struct Editor {
       walls(under.e, 2, Ink::C(under.e.use == CityPlan::US_EMPTY ? 0xff5a4a : under.city ? Ink::PAPER : Ink::CAB, .95f));
     else if (under.on && !full && under.e.kind != ED_AMBIENT)  // those have marks
       frame(l, under.e, 2, Ink::C(under.hidden ? 0xff5a4a : under.city ? Ink::PAPER : Ink::CAB, .95f));
-    if (mapping())
+    if (mapping() && map.hand.on && (hit || map.hand.set)) {
+      const PartHand::Tally &q = map.hand.tally(map.put(at));
+      const int c = !q.no ? 0x7dff9a : map.hand.moves() && !q.stay ? 0xffa24a : 0xff5a4a;
+      map.lines(hit, at, [&](vec3 a, vec3 b, bool faint) { edge(l, a, b, faint ? 1.2f : 1.8f, Ink::C(c, faint ? .6f : .95f)); });
+    } else if (mapping())
       map.lines(hit, at, [&](vec3 a, vec3 b, bool faint) { edge(l, a, b, faint ? 1.2f : 2, Ink::C(faint ? Ink::PAPER : 0x7dff9a, faint ? .5f : .95f)); });
     const bool bad = worry & WO_TRACK;
     if (aims() && !house && hand.kind != ED_AMBIENT) {
@@ -2120,10 +2245,10 @@ struct Editor {
     if (naming.open) {
       const float w = 460, x = (ink.W - w) * .5f, y = ink.H * .5f - 70;
       ink.plate(x, y, w, 118, .93f);
-      ink.text(FN_STEN, 22, x + 20, y + 26, Ink::C(Ink::CAB), "A name for the object");
+      ink.text(FN_STEN, 22, x + 20, y + 26, Ink::C(Ink::CAB), naming.part ? "A name for the part" : "A name for the object");
       ink.box(x + 20, y + 44, w - 40, 30, 5, Ink::C(0x2a2730));
       ink.fit(FN_BODY, 19, x + 30, y + 59, Ink::C(Ink::PAPER), naming.text + "|", w - 60);
-      ink.key(x + 20, y + 96, "ENTER", 12), ink.text(FN_BODY, 16, x + 28 + ink.keyW("ENTER", 12), y + 96.5f, Ink::C(Ink::PAPER), "Make one object");
+      ink.key(x + 20, y + 96, "ENTER", 12), ink.text(FN_BODY, 16, x + 28 + ink.keyW("ENTER", 12), y + 96.5f, Ink::C(Ink::PAPER), naming.part ? "Keep it" : "Make one object");
       ink.key(x + 240, y + 96, "ESC", 12), ink.text(FN_BODY, 16, x + 248 + ink.keyW("ESC", 12), y + 96.5f, Ink::C(Ink::PAPER), "Not now");
     }
     if (gOnline && !tray.open && (!help || chat.open)) chat.draw(dt, EditorPanels::RIM + EditorPanels::RAIL + 22, 90);
