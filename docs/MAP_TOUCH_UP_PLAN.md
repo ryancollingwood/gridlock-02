@@ -1,0 +1,139 @@
+# Plan: touching up a map from Minecraft
+
+A map that came out of Minecraft has holes, leftovers and simplified parts. The editor can take blocks away today: **X** removes a building, **7** cuts a box or a round piece out of it and gives blocks another material. It cannot add a block. This plan closes that gap and the others that a touch-up runs into.
+
+Decided on 2026-12-27: the block brush comes first. Where this page says *suggested*, whoever builds it may choose otherwise and says so here.
+
+## What is missing
+
+| | Today | Step |
+| --- | --- | --- |
+| Adding blocks | Not possible. Shapes can stand in, but are objects of the level with finishes of their own | 1 |
+| Painting | All touching blocks of one material at once | 2 |
+| Copying and moving parts of a building | Not possible | 3 |
+| Finding leftovers and closing holes | Only by eye | 4 |
+| Trees that came with the map | Only a road that is drawn through them removes them. New ones can be planted as props | 5 |
+| Ordinary houses | Can be taken away. Not changed, and no single one can be put down: the tool Houses is for the built-in cities | 6 |
+| Streets that came with the map | Can be taken away and drawn again. Brushes do not change their height or surface, apart from puddles | 7 |
+| Decks of bridges that came with the map | Nothing changes them on purpose | 7 |
+| Stairs, slopes, signs and doors | Simplified or lost by the converter | Not planned: shapes and decals do this |
+
+This was read out of the code, not tried on a freshly converted world. Step 0 does that.
+
+## What there is to build on
+
+- **Blocks are columns.** `CellMap::stand` and `thin` hold runs for each cell of 1 x 1 m: from a up to b in half metres above `Y0`, of one material (`MM_...`). Runs of a cell are in order and do not overlap. At most 512 half metres high.
+- **`Blocks`** (`city/05e_structures.inc`) has a box or round `Region`, cuts it out, and paints a `Patch`.
+- **`MapStep`** (`21b_map_room.inc`) is one change. The host puts all steps in order and everybody runs the same ones, so the same step must give the same map everywhere. `Past` keeps the columns of a rectangle before and after, which is all that undo needs.
+- **Saving needs nothing new.** Columns, trees and houses are in the map file already.
+- **The picture** is built from the columns (`05_world/46a_melbourne.inc`). A change builds the tiles within 44 cells again, because of the coarser picture.
+
+## Rules for every step
+
+- The editor keeps showing before a click what will happen: an outline, its size, and why something cannot be done.
+- **T** takes back one whole action, **R** does it again. One pull of the brush is one action.
+- What a guest sends has limits in `pass`, and `MapRoom::apply` refuses the rest. Raise `NET_VERSION` once for each step that changes messages.
+- Nothing may be built into a street, into a place that every map needs (home, hospital, police station, paint shop), or outside the map. Whoever stands where a block comes must not be stuck in it.
+- On a map without any of this, nothing changes: world and sound stay the same in `tests/compare.sh`.
+
+## Steps
+
+One commit or more for each, in this order. 5, 6 and 7 do not need 3 and 4.
+
+| Step | What | Size | Needs |
+| --- | --- | --- | --- |
+| **0** | Look at what a converted map really needs | Small | |
+| **1** | Block brush: add and erase | Large | |
+| **2** | Paint a block, an area, or one material everywhere | Medium | 1 |
+| **3** | Copy, move, turn, repeat and keep a part | Large | 1 |
+| **4** | Find leftovers, close holes | Medium | 1 |
+| **5** | Trees that came with the map | Medium | |
+| **6** | Ordinary houses: change one, put one down | Large | |
+| **7** | Streets and bridges that came with the map | Large | |
+
+### 0. What a converted map needs
+
+Go through a copy of Melbourne, which came out of the same converter, and list with places and pictures: holes, floating blocks, walls that end in the air, wrong materials. Put the five most common ones here. They are what steps 1 to 4 are tried on.
+
+### 1. Block brush
+
+A tool **Blocks** in the place **7**, which is now called Fill and holds houses for a block, cuts and materials. *Suggested:* the catalogue gets the headings Add, Take away, Paint, and Houses for a block.
+
+- **One block** at a time, on the side of the block that the cross points to, or on the ground. Holding the button and moving goes on in the same plane, so that a wall can be drawn.
+- **A box or a round piece,** with the size keys that the cut has: **U O** both, **K I** height, **N M** width, **G H** how high it begins, **J L** turns it.
+- **Material:** **[ ]** goes through them. **F** takes the one under the cross.
+- **Erasing** with **X** held: the same brush, the other way round. The cut that exists stays.
+- What is there already stays as it is: adding fills only air. The inspector says how many blocks will be added.
+- A block is 1 x 1 m and half a metre high. *Suggested:* one press adds a cube of 1 m, SHIFT half of it.
+- **Thin things** such as railings are a kind of their own (`thin`). They can be erased; adding them is not part of this step.
+- **Limits:** a box as large as the cut allows; a number of runs for the map, measured first, so that a map stays playable and its file can still be read.
+
+**Done when** `harness blocks` shows: adding and erasing the same box gives the columns back exactly; runs stay in order, without overlap, with neighbours of one material joined; a player can stand on what was added; undo, redo, saving and opening keep it; two computers have the same map after the same steps; rubbish from the network is refused.
+
+### 2. Painting
+
+- **One block,** and a **box or round piece** as in step 1.
+- **All that touch,** as today.
+- **Everywhere on the map,** one material for another. It asks first and says how many blocks that is.
+- *Not now:* one face of a block. A run has one material for all its sides, so this would need a new map file.
+
+**Done when** each of the four can be taken back as one action, and only what was outlined has changed.
+
+### 3. Copy and move
+
+- Choose a part with a box or with the structure under the cross. It becomes an outline in the hand that follows the cross.
+- Turn by quarters, mirror, and step up and down by half metres. Other angles would tear blocks apart.
+- **Move, copy,** and **repeat** in a row: so many times, so far apart.
+- **Keep** a part under a name, in a folder beside `objects`, for other maps too. Such files can come from anybody: the same strict reading as for maps.
+- A step names where it comes from and where it goes, not the blocks. Only a kept part has to be sent, in pieces and with a limit.
+
+**Done when** a part that is turned four times is as before, a move is taken back as one action, and a repeat gives the same on two computers.
+
+### 4. Leftovers and holes
+
+- **Show floating blocks:** all that hangs together and touches neither ground nor deck, with its size. Go from one to the next, **X** takes it away.
+- **Close a hole:** point into it. It is filled with the material round it, if it has walls on all sides and is not too large.
+- Both only suggest. Nothing goes without a click, because a sign or a crane may be meant to hang.
+
+**Done when** holes and floating blocks that a test makes are found, and what stands on the ground is not.
+
+### 5. Trees
+
+With the tool Props the trees of the map can be pointed to, like things of the city: **click** to move, **G H** and **U O** for height and crown, **F** for a copy, **X** to remove. They are a list in the map (`CellMap::tree`) and have no numbers. *Suggested:* a step names a tree by its place, to a tenth of a metre, as it is kept in the file.
+
+**Done when** a tree can be moved, changed, copied and removed, all of it can be taken back, and drawing a road still fells those in its way.
+
+### 6. Ordinary houses
+
+- **Change one** under the cross: height, colour, share and style of glass.
+- **Put one down:** a rectangle beside a street, turned towards it. Filling a block does the same for many, so it shares its rules (`Shaping`).
+- What a house is used for depends on its place and number on such a map. *Suggested:* leave that for later.
+
+**Done when** a changed house looks the same after opening the map again, has a door on a footway, and undo gives the old one back.
+
+### 7. Streets and bridges
+
+- **Take over a street:** one that came with the map becomes one that was drawn here, with the same line and width. After that the ground follows it, and all that exists for drawn streets works.
+- **Decks:** cells of a bridge can be added, removed, and set to a locked height with the brush.
+- Trams and the traffic of the old street need care: its number changes, or it has to be kept.
+
+This is the least certain step: try taking over one street of a copy of Melbourne before building the rest.
+
+**Done when** traffic drives over a street that was taken over as before, and nothing falls through a changed deck.
+
+## Checks
+
+- Each step has a scene in `tests/`, in `tests/run.sh`, and in the table of scenes.
+- `tests/run.sh` and `tests/run.sh asan` after each step. The network tests end both.
+- Pictures with `LOOK=<folder>` of the tool, its catalogue and its inspector, looked at by whoever builds it.
+- **Only a person can say** whether it feels right with mouse and keyboard, and whether a real map gets better with it.
+
+## Risks
+
+| Risk | Answer |
+| --- | --- |
+| A click takes too long, because so many tiles are built again | Measure it in step 1 with a block and with the largest box. A brush collects its blocks and sends them ten times a second, as the one for land does |
+| Undo needs too much memory | It keeps only the columns of the rectangle. Measure "everywhere on the map" |
+| The outline of a structure grows, because added blocks join two buildings | Say so in the inspector. Cutting separates them again |
+| Somebody is walled in | Refuse blocks where a player stands; move others up as when land is raised |
+| Another branch changes messages at the same time | `editor/footway-switch` uses `NET_VERSION` 15, this branch 16. Whoever joins them takes a higher number |

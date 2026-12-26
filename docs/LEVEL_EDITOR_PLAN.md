@@ -321,6 +321,8 @@ The game cannot run without some things. A new map therefore begins with a small
 
 `tools/minecraft/convert.py` writes C++ today. `pack.py` can write a map file instead, and the program need not be built again. Roads can then be drawn in the editor rather than traced in `city.toml`.
 
+What the editor still lacks for touching up such a map, and in which order it is to be built, is in [MAP_TOUCH_UP_PLAN.md](MAP_TOUCH_UP_PLAN.md).
+
 ## Steps
 
 One small change per commit. Each step leaves a working game, and without a level nothing changes.
