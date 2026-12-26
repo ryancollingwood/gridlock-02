@@ -8,11 +8,11 @@ case $(uname) in
     libs=(-DGRIDLOCK_SDL "-I$sdl/include" "-L$sdl/lib/x64")
     export PATH=$PATH:$(cygpath -u "$sdl")/lib/x64  # SDL3.dll
     PATH=$PATH:$(cygpath -u "$(clang++ -print-resource-dir)")/lib/windows  # what the sanitizers need
-    exe=.exe py=python most=$((($(nproc) + 1) / 2))
+    exe=.exe py=python most=$((($(nproc) + 1) / 2)) windows=1
     export PYTHONUTF8=1
     ;;
   *)
     libs=(-framework Cocoa -framework OpenGL -framework CoreText -framework CoreGraphics -framework AudioToolbox)
-    exe='' py=python3 most=1000
+    exe='' py=python3 most=1000 windows=0
     ;;
 esac

@@ -6,6 +6,7 @@
 # World, sound and picture must match exactly.
 # The harness of the working copy is used for both, if it compiles with both. Compare only on one machine: other compilers may round differently.
 cd "$(dirname "$0")/.." || exit 1
+case $(uname) in MINGW* | MSYS*) echo "tests/compare.sh: only supported on macOS" >&2; exit 2 ;; esac
 ref=${1:-HEAD}
 git rev-parse --verify --quiet "$ref^{commit}" >/dev/null || { echo "no such commit: $ref" >&2; exit 2; }
 . tests/lock.sh
