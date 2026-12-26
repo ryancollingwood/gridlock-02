@@ -868,6 +868,10 @@ struct Ink {
       for (const V &v : {a, b, d, a, d, f}) vb.push_back(v);
     }
   }
+  void tri(vec2 a, vec2 b, vec2 d, vec4 c) {  // with hard edges, so that several beside each other show no seam
+    const float k[4] = {0, 0, 0, 0};
+    for (vec2 p : {a, b, d}) vb.push_back(vert(p, {1, 0}, k, 0, 0, c, c));
+  }
   void line(vec2 a, vec2 b, float t, vec4 c) {
     vec2 d = norm(b - a), n{-d.y * t * .5f, d.x * t * .5f};
     poly({a + n, b + n, b - n, a - n}, c);

@@ -94,6 +94,13 @@ struct HouseTool {
     e.wall = K[(i + d + n) % n];
     return take(hand, e);
   }
+  static const char *become(Edit &hand, int use) {
+    Edit e = hand;
+    e.use = use, e.floors = -1;
+    if (!take(hand, e)) return nullptr;
+    std::fill(e.in, e.in + 4, 0.f);  // not in the size that he has given it
+    return take(hand, e);
+  }
   // The next kind that is possible here.
   static void kind(Edit &hand, int d) {
     const auto &u = uses();
@@ -101,11 +108,7 @@ struct HouseTool {
     int i = (int)(std::find(u.begin(), u.end(), hand.use) - u.begin());
     for (int k = 0; k < n; k++) {
       i = (i + d + n) % n;
-      Edit e = hand;
-      e.use = u[(size_t)i], e.floors = -1;
-      if (!take(hand, e)) return;
-      std::fill(e.in, e.in + 4, 0.f);  // not in the size that he has given it
-      if (!take(hand, e)) return;
+      if (!become(hand, u[(size_t)i])) return;
     }
   }
 

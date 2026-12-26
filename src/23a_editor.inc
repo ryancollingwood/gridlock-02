@@ -96,6 +96,7 @@ struct Editor {
     int no = -1;  // of the pickups and tapes of the city: which one
   } under;
   JobSheet sheet;
+  Tray tray;  // the catalogue
   HouseTool houses;
   MapTool map;
   bool own = false;  // something of the level stands at the building in his hand
@@ -179,6 +180,7 @@ struct Editor {
   void leave() {
     save();
     drop();
+    calm();
     sheet.open = false;
     vec3 p = hit ? at : eye;
     if (!hit) p.y = W.ground(p.x, p.z, p.y).y;
@@ -515,7 +517,7 @@ struct Editor {
   }
   // It stays where it is, as high above the ground as it stands there.
   void pin() {
-    calm();
+    still();
     Level::check(hand);  // rounds it, or it would look changed
     was = hand;
     lift = Level::neat(hand.p.y - W.ground(hand.p.x, hand.p.z, hand.p.y + .05f).y);
@@ -524,7 +526,8 @@ struct Editor {
     base = hand.p.y - lift;
   }
   float base = 0;  // pinned: how high the ground is there
-  void calm() { std::fill(arrow, arrow + 4, false), std::fill(arrowed, arrowed + 4, 0), arrowT = 0; }
+  void still() { std::fill(arrow, arrow + 4, false), std::fill(arrowed, arrowed + 4, 0), arrowT = 0; }
+  void calm() { still(), tray.open = false; }  // nothing is held any more
   // The arrows: along the axis of the city that is nearest to where he looks. A tenth of a metre, or half a metre from line to line; more with SHIFT.
   void nudge(bool quick, float dt) {
     int go[4];
@@ -741,7 +744,83 @@ struct Editor {
     held = any ? held + dt : 0;
     if (which >= 0 && (lift != from || !(hand == was))) light(which);
   }
+  // While the catalogue is open the camera stands still, and of the keys only those count that choose something.
   Act step(Input &in, float dt, float mx, float my) {
+    if (sheet.open) tray.open = false;  // it was on its way when he pressed TAB
+    if (!tray.open) return work(in, dt, mx, my);
+    Input few;
+    for (Key k : {K_1, K_2, K_3, K_4, K_5, K_6, K_CAM, K_REPLAY, K_PAUSE}) few.hit[k] = in.hit[k];
+    memset(in.hit, 0, sizeof in.hit);
+    wheel = 0;
+    if (const int i = tray.clicked(); i >= 0) few.any = true, clicked(i);
+    const Act a = work(few, dt, 0, 0);
+    if (a != NOTHING) calm();
+    return a;
+  }
+  // Something of the catalogue or the rail.
+  void clicked(int i) {
+    if (i == Tray::KEYS) {
+      if ((help = !help)) tell("All keys show when you let go of TAB.");
+      return;
+    }
+    if (i == Tray::SELECT) {
+      snd.play(SX_CLICK, .3f, 0, 1.6f);
+      if (mapping()) map.p.clear(), group = last;
+      return drop();
+    }
+    if (i < Tray::GOODS) {
+      if (i - Tray::TOOL == group) return;
+      snd.play(SX_CLICK, .3f, 0, 1.6f);
+      return pick(i - Tray::TOOL);
+    }
+    i -= Tray::GOODS;
+    if (i >= (int)shelf(group).size()) return;
+    const Ware &w = shelf(group)[(size_t)i];
+    if (group == HOUSES && !mapping()) {
+      if (!full) return tell("Point to a building and click it first.");
+      if (const char *no = HouseTool::become(hand, w.what)) return refuse(no);
+    } else {
+      if (!usable(w))
+        return tell(w.kind == ED_STOP ? "Another place needs a stage that has several." : "A stage needs a job: put down a new one, or select it.");
+      ware[group] = i;
+      take();
+    }
+    snd.play(SX_CLICK, .4f, 0, 1.4f);
+  }
+  // What the catalogue shows of the tool in use, in the order of its shelf.
+  std::vector<Goods> goods() const {
+    std::vector<Goods> o;
+    int job = -1;
+    for (const Ware &w : shelf(group)) {
+      Goods g;
+      const int i = (int)o.size();
+      g.name = w.name;
+      if (w.kind == ED_PIECE) g.piece = w.what;
+      if (w.kind == ED_PROP) {  // written in capitals, and several share a name
+        for (size_t k = 1; k < g.name.size(); k++) g.name[k] = (char)tolower(g.name[k]);
+        auto same = [&](const Ware &q) { return q.name == w.name; };
+        const auto &v = shelf(group);
+        if (std::count_if(v.begin(), v.end(), same) > 1) g.name += fmt(" %d", (int)std::count_if(v.begin(), v.begin() + i + 1, same));
+      }
+      if (w.kind == ED_GIVER || w.kind == ED_PLACE) {  // the name of the job once, above all that belongs to it
+        Edit e;
+        e.kind = w.kind, e.what = w.what;
+        const int m = w.kind == ED_GIVER ? w.what : JobKeys::jobOf(w.what);
+        const std::string of = JobMarks::job(m);
+        if (m != job) g.head = of, job = m;
+        g.name = JobMarks::name(e).substr(of.size() + 2);
+        g.name[0] = (char)toupper(g.name[0]);
+      }
+      if (w.kind == ED_MADE) g.head = "Jobs of your own";
+      if (mapping() && group == LAND && (!i || MapTool::tools()[(size_t)w.what].kind != MapTool::tools()[(size_t)shelf(group)[(size_t)i - 1].what].kind))
+        g.head = MapTool::tools()[(size_t)w.what].kind == MapTool::PAINT ? "Paint" : "Shape";
+      g.off = mapping() ? false : group == HOUSES ? !full : !usable(w);
+      g.on = mapping() ? i == ware[group] : full && w.kind == hand.kind && w.what == (group == HOUSES ? hand.use : hand.what);
+      o.push_back(g);
+    }
+    return o;
+  }
+  Act work(Input &in, float dt, float mx, float my) {
     auto hit_ = [&](Key k) {
       const bool h = in.hit[k];
       in.hit[k] = false;
@@ -808,7 +887,7 @@ struct Editor {
     point();
     if (pinned && hit_(K_OLLIE)) {
       pinned = false;
-      calm();
+      still();
     }
     if (hit_(K_OLLIE) && group == JOBS) {
       if (full || !under.on || !under.e.made())
@@ -865,10 +944,16 @@ struct Editor {
 
   // Keys that the game itself does not know, so that they need not be sent to a host: 7, and ? for the list of all keys.
   bool event(const DeskEvent &e) {
+    if (e.code == 48) {  // TAB
+      if (e.kind == DeskEvent::KEY_UP) return tray.open = false;
+      if (e.kind != DeskEvent::KEY_DOWN || e.cmd || sheet.open) return false;
+      if (!e.again) still(), tray.show();
+      return true;
+    }
     if (e.code >= 123 && e.code <= 126) {  // the arrows, which otherwise do the same as W A S D
       const int i = e.code - 123;
       if (e.kind == DeskEvent::KEY_UP) return arrow[i] = false;
-      if (!pinned || !full || sheet.open || e.kind != DeskEvent::KEY_DOWN || e.cmd) return false;
+      if (!pinned || !full || sheet.open || tray.open || e.kind != DeskEvent::KEY_DOWN || e.cmd) return false;
       if (!e.again) arrow[i] = true, arrowed[i]++;
       return true;
     }
@@ -890,7 +975,14 @@ struct Editor {
     };
     auto metres = [](float v) { return fmt("%.1f m", v); };
     auto part = [](float v, float lo, float hi) { return sat((v - lo) / (hi - lo)); };
-    auto key = [&](const char *k, const char *d) { o.strip.push_back({k, d}); };
+    auto key = [&](const char *k, const char *d) {
+      if (!tray.open) o.strip.push_back({k, d});
+    };
+    if (tray.open) {
+      o.strip.push_back({"CLICK", mapping() ? "Use it" : group == HOUSES ? "Change it" : "Take it"});
+      if (tray.roll.most > 0) o.strip.push_back({"WHEEL", "Roll"});
+      o.strip.push_back({"TAB", "Let go to build"});
+    }
     if (mapping()) {
       const MapTool::Tool &t = map.now();
       o.title = t.name;
@@ -1000,7 +1092,7 @@ struct Editor {
       if (group == JOBS) add({{"SPACE", "Try a new job from here"}});
       if (group == JOBS && newJobs()) add({{"4", "Jobs of the city, new ones"}});
     }
-    add({{"T R", "Undo, redo"}, {"ENTER", "Save"}, {swapKey(), "Play here"}, {"ESC", "Menu"}, {"?", "Hide this (or TAB)"}});
+    add({{"T R", "Undo, redo"}, {"ENTER", "Save"}, {swapKey(), "Play here"}, {"TAB", "Hold: all of this tool"}, {"ESC", "Menu"}, {"?", "Hide this"}});
     return o;
   }
   static const char *swapKey() { return gOnline ? "0" : "Y"; }
@@ -1209,8 +1301,12 @@ struct Editor {
     }
     panels.begin();
     const float top = panels.level(gLevel.name, workshop.dirty || mapRoom.dirty, wrong, swapKey()) + 12;
-    panels.rail(top, rail(), group, full || mapping());
-    if (help && !chat.open) panels.keys(top, keys(), fmt("%d of %d things,  %d tapes", (int)gLevel.list.size(), (int)Level::MOST, finds.tapes(true)));
+    tray.spots.all.clear(), tray.size = {ink.W, ink.H};
+    panels.rail(top, rail(), group, full || mapping(), tray);
+    const char *first = group == HOUSES && !mapping() && !full ? "Click a building first, then choose what it becomes." : "";
+    if (tray.open)
+      panels.catalogue(top, rail()[(size_t)group].name, goods(), first, group == JOBS, group, tray);
+    else if (help && !chat.open) panels.keys(top, keys(), fmt("%d of %d things,  %d tapes", (int)gLevel.list.size(), (int)Level::MOST, finds.tapes(true)));
     if (!sheet.open) {
       panels.inspector(p, lit);
       panels.strip(p.strip);
@@ -1219,7 +1315,7 @@ struct Editor {
     if (sayT > 0 && !(sayNo && there)) panels.say(say, sayC, sat(sayT * 2));
     if (!sheet.open) measure(l), panels.sizes(lit);
     if (sheet.open) sheet.paint();
-    if (gOnline && (!help || chat.open)) chat.draw(dt, EditorPanels::RIM + EditorPanels::RAIL + 22, 90);
+    if (gOnline && !tray.open && (!help || chat.open)) chat.draw(dt, EditorPanels::RIM + EditorPanels::RAIL + 22, 90);
     ink.flush();
   }
 };

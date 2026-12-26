@@ -875,7 +875,7 @@ struct Window final : DeskOwner {
   Desk desk;
   Held held;
   Pacer pace;
-  bool quit = false, ready = false, fresh = true, grabbed = false, busy = false, menus = true, turning = false;
+  bool quit = false, ready = false, fresh = true, grabbed = false, busy = false, menus = true, loose = true, turning = false;
   int pw = 1, ph = 1;
   float scale = 1;
   double hidden = 0, touched = 0;  // fresh: the picture's place on the screen has changed; busy: a picture is being made; turning: on the way to or from full
@@ -886,6 +886,7 @@ struct Window final : DeskOwner {
     grabbed = on;
     desk.grab(on);
   }
+  bool browsing() const { return game.mode == Game::EDIT && editor.tray.open; }  // the pointer belongs to the catalogue
   bool inside(float x, float y, float edge) const {  // the upper rim is the title bar's
     float w, h;
     desk.points(w, h);
@@ -1006,7 +1007,10 @@ struct Window final : DeskOwner {
     }
     if (game.mode == Game::EDIT && editor.sheet.event(e)) return true;
     if (gOnline && (game.mode == Game::PLAY || game.mode == Game::EDIT) && talk(e, held, in)) return e.kind != E::SHIFTS;
-    if (game.mode == Game::EDIT && editor.event(e)) return true;
+    if (game.mode == Game::EDIT && editor.event(e)) {
+      if (browsing()) held.set(SRC_LEFT, false, in), held.set(SRC_RIGHT, false, in);  // whoever let go of a button meanwhile would paint on
+      return true;
+    }
     if (e.kind == E::TEXT) {
       if (menu && !e.cmd) front.type(e.text ? e.text : "", false);
       return true;
@@ -1037,6 +1041,16 @@ struct Window final : DeskOwner {
       return false;
     }
     if (!e.ours) return false;  // a click that only brings the window back does nothing else
+    if (browsing()) {
+      float w, h;
+      desk.points(w, h);
+      if (e.kind == E::WHEEL)
+        editor.tray.wheel += e.dy;
+      else
+        editor.tray.point(e.x / w, e.y / h);
+      if (e.kind == E::LEFT_DOWN && inside(e.x, e.y, 0)) editor.tray.press();
+      return false;
+    }
     if (menu) {
       float w, h;
       desk.points(w, h);
@@ -1180,11 +1194,12 @@ struct Window final : DeskOwner {
       Desk::Pool pool;
       desk.typing((game.mode == Game::TITLE || game.mode == Game::PAUSE) ? front.typing() : chat.open || (game.mode == Game::EDIT && editor.sheet.open));
       desk.pump();
-      const bool m0 = menus;
+      const bool m0 = menus, free0 = loose;
       menus = game.mode == Game::TITLE || game.mode == Game::PAUSE;
-      if (menus)
+      loose = menus || browsing();
+      if (loose)
         grab(false);
-      else if (m0) {
+      else if (free0) {
         front.press = false;
         float x, y;
         desk.pointer(x, y);

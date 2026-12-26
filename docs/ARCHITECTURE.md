@@ -62,7 +62,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 22c | Jobs in the editor | [`22c_job_sheet.inc`](../src/22c_job_sheet.inc) |  | `JobMarks`, `JobSheet`: moving and rewriting the jobs of the city, and writing new ones |
 | 23 | Front end | [`23_front.inc`](../src/23_front.inc) |  | `Tally`, `Front front` |
 | 22d | Changing a building | [`22d_house_tool.inc`](../src/22d_house_tool.inc) |  | `HouseTool`: what the keys of the editor make of a building of the city |
-| 22f | Panels of the editor | [`22f_editor_panels.inc`](../src/22f_editor_panels.inc) |  | `EditorPanels`: draws the rail, the inspector, the strip of keys and the sizes at the thing. What they show is a `Panel`, which `Editor::panel` works out |
+| 22f | Panels of the editor | [`22f_editor_panels.inc`](../src/22f_editor_panels.inc) |  | `EditorPanels`: draws the rail, the inspector, the strip of keys, the sizes at the thing and the catalogue. What they show is a `Panel`, which `Editor::panel` works out. `Tray` is the catalogue: what can be clicked while TAB is held |
 | 23a | Editor | [`23a_editor.inc`](../src/23a_editor.inc) |  | `Editor editor`: building a level. It changes nothing itself: it asks `building`, which decides at once or asks the host |
 | 23b | Touch | [`23b_touch.inc`](../src/23b_touch.inc) |  | `Touch touch`: a stick and buttons on the glass, which press the keys of a keyboard, and say how far to lean on the board. Included by 24 |
 | 24 | Game loop and window | [`24_game.inc`](../src/24_game.inc) |  | `Game game`, `Pacer`, `Window window`, `main` |
@@ -268,7 +268,7 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 | What happens in a job | `Job::script` in `18_missions/07_job_scripts.inc` |
 | What a stage of a new job can be | `STAGES` in `city/05b_made_jobs.inc`, `Job::madeStep` in `18_missions/08b_made_jobs.inc`, and `JobSheet::rows` in `22c_job_sheet.inc` |
 | Vehicle handling | `VEH` in `07_vehicles/01_vehicle_specs.inc` and `Feel` in `09_crash/01_hulls_and_contacts.inc` |
-| Key bindings | `mapKey` in `24_game.inc` and `enum Key` in `core/01_maths_and_input.inc`. Y is `Chat::KEY`. The list that TAB shows is `keySheet` in `20_hud.inc` |
+| Key bindings | `mapKey` in `24_game.inc` and `enum Key` in `core/01_maths_and_input.inc`. Y is `Chat::KEY`. The list that TAB shows in the street is `keySheet` in `20_hud.inc` |
 | Wanted level | `Police::watch` in `14a_police_actions/03_wanted_level.inc`, and `Police::raise` |
 | Pickups | `PICKS` and `Places` in `17_places.inc` |
 | Shop names and trades | `fascias` in `05_world/10_city_art.inc`, `melFascias` in `05_world/46b_melbourne_houses.inc` |

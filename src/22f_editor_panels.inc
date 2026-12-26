@@ -20,8 +20,43 @@ struct Panel {
   std::vector<PanelRow> row;
   std::vector<KeyRow> strip;  // most important first
 };
+// One entry of the catalogue: all that a tool has.
+struct Goods {
+  std::string head, name;  // head: what stands above it, if it begins a new part of the list
+  int piece = -1;          // a PieceKind to be drawn
+  bool on = false, off = false;  // on: it is in his hand. off: it cannot be had now
+};
+// The catalogue and the pointer over it. It is open as long as TAB is held; what has been clicked is dealt with in Editor::step.
+struct Tray {
+  enum { NOWHERE = -1, SELECT = 100, TOOL = 101, KEYS = 110, GOODS = 1000 };  // what lies where: TOOL and GOODS are the first of several
+  bool open = false;
+  Spots spots;
+  Roll roll;
+  vec2 share{-1, -1};  // where the pointer is, as a share of the picture
+  vec2 size{1, 1};     // of the canvas that the spots were drawn on
+  float wheel = 0;
+  int click = NOWHERE;
+  int shown = -1;  // the entry that was last rolled into sight, and the tool
+  int tool = -1;
+  vec2 mouse() const { return {share.x * size.x, share.y * size.y}; }
+  int over() const { return spots.at(mouse()); }
+  void show() {
+    if (open) return;
+    *this = Tray();
+    open = true;
+  }
+  void point(float x, float y) { share = {x, y}; }
+  void press() {
+    if (const int i = over(); i >= 0) click = i;
+  }
+  int clicked() {
+    const int i = click;
+    click = NOWHERE;
+    return i;
+  }
+};
 struct EditorPanels {
-  static constexpr float RIM = 20, TOP = 18, RAIL = 80, INSPECT = 292, CELL = 58;
+  static constexpr float RIM = 20, TOP = 18, RAIL = 80, INSPECT = 292, CELL = 58, SHELF = 334;
   struct Box {
     float x, y, w, h;
     bool meets(const Box &o, float gap = 0) const { return x < o.x + o.w + gap && o.x < x + w + gap && y < o.y + o.h + gap && o.y < y + h + gap; }
@@ -63,22 +98,114 @@ struct EditorPanels {
     return TOP + h;
   }
   // now: the tool in use. full: it is in his hand; otherwise the hand is empty, and he selects.
-  void rail(float y, const std::vector<Tool> &tools, int now, bool full) {
-    const Box b{RIM, y, RAIL, (tools.size() + 1) * CELL + 38};
+  void rail(float y, const std::vector<Tool> &tools, int now, bool full, Tray &tray) {
+    const Box b{RIM, y, RAIL, (tools.size() + 1) * CELL + 60};
     plate(b);
+    const int over = tray.open ? tray.over() : -1;
     for (int i = -1; i < (int)tools.size(); i++) {
       const float t = y + 4 + (i + 1) * CELL, x = RIM + RAIL * .5f;
       const bool on = i < 0 ? !full : full && i == now;
+      const int id = i < 0 ? (int)Tray::SELECT : Tray::TOOL + i;
       const vec4 c = Ink::C(on ? Ink::NIGHT : Ink::PAPER);
+      if (tray.open) tray.spots.add(RIM + 5, t, RAIL - 10, CELL - 2, id);
+      if (!on && over == id) ink.box(RIM + 5, t, RAIL - 10, CELL - 2, 6, Ink::C(0x4a4752));
       if (on) ink.box(RIM + 5, t, RAIL - 10, CELL - 2, 6, Ink::C(Ink::CAB));
       if (!on && i == now) ink.box(RIM + 5, t, RAIL - 10, CELL - 2, 6, Ink::C(0x34313b), {0, 0, 0, -1}, 1.6f, Ink::C(Ink::CAB));  // what he goes back to
       ink.icon(i < 0 ? (int)IC_SELECT : tools[(size_t)i].icon, x, t + 15, 21, c);
       ink.text(FN_BODY, 15, x, t + 33, c, i < 0 ? "Select" : tools[(size_t)i].name, 0);
       ink.text(FN_CAPS, 11, x, t + 48, Ink::C(on ? Ink::NIGHT : Ink::PAPER, on ? 1 : .6f), i < 0 ? "RMB" : std::to_string(i + 1), 0);
     }
-    const float t = y + b.h - 17, w = ink.keyW("?", 11);
-    ink.key(RIM + 12, t, "?", 11);
-    ink.text(FN_BODY, 14, RIM + 12 + w + 7, t + .5f, Ink::C(Ink::PAPER), "Keys");
+    auto foot_ = [&](float t, const char *k, const char *s, bool lit) {
+      ink.key(RIM + 9, t, k, 10.5f);
+      ink.text(FN_BODY, 14, RIM + 9 + ink.keyW(k, 10.5f) + 5, t + .5f, Ink::C(lit ? Ink::CAB : Ink::PAPER), s);
+    };
+    foot_(y + b.h - 40, "TAB", "All", tray.open);
+    foot_(y + b.h - 17, "?", "Keys", over == Tray::KEYS);
+    if (tray.open) tray.spots.add(RIM + 5, y + b.h - 28, RAIL - 10, 23, Tray::KEYS);
+  }
+  // A piece as it is built, seen from the side and above.
+  struct Face3 {
+    vec2 p[3];
+    vec3 col;
+    float far;
+  };
+  std::vector<Face3> art[PC_N];
+  void piece(int what, const Box &b) {
+    std::vector<Face3> &all = art[what];
+    if (all.empty()) {
+      Edit e;
+      e.kind = ED_PIECE, e.what = what, e.size = PIECES[what].size;
+      Kit k;
+      k.piece(e);
+      const vec3 to = norm(vec3{-.62f, .55f, .75f}), r = norm(cross(vec3{0, 1, 0}, to)), u = cross(to, r), sun = norm(vec3{-.2f, 1, .6f});  // to: to the eye
+      vec2 lo{1e9f, 1e9f}, hi{-1e9f, -1e9f};
+      for (size_t i = 0; i + 2 < k.mesh.i.size(); i += 3) {
+        const Vtx *v[3] = {&k.mesh.v[k.mesh.i[i]], &k.mesh.v[k.mesh.i[i + 1]], &k.mesh.v[k.mesh.i[i + 2]]};
+        const vec3 n = norm(v[0]->n + v[1]->n + v[2]->n);
+        if (dot(n, to) <= .01f) continue;
+        Face3 f;
+        f.far = 0;
+        for (int j = 0; j < 3; j++) {
+          f.p[j] = {dot(v[j]->p, r), -dot(v[j]->p, u)}, f.far += dot(v[j]->p, to);
+          lo = {std::min(lo.x, f.p[j].x), std::min(lo.y, f.p[j].y)}, hi = {std::max(hi.x, f.p[j].x), std::max(hi.y, f.p[j].y)};
+        }
+        const float s = (.45f + .6f * sat(dot(n, sun))) / 255;
+        f.col = vec3{(float)v[0]->c[0], (float)v[0]->c[1], (float)v[0]->c[2]} * s;
+        all.push_back(f);
+      }
+      const float z = 1 / std::max(.01f, std::max(hi.x - lo.x, (hi.y - lo.y) * 2.2f));  // in a frame one wide and as high as the one below
+      for (Face3 &f : all)
+        for (vec2 &p : f.p) p = (p - (lo + hi) * .5f) * z;
+      std::sort(all.begin(), all.end(), [](const Face3 &a, const Face3 &c) { return a.far < c.far; });
+    }
+    const float z = std::min(b.w, b.h * 2.2f);
+    const vec2 m{b.x + b.w * .5f, b.y + b.h * .5f};
+    for (const Face3 &f : all) ink.tri(m + f.p[0] * z, m + f.p[1] * z, m + f.p[2] * z, {sat(f.col.x), sat(f.col.y), sat(f.col.z), 1});
+  }
+  // Everything that the tool has, beside the rail. note: what to do first, if nothing of it can be had.
+  void catalogue(float y, const std::string &title, const std::vector<Goods> &all, const std::string &note, bool wide, int tool, Tray &tray) {
+    const float x = RIM + RAIL + 10, in = x + 10, room = SHELF - 28, gap = 6, w = wide ? room : (room - gap) * .5f, HEAD = 30;
+    const std::vector<std::string> say_ = note.empty() ? std::vector<std::string>() : ink.wrap(FN_BODY, 15.5f, note, SHELF - 30);
+    const float top = y + 42 + 20 * say_.size();
+    std::vector<Box> at(all.size());  // where each lies, from the top of the list
+    float yy = 0, tall_ = 0;
+    int col = 0, on = -1;
+    for (size_t i = 0; i < all.size(); i++) {
+      const float h = all[i].piece >= 0 ? 88 : 32;
+      if (!all[i].head.empty()) yy += tall_ + HEAD, tall_ = 0, col = 0;
+      if (col == (wide ? 1 : 2)) yy += tall_, tall_ = 0, col = 0;
+      at[i] = {in + col * (w + gap), yy, w, h};
+      tall_ = h + 4, col++;
+      if (all[i].on) on = (int)i;
+    }
+    Roll &r = tray.roll;
+    r.x0 = x, r.x1 = x + SHELF, r.y0 = top, r.y1 = std::min(ink.H - 116, top + yy + tall_);
+    r.fit(yy + tall_);
+    if (tray.tool != tool) r.at = 0, tray.tool = tool, tray.shown = -1;
+    if (on >= 0 && on != tray.shown) {
+      const float up = all[(size_t)on].head.empty() ? 0 : HEAD;
+      r.show(at[(size_t)on].y - up - 36, at[(size_t)on].y + at[(size_t)on].h + 36);
+      tray.shown = on;
+    }
+    r.at = clampf(r.at - tray.wheel * 36, 0, r.most), tray.wheel = 0;
+    plate({x, y, SHELF, r.y1 - y + 8}, .92f);
+    ink.fit(FN_STEN, 22, in + 4, y + 22, Ink::C(Ink::CAB), title, SHELF - 30);
+    for (size_t i = 0; i < say_.size(); i++) ink.text(FN_BODY, 15.5f, in + 4, y + 46 + i * 20, Ink::C(0xffc27a), say_[i]);
+    {
+      Spots::Clip clip(tray.spots, r);
+      for (size_t i = 0; i < all.size(); i++) {
+        const Goods &g = all[i];
+        const Box b{at[i].x, top + at[i].y - r.at, at[i].w, at[i].h};
+        if (!g.head.empty()) ink.fit(FN_CAPS, 13, in + 4, b.y - 12, Ink::C(Ink::PAPER, .6f), g.head, room - 8);
+        if (b.y > r.y1 || b.y + b.h < r.y0) continue;
+        const int id = Tray::GOODS + (int)i;
+        tray.spots.add(b.x, b.y, b.w, b.h, id);
+        ink.box(b.x, b.y, b.w, b.h, 5, Ink::C(g.on ? Ink::CAB : tray.over() == id && !g.off ? 0x4a4752 : 0x2a2730));
+        if (g.piece >= 0) piece(g.piece, {b.x + 14, b.y + 6, b.w - 28, b.h - 34});
+        ink.fit(FN_BODY, 16, b.x + 9, b.y + b.h - 16, Ink::C(g.on ? Ink::NIGHT : Ink::PAPER, g.off ? .4f : 1), g.name, b.w - 18);
+      }
+    }
+    r.more();
   }
   static float tall(const PanelRow &r) { return r.share >= 0 ? 48 : 30; }
   // lit: the PanelKey whose value has just been changed, or -1

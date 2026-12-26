@@ -588,6 +588,7 @@ struct EditTest {
   void photo(const char *name) {
     std::vector<uint8_t> px((size_t)PW * PH * 4), row(PW * 3);
     game.draw(v, 1 / 60.f, fb, PW, PH, 1);
+    if (shots.empty()) return;  // drawn all the same: that has to work too
     glBindFramebuffer(GL_FRAMEBUFFER, fb);
     glReadPixels(0, 0, PW, PH, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
     FILE *f = fopen((shots + "/" + name + ".ppm").c_str(), "wb");
@@ -689,6 +690,96 @@ static void testPanels(EditTest &T, vec3 spot) {
   editor.group = Editor::SKATE;
   T.aim(spot);
 }
+// ---- the catalogue, which is open while TAB is held ----
+static bool tabKey(bool down, bool again = false) {
+  DeskEvent e;
+  e.kind = down ? DeskEvent::KEY_DOWN : DeskEvent::KEY_UP, e.code = 48, e.again = again;
+  return editor.event(e);
+}
+// Clicks on this, and rolls until it can be seen.
+static bool clickOn(EditTest &T, int id) {
+  Tray &t = editor.tray;
+  auto draw = [&] { game.draw(T.v, 1 / 60.f, T.fb, PW, PH, 1); };
+  for (int i = 0; i < 60; i++) {
+    draw();
+    for (const Spots::Spot &s : t.spots.all)
+      if (s.id == id && s.h > 20) {
+        t.point((s.x + s.w * .5f) / t.size.x, (s.y + s.h * .5f) / t.size.y);
+        t.press();
+        T.frames(2);
+        return true;
+      }
+    if (id < Tray::GOODS || (i && t.roll.at >= t.roll.most)) break;
+    t.wheel = -5;
+  }
+  return false;
+}
+// Every entry of the tool in use. Those that cannot be had now say so and leave his hand as it was.
+static int testGoods(EditTest &T) {
+  const int n = (int)editor.goods().size();
+  int had = 0;
+  std::set<std::string> names;
+  for (const Goods &g : editor.goods()) names.insert(g.name);
+  check(editor.group == Editor::JOBS || (int)names.size() == n, "no two of them have the same name");
+  check(n == (int)Editor::shelf(editor.group).size(), "the catalogue has all of the tool");
+  for (int i = 0; i < n; i++) {
+    const Goods g = editor.goods()[(size_t)i];
+    const Edit was = editor.hand;
+    const std::string at = fmt("%s, %s: ", Editor::rail()[(size_t)editor.group].name, g.name.c_str());
+    editor.tray.roll.at = 0, editor.sayNo = false;
+    if (!clickOn(T, Tray::GOODS + i)) check(false, at + "it can be found and clicked");
+    if (editor.denied) continue;  // the last jump, without one
+    if (g.off || editor.sayNo)
+      check(editor.hand == was, at + "it cannot be had, and nothing changes");
+    else
+      check(editor.goods()[(size_t)i].on, at + "a click takes it"), had++;
+  }
+  return had;
+}
+static void testCatalogue(EditTest &T) {
+  T.tap(K_1);
+  const vec3 eye = editor.eye;
+  const float yaw = editor.yaw, pitch = editor.pitch;
+  const Edit had = editor.hand;
+  check(tabKey(true) && editor.tray.open && editor.full && editor.hand.what == had.what, "TAB opens the catalogue, and he keeps what he has");
+  gSeat->in.mx = 300, gSeat->in.my = 80, gSeat->in.down[K_UP] = gSeat->in.down[K_FIRE] = gSeat->in.hit[K_FIRE] = true;
+  const size_t things = gLevel.list.size();
+  T.frames(5);
+  gSeat->in.down[K_UP] = gSeat->in.down[K_FIRE] = false;
+  check(editor.yaw == yaw && editor.pitch == pitch && len(editor.eye - eye) == 0, "the picture stands still meanwhile");
+  check(gLevel.list.size() == things && editor.full, "and nothing is put down");
+  check(tabKey(true, true) && editor.tray.open, "holding it changes nothing");
+  T.photo("tab-skate");
+  check(testGoods(T) == PC_N, "every piece can be taken");
+  check(clickOn(T, Tray::TOOL + Editor::STREET) && editor.group == Editor::STREET && editor.tray.open, "a click on the rail takes another tool");
+  T.frames(1), game.draw(T.v, 1 / 60.f, T.fb, PW, PH, 1);
+  T.photo("tab-street");
+  testGoods(T);
+  check(clickOn(T, Tray::TOOL + Editor::FIND), "the next tool");
+  testGoods(T);
+  check(clickOn(T, Tray::TOOL + Editor::JOBS), "and the next");
+  game.draw(T.v, 1 / 60.f, T.fb, PW, PH, 1);
+  T.photo("tab-jobs");
+  check(editor.tray.roll.most > 0, "the jobs have to be rolled");
+  testGoods(T);
+  const std::vector<EditorPanels::Box> &b = editor.panels.taken;
+  for (size_t i = 0; i < b.size(); i++)
+    for (size_t j = 0; j < i; j++) check(!b[i].meets(b[j]), "with the catalogue open no panel lies on another one");
+  check(editor.panel().strip.size() <= 4, "the strip has four keys at most");
+  check(clickOn(T, Tray::KEYS) && editor.help && clickOn(T, Tray::KEYS) && !editor.help, "all keys can be clicked");
+  check(clickOn(T, Tray::SELECT) && !editor.full, "and Select empties his hand");
+  tabKey(false);
+  check(!editor.tray.open, "letting go of TAB closes it");
+  tabKey(true), editor.calm();
+  check(!editor.tray.open, "so does losing the window");
+  editor.sheet.open = true;
+  check(!tabKey(true) && !editor.tray.open, "with a sheet open TAB is not for the catalogue");
+  editor.sheet.open = false;
+  std::fill(editor.ware, editor.ware + Editor::TOOLS, 0);
+  T.tap(K_1), T.tap(K_AIM);
+  editor.yaw = yaw, editor.pitch = pitch, editor.eye = eye;
+  T.frames(2);
+}
 // What he has clicked stays where it is until he presses SPACE. e is selected.
 static void testPinned(EditTest &T, const Edit e) {
   auto arrow = [&](int code, int n = 1) {
@@ -789,6 +880,7 @@ static void testEditor(int seed) {
   check(editor.hit && len(editor.at - spot) < .4f, fmt("the cross points to the ground (%.2f away)", len(editor.at - spot)));
   T.look("1-empty");
   testPanels(T, spot);
+  testCatalogue(T);
   check(!editor.full && gLevel.list.empty(), "and nothing has been put down meanwhile");
   T.tap(K_1);
   check(editor.full && editor.hand.kind == ED_PIECE && editor.hand.what == PC_KICKER, "1 takes a launch ramp");

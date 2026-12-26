@@ -71,6 +71,15 @@ static void testShapeKeys(int seed) {
   T.tap(K_5);
   size_t all = 0;
   for (int g = Editor::LAND; g <= Editor::BLOCKS; g++) all += Editor::shelf(g).size();
+  tabKey(true);
+  for (int g = Editor::LAND; g <= Editor::BLOCKS; g++) {
+    if (g != editor.group) check(clickOn(T, Tray::TOOL + g) && editor.group == g, "the rail leads to it");
+    check(testGoods(T) == (int)Editor::shelf(g).size(), "all of it can be clicked");
+    T.photo(fmt("tab-map-%d", g).c_str());
+  }
+  tabKey(false);
+  std::fill(editor.ware, editor.ware + Editor::TOOLS, 0);
+  T.tap(K_5);
   check(all == MapTool::tools().size(), "every tool for the map is on one of three shelves");
   const std::vector<float> y0 = m.y;
   const std::vector<uint8_t> f0 = m.flag;

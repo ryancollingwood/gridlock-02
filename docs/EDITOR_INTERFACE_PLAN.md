@@ -78,7 +78,7 @@ So 4 and 5 become one, and 6 becomes 5, or 5, 6 and 7. All other keys stay, exce
 | TAB | Hides and shows the help | Held: the catalogue is open and the pointer is free |
 | `?` | Nothing | Shows and hides all keys |
 
-**Until step 6 is built, TAB still shows all keys, like `?`.** On a keyboard where `?` lies elsewhere, SDL knows only the key beside the right SHIFT; TAB works on all of them.
+On a keyboard where `?` lies elsewhere, SDL knows only the key beside the right SHIFT. There "Keys" at the foot of the rail can be clicked while TAB is held.
 
 ## How it will work
 
@@ -111,7 +111,7 @@ One commit or a few for each. Every step leaves an editor that works.
 | **3** (built) | The inspector, for reading | Medium | 1 |
 | **4** (built) | Labels at the thing | Small | 3 |
 | **5** (built) | The rail, and the new order of the tools | Medium | 2 |
-| **6** | The catalogue, and a free pointer | Large | 5 |
+| **6** (built) | The catalogue, and a free pointer | Large | 5 |
 | **7** | The mouse in the inspector | Medium | 3, 6 |
 | **8** | Jobs in the inspector | Medium | 3, 5 |
 
@@ -127,6 +127,9 @@ One commit or a few for each. Every step leaves an editor that works.
 - **A direction is written "15 deg":** the letters of the game have no degree sign.
 - **The switch BUILD / PLAY** was asked for later. It stands beside the name of the level while one builds. In the street it shows below the money, only if one can build: alone after one has begun to build, with others if the build mode allows it. The key alone still works in a level that one only plays.
 - **Build mode** (disabled, host only, everyone) is set on the page for playing with others, before or after the city is opened. Whoever is building when it is switched off is back in the street.
+- **The catalogue** always lists the kinds of buildings, but they can be chosen only with one in hand; otherwise it says to click one first. While it is open the number keys and Z and C still choose, and nothing else does anything. Opening it leaves in his hand what he has.
+- **What rolls and what can be clicked** is in `19a_rolling.inc` now, for the menus and the catalogue.
+- **Not tried by a test:** the free pointer itself, with Cocoa and with SDL. `testCatalogue` clicks where things are drawn.
 - **Checked by** `testPanels` in `harness editor`: every value of every piece and pickup changes with the keys that stand beside it; no panel or size lies on another one, once round three pieces.
 
 ### 1. A file of their own
