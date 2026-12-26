@@ -906,6 +906,24 @@
         for (const MelPole &p : melPoles(n))
           if (in(p.p)) prop(PR_SIGPOLE, p.p, atan2f(p.n.z, p.n.x));
   }
+  // Ponds, a row at a time. They belong to the tile, so that water that somebody paints is there as soon as the land is.
+  void melPonds(int i0, int j0, int n) {
+    const CellMap &l = cellMap();
+    MB m = mb();
+    m.st = S(0x4a4a34, M_RIVER, .05f, 0, .12f);
+    const float X0 = (float)l.X0, Z0 = (float)l.Z0;
+    const int i1 = std::min(i0 + n, l.GX), j1 = std::min(j0 + n, l.GZ);
+    auto wet = [&](int c) { return (l.flag[c] & 15) == MC_WET && l.y[c] >= -3; };  // below that it is the river
+    for (int j = j0; j < j1; j++)
+      for (int i = i0, e; i < i1; i = e) {
+        const int c = j * l.GX + i;
+        e = i + 1;
+        if (!wet(c)) continue;
+        while (e < i1 && wet(j * l.GX + e) && fabsf(l.y[j * l.GX + e] - l.y[c]) < .02f) e++;
+        const float y = l.y[c] + CellMap::POOL;
+        m.quad({X0 + i, y, Z0 + j + 1}, {X0 + e, y, Z0 + j + 1}, {X0 + e, y, Z0 + j}, {X0 + i, y, Z0 + j});
+      }
+  }
   void melNear(int i0, int j0, float x0, float x1, float z0, float z1) {
     const CellMap &l = cellMap();
     const int n = (int)(x1 - x0);
@@ -915,6 +933,7 @@
     melGround(i0, j0, n, 1, false);
     melGround(i0, j0, n, 1, true);
     melDeckBody(i0, j0, n);
+    melPonds(i0, j0, n);
     melThin(i0, j0, n);
     melSolids(i0, j0, n);
     melHouses(x0, x1, z0, z1);
@@ -936,6 +955,7 @@
     melWalls(g, false, i0, j0);
     melGround(i0, j0, n, 4, false);
     melGround(i0, j0, n, 4, true);
+    melPonds(i0, j0, n);
     farView = true;
     melHouses(x0, x1, z0, z1);
     int id = 0;
@@ -957,19 +977,6 @@
       for (float z = river.z0; z < river.z1; z += 38) {
         const float w = (X1 - X0 + 2 * R) / 44, x = X0 - R + i * w;
         m.quad({x, WATER_Y, z + 38}, {x + w, WATER_Y, z + 38}, {x + w, WATER_Y, z}, {x, WATER_Y, z});
-      }
-    for (int j = 0; j < l.GZ; j++)  // ponds, a row at a time
-      for (int i = 0; i < l.GX;) {
-        const int c = j * l.GX + i;
-        if ((l.flag[c] & 15) != MC_WET || l.y[c] < -3) {
-          i++;
-          continue;
-        }
-        int e = i;
-        while (e < l.GX && (l.flag[j * l.GX + e] & 15) == MC_WET && fabsf(l.y[j * l.GX + e] - l.y[c]) < .02f) e++;
-        const float y = l.y[c] + CellMap::POOL;
-        m.quad({X0 + i, y, Z0 + j + 1}, {X0 + e, y, Z0 + j + 1}, {X0 + e, y, Z0 + j}, {X0 + i, y, Z0 + j});
-        i = e;
       }
     auto strip = [&](vec3 a, vec3 b, vec3 out) {  // from the edge of the grid to the horizon
       const int c = l.cover((a.x + b.x) * .5f - out.x * .5f, (a.z + b.z) * .5f - out.z * .5f);

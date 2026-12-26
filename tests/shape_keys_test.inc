@@ -220,6 +220,17 @@ static void testShapeKeys(int seed) {
   T.aim(spot, {-30, 24, 0});
   T.hold(K_FIRE, 20), settle();
   check(m.water(spot.x, spot.z) > -100, "a pond");
+  // Its surface has to be in the tile, near and far: what belongs to the whole map is not built again.
+  int seen = 0;
+  for (const auto &t : W.tile) {
+    if (t->kind != TK_MEL || spot.x < t->x0 || spot.x >= t->x1 || spot.z < t->z0 || spot.z >= t->z1) continue;
+    for (int far = 0; far < 2; far++) {
+      Kit q;
+      far ? buildFar(*t, q) : buildNear(*t, q);
+      seen += std::any_of(q.mesh.v.begin(), q.mesh.v.end(), [&](const Vtx &o) { return o.m[0] == M_RIVER && fabsf(o.p.y - m.water(spot.x, spot.z)) < .05f; });
+    }
+  }
+  check(seen == 2, "and one sees water in it at once");
   T.look("map-2-pond");
   T.tap(K_T), settle();
 
