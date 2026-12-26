@@ -925,7 +925,9 @@ struct Editor {
         if (side || ahead) {  // along the axis of the shape that is nearest to where he looks
           const int q = (int)roundf((yaw - lines.yaw) / (PI / 2)) & 3;
           static const int C[4] = {1, 0, -1, 0}, S[4] = {0, 1, 0, -1};
-          no = lines.move(hand, (C[q] * ahead - S[q] * side) * by, (S[q] * ahead + C[q] * side) * by);
+          const int x = C[q] * ahead - S[q] * side, z = S[q] * ahead + C[q] * side, far = quick ? 200 : 20;
+          const bool lies = lines.now.kind == ShapeLines::TOP || lines.now.kind == ShapeLines::UNDER;  // there the texture goes where he looks, too
+          no = lines.now.kind == ShapeLines::CORNER ? lines.move(hand, x * by, z * by) : lines.slide(hand, (lies ? x : side) * far, (lies ? z : ahead) * far);
         }
         if (no && !first) no = nullptr;  // held at a limit: he has been told
       }
@@ -934,7 +936,10 @@ struct Editor {
       if (no) refuse(no);
       if (hit_(K_FIRE)) aimLine();
       if (hit_(K_AIM)) lines.on = false;
-      hit_(K_OLLIE);
+      if (hit_(K_OLLIE)) {
+        const char *none = lines.plain(hand);
+        none ? refuse(none) : snd.play(SX_CLICK, .5f, 0, 1.2f);
+      }
       return;
     }
     if (group != SKATE) return;
@@ -1762,6 +1767,12 @@ struct Editor {
       const int which = e.code == 33 || e.code == 30 ? PK_INK : e.code == 43 || e.code == 47 ? PK_FADE : e.code == 41 ? PK_EDGE : -1;  // [ ] , . ;
       if (which >= 0) return decals.shape(hand, which, e.code == 33 || e.code == 43 ? -1 : 1), light(which), true;
     }
+    if (full && lines.on && !sheet.open && !tray.open && e.kind == DeskEvent::KEY_DOWN && !e.cmd && (e.code == 33 || e.code == 30 || e.code == 43 || e.code == 47)) {  // [ ] , .
+      const bool size = e.code == 33 || e.code == 30;
+      const int d = e.code == 33 || e.code == 43 ? -1 : 1;
+      if (const char *no = size ? lines.grow(hand, d) : lines.spin(hand, -d * (e.shift ? 1 : 15)); no && !e.again) refuse(no);
+      return light(size ? PK_INK : PK_FADE), true;
+    }
     if (mapping() && group == BLOCKS && map.stuffed() && !sheet.open && !tray.open && e.kind == DeskEvent::KEY_DOWN && !e.cmd && (e.code == 33 || e.code == 30))
       return map.nextStuff(e.code == 33 ? -1 : 1), light(PK_INK), true;
     if (mapping() && map.now().kind == MapTool::HOME && !sheet.open && !tray.open && e.kind == DeskEvent::KEY_DOWN && !e.cmd && (e.code == 33 || e.code == 30))
@@ -2000,7 +2011,7 @@ struct Editor {
           row(PK_LONG, "Curve", fmt("%d %%", a.b / 10), (a.b + 1000) / 2000.f, "U", "O");
         }
         key("K I", "Pull this side"), key("F", lines.c.empty() ? "Make corners" : "Two more corners");
-      } else {
+      } else if (p.kind < L::UNDER) {
         const L::Rise q = lines.r.empty() ? L::Rise{1, lines.H, 0} : p.kind == L::TOP ? lines.r.back() : lines.r[(size_t)p.i];
         row(PK_HIGH, "Height", metres((float)q.h), -1, "K", "I");
         row(PK_LONG, "Width there", metres((float)q.w * wide), -1, "U", "O");
@@ -2008,6 +2019,14 @@ struct Editor {
         key("F", p.kind == L::TOP ? "A step on it" : "One more point");
         if (!lines.r.empty()) key("X", "Take the point away");
       }
+      if (lines.face() != 99 && hand.shape.patterned(lines.face())) {
+        const TexFit s = lines.skin(hand);
+        row(PK_INK, "Texture size", fmt("%d %%", s.size / 10), sqrtf(part((float)s.size, TexFit::LEAST, TexFit::MOST)), "[", "]");
+        row(PK_FADE, "Texture turned", fmt("%d deg", s.turn > 180 ? s.turn - 360 : s.turn), -1, ",", ".");
+        row(-1, "Texture moved", fmt("%.2f, %.2f m", s.x / 1000., s.y / 1000.), -1, nullptr, nullptr);
+        key("^ v < >", "Move the texture"), key("SPACE", p.kind == L::ALL ? "All textures as they were" : "The texture as it was");
+      } else if (lines.face() != 99)
+        row(-1, "Texture", strcmp(SHAPE_LOOKS[hand.shape.look].key, "plain") ? "Cannot be moved here" : "Paint has none", -1, nullptr, nullptr);
       key("Z C", "Another part"), key("RMB", "Close it");
     } else if (!some.empty() && !full) {
       o.title = fmt("%d chosen", (int)some.size()), o.about = "To be one object";

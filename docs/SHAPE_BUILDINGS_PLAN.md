@@ -2,7 +2,7 @@
 
 Shapes can already be combined into objects. What they lack to pass for a building of the city: textures that fit, and shop fronts, windows and doors. A bridge out of shapes lacks a road that traffic uses. And a finished shape needs a lock.
 
-**Built so far:** the lock (step 1), scene `harness lock`.
+**Built so far:** the lock (step 1), scene `harness lock`; the texture (step 2), scene `harness texture`.
 
 Asked for on 2026-12-27. Where this page says *suggested*, whoever builds it may choose otherwise and says so here.
 
@@ -52,6 +52,13 @@ This was read out of the code. Nothing of it has been tried yet.
 - `Kit::shape` in `05_world/46f_level_pieces.inc` works out where the pattern lies. Near and far version have to agree, and where a curve goes on there must be no seam that was not there before.
 - Find out which finishes take their pattern from these coordinates and which from the place in the world, or from a grid of the shader. Those that cannot be moved this way need a way of their own, or the inspector says that it does nothing there.
 - Seen at once while the keys are held. A key puts it back to normal.
+
+**Built.** With a shape open: `[` `]` size, `,` `.` turn (15°, with Shift 1°), arrows move it 2 cm (with Shift 20 cm), SPACE puts it back. Z and C reach the underside and "All sides" too. What came out:
+
+- Nearly all finishes take their pattern from the coordinates of the wall, so one way is enough. Paint has no pattern. Glass has none on tops and undersides: its grid is drawn there by the place in the world. The inspector says so in both cases.
+- A side with values of its own does not follow "All sides" any more until SPACE puts it back.
+- It is kept in lines of its own (`skin of 1000 all size 0.500 turn 45`), because the line of a shape with 16 corners is full. The host sorts them and leaves out what says nothing.
+- A new wall, which comes up when a side is pulled out, begins with the texture of all sides. A side that is cut keeps its values on every piece, a round shape that gets corners on all of them.
 
 ## Step 3: shop fronts and doors on a side
 

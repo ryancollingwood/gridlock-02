@@ -31,9 +31,10 @@ struct Shape {
   Rise rise[RISES];
   bool across = false;  // the profile makes it narrower only, not shorter: a gable
   int look = 0, colour = SHAPE_LOOKS[0].colour;
+  std::vector<TexFit> skin;  // by side, and only where the texture does not lie as it does by itself: sort
   bool operator==(const Shape &o) const {
     return corners == o.corners && rises == o.rises && std::equal(corner, corner + CORNERS, o.corner) && std::equal(rise, rise + RISES, o.rise) &&
-           across == o.across && look == o.look && colour == o.colour;
+           across == o.across && look == o.look && colour == o.colour && skin == o.skin;
   }
   void box() {
     corners = 4;
@@ -45,6 +46,32 @@ struct Shape {
     for (int i = std::max(0, rises); i < RISES; i++) rise[i] = Rise();
     if (!rises) across = false;
   }
+
+  // ---- what is on its sides (05o_dressing.inc) ----
+  int sides() const { return std::max(1, corners); }
+  bool side(int i) const { return i >= 0 && i < sides(); }
+  int extras() const { return (int)skin.size(); }  // lines that this takes in a level
+  // How the texture lies on a side, or nullptr: as it does by itself.
+  const TexFit *skinOf(int side) const {
+    const TexFit *all = nullptr;
+    for (const TexFit &q : skin) {
+      if (q.side == side) return &q;
+      if (q.side == SIDE_ALL) all = &q;
+    }
+    return all;
+  }
+  // Puts that in order, and leaves out what says nothing. Returns what is wrong with it, or nullptr.
+  const char *sort() {
+    for (const TexFit &q : skin)
+      if (!q.sane() || !(q.side == SIDE_ALL || q.side == SIDE_TOP || q.side == SIDE_UNDER || side(q.side))) return "its texture makes no sense";
+    std::sort(skin.begin(), skin.end(), [](const TexFit &a, const TexFit &b) { return a.side < b.side; });
+    if (std::adjacent_find(skin.begin(), skin.end(), [](const TexFit &a, const TexFit &b) { return a.side == b.side; }) != skin.end()) return "one side has two textures";
+    const TexFit all = !skin.empty() && skin[0].side == SIDE_ALL ? skin[0] : TexFit();
+    skin.erase(std::remove_if(skin.begin(), skin.end(), [&](const TexFit &q) { return q.alike(q.side == SIDE_ALL ? TexFit() : all); }), skin.end());
+    return nullptr;
+  }
+  // Whether its material has a pattern there that can be moved. Paint has none, and what lies flat in glass is a pattern of the place in the city.
+  bool patterned(int side) const { return strcmp(SHAPE_LOOKS[look].key, "plain") && (strcmp(SHAPE_LOOKS[look].key, "glass") || side < SIDE_TOP); }
 };
 struct ReadyShape {
   const char *name;

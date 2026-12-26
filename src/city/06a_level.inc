@@ -146,6 +146,8 @@ struct Edit {
 
 struct Level {
   static const int LINE = 400;  // letters in a line of its file
+  static const int BLOCK = 6000;   // of all lines of one shape together, which travel as one: ChangeS
+  static const int EXTRAS = 2500;  // lines about the sides of shapes, in all
   static const int MOST = 4000, CELL = 400, FINDS = 200, OWN = 1000, LAST = 1000000000;  // edits in all, solid ones in one tile, pickups and tapes each; numbers start
                                                                                        // at OWN, because lower ones are the city's
   static const int JUMPS_MOST = 60;
@@ -437,6 +439,7 @@ struct Level {
     if (const char *no = b.make(s, e.size)) return no;
     s.tidy();
     if (plan(s).size() > PLAN) return "it has too many curved corners";  // for a line
+    if (const char *no = s.sort()) return no;
     std::vector<Solid> o;
     b.solids({0, 0, 0}, 0, 0, o);
     if (o.size() > ShapeBody::SOLIDS) return "it has too many curved corners";
@@ -543,13 +546,14 @@ struct Level {
     if (const Edit *old = find(e.id); old && (old->kind != e.kind || (e.made() && old->of != e.of) || (e.kind == ED_STAGE && old->what != e.what)))
       return "it is something else";
     if (e.kind == ED_MADE && e.needs >> cityJobs()) return "it needs a job that does not exist";
-    int all = 0, near = 0, same = 0, stuck = 0, solids = e.solids;
+    int all = 0, near = 0, same = 0, stuck = 0, solids = e.solids, extras = e.shape.extras();
     for (const Edit &q : list) {
       if (q.id == e.id) continue;
       if ((e.jobs() || e.kind == ED_HOUSE) && q.kind == e.kind && q.what == e.what) return "the level changes that already";
       if (alike(e, q)) return "there is a jump here already";
       all++;
       same += q.kind == e.kind;
+      extras += q.shape.extras();
       if (q.solid() && e.solid() && cell(q.p) == cell(e.p)) near += q.things, solids += q.solids;
       stuck += q.kind == ED_DECAL && e.kind == ED_DECAL && cell(q.p) == cell(e.p);
     }
@@ -571,6 +575,7 @@ struct Level {
     if (e.kind == ED_OBJECT && std::any_of(list.begin(), list.end(), [&](const Edit &q) { return q.kind == ED_OBJECT && q.id != e.id && q.text == e.text; }))
       return "there is an object of that name already";
     if (e.kind == ED_SHAPE && same >= SHAPES) return "there are too many of these";
+    if (e.shape.extras() && extras > EXTRAS) return "too much is on the sides of shapes already";
     if ((e.kind == ED_PICK || e.kind == ED_TAPE) && same >= FINDS) return "there are too many of these";
     if (e.kind == ED_JUMP && same >= JUMPS_MOST) return "there are too many of these";
     if (e.kind == ED_DECAL && same >= DECALS_MOST) return "there are too many of these";
@@ -615,6 +620,19 @@ struct Level {
     }
     return s.across ? o + " across" : o;
   }
+  // What is on its sides, a line for each entry. They come after the line of the shape and name its number, as an older version keeps them: as lines that it does
+  // not know.
+  static std::string sideKey(int i) { return i == SIDE_ALL ? "all" : i == SIDE_TOP ? "top" : i == SIDE_UNDER ? "under" : std::to_string(i); }
+  static std::string extras(const Edit &e) {
+    std::string o;
+    for (const TexFit &q : e.shape.skin) {
+      o += fmt("\nskin of %d ", e.id) + sideKey(q.side) + fmt(" size %.3f", q.size / 1000.);
+      if (q.x || q.y) o += fmt(" shift %.3f %.3f", q.x / 1000., q.y / 1000.);
+      if (q.turn) o += fmt(" turn %d", q.turn);
+    }
+    return o;
+  }
+  static bool extra(const std::string &k) { return k == "skin"; }  // whether a line that begins like this is one of these
   std::string cityKey() const { return city == OWN_MAP ? fmt("%016llx", (unsigned long long)map) : city == MELBOURNE ? "melbourne" : "newyork"; }
   static std::string line(const Edit &e) {
     const std::string at = fmt(" %.3f %.3f %.3f", e.p.x, e.p.y, e.p.z);
@@ -690,7 +708,7 @@ struct Level {
       }
       case ED_SHAPE:
         return (e.of ? fmt("shape %d of %d", e.id, e.of) : fmt("shape %d", e.id)) + at + fmt(" yaw %.3f size %.3f %.3f %.3f look %s %06x", e.yaw, e.size.x, e.size.y, e.size.z, SHAPE_LOOKS[e.shape.look].key, e.shape.colour) +
-               plan(e.shape) + (e.locked ? " locked" : "");
+               plan(e.shape) + (e.locked ? " locked" : "") + extras(e);
       case ED_OBJECT:
         return fmt("object %d ", e.id) + e.text;
       case ED_STAND:
@@ -767,11 +785,20 @@ struct Level {
     return std::any_of(std::begin(V), std::end(V), [&](const char *v) { return k == v; });
   }
   // One line alone, as other players send it. Whether it fits into the level is another question: see room.
+  // A shape comes with what is on its sides, in lines of their own below it.
   static bool one(const std::string &s, Edit &e, std::string &why) {
-    Words w(s);
-    const std::string k = w.more() ? w.word() : "";
     e = Edit();
-    if (s.size() > LINE || !verb(k) || !read(w, k, e)) return why = "it makes no sense", false;
+    const size_t first = std::min(s.size(), s.find('\n'));
+    Words w(s.substr(0, first));
+    const std::string k = w.more() ? w.word() : "";
+    if (first > LINE || s.size() > BLOCK || !verb(k) || !read(w, k, e)) return why = "it makes no sense", false;
+    for (size_t i = first + 1; i < s.size();) {
+      const size_t to = std::min(s.size(), s.find('\n', i));
+      Words q(s.substr(i, to - i));
+      const std::string v = q.more() ? q.word() : "";
+      if (to - i > LINE || !extra(v) || !readExtra(q, v, e)) return why = "it makes no sense", false;
+      i = to + 1;
+    }
     if (const char *no = check(e)) return why = no, false;
     if (e.id < OWN || e.id >= LAST) return why = "its number makes no sense", false;
     return true;
@@ -794,6 +821,30 @@ struct Level {
     if (h.size() != 6 || h.find_first_not_of("0123456789abcdef") != std::string::npos) return false;
     to = (int)strtoul(h.c_str(), nullptr, 16);
     return true;
+  }
+  // Reads one and adds it to the shape that it is about. check looks at it afterwards.
+  static bool readExtra(Words &w, const std::string &verb, Edit &e) {
+    if (e.kind != ED_SHAPE || w.word() != "of" || w.whole() != e.id || !w.ok) return false;
+    const std::string s = w.word();
+    const int side = s == "all" ? SIDE_ALL : s == "top" ? SIDE_TOP : s == "under" ? SIDE_UNDER : s.empty() || s.size() > 2 || !isdigit((unsigned char)s[0]) ? 99 : atoi(s.c_str());
+    if (side != SIDE_ALL && sideKey(side) != s) return false;  // 07, 1x and the like
+    if (side < SIDE_TOP && side >= Shape::CORNERS) return false;
+    if (e.shape.extras() >= EXTRAS) return false;
+    auto milli = [&](int most) {  // a number with three places, as a whole one
+      const double v = w.number() * 1000;
+      if (!(fabs(v) <= most)) w.ok = false;
+      return w.ok ? (int)lround(v) : 0;
+    };
+    if (verb != "skin") return false;
+    TexFit q;
+    q.side = side;
+    if (w.word() != "size") return false;
+    q.size = milli(TexFit::MOST);
+    std::string f = w.more() ? w.word() : "";
+    if (f == "shift") q.x = milli(TexFit::WAY), q.y = milli(TexFit::WAY), f = w.more() ? w.word() : "";
+    if (f == "turn") q.turn = w.whole(), f = "";
+    e.shape.skin.push_back(q);
+    return w.ok && f.empty() && !w.more();
   }
   static bool readShape(Words &w, Edit &e) {  // all of it, in this order
     e.kind = ED_SHAPE;
@@ -1145,6 +1196,7 @@ struct Level {
     std::unordered_set<int> ids;
     int finds[2] = {}, jumps = 0, shapes = 0, decals = 0;
     AmbientSum ambients;
+    std::vector<std::pair<int, std::string>> extras;  // what is on the sides of shapes, with the number of its line: the shape may come later
     for (size_t i = 0; i < s.size() && !end;) {
       const size_t e = std::min(s.size(), s.find('\n', i));
       std::string q = s.substr(i, e - i);
@@ -1202,6 +1254,9 @@ struct Level {
         if (d.kind == ED_DECAL && ++stuck[cell(d.p)] > DECALS_CELL) return bad("too much sticks here already");
         if (const char *no = ambients.add(d)) return bad(no);
         l.list.push_back(d);
+      } else if (extra(k)) {
+        if (extras.size() >= (size_t)EXTRAS) return bad("there are too many of these");
+        extras.push_back({n, q});
       } else {
         if (l.other.size() >= (size_t)MOST) return bad("the level is full");
         l.other.push_back(q);
@@ -1211,6 +1266,22 @@ struct Level {
     if (!end) return why = "its end is missing", false;
     std::stable_sort(l.list.begin(), l.list.end(), [](const Edit &a, const Edit &b) { return a.id < b.id; });
     if (!l.id || !named || !placed || !numbered) return why = "its id, name, city or next number is missing", false;
+    std::unordered_set<int> dressed;
+    for (const auto &q : extras) {
+      n = q.first;
+      Words w(q.second);
+      const std::string k = w.word();
+      Words peek = w;
+      const int id = peek.word() == "of" ? peek.whole() : 0;
+      if (!id || !peek.ok) return bad("it makes no sense");
+      const auto e = std::lower_bound(l.list.begin(), l.list.end(), id, [](const Edit &a, int b) { return a.id < b; });
+      if (e == l.list.end() || e->id != id || e->kind != ED_SHAPE) continue;  // an older version has taken that shape away, and could not know that this belongs to it
+      if (!readExtra(w, k, *e)) return bad("it makes no sense");
+      dressed.insert(id);
+    }
+    for (Edit &e : l.list)
+      if (dressed.count(e.id))
+        if (const char *no = check(e)) return why = fmt("%d: %s", e.id, no), false;
     std::vector<std::pair<int, int>> changed;
     for (const Edit &e : l.list) {
       if (const char *no = l.foreign(e)) return why = fmt("%d: %s", e.id, no), false;

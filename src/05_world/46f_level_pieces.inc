@@ -60,9 +60,11 @@
           t = norm(cross(vec3{0, 1, 0}, own));
           w = cross(own, t);
         }
+        const TexFit *skin = e.shape.skinOf(b.out[(size_t)j].from);
         auto put = [&](int dj, int dk) {
           const vec3 p = b.at(j + dj, k + dk);
-          return m.vert(p, normal(j, k, dj ? 1 : -1, dk ? 1 : -1), curve ? vec2{-round_[(size_t)(j + dj)], high[(size_t)(k + dk)]} : vec2{dot(p, t), dot(p, w)});
+          const vec2 on = curve ? vec2{-round_[(size_t)(j + dj)], high[(size_t)(k + dk)]} : vec2{dot(p, t), dot(p, w)};
+          return m.vert(p, normal(j, k, dj ? 1 : -1, dk ? 1 : -1), skin ? skin->at(on) : on);
         };
         const uint32_t a = put(0, 0), d = put(0, 1), c = put(1, 1), q = put(1, 0);
         if (b.across || b.up[(size_t)k + 1].w > 1e-6) m.tri(a, d, c);  // a gable ends in a line, all others in a point
@@ -71,11 +73,12 @@
     for (int side = 0; side < 2; side++) {  // the top, if it does not end in a point, and the underside, which can be seen when it hangs in the air
       const int k = side ? 0 : top;
       if (b.up[(size_t)k].w < 1e-6 || (far && side)) continue;
+      const TexFit *skin = e.shape.skinOf(side ? SIDE_UNDER : SIDE_TOP);
       for (const ShapeBody::Piece &q : ShapeBody::pieces(b.ring(b.up[(size_t)k].w))) {
         std::vector<uint32_t> v;
         for (int j : q) {
           const vec3 p = b.at(j, k);
-          v.push_back(m.vert(p, {0, side ? -1.f : 1.f, 0}, {p.x, p.z}));
+          v.push_back(m.vert(p, {0, side ? -1.f : 1.f, 0}, skin ? skin->at({p.x, p.z}) : vec2{p.x, p.z}));
         }
         for (size_t i = 1; i + 1 < v.size(); i++) side ? m.tri(v[0], v[i], v[i + 1]) : m.tri(v[0], v[i + 1], v[i]);
       }
