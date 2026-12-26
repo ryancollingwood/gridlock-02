@@ -2,7 +2,7 @@
 
 Everything comes together on the branch `merge/android-and-level-editor`, made from local `main` (e80a274). No other branch is changed. It goes into `main` through a pull request.
 
-**State:** steps 1 to 4 are done, and so is the Android part of step 5. What is left is the Windows part of step 5 and the list at the end.
+**State:** steps 1 to 5 are done. What is left is the list at the end.
 
 ## What there is to merge
 
@@ -80,15 +80,13 @@ Both came on 26 December 2026, on top of 90fba3b. Neither changes the game: with
 | What | What it brings | State |
 | --- | --- | --- |
 | Android, fab9d12 | `tests/android.py` plays the game in the emulator through a hook that only `-PtestHook=1` compiles in | In this branch |
-| Windows, 7f3d3b0 to 5e53f26 | `tools/install-windows-deps.ps1`; a list of what Windows needs; tests that cannot run there now say so | Merge it: no conflict |
+| Windows, 7f3d3b0 to 5e53f26 | `tools/install-windows-deps.ps1`; a list of what Windows needs; tests that cannot run there now say so | Merged, without a conflict |
 
 Checked on a Mac, on a trial merge of both: `layers.py`, `ownership.py`, `headers.sh` and `join.py` pass; the game compiles with Cocoa, with SDL, and with SDL and the hook; the checksum of SDL 3.4.22 is the one that its release page gives. The Android test and the PowerShell script have not been run here: what is said about them below comes from reading.
 
-**Before `tests/android.py` is used with a phone:**
+**Corrected after the merge:** `tests/android.py` took the first device that was attached and deleted the saved game on it without asking. On a real device that has the game it now asks first. This was tried with a made-up `adb`, not with a phone.
 
-- It takes the first device that is attached, and `pm clear` then deletes the saved game on it without asking. It should ask first, or do so only in the emulator. Until then use it with the emulator only, and with no phone attached.
-
-**Smaller things, which need not hold up the merge:**
+**Smaller things that are still open:**
 
 - `files/log.txt` begins anew with every start of the game, and the test reads it only at the end. Messages from New York's first runs and from Melbourne are lost, except what `logcat` has. It should read the file before each new start.
 - The debug app with the hook and the one without have the same file name. If the wrong one is installed, the test only says that it waited in vain for the title.
@@ -98,8 +96,8 @@ Checked on a Mac, on a trial merge of both: `layers.py`, `ownership.py`, `header
 
 ## Before it goes into `main`
 
-- [ ] Merge `windows-deps-and-test-guards`.
-- [ ] Build on Windows and start it, and run `tests/run.sh` there. Nobody has reported that since 95219ee; the new branch tried only the script and the guards.
+- [x] Merge `windows-deps-and-test-guards`.
+- [ ] Build on Windows and start it, and run `tests/run.sh` there. Nobody has reported that since 95219ee; the branch with the tools tried only the script and the guards.
 - [x] Build for Android and try it in the emulator. Its author reports that it builds cleanly and passes `tests/android.py` in the Android 15 emulator (`-gpu host -feature GuestAngle`).
 - [ ] Start it on a real phone, by hand. Nobody has yet.
 - [ ] Play it on a Mac in a real window, the editor too. Copy the saved games first.

@@ -106,7 +106,7 @@ cd android && gradle assembleDebug -PglTalk=1 -PtestHook=1
 cd .. && python3 tests/android.py --headless
 ```
 
-- `tests/android.py` reuses an attached `arm64-v8a` device or starts the `pixel_api35` AVD (`-gpu host -feature GuestAngle`), installs the APK, and clears app data.
+- `tests/android.py` reuses an attached `arm64-v8a` device or starts the `pixel_api35` AVD (`-gpu host -feature GuestAngle`), installs the APK, and clears app data. On a real device that has the game it asks first, because the saved games go too; `--wipe` answers yes.
 - It drives the game with real `adb shell input` taps, swipes and back/home keys, and uses the hook's `files/test_state.txt` telemetry and `files/test_cmd.txt` multi-touch commands (routed through `Window::event()`) for simultaneous stick and button gestures.
 - It verifies title menu entries (and that `MULTIPLAYER` and `LEVELS` stay hidden), on-foot walking/jumping/punching/camera drag, skateboarding and a kickflip, approaching and stealing a car, driving with horn and braking, two-finger map pinch zoom, VHS replay, background save and force-stop reload (`CONTINUE`), flying to Melbourne, Melbourne walking/skating and save persistence, and flying back to New York.
 - It fails on non-zero OpenGL errors, `Game::sane` rescues, crashes, ANRs or shader errors in `adb logcat` or `files/log.txt`, and writes screenshots and logs to `tests/build/android/`.

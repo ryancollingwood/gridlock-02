@@ -259,10 +259,29 @@ class AndroidRunner:
     y1 = max(0.35, min(0.95, y0 + sy * radius_y))
     self.send_cmd(f"hold 0 {x0:.4f} {y0:.4f} {x1:.4f} {y1:.4f} {ms}")
 
+  def may_wipe(self):
+    """The test deletes the app's data. On a real device that may be somebody's saved game, so ask first."""
+    if self.args.wipe or "1" in (self.shell("getprop ro.boot.qemu", check=False), self.shell("getprop ro.kernel.qemu", check=False)):
+      return
+    r = self.adb("shell", "pm list packages", check=False)
+    packages = r.stdout.decode("utf-8", errors="replace").split()
+    if r.returncode == 0 and "package:android" in packages and f"package:{PKG}" not in packages:
+      return
+    print(f"{self.serial} is not an emulator, and GRIDLOCK '02 may be installed on it. This test deletes its saved games.")
+    answer = ""
+    if sys.stdin.isatty():
+      try:
+        answer = input("Type 'delete' to go on: ")
+      except EOFError:
+        pass
+    if answer.strip() != "delete":
+      raise TestFailure("nothing was installed or deleted. Use an emulator, or --wipe if the saved games on this device may go")
+
   def run_tests(self):
     apk = pathlib.Path(self.args.apk)
     if not apk.exists():
       raise TestFailure(f"APK not found: {apk}")
+    self.may_wipe()
 
     print(f"[install] {apk}")
     self.adb("install", "-r", str(apk), capture=False)
@@ -593,6 +612,7 @@ def main():
   p.add_argument("--avd", default="pixel_api35", help="AVD name to launch if no device is attached")
   p.add_argument("--gpu", default="host", help="emulator GPU mode (host, angle_indirect, swiftshader_indirect)")
   p.add_argument("--serial", default=None, help="adb device serial if multiple devices are attached")
+  p.add_argument("--wipe", action="store_true", help="delete the saved games on a real device without asking")
   p.add_argument("--headless", action="store_true", help="launch emulator with -no-window")
   p.add_argument("--keep-emulator", action="store_true", help="leave launched emulator running after tests")
   args = p.parse_args()
