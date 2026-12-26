@@ -19,6 +19,7 @@
   void shape(const Edit &e, bool far = false) {
     ShapeBody b;
     if (b.make(e.shape, e.size, far ? ShapeBody::FAR : ShapeBody::FINE)) return;
+    const size_t first = mesh.v.size();
     MB m = mb();
     m.X = mAt(e.p, e.yaw);
     m.st = shapeFinish(e.shape);
@@ -108,6 +109,7 @@
         for (size_t i = 1; i + 1 < v.size(); i++) side ? m.tri(v[0], v[i], v[i + 1]) : m.tri(v[0], v[i + 1], v[i]);
       }
     }
+    for (size_t i = first; i < mesh.v.size(); i++) mesh.v[i].c[3] = OWN_PATTERN;  // the next shape can have the same bricks, but they begin somewhere else
     for (const WallFront &q : e.shape.fronts) sideFront(e, b, q, far);
     if (far) return;
     const int surf = SHAPE_LOOKS[e.shape.look].surf;

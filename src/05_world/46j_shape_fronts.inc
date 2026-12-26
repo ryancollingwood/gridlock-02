@@ -49,6 +49,6 @@
       if (memcmp(v.c, c, 4) || memcmp(v.m, k, 4)) continue;
       v.m[0] = (uint8_t)to.mat, v.m[1] = MB::b8(to.rough), v.m[2] = MB::b8(to.emis), v.m[3] = MB::b8(to.param);
       const vec2 on{dot(v.p - e.p, t), v.p.y - e.p.y};
-      if (dot(v.n, n) > .99f) v.uv = skin ? skin->at(on) : on;
+      if (dot(v.n, n) > .99f) v.uv = skin ? skin->at(on) : on, v.c[3] = OWN_PATTERN;
     }
   }

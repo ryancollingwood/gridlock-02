@@ -367,7 +367,24 @@ static void testFrontRules(int seed) {
         fmt("%d changes, %d fronts, and the file is a good one: ", done, had) + why);
 }
 #ifdef GRIDLOCK_LEVEL_MAPS
+// Two brick shapes side by side: also in the coarser levels each has bricks of the right size, although their corners are the same points.
+static void testFrontCorners() {
+  typedef FrontsTest X;
+  Kit k;
+  for (int i = 0; i < 12; i++) k.shape(X::box({i * 7.f, 0, 0}, {7, 12, 7}));
+  const Cooked c = cook(k.mesh, 0);
+  int n = 0, wrong = 0;
+  for (const Chunk &h : c.ch)
+    for (int l = 1; l < LODS; l++)
+      for (uint32_t i = h.first[l]; i + 2 < h.first[l] + h.n[l]; i += 3)
+        for (int j = 0; j < 3; j++) {
+          const GVtx &a = c.v[c.i[i + j]], &b = c.v[c.i[i + (j + 1) % 3]];
+          n++, wrong += fabsf(len(a.uv - b.uv) - len(a.p - b.p)) > 1.2f;
+        }
+  check(n > 500 && !wrong, fmt("bricks keep their size from a distance: %d of %d edges are stretched", wrong, n));
+}
 static void testFronts(int seed) {
+  testFrontCorners();
   testFrontLines(seed), testFrontRoom(seed);
   typedef FrontsTest X;
   EditTest T;
