@@ -16,12 +16,15 @@ import re
 import subprocess
 import sys
 import time
+import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PKG = "game.gridlock02"
 ACTIVITY = f"{PKG}/.GameActivity"
 DEFAULT_APK = ROOT / "android/app/build/outputs/apk/debug/app-debug.apk"
 SHOT_DIR = ROOT / "tests/build/android"
+HOOK_MARK = b"chart_mag_to="  # a line that only src/24_test_hook.inc writes
+BAD_LOG = ("FATAL EXCEPTION", "SIGSEGV", "SIGABRT", "ANR in", "compile error", "link error", "no framebuffer with several samples")
 
 
 class TestFailure(RuntimeError):
@@ -46,6 +49,7 @@ class AndroidRunner:
     self.screen_h = 0
     self.serial = None
     self.shots = []
+    self.logs = []
 
   def adb(self, *parts, check=True, capture=True, input_bytes=None):
     cmd = ["adb"]
@@ -259,6 +263,34 @@ class AndroidRunner:
     y1 = max(0.35, min(0.95, y0 + sy * radius_y))
     self.send_cmd(f"hold 0 {x0:.4f} {y0:.4f} {x1:.4f} {y1:.4f} {ms}")
 
+  @staticmethod
+  def check_hook(apk):
+    """The normal app has the same file name, and would only let the test wait in vain."""
+    try:
+      with zipfile.ZipFile(apk) as z:
+        found = HOOK_MARK in z.read("lib/arm64-v8a/libmain.so")
+    except (zipfile.BadZipFile, KeyError) as e:
+      raise TestFailure(f"{apk} is not an app of GRIDLOCK '02 for arm64-v8a: {e}")
+    if not found:
+      raise TestFailure(f"{apk} was built without the test hook. Build it with: cd android && gradle assembleDebug -PglTalk=1 -PtestHook=1")
+
+  def keep_log(self, label):
+    """The game begins files/log.txt anew whenever it starts, so this has to be called before each new start."""
+    r = self.adb("shell", f"run-as {PKG} cat files/log.txt", check=False)
+    text = r.stdout.decode("utf-8", errors="replace")
+    if r.returncode != 0:
+      raise TestFailure(f"cannot read files/log.txt of {label}: {text.strip()}")
+    self.logs.append((label, text))
+    SHOT_DIR.mkdir(parents=True, exist_ok=True)
+    (SHOT_DIR / "app_stderr.log").write_text("".join(f"== {l}\n{t}" for l, t in self.logs), encoding="utf-8")
+    self.check_text(f"files/log.txt of {label}", text)
+
+  @staticmethod
+  def check_text(name, text):
+    for pat in BAD_LOG:
+      if pat.lower() in text.lower():
+        raise TestFailure(f"found '{pat}' in {name}; see {SHOT_DIR}")
+
   def may_wipe(self):
     """The test deletes the app's data. On a real device that may be somebody's saved game, so ask first."""
     if self.args.wipe or "1" in (self.shell("getprop ro.boot.qemu", check=False), self.shell("getprop ro.kernel.qemu", check=False)):
@@ -281,6 +313,7 @@ class AndroidRunner:
     apk = pathlib.Path(self.args.apk)
     if not apk.exists():
       raise TestFailure(f"APK not found: {apk}")
+    self.check_hook(apk)
     self.may_wipe()
 
     print(f"[install] {apk}")
@@ -514,6 +547,7 @@ class AndroidRunner:
       raise TestFailure(f"expected non-zero seconds in save.txt: {save_txt!r}")
     print(f"[ok] NY save.txt persisted (seconds={m_sec.group(1)})")
 
+    self.keep_log("New York, first start")
     self.shell(f"am force-stop {PKG}")
     time.sleep(0.8)
     self.shell(f"am start -n {ACTIVITY}")
@@ -525,6 +559,7 @@ class AndroidRunner:
     # 8. Fly to Melbourne & Melbourne gameplay
     print("[test] flying to Melbourne")
     (mx, my), _ = self.wait_spot("FLY TO MELBOURNE")
+    self.keep_log("New York, second start")
     self.tap_norm(mx, my)
     st = self.wait_for(lambda s: s.get("ready") == 1 and s.get("mode") == "TITLE" and s.get("city") == "melbourne" and len(s.get("spots", [])) >= 4, 90, "Melbourne title ready")
     self.check_health(st, "Melbourne title")
@@ -571,11 +606,13 @@ class AndroidRunner:
     self.shell(f"am start -n {ACTIVITY}")
     st = self.wait_for(lambda s: s.get("ready") == 1 and s.get("city") == "melbourne", 30, "resume Melbourne")
     if st["mode"] == "PAUSE":
+      self.keep_log("Melbourne, first start")
       self.shell(f"am force-stop {PKG}")
       time.sleep(0.6)
       self.shell(f"am start -n {ACTIVITY}")
       st = self.wait_for(lambda s: s.get("ready") == 1 and s.get("mode") == "TITLE" and s.get("city") == "melbourne", 60, "Melbourne title reload")
     (nx, ny), _ = self.wait_spot("FLY TO NEW YORK")
+    self.keep_log("Melbourne, last start")
     self.tap_norm(nx, ny)
     st = self.wait_for(lambda s: s.get("ready") == 1 and s.get("mode") == "TITLE" and s.get("city") == "newyork", 90, "return to New York")
     self.check_health(st, "return to NY")
@@ -585,23 +622,17 @@ class AndroidRunner:
     self.check_logs()
 
   def check_logs(self):
-    log_r = self.adb("shell", f"run-as {PKG} cat files/log.txt", check=False)
-    stderr_log = log_r.stdout.decode("utf-8", errors="replace")
+    self.keep_log("New York, last start")
     logcat = self.adb("logcat", "-d", "-v", "brief", check=False).stdout.decode("utf-8", errors="replace")
-    (SHOT_DIR / "app_stderr.log").write_text(stderr_log, encoding="utf-8")
     relevant = [
         line for line in logcat.splitlines()
         if any(k in line for k in ("SDL", "OpenGL", "gridlock", "FATAL EXCEPTION", "SIGSEGV", "SIGABRT", "ANR in"))
     ]
     (SHOT_DIR / "logcat_filtered.log").write_text("\n".join(relevant) + "\n", encoding="utf-8")
 
-    bad_patterns = ("FATAL EXCEPTION", "SIGSEGV", "SIGABRT", "ANR in", "compile error", "link error", "no framebuffer with several samples")
-    for src_name, text in (("logcat", logcat), ("files/log.txt", stderr_log)):
-      for pat in bad_patterns:
-        if pat.lower() in text.lower():
-          raise TestFailure(f"found '{pat}' in {src_name}; see {SHOT_DIR}")
+    self.check_text("logcat", logcat)
     gl_lines = [l for l in relevant if "OpenGL" in l]
-    print(f"[logs] clean (stderr={len(stderr_log)}B, OpenGL lines={len(gl_lines)}, shots={len(self.shots)})")
+    print(f"[logs] clean (starts={len(self.logs)}, stderr={sum(len(t) for _, t in self.logs)}B, OpenGL lines={len(gl_lines)}, shots={len(self.shots)})")
     for l in gl_lines[:10]:
       print(f"  {l}")
 
