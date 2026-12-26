@@ -25,7 +25,7 @@ This was read out of the code. Nothing of it has been tried yet.
 - The host decides. Everything that arrives is untrusted: limits belong into `Level::check` for the level and into `pass` and the step itself for the map.
 - A level or a map without any of this is written as before, letter by letter. What an older version cannot read is said in the guide.
 - Undo, redo, copies, several players and saving have to work for each step before the next one begins.
-- `NET_VERSION` is 17, and 17 has not gone out yet. Both lines of work leave it alone; whoever joins them decides.
+- `NET_VERSION` is 18, and 18 has not gone out yet. Both lines of work leave it alone; whoever joins them decides.
 - No more than 400 letters in a line of a level (`Level::LINE`). A shape with 16 corners and 6 rises needs most of them already, so measure the longest line before anything is added to it.
 
 ## Step 1: the lock

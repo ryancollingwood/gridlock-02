@@ -50,6 +50,7 @@ struct MapTool {
   float lock = 0;
   float deep = CellMap::POOL;  // of the water that he paints, before it is rounded to tenths of a metre
   bool wiping = false;         // puddles go where he paints
+  bool walks = false;  // the brushes change footways that came with the map, too, until he switches it off
   MapStep dabs;
   std::vector<vec3> p;  // a road, a path or a slope so far
 
@@ -60,6 +61,8 @@ struct MapTool {
   bool puddles() const { return now().kind == PAINT && now().type == PUDDLES; }
   float depth() const { return clampf(roundf(deep * 10) / 10, Stroke::SHALLOW, Stroke::DEEP); }
   bool locks() const { return pours() || now().kind == DECK || now().kind == BRUSH && (now().type == Stroke::LEVEL || now().type == Stroke::RAISE); }
+  // A map that was begun in the editor has no footways but those of its roads, and they follow the road.
+  bool footways() const { return now().kind <= PAINT && !puddles() && !cellMap().made; }
   bool toLock() const { return locked && locks(); }
   static vec3 land(vec3 q) { return {q.x, cellMap().level(q.x, q.z, q.y), q.z}; }
   static vec3 top(vec3 q) {  // the same, or the water that covers it
@@ -421,7 +424,7 @@ struct MapTool {
         Stroke s;
         s.tool = puddles() ? (int)Stroke::PUDDLE : now().kind == PAINT ? (int)Stroke::PAINT : now().type;
         s.cover = now().kind == PAINT && !puddles() ? now().type : (int)MC_GRASS;
-        s.p = land(at), s.q = s.p, s.R = R;
+        s.p = land(at), s.q = s.p, s.R = R, s.walks = walks;
         if (s.tool == Stroke::LEVEL) s.p.y = locked ? lock : level;
         if (s.tool == Stroke::RAISE && locked) s.till = lock;
         s.amount = s.tool == Stroke::RAISE ? clampf(now().sign * power * PACE, -5, 5) : sat(power * PACE);
@@ -489,7 +492,7 @@ struct MapTool {
     MapStep s;
     if (slope()) {
       Stroke q;
-      q.tool = Stroke::RAMP, q.p = p[0], q.q = p[1], q.R = R, q.amount = 1;
+      q.tool = Stroke::RAMP, q.p = p[0], q.q = p[1], q.R = R, q.amount = 1, q.walks = walks;
       if (!Shaping::sane(q)) return p.pop_back(), "That slope is too long or too short.";
       s.what = MapStep::STROKES, s.id = ++pull, s.dab = {q};
     } else {
@@ -615,7 +618,8 @@ struct MapTool {
     const int i = m.cx(at.x), j = m.cz(at.z), c = m.on(i, j) ? (m.under.empty() ? m.flag : m.under)[(size_t)j * m.GX + i] & 15 : (int)MC_GRASS;
     if (puddles()) return c == MC_WET ? "There is water already." : nullptr;
     if (pours() && Shaping(const_cast<CellMap &>(m)).needed(at.x, at.z)) return "There has to be land beside a place that every map needs.";
-    if (c == MC_ROAD || c == MC_WALK || c == MC_TRACK) return "The brush leaves the streets of this city as they are.";
+    if (c == MC_WALK && !walks) return "The brush leaves footways as they are. V unlocks them.";
+    if (c == MC_ROAD || c == MC_TRACK) return "The brush leaves the streets of this city as they are.";
     if (toLock() && now().type == Stroke::RAISE && (land(at).y - lock) * now().sign > -.02f)
       return now().sign > 0 ? "The ground is as high as the locked height already." : "The ground is as low as the locked height already.";
     return nullptr;

@@ -1301,6 +1301,10 @@ struct Editor {
         map.hold(at), light(PK_LIFT);
     }
     liftKeys(in, dt);
+    if (hit_(K_V) && map.footways()) {
+      map.walks = !map.walks;
+      tell(map.walks ? "The brushes change footways, too." : "Footways stay as they are.");
+    }
     if (const int d = hit_(K_SHOVE) - hit_(K_KICK)) map.seed = 1 + (map.seed - 1 + d + 999) % 999;
     map.wiping = map.puddles() && in.down[K_X] && !map.over.kind;
     if (map.wiping) in.hit[K_X] = false;
@@ -1787,6 +1791,7 @@ struct Editor {
       if (map.line()) {
         o.about = map.p.empty() ? "Click where it begins" : map.slope() ? "Click where it ends" : "Click where it goes on";
         if (map.slope()) row(PK_LONG, "Width", fmt("%.0f m", map.R * 2), wide, "U", "O");
+        if (map.footways()) row(-1, "Footways", map.walks ? "Unlocked" : "Locked", -1, nullptr, "V");
         if (!map.p.empty()) row(-1, "Points", fmt("%d", (int)map.p.size()), -1, nullptr, nullptr);
         if (map.p.size() > 1) row(-1, "Length", fmt("%.0f m", map.length()), -1, nullptr, nullptr);
         key("CLICK", "Set a point");
@@ -1924,6 +1929,7 @@ struct Editor {
           if (hit && map.spills(at)) o.worry = "The water stands higher than the land beside it.";
         } else if (hit && MapTool::wet(at))
           row(-1, "Water above it", fmt("%.1f m", waterY(at.x, at.z) - MapTool::land(at).y), -1, nullptr, nullptr);
+        if (map.footways()) row(-1, "Footways", map.walks ? "Unlocked" : "Locked", -1, nullptr, "V");
         key("CLICK", t.kind == MapTool::PAINT ? "Hold to paint" : "Hold to shape");
         if (map.puddles()) key("X", "Hold to wipe away");
         if (map.pours() && map.locked && hit && MapTool::wet(at)) key("F", "This pond to that height");
@@ -2112,6 +2118,7 @@ struct Editor {
       add({{"CLICK", "Hold to shape or paint"}, {"U O", "Smaller, larger (or wheel)"}, {"K I", "Weaker, stronger"},
            {"SPACE", "Lock the height"}, {"G H", "Locked height"}, {"RMB", "Point back; select"},
            {"X", "Water away; wipe puddles"}, {"F", "Water: pond to that height"}});
+    if (group == LAND && mapping() && map.footways()) add({{"V", "Lock, unlock footways"}});
     if (group == ROADS && map.now().kind == MapTool::DECK)
       add({{"CLICK", "Hold to lay a deck"}, {"X", "Hold to take it away"}, {"U O", "Smaller, larger (or wheel)"}, {"SPACE", "Lock the height"}, {"G H", "Locked height"}, {"RMB", "Select"}});
     else if (group == ROADS)

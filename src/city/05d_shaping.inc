@@ -33,7 +33,8 @@ struct Stroke {
   float R = 8;         // of the brush; half the width of a ramp
   float amount = .5f;  // metres up or down; how much of the way for LEVEL and SMOOTH; below 0 PUDDLE wipes puddles away
   int cover = MC_GRASS;
-  float till = FREE;  // the height at which RAISE stops, up or down
+  bool walks = false;  // footways that came with the map change, too; its roads and tram tracks never do
+  float till = FREE;   // the height at which RAISE stops, up or down
   static constexpr float SHALLOW = .3f, DEEP = 10;
   float depth = CellMap::POOL;  // of the water that PAINT leaves
   bool fixed = false;           // and it stands exactly as high as p. Otherwise like the water beside it, or like the ground there
@@ -121,7 +122,7 @@ struct Shaping {
             u = (uint8_t)(s.amount > 0 ? u | CellMap::PUDDLE : u & ~CellMap::PUDDLE);
           continue;
         }
-        if (const int was_ = m.under[j * m.GX + i] & 15; was_ == MC_ROAD || was_ == MC_WALK || was_ == MC_TRACK) continue;  // a street of the city
+        if (const int was_ = m.under[j * m.GX + i] & 15; was_ == MC_ROAD || was_ == MC_TRACK || (was_ == MC_WALK && !s.walks)) continue;  // a street of the city
         if (!bare(i, j) || (pours && needed(mid(i), mid(j, true)))) continue;
         const int c = j * m.GX + i;
         const vec3 at{mid(i) - s.p.x, 0, mid(j, true) - s.p.z};
