@@ -422,6 +422,11 @@ struct Game {
       } else if (mode == PLAY)
         build();
     }
+    if (mode == EDIT && !building.lets(gMen.me)) {  // the host has changed his mind
+      editor.leave();
+      mode = PLAY;
+      gSeat->dash.hint(Editor::no() ? Editor::no() : "", 4);
+    }
     if (mode == EDIT) {
       const float g = Front::gainOf(front.gain);
       const Editor::Act a = editor.step(gSeat->in, dt, gSeat->in.mx * g, gSeat->in.my * (front.invert ? -g : g));
@@ -722,7 +727,7 @@ struct Game {
     if (mode == EDIT)
       editor.paint(v, dt, fb, pw, ph);
     else
-      front.paint(mode == PLAY, mode == REPLAY, s, v, dt, fb, pw, ph);
+      hud.build = Editor::offered() ? Editor::swapKey() : nullptr, front.paint(mode == PLAY, mode == REPLAY, s, v, dt, fb, pw, ph);
   }
 };
 static Game game;
@@ -1000,6 +1005,7 @@ struct Window final : DeskOwner {
     }
     if (game.mode == Game::EDIT && editor.sheet.event(e)) return true;
     if (gOnline && (game.mode == Game::PLAY || game.mode == Game::EDIT) && talk(e, held, in)) return e.kind != E::SHIFTS;
+    if (game.mode == Game::EDIT && editor.event(e)) return true;
     if (e.kind == E::TEXT) {
       if (menu && !e.cmd) front.type(e.text ? e.text : "", false);
       return true;

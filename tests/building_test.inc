@@ -80,7 +80,19 @@ static void testBuilding(int seed) {
   gSeats[1].here = gSeats[2].here = true;
 
   check(!T::change(1, {Building::set(T::block(0))}).id && gLevel.list.empty(), "a guest changes nothing unless the host allows it");
-  building.may = MAY_BUILD;
+  building.may = MAY_NOBODY;
+  check(building.lets(0) && !building.lets(1), "alone one can always build");
+  gOnline = true;
+  check(!building.lets(0) && !T::change(0, {Building::set(T::block(0))}).id && gLevel.list.empty(), "with others not even the host, when it is switched off");
+  building.may = MAY_HOST;
+  check(building.lets(0) && !building.lets(1), "or only the host");
+  gOnline = false;
+  for (int k = 0; k < 2; k++) {  // before it is opened to others there are two rows for it
+    const auto r = front.rows();
+    check(r.size() >= 4 && r[1].kind == Front::R_MAY && r[1].value == (k ? "EVERYONE" : "HOST ONLY") && r[2].kind == Front::R_COPIES, "the menu asks who can build");
+    building.may = MAY_ALL;
+  }
+  building.may = MAY_ALL;
   const int a = T::change(1, {Building::set(T::block(0))}).id;
   check(a, "then he can build");
   check(T::ask(2, WANT_HOLD, a).id == a && !T::ask(1, WANT_HOLD, a).id, "two reach for the same thing, and one gets it");
@@ -187,7 +199,7 @@ static void testBuilders(int n, int port) {
     for (int i = 0; i < 300; i++) workshop.set(anyEdit(r, gSeat->hero.p, 200));
     front.leave();
     game.mode = Game::PLAY;
-    building.may = MAY_BUILD;
+    building.may = MAY_ALL;
     check(host.open("HOST", port), "the port is free");
     int most = 0;
     double alone = 0;

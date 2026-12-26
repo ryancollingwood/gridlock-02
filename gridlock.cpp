@@ -189,6 +189,7 @@ using std::min;
 #include "src/22c_job_sheet.inc"
 #include "src/22d_house_tool.inc"
 #include "src/22e_map_tool.inc"
+#include "src/22f_editor_panels.inc"
 #include "src/23_front.inc"
 #include "src/23a_editor.inc"
 #include "src/24_game.inc"

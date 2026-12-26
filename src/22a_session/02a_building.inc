@@ -105,14 +105,17 @@ static void pass(IO &io, EditedS &q) {
   io.flag(q.all);
   list(io, q.change, EditedS::MOST, 11);
 }
-enum May { MAY_WATCH, MAY_BUILD, MAY_KEEP, MAY_N };  // the others: look at it, build too, and take a copy home as well
+enum May { MAY_NOBODY, MAY_HOST, MAY_ALL, MAY_N };  // who can build while others play
 struct SharedS {
-  int may = MAY_WATCH, held[SEATS] = {};  // what each has in his hand
+  int may = MAY_HOST;
+  bool copies = false;
+  int held[SEATS] = {};  // what each has in his hand
   std::string name;
 };
 template <class IO>
 static void pass(IO &io, SharedS &q) {
   io.whole(q.may, 1, 0, MAY_N - 1);
+  io.flag(q.copies);
   for (int &i : q.held) io.whole(i, 4, 0, Level::LAST);
   io.text(q.name, 32);
 }
@@ -130,7 +133,8 @@ static void pass(IO &io, MineS &q) {
 struct Building {
   typedef std::function<void(int id, const std::string &why)> Then;
   static constexpr double IDLE = 60, PATIENCE = 5;  // seconds: until a thing is let go that nobody moves, and until a guest gives up waiting
-  int may = MAY_WATCH;
+  int may = MAY_HOST;
+  bool copies = false;  // whether the others can take a copy of the level home
   int held[SEATS] = {};
   double since[SEATS] = {};
   std::vector<AskS> out;  // a guest: what is still to be sent
@@ -159,6 +163,8 @@ struct Building {
     return o;
   }
 
+  // Whether that player can build. Alone he always can.
+  bool lets(int seat) const { return seat ? may == MAY_ALL : !gOnline || may != MAY_NOBODY; }
   static std::string nameOf(int seat) {
     const std::string &s = gGuest ? gMen.name[seat] : gSeats[seat].name;
     return s.empty() ? "Somebody" : s;
@@ -212,7 +218,7 @@ struct Building {
     auto no_ = [&](const std::string &why) { return a.why = why, a; };
     if (!gLevel.on) return no_("there is no level here");
     if (q.what == WANT_FREE) return held[seat] = 0, a.id = 1, a;
-    if (seat && may == MAY_WATCH) return no_("the host lets nobody else build");
+    if (!lets(seat)) return no_(may == MAY_NOBODY ? "building is switched off" : "only the host can build");
     const double now = netNow();
     switch (q.what) {
       case WANT_HOLD: {
@@ -329,7 +335,7 @@ struct Building {
   // Whoever does nothing lets go, and so does whoever has left. Somebody else may take away what one holds only as part of a job.
   void step() {
     for (int i = 0; i < SEATS; i++)
-      if (held[i] && ((i && !gSeats[i].here) || netNow() - since[i] > IDLE || !gLevel.find(held[i]))) held[i] = 0;
+      if (held[i] && ((i && !gSeats[i].here) || !lets(i) || netNow() - since[i] > IDLE || !gLevel.find(held[i]))) held[i] = 0;
   }
   void left(int seat) {
     held[seat] = 0;
@@ -339,7 +345,7 @@ struct Building {
   }
   SharedS shared() const {
     SharedS s;
-    s.may = may;
+    s.may = may, s.copies = copies;
     std::copy(held, held + SEATS, s.held);
     s.name = gLevel.name;
     return s;

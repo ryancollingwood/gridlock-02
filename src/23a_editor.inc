@@ -1,55 +1,72 @@
 // ============================================================================
 //  23a. THE LEVEL EDITOR
 //      Building in the running city: a camera that flies, a cross in the
-//      middle of the picture that points, a shelf of things to put down. What
+//      middle of the picture that points, tools with things to put down. What
 //      is changed goes through the workshop (city/09_level_edits.inc), which
 //      knows the rules; here is only what a person at a screen needs.
 // ============================================================================
 
 struct Editor {
   enum Act { NOTHING, PLAY, PAUSE };
-  static const int SHELVES = 6, JOBS = 3, NEWJOB = 4, HOUSES = 5;  // the last: buildings of a city, or everything about a map that somebody has made
+  // The tools, by their keys from 1. A city has buildings to change; a map that somebody has made has land, roads and blocks instead.
+  enum { SKATE, STREET, FIND, JOBS, HOUSES, LAND = HOUSES, ROADS, BLOCKS, TOOLS };
+  static int tools() { return MapRoom::can() ? TOOLS : HOUSES + 1; }
   struct Ware {
     EditKind kind;
     int what;
     std::string name;
   };
-  static const char *shelfName(int i) {
-    static const char *const N[SHELVES] = {"TO SKATE", "STREET", "TO FIND", "JOBS", "NEW", "HOUSES"};
-    return i == HOUSES && MapRoom::can() ? "MAP" : N[i];
+  static const std::vector<EditorPanels::Tool> &rail() {
+    static const std::vector<EditorPanels::Tool> all = [] {
+      std::vector<EditorPanels::Tool> o = {{"Skate", IC_RAMP}, {"Street", IC_CONE}, {"Find", IC_TAPE}, {"Jobs", IC_JOB}};
+      if (MapRoom::can())
+        o.push_back({"Land", IC_LAND}), o.push_back({"Roads", IC_ROAD}), o.push_back({"Blocks", IC_BLOCK});
+      else
+        o.push_back({"Houses", IC_HOUSE});
+      return o;
+    }();
+    return all;
   }
   static const std::vector<Ware> &shelf(int i) {
     static const std::vector<std::vector<Ware>> all = [] {
-      std::vector<std::vector<Ware>> o(SHELVES);
-      for (int k = 0; k < PC_N; k++) o[0].push_back({ED_PIECE, k, PIECES[k].name});
+      std::vector<std::vector<Ware>> o(TOOLS);
+      for (int k = 0; k < PC_N; k++) o[SKATE].push_back({ED_PIECE, k, PIECES[k].name});
       for (int k = 0; k < PR_COUNT; k++)
-        if (*PROP_KEY[k]) o[1].push_back({ED_PROP, k, PROPS[k].name});
-      o[2].push_back({ED_TAPE, 0, "Tape"});
+        if (*PROP_KEY[k]) o[STREET].push_back({ED_PROP, k, PROPS[k].name});
+      o[FIND].push_back({ED_TAPE, 0, "Tape"});
       for (int k = 0; k < PICK_KINDS; k++)
-        if (*PICK_KEY[k]) o[2].push_back({ED_PICK, k, Places::label(k)});
-      o[2].push_back({ED_JUMP, 0, "The last jump"});
+        if (*PICK_KEY[k]) o[FIND].push_back({ED_PICK, k, Places::label(k)});
+      o[FIND].push_back({ED_JUMP, 0, "The last jump"});
       for (int m = JobMarks::first(); m < JobMarks::first() + JobMarks::count(); m++) {
         o[JOBS].push_back({ED_GIVER, m, ""});  // their names can change
         for (int p = melbourne() ? JobKeys::PLACE_MEL : 0; p < (melbourne() ? JobKeys::PLACE_MEL + JobKeys::MEL_N * JobKeys::STOPS : (int)JP_N); p++)
           if (JobKeys::place(p) && JobKeys::jobOf(p) == m) o[JOBS].push_back({ED_PLACE, p, ""});
       }
-      o[NEWJOB].push_back({ED_MADE, 0, "A new job"});
-      for (int k = 0; k < SG_N; k++) o[NEWJOB].push_back({ED_STAGE, k, STAGES[k].name});
-      o[NEWJOB].push_back({ED_STOP, 0, "Another place"});
+      o[JOBS].push_back({ED_MADE, 0, "A new job"});
+      for (int k = 0; k < SG_N; k++) o[JOBS].push_back({ED_STAGE, k, STAGES[k].name});
+      o[JOBS].push_back({ED_STOP, 0, "Another place"});
       if (MapRoom::can())
-        for (const MapTool::Tool &t : MapTool::tools()) o[HOUSES].push_back({ED_HOUSE, 0, t.name});
+        for (int k = 0; k < (int)MapTool::tools().size(); k++) {
+          const MapTool::Tool &t = MapTool::tools()[(size_t)k];
+          o[t.kind == MapTool::LINE ? ROADS : t.kind == MapTool::BLOCK ? BLOCKS : LAND].push_back({ED_HOUSE, k, t.name});
+        }
       else
         for (int u : HouseTool::uses()) o[HOUSES].push_back({ED_HOUSE, u, HouseTool::name(u)});
       return o;
     }();
-    return all[i];
+    return all[(size_t)i];
+  }
+  static int newJobs() {  // where the new jobs begin among all of them; before that come those of the city
+    const auto &v = shelf(JOBS);
+    return (int)(std::find_if(v.begin(), v.end(), [](const Ware &w) { return w.kind == ED_MADE; }) - v.begin());
   }
 
   // ---- where he is, and what he holds ----
   vec3 eye, at, body;             // at: what the cross points to; body: where he stands meanwhile
   float yaw = 0, pitch = .35f, wheel = 0;
-  bool hit = false, used = false, help = true, grid = false;  // hit: it points to something; used: this program has been building, so nothing he earns counts
-  int group = 0, ware[SHELVES] = {};
+  bool hit = false, used = false, help = false, grid = false;  // hit: it points to something; used: this program has been building, so nothing he earns counts
+  int group = 0, last = 0, ware[TOOLS] = {};  // last: the tool for things, to which he goes back from the land
+  bool denied = false;              // what he chose from the shelf cannot be had now
   bool stays = false;               // what is in his hand has its place already: the jump that he has made last
   bool full = false, city = false;  // full: something is in his hand; city: it stood in the city before
   Edit hand;                        // has a number if it is in the level already
@@ -62,6 +79,10 @@ struct Editor {
   std::string say;
   float sayT = 0;
   unsigned sayC = Ink::PAPER;
+  bool sayNo = false;  // it is why something was refused
+  EditorPanels panels;
+  int lit = -1;  // the PanelKey that has just changed something, for a second
+  float litT = 0;
   Found tape, jump;  // what he had found before he began to build
   std::vector<int> made;  // and the new jobs that he had done
   struct Under {     // the thing under the cross
@@ -95,7 +116,7 @@ struct Editor {
     v.fov = 1.05f;
     return v;
   }
-  void tell(const std::string &s, unsigned c = Ink::PAPER) { say = s, sayT = 3.5f, sayC = c; }
+  void tell(const std::string &s, unsigned c = Ink::PAPER) { say = s, sayT = 3.5f, sayC = c, sayNo = false; }
   bool save() {
     if (gGuest) return true;  // the host keeps it
     if (mapRoom.dirty) {      // first the land, then what stands on it
@@ -115,12 +136,14 @@ struct Editor {
   // Why he cannot build just now, or nullptr.
   static const char *no() {
     return !gLevel.on ? "There is no level here to build on."
-           : gGuest && building.may == MAY_WATCH ? "The host lets nobody else build here."
+           : !building.lets(gMen.me) ? building.may == MAY_NOBODY ? "Building is switched off in this game." : "Only the host can build here."
            : gGuest && !building.whole ? "The level is still on its way."
            : gSeat->hero.dead || gSeat->hero.busted ? "Not now."
            : gSeat->hero.mode == PM_ENTER ? "Not while you get in."
                                           : nullptr;
   }
+  // Whether the game shows how to get here: when the others are let in, by what the host allows; alone, once he has begun to build.
+  static bool offered();
   void enter(float look) {
     Player &him = *gSeat->player;
     if (!used) {
@@ -203,7 +226,7 @@ struct Editor {
     return fabsf(dot(q, f)) < b.hx + pad && fabsf(-q.x * f.z + q.z * f.x) < b.hz + pad && p.y > b.y0 - pad && p.y < b.y1 + pad;
   }
   static constexpr float FAR_ = 140;
-  bool mapping() const { return group == HOUSES && MapRoom::can(); }
+  bool mapping() const { return group >= LAND && MapRoom::can(); }
   void point() {
     const vec3 d = dir();
     const Edit *mine = full && hand.id ? gLevel.find(hand.id) : nullptr;  // what is being moved is not in its own way
@@ -229,7 +252,7 @@ struct Editor {
       t = b;
     }
     at = o + d * t;
-    if (group == HOUSES) {  // buildings alone
+    if (group >= HOUSES) {  // buildings alone
       under = Under();
       if (mapping()) return;
       under.on = hit && houses.at(at + flat(d) * .15f, under.e);
@@ -254,7 +277,7 @@ struct Editor {
       under.on = true, under.city = ofCity, under.hidden = hidden, under.e = e, under.no = no;
     };
     for (const Edit &e : gLevel.list)
-      if (!e.hides() && !e.jobs() && e.kind != ED_HOUSE && (!e.made() || group == NEWJOB) && (e.kind != ED_JUMP || group == 2)) look(e, false, false, -1);
+      if (!e.hides() && !e.jobs() && e.kind != ED_HOUSE && (!e.made() || group == JOBS) && (e.kind != ED_JUMP || group == FIND)) look(e, false, false, -1);
     for (const Pick &q : finds.pick)
       if (q.id < Finds::OWN) look(ofPick(q), true, false, q.id);
     for (const Reel &q : finds.tape)
@@ -342,6 +365,7 @@ struct Editor {
   void refuse(const std::string &why) {
     snd.play(SX_CLICK, .6f, 0, .7f);
     tell("That does not work: " + why + ".", 0xff8a4a);
+    sayNo = true;
   }
   // Asks for a thing of the level, so that nobody else changes it meanwhile, and goes on when he has it.
   template <class F>
@@ -367,12 +391,32 @@ struct Editor {
     heldAt = now;
     building.want(WANT_HOLD, holding);
   }
+  // Another tool, with what he had of it last.
+  void pick(int i) {
+    if (i >= tools()) return;
+    if (i == JOBS && group == JOBS && full && newJobs())  // once more: from the jobs of the city to new ones, and back
+      ware[JOBS] = ware[JOBS] < newJobs() ? newJobs() : 0;
+    group = i;
+    if (!mapping()) last = i;
+    take();
+  }
+  // A stage needs a job that he works on, and another place needs a stage that has several.
+  bool usable(const Ware &w) const {
+    const Edit *j = gLevel.find(myJob), *q = gLevel.find(myStage);
+    if (w.kind == ED_STAGE) return j && j->kind == ED_MADE;
+    if (w.kind == ED_STOP) return q && q->kind == ED_STAGE && STAGES[q->what].stops;
+    return true;
+  }
   void take() {  // from the shelf
-    if (mapping()) return drop();
+    denied = false;
+    if (mapping()) return map.choose(chosen().what), drop();
     if (group == HOUSES) return drop(), tell("Point to a building and click. Then Z and C change what it is.");
     const Ware &w = chosen();
     if (holding) building.want(WANT_FREE), holding = 0;
-    if (group == NEWJOB && !work()) return;
+    if (!usable(w)) {
+      ware[JOBS] = newJobs() + (w.kind == ED_STOP && usable({ED_STAGE, 0, ""}) ? 1 + SG_GO : 0);
+      return take();
+    }
     const float y = full ? hand.yaw : roundf(yaw / (PI / 12)) * (PI / 12);
     hand = Edit();
     hand.kind = w.kind;
@@ -382,7 +426,7 @@ struct Editor {
       if (const Edit *q = JobMarks::edit(w.kind, w.what)) hand = *q;  // there is one of each: it is moved
     if (w.kind == ED_PIECE) hand.size = size[w.what];
     if (w.kind == ED_PICK && w.what == PU_CASH) hand.sum = 100;
-    if ((stays = w.kind == ED_JUMP) && !flown()) return;
+    if ((stays = w.kind == ED_JUMP) && !flown()) return void(denied = true);
     if (w.kind == ED_MADE) hand.who = melbourne() ? C_GIO : C_MINA, hand.pay = 500, hand.needs = 0, hand.text = "NEW JOB";
     if (w.kind == ED_STAGE || w.kind == ED_STOP) {
       hand.of = w.kind == ED_STAGE ? myJob : myStage;
@@ -406,7 +450,7 @@ struct Editor {
     const Visitor::Flight &q = places.my().last;
     if (q.t <= 0) {
       full = stays = false;
-      tell(gGuest ? "Only the host can record a jump." : "Play here (Y), make a jump and land it, then take it from this shelf.");
+      tell(gGuest ? "Only the host can record a jump." : fmt("Play here (%s), make a jump and land it, then come back for it.", swapKey()));
       sayT = 6;
       return false;
     }
@@ -419,17 +463,8 @@ struct Editor {
     lift = 0, city = false;
     return full = true;
   }
+  bool cycles() const { return full && ((!hand.id && !city) || (group == JOBS && !hand.made())); }  // Z and C lead from what is in his hand to the next
   bool aims() const { return full && (hit || stays); }
-  // Whether there is something that a stage or a stop from the shelf can belong to.
-  bool work() {
-    const Edit *j = gLevel.find(myJob), *s = gLevel.find(myStage);
-    if (!j || j->kind != ED_MADE) j = nullptr;
-    if (!s || s->kind != ED_STAGE || !STAGES[s->what].stops) s = nullptr;
-    const EditKind k = chosen().kind;
-    if (k == ED_STAGE && !j) return full = false, tell("Put down a new job first, or point to one and click."), false;
-    if (k == ED_STOP && !s) return full = false, tell("Only a search, a race and a chase have more places. Point to one and click."), false;
-    return true;
-  }
   void mine(const Edit &e) {  // from now on he works on this
     const Edit *s = e.kind == ED_STOP ? gLevel.find(e.of) : &e;
     if (!s) return;
@@ -507,11 +542,11 @@ struct Editor {
       mine(e);
       full = false;
       if (e.kind == ED_STOP || (e.kind == ED_STAGE && STAGES[e.what].stops)) {  // and the next place at once
-        ware[NEWJOB] = (int)shelf(NEWJOB).size() - 1;
+        ware[JOBS] = (int)shelf(JOBS).size() - 1;
         if (const Edit *of = gLevel.find(myStage); of && (int)gLevel.parts(myStage).size() < STAGES[of->what].stops) take();
       } else if (e.kind == ED_MADE || e.what == SG_SAY)
         hold(id, [this, e] { sheet.show(e); });
-      if (e.kind == ED_MADE) ware[NEWJOB] = 1 + SG_GO;  // what comes next is a stage
+      if (e.kind == ED_MADE) ware[JOBS] = newJobs() + 1 + SG_GO;  // what comes next is a stage
     });
   }
   void remove() {
@@ -548,13 +583,17 @@ struct Editor {
     const int wide = in.down[K_IMP] - in.down[K_TRE] + 4 * ((wheel > 0) - (wheel < 0)), strong = in.down[K_HARD] - in.down[K_HEEL];
     wheel = 0;
     map.shape(0, wide * dt * 14), map.shape(1, strong * dt * 14);
+    if (wide || strong) light(wide ? PK_LONG : PK_HIGH);
     if (const int d = hit_(K_SHOVE) - hit_(K_KICK)) map.seed = 1 + (map.seed - 1 + d + 999) % 999;
     map.brush(in.down[K_FIRE], hit, at, dt, ask);
     const char *no = nullptr;
     if (hit_(K_FIRE) && (map.line() || map.now().kind == MapTool::BLOCK))
       no = hit ? map.click(at, ask) : "Point to the ground.";
     if (hit_(K_ENTER)) no = map.finish(ask);
-    if (hit_(K_AIM) && !map.p.empty()) map.p.pop_back();
+    if (hit_(K_AIM)) {
+      if (map.p.empty()) return group = last, drop();
+      map.p.pop_back();
+    }
     if (hit_(K_X)) {
       MapStep s;
       if (!map.p.empty())
@@ -604,16 +643,21 @@ struct Editor {
     tell("Careful. " + why + "." + (jobs.size() > 1 ? "  Spoilt: " + names + "." : ""), 0xffc27a);
     sayT = 7;
   }
+  void light(int which) { lit = which, litT = 1; }
   // Longer, higher, wider; also how far above the ground.
   void shape(const Input &in, float dt) {
+    const Edit was = hand;
+    const float from = lift;
     static const struct {
       Key less, more;
     } K[4] = {{K_TRE, K_IMP}, {K_HEEL, K_HARD}, {K_INDY, K_METHOD}, {K_BOARD, K_HORN}};
     bool any = false;
+    int which = -1;  // as in PanelKey
     for (int i = 0; i < 4; i++) {
       const int d = in.down[K[i].more] - in.down[K[i].less], h = in.hit[K[i].more] - in.hit[K[i].less];
       any |= d != 0;
       if (!d && !h) continue;
+      if (full) which = i;
       const bool again = held > .35f && fmodf(held, .06f) < dt;
       if (!full || (!h && !again)) continue;
       if (hand.kind == ED_HOUSE) {
@@ -644,6 +688,7 @@ struct Editor {
       size[hand.what] = hand.size;
     }
     held = any ? held + dt : 0;
+    if (which >= 0 && (lift != from || !(hand == was))) light(which);
   }
   Act step(Input &in, float dt, float mx, float my) {
     auto hit_ = [&](Key k) {
@@ -652,6 +697,7 @@ struct Editor {
       return h;
     };
     sayT = std::max(0.f, sayT - dt);
+    if ((litT -= dt) <= 0) lit = -1;
     building.busy();  // somebody who gets no answer is told so
     keep(in, mx, my);
     spoilt();
@@ -676,27 +722,18 @@ struct Editor {
     eye.x = clampf(eye.x, all.x0, all.x1), eye.z = clampf(eye.z, all.z0, all.z1);
     eye.y = clampf(eye.y, floorY(eye.x, eye.z, eye.y) + .4f, 390);
 
-    for (int i = 0; i < SHELVES; i++)
-      if (hit_((Key)(K_1 + i))) {
-        if (shelf(i).empty()) {  // on a map that somebody has made
-          tell("This map has no jobs of its own. 5 makes new ones.");
-          continue;
-        }
-        group = i;
-        take();
-      }
+    for (int i = 0; i < 6; i++)  // 7 comes as a DeskEvent
+      if (hit_((Key)(K_1 + i))) pick(i);
     if (const int d = hit_(K_CAM) - hit_(K_REPLAY)) {
       const int n = (int)shelf(group).size();
-      if (mapping())
-        map.choose(d), ware[HOUSES] = map.tool;
-      else if (group == HOUSES && full)
+      if (group == HOUSES && !mapping() && full)
         HouseTool::kind(hand, d);
-      else if (full && ((!hand.id && !city) || group == JOBS)) {  // the first press only takes what was there last
-        do
-          ware[group] = (ware[group] + d + n) % n;
-        while (quick && group == JOBS && chosen().kind != ED_GIVER);  // from job to job
+      else {
+        if (mapping() || cycles() || (!full && denied)) do  // otherwise the first press only takes what was there last
+            ware[group] = (ware[group] + d + n) % n;
+          while (!usable(chosen()) || (quick && group == JOBS && chosen().kind != ED_GIVER && chosen().kind != ED_MADE));  // from job to job
+        take();
       }
-      if (group != HOUSES || !full) take();
       snd.play(SX_CLICK, .3f, 0, 1.6f);
     }
     if (mapping()) {
@@ -708,15 +745,16 @@ struct Editor {
     wheel = 0;
     if (turn && full && hand.kind == ED_HOUSE) {
       if (const char *no = HouseTool::colour(hand, turn)) refuse(no);
+      light(PK_TURN);
     } else if (turn && full && !stays)
-      hand.yaw += turn * (quick ? PI / 180 : PI / 12);
+      hand.yaw += turn * (quick ? PI / 180 : PI / 12), light(PK_TURN);
     shape(in, dt);
     if (hit_(K_V)) {
       grid = !grid;
       tell(grid ? "Half a metre at a time." : "Anywhere.");
     }
     point();
-    if (hit_(K_OLLIE) && group == NEWJOB) {
+    if (hit_(K_OLLIE) && group == JOBS) {
       if (full || !under.on || !under.e.made())
         tell("Point to a stage to try the job from there.");
       else {
@@ -766,13 +804,135 @@ struct Editor {
     return out ? PAUSE : NOTHING;
   }
 
-  // The keys for sizes, for whatever he holds.
-  static const KeyRow *shapeKeys(bool find, bool house) {
-    static const KeyRow A[3] = {{"U O", "Shorter, longer"}, {"K I", "Lower, higher"}, {"N M", "Narrower, wider"}},
-                        B[3] = {{"U O", "Cheaper, dearer"}, {"K I", "Back sooner, later"}, {"N M", "Less, more cash"}},
-                        C[4] = {{"U O", "Less, more deep"}, {"K I", "Fewer, more floors"}, {"N M", "Narrower, wider"}, {"G H", "Front back, forward"}};
-    return house ? C : find ? B : A;
+  // Keys that the game itself does not know, so that they need not be sent to a host: 7, and ? for the list of all keys.
+  bool event(const DeskEvent &e) {
+    if (sheet.open || e.kind != DeskEvent::KEY_DOWN || e.cmd || e.again) return false;
+    if (e.code == 26) return pick(BLOCKS), true;
+    if (e.code == 44 || (e.text && !strcmp(e.text, "?"))) return help = !help, true;
+    return false;
   }
+
+  // ---- what he is told about what he is doing ----
+  static int degrees(float yaw) { return ((int)roundf(yaw * 180 / PI) % 360 + 360) % 360; }
+  // Everything that the inspector and the strip show, for what he is doing now.
+  Panel panel() const {
+    Panel o;
+    auto row = [&](int which, const char *name, const std::string &value, float share, const char *less, const char *more) {
+      PanelRow q;
+      q.which = which, q.name = name, q.value = value, q.share = share, q.less = less, q.more = more;
+      o.row.push_back(q);
+    };
+    auto metres = [](float v) { return fmt("%.1f m", v); };
+    auto part = [](float v, float lo, float hi) { return sat((v - lo) / (hi - lo)); };
+    auto key = [&](const char *k, const char *d) { o.strip.push_back({k, d}); };
+    if (mapping()) {
+      const MapTool::Tool &t = map.now();
+      o.title = t.name;
+      const float wide = part(logf(map.R), logf(Stroke::LEAST), logf(Stroke::MOST));
+      if (map.line()) {
+        o.about = map.p.empty() ? "Click where it begins" : map.slope() ? "Click where it ends" : "Click where it goes on";
+        if (map.slope()) row(PK_LONG, "Width", fmt("%.0f m", map.R * 2), wide, "U", "O");
+        if (!map.p.empty()) row(-1, "Points", fmt("%d", (int)map.p.size()), -1, nullptr, nullptr);
+        if (map.p.size() > 1) row(-1, "Length", fmt("%.0f m", map.length()), -1, nullptr, nullptr);
+        key("CLICK", "Set a point");
+        if (map.p.size() > 1) key("F", "Build it");
+        if (!map.p.empty()) key("RMB", "Take back a point");
+      } else if (t.kind == MapTool::BLOCK) {
+        o.about = "Fills the block with houses";
+        row(PK_TURN, "Houses", fmt("no. %d", map.seed), -1, "J", "L");
+        key("CLICK", "Fill the block");
+      } else {
+        o.about = t.kind == MapTool::PAINT ? "Hold the button to paint" : "Hold the button to shape";
+        row(PK_LONG, "Width", fmt("%.0f m", map.R * 2), wide, "U", "O");
+        if (t.kind == MapTool::BRUSH) row(PK_HIGH, "Strength", fmt("%.1f", map.power), part(logf(map.power), logf(.25f), logf(40)), "K", "I");
+        key("CLICK", t.kind == MapTool::PAINT ? "Hold to paint" : "Hold to shape");
+      }
+      MapStep s;
+      if (map.p.empty() && hit && map.rub(at, s)) key("X", t.kind == MapTool::BLOCK ? "Houses away" : t.type < 0 ? "This path away" : "This road away");
+      key("Z C", "Another one");
+    } else if (full && hand.kind == ED_HOUSE) {
+      const HouseTool::Size z = HouseTool::measure(hand);
+      o.title = z.name ? z.name : "Building", o.about = hand.id ? "Changed by this level" : "Of the city";
+      if (z.floors) {
+        row(PK_HIGH, "Floors", fmt("%d", z.floors), -1, "K", "I");
+        row(PK_LONG, "Depth", metres(z.deep), -1, "U", "O");
+        row(PK_WIDE, "Width", metres(z.wide), -1, "N", "M");
+        row(PK_LIFT, "Front moved by", metres(hand.in[0] == 0 ? 0 : -hand.in[0]), -1, "G", "H");
+        row(PK_TURN, "Colour", "As it was", -1, "J", "L");
+        o.row.back().paint = hand.wall;
+      }
+      if (own) o.worry = "Something of this level stands here.";
+      key("CLICK", "Build it"), key("RMB", "Leave it"), key("Z C", "Another kind");
+    } else if (full) {
+      o.title = nameOf(hand);
+      o.about = hand.id || city ? "You are moving it" : stays ? "Made by you just now" : "In your hand";
+      if (hand.kind == ED_PIECE) {
+        const PieceDef &p = PIECES[hand.what];
+        const float top = hand.what == PC_QUARTER ? std::min(p.hi.y, hand.size.x * .95f) : p.hi.y;
+        if (p.hi.x > p.lo.x) row(PK_LONG, "Length", metres(hand.size.x), part(hand.size.x, p.lo.x, p.hi.x), "U", "O");
+        if (p.hi.y > p.lo.y) row(PK_HIGH, "Height", metres(hand.size.y), part(hand.size.y, p.lo.y, top), "K", "I");
+        if (p.hi.z > p.lo.z) row(PK_WIDE, "Width", metres(hand.size.z), part(hand.size.z, p.lo.z, p.hi.z), "N", "M");
+      } else if (hand.kind == ED_PICK) {
+        row(PK_LONG, "Price", hand.price ? fmt("$%d", hand.price) : "Free", -1, "U", "O");
+        row(PK_HIGH, "Back after", fmt("%d s", hand.back), -1, "K", "I");
+        if (hand.what == PU_CASH) row(PK_WIDE, "Cash", fmt("$%d", hand.sum), -1, "N", "M");
+      } else if (hand.kind == ED_JUMP) {
+        row(PK_LONG, "Length", metres(hand.size.x), stays ? -1 : part(hand.size.x, 3, 300), stays ? nullptr : "U", stays ? nullptr : "O");
+        row(-1, hand.size.y > 0 ? "Up" : "Down", metres(fabsf(hand.size.y)), -1, nullptr, nullptr);
+      }
+      if (!stays) {
+        const int turn = degrees(hand.yaw);
+        if (hand.kind != ED_PICK && hand.kind != ED_TAPE) row(PK_TURN, "Direction", fmt("%d deg", turn), turn / 360.f, "J", "L");
+        row(PK_LIFT, "Above ground", metres(lift), part(lift, -3, 30), "G", "H");
+        row(-1, "Half metres", grid ? "On" : "Off", -1, nullptr, "V");
+      }
+      if (aims() && worry) o.worry = std::string(worryText(worry)) + ".", o.bad = worry & WO_TRACK;
+      if (aims()) key("CLICK", stays ? "Keep this jump" : "Put down");
+      key("RMB", "Put away");
+      if (cycles()) key("Z C", "Another one");
+      if (group == JOBS && cycles() && newJobs()) key("4", ware[JOBS] < newJobs() ? "New jobs" : "Jobs of the city");
+    } else {
+      if (under.on && under.hidden)
+        key("X", "Bring it back");
+      else if (under.on && under.e.kind == ED_HOUSE)
+        key("CLICK", "Change it"), key("X", under.e.use == CityPlan::US_EMPTY ? "Bring it back" : "Take it away");
+      else if (under.on) {
+        const bool job = under.e.jobs(), made_ = under.e.made();
+        key("CLICK", "Move it"), key("F", job || made_ ? "Its sheet" : "Copy it");
+        if (made_) key("SPACE", "Try the job from here");
+        if (!(under.city && job)) key("X", "Take it away");
+      } else {
+        key("W A S D", "Fly"), key("E Q", "Up, down");
+        if (group != HOUSES) take_ = "Take: " + chosenName(), key("RMB", take_.c_str());
+      }
+    }
+    if (sayNo && sayT > 0 && !o.title.empty()) o.worry = say, o.bad = true;
+    return o;
+  }
+  mutable std::string take_;  // a KeyRow only points to its words
+  // Every key of the tool in use.
+  std::vector<KeyRow> keys() const {
+    std::vector<KeyRow> o = {{"W A S D", "Fly"}, {"E Q", "Up, down"}, {"SHIFT", "Faster; turn finely"}, {"Z C", "Another one of this tool"}};
+    auto add = [&](std::initializer_list<KeyRow> v) { o.insert(o.end(), v); };
+    if (group == LAND && mapping())
+      add({{"CLICK", "Hold to shape or paint"}, {"U O", "Smaller, larger (or wheel)"}, {"K I", "Weaker, stronger"}, {"RMB", "Point back; select"}});
+    if (group == ROADS) add({{"CLICK", "Set a point"}, {"F", "Build the road"}, {"RMB", "Point back; select"}, {"X", "Road away"}});
+    if (group == BLOCKS) add({{"CLICK", "Fill the block"}, {"J L", "Other houses"}, {"RMB", "Select"}, {"X", "Houses away"}});
+    if (group == HOUSES && !mapping())
+      add({{"CLICK", "Change; build"}, {"RMB", "Leave it"}, {"K I", "Fewer, more floors"}, {"U O", "Less, more deep"}, {"N M", "Narrower, wider"},
+           {"G H", "Front back, forward"}, {"J L", "Colour (or wheel)"}, {"X", "Take away, bring back"}});
+    if (group < HOUSES) {
+      add({{"CLICK", "Put down, or take"}, {"RMB", "Put away; take again"}, {"J L", "Turn (or wheel)"}});
+      if (group == SKATE) add({{"U O", "Shorter, longer"}, {"K I", "Lower, higher"}, {"N M", "Narrower, wider"}});
+      if (group == FIND) add({{"U O", "Cheaper, dearer"}, {"K I", "Back sooner, later"}, {"N M", "Less, more cash"}});
+      add({{"G H", "Sink, raise"}, {"V", "Half metres"}, {"F", group == JOBS ? "Sheet of a job" : "Copy"}, {"X", "Take away, bring back"}});
+      if (group == JOBS) add({{"SPACE", "Try a new job from here"}});
+      if (group == JOBS && newJobs()) add({{"4", "Jobs of the city, new ones"}});
+    }
+    add({{"T R", "Undo, redo"}, {"ENTER", "Save"}, {swapKey(), "Play here"}, {"ESC", "Menu"}, {"?", "Hide this (or TAB)"}});
+    return o;
+  }
+  static const char *swapKey() { return gOnline ? "0" : "Y"; }
 
   // ---- how it looks ----
   // What is in his hand, half transparent. To be called before the picture is made.
@@ -852,10 +1012,43 @@ struct Editor {
   }
   template <class F>
   void eachMark(F f) const {
-    if (group == JOBS) JobMarks::each(f);
-    if (group == NEWJOB)
-      for (const Edit &e : gLevel.list)
-        if (e.made()) f(e);
+    if (group != JOBS) return;
+    JobMarks::each(f);
+    for (const Edit &e : gLevel.list)
+      if (e.made()) f(e);
+  }
+  // The sizes of what is in his hand, each at an edge that it belongs to: of the nearer half of those the one that lies furthest out in the picture.
+  void measure(const Lens &l) {
+    auto put = [&](int which, const std::string &text, std::vector<vec3> at_, vec3 mid) {
+      std::sort(at_.begin(), at_.end(), [&](vec3 a, vec3 b) { return len2(a - eye) < len2(b - eye); });
+      std::vector<vec2> q;
+      for (vec3 a : at_)
+        if (l.depth(a) > .3f) q.push_back(l.at(a));
+      if (l.depth(mid) < .3f) return;
+      const vec2 m = l.at(mid);
+      std::sort(q.begin(), q.begin() + (long)(q.size() + 1) / 2, [&](vec2 a, vec2 b) { return len(a - m) > len(b - m); });
+      panels.label(which, text, q, m);
+    };
+    if (full && hand.kind == ED_HOUSE) {
+      const HouseTool::Size z = HouseTool::measure(hand);
+      if (!z.floors) return;
+      std::vector<vec3> up;
+      HouseTool::edges(hand, [&](vec3 a, vec3 b) {
+        if (fabsf(a.x - b.x) + fabsf(a.z - b.z) < .01f)
+          for (float k : {.9f, .6f, .3f}) up.push_back(lerp(a, b, k));
+      });
+      return put(PK_HIGH, HouseTool::floors(z.floors), up, z.at + vec3{0, z.high * .5f, 0});
+    }
+    if (mapping() || !aims() || (hand.kind != ED_PIECE && hand.kind != ED_PROP && hand.kind != ED_JUMP)) return;
+    const Edit::Box b = hand.box();
+    const vec3 f = yawDir(hand.yaw), a = f * b.hx, r = vec3{-f.z, 0, f.x} * b.hz, g{b.p.x, b.y0, b.p.z}, up{0, b.y1 - b.y0, 0}, mid = g + up * .5f;
+    if (hand.kind == ED_PIECE) {
+      const PieceDef &p = PIECES[hand.what];
+      if (p.hi.x > p.lo.x) put(PK_LONG, fmt("%.1f m", hand.size.x), {g + r, g - r, g + r + up, g - r + up}, mid);
+      if (p.hi.y > p.lo.y) put(PK_HIGH, fmt("%.1f m", hand.size.y), {mid + a + r, mid + a - r, mid - a + r, mid - a - r}, mid);
+      if (p.hi.z > p.lo.z) put(PK_WIDE, fmt("%.1f m", hand.size.z), {g + a, g - a, g + a + up, g - a + up}, mid);
+    }
+    if (!stays) put(PK_TURN, fmt("%d deg", degrees(hand.yaw)), {hand.p + f * (b.hx + .7f)}, hand.p);
   }
   void paint(const View &v, float dt, GLuint fb, int pw, int ph) {
     ink.begin(fb, pw, ph);
@@ -872,22 +1065,22 @@ struct Editor {
         const vec3 top = e->p + vec3{0, e->box().y1 - e->p.y + .4f, 0};
         if (l.depth(top) > .5f) ink.text(FN_CAPS, 15, l.at(top).x, l.at(top).y, Ink::C(MAN_COL[i]), Building::nameOf(i), 0, Hud::ol(2));
       }
-    if (group == HOUSES)
+    if (group == HOUSES && !mapping())
       for (const Edit &e : gLevel.list)
         if (e.kind == ED_HOUSE && len2(e.p - eye) < 200 * 200 && !(full && e.id == hand.id)) walls(e, 1.2f, Ink::C(Ink::CAB, .5f));
-    if (group == 2)
+    if (group == FIND)
       for (const Edit &e : gLevel.list)
         if (e.kind == ED_JUMP && len(e.p - eye) < 250 && !(full && hand.id == e.id))
           frame(l, e, 1.6f, Ink::C(0xffd040, .8f)), flight(l, e, 1.6f, Ink::C(0xffd040, .8f));
     std::vector<vec2> tags;
-    if (group == NEWJOB)  // the way from stage to stage of the one he works on
+    if (group == JOBS)  // the way from stage to stage of the one he works on
       if (const Edit *last = gLevel.find(myJob))
         for (const Edit *e : gLevel.parts(myJob)) {
           edge(l, last->p + vec3{0, .8f, 0}, e->p + vec3{0, .8f, 0}, 1.4f, Ink::C(Ink::CAB, .55f));
           last = e;
           for (const Edit *o : gLevel.parts(e->id)) edge(l, last->p + vec3{0, .8f, 0}, o->p + vec3{0, .8f, 0}, 1.2f, Ink::C(0x6ac8ff, .55f)), last = o;
         }
-    if (group == JOBS || group == NEWJOB)
+    if (group == JOBS)
       eachMark([&](const Edit &e) {
         const float D = len(e.p - eye);
         const bool giver = e.kind == ED_GIVER || e.kind == ED_MADE;
@@ -929,101 +1122,35 @@ struct Editor {
       ink.line({X - 11, Y}, {X - 4, Y}, t, c), ink.line({X + 4, Y}, {X + 11, Y}, t, c);
       ink.line({X, Y - 11}, {X, Y - 4}, t, c), ink.line({X, Y + 4}, {X, Y + 11}, t, c);
     }
-    // What the cross has, or the hand.
-    std::string a, b;
-    unsigned c = Ink::PAPER;
-    if (mapping()) {
-      a = map.about();
-    } else if (full) {
-      a = nameOf(hand) + sizes(hand);
-      if (house && own) b = "Something of this level stands here.", c = 0xffc27a;
-      if (lift != 0 && !house) a += fmt(",  %.1f above the ground", lift);
-      if (hit && worry && !house) b = std::string(worryText(worry)) + ".", c = bad ? 0xff8a7a : 0xffc27a;
-    } else if (under.on) {
-      a = nameOf(under.e) + (under.hidden ? ", hidden" : under.city ? ", of the city" : "");
-      if (!under.hidden) a += sizes(under.e);
+    if (!full && !mapping() && under.on) {
+      const std::string a = nameOf(under.e) + (under.hidden ? ", hidden" : (under.city ? ", of the city" : "") + sizes(under.e));
+      ink.text(FN_BODY, 18, X, Y + 46, Ink::C(Ink::PAPER), a, 0, Hud::ol(2));
     }
-    if (!a.empty()) ink.text(FN_BODY, 18, X, Y + 46, Ink::C(Ink::PAPER), a, 0, Hud::ol(2));
-    if (!b.empty()) ink.text(FN_BODY, 18, X, Y + 70, Ink::C(c), b, 0, Hud::ol(2));
-    if (sayT > 0) ink.text(FN_BODY, 20, X, Y + 104, Ink::C(sayC, sat(sayT * 2)), say, 0, Hud::ol(2));
-    // The level, and the shelf.
-    ink.plate(24, 22, 330, 62 + 22 * !troubles.empty(), .8f);
-    ink.fit(FN_STEN, 25, 40, 43, Ink::C(Ink::CAB), gLevel.name, 298);
+    // Round the picture. The sizes come last: they keep clear of the panels.
+    const Panel p = panel();
     const int gone = lost();
-    ink.fit(FN_BODY, 15, 40, 67, Ink::C(gone ? 0xffc27a : Ink::PAPER),
-            fmt("%d of %d things,  %d tapes%s", (int)gLevel.list.size(), (int)Level::MOST, finds.tapes(true),
-                workshop.dirty || mapRoom.dirty ? ",  not saved yet" : "") +
-                (gone ? fmt(",  %d in vain", gone) : ""),
-            298);
+    std::string wrong = gone ? fmt("%d changes are in vain", gone) : "";
     if (!troubles.empty()) {
       std::vector<int> jobs;
       for (const auto &t : troubles)
         if (std::find(jobs.begin(), jobs.end(), t.job) == jobs.end()) jobs.push_back(t.job);
-      ink.fit(FN_BODY, 15, 40, 89, Ink::C(0xffc27a), jobs.size() > 1 ? fmt("%d jobs may be impossible", (int)jobs.size()) : "Spoilt: " + troubles[0].why, 298);
+      wrong = (jobs.size() > 1 ? fmt("%d jobs may be impossible", (int)jobs.size()) : "Spoilt: " + troubles[0].why) + (gone ? ",  " + wrong : "");
     }
-    const auto &w = shelf(group);
-    const float x0 = X - 430, y0 = ink.H - 74;
-    ink.plate(x0, y0, 860, 54, .8f);
-    float x = x0 + 16;
-    for (int i = 0; i < SHELVES; i++) {
-      x += ink.key(x, y0 + 27, std::to_string(i + 1), 13, i == group ? Ink::CAB : Ink::PAPER) + 7;
-      ink.text(FN_CAPS, 16, x, y0 + 27, Ink::C(i == group ? Ink::CAB : Ink::PAPER), shelfName(i));
-      x += ink.width(FN_CAPS, 16, shelfName(i)) + 18;
+    panels.begin();
+    const float top = panels.level(gLevel.name, workshop.dirty || mapRoom.dirty, wrong, swapKey()) + 12;
+    panels.rail(top, rail(), group, full || mapping());
+    if (help && !chat.open) panels.keys(top, keys(), fmt("%d of %d things,  %d tapes", (int)gLevel.list.size(), (int)Level::MOST, finds.tapes(true)));
+    if (!sheet.open) {
+      panels.inspector(p, lit);
+      panels.strip(p.strip);
     }
-    x += ink.keys(x, y0 + 27, "Z C", 13) + 10;
-    ink.fit(FN_STEN, 22, x, y0 + 27, Ink::C(Ink::PAPER), chosenName() + fmt("  %d/%d", ware[group] + 1, (int)w.size()), x0 + 844 - x);
-    if (help) {
-      const KeyRow K[] = {{"W A S D", "Fly"},
-                          {"E Q", "Up, down"},
-                          {"SHIFT", "Faster; turn finely"},
-                          {"CLICK", "Put down, or take"},
-                          {"RIGHT", "Put away"},
-                          {"J L", group == HOUSES ? "Colour (or wheel)" : "Turn (or wheel)"},
-                          {"U O", "Shorter, longer"},
-                          {"K I", "Lower, higher"},
-                          {"N M", "Narrower, wider"},
-                          {"G H", "Sink, raise"},
-                          {"F", "Copy; sheet of a job"},
-                          {"X", "Take away, bring back"},
-                          {"T R", "Undo, redo"},
-                          {"V", "Half metres"},
-                          {"SPACE", "Try a new job from here"},
-                          {"ENTER", "Save"},
-                          {gOnline ? "0" : "Y", "Play here"},
-                          {"ESC", "Menu"},
-                          {"TAB", "Hide this"}};
-      static const KeyRow M[] = {{"W A S D", "Fly"},
-                                 {"E Q", "Up, down"},
-                                 {"SHIFT", "Faster"},
-                                 {"Z C", "Another tool"},
-                                 {"CLICK", "Hold to shape; set a point"},
-                                 {"U O", "Smaller, larger (or wheel)"},
-                                 {"K I", "Weaker, stronger"},
-                                 {"RIGHT", "Take back a point"},
-                                 {"F", "Build the road"},
-                                 {"J L", "Other houses"},
-                                 {"X", "Road or houses away"},
-                                 {"T R", "Undo, redo"},
-                                 {"ENTER", "Save"},
-                                 {gOnline ? "0" : "Y", "Play here"},
-                                 {"ESC", "Menu"},
-                                 {"TAB", "Hide this"}};
-      const bool land = mapping();
-      const int n = land ? sizeof M / sizeof *M : sizeof K / sizeof *K;
-      const float px = ink.W - 268, h = 22;
-      ink.plate(px, 22, 244, n * h + 18, .72f);
-      for (int i = 0; i < n; i++) {
-        const float y = 42 + i * h;
-        const KeyRow &q = land                                  ? M[i]
-                          : i >= 6 && i < 9 + (group == HOUSES) ? shapeKeys(full ? hand.kind == ED_PICK : group == 2, group == HOUSES)[i - 6]
-                                                                : K[i];
-        ink.keys(px + 10, y, q.k, 10.5f);
-        ink.fit(FN_BODY, 14.5f, px + 98, y, Ink::C(Ink::PAPER), q.d, 140);
-      }
-    }
+    const bool there = !sheet.open && !p.title.empty();  // then the inspector says why not
+    if (sayT > 0 && !(sayNo && there)) panels.say(say, sayC, sat(sayT * 2));
+    if (!sheet.open) measure(l), panels.sizes(lit);
     if (sheet.open) sheet.paint();
-    if (gOnline) chat.draw(dt);
+    if (gOnline && (!help || chat.open)) chat.draw(dt, EditorPanels::RIM + EditorPanels::RAIL + 22, 90);
     ink.flush();
   }
 };
 static Editor editor;
+bool Editor::offered() { return gLevel.on && building.lets(gMen.me) && (gOnline || editor.used); }

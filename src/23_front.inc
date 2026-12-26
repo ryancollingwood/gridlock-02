@@ -324,23 +324,32 @@ struct Front {
     return "";
   }
   // ---- the page for playing with others ----
-  enum { R_NAME, R_OPEN, R_SHUT, R_GAME, R_ADDR, R_MAY, R_KEEP };
+  enum { R_NAME, R_OPEN, R_SHUT, R_GAME, R_ADDR, R_MAY, R_COPIES, R_KEEP };
   struct Row_ {
     int kind, i;
     std::string label, value;
   };
   std::vector<Row_> rows() const {
-    static const char *const MAY[MAY_N] = {"ONLY PLAY", "BUILD TOO", "BUILD, KEEP A COPY"};
+    static const char *const MAY[MAY_N] = {"DISABLED", "HOST ONLY", "EVERYONE"};
+    auto build = [&](std::vector<Row_> &r) {  // before it is opened to others as well as afterwards
+      if (gLevel.on) {
+        r.push_back({R_MAY, 0, "Build mode", MAY[building.may]});
+        r.push_back({R_COPIES, 0, "Others may keep a copy", building.copies ? "YES" : "NO"});
+      } else if (!host.on)
+        r.push_back({R_MAY, 0, "Build mode", "NEEDS A LEVEL"});
+    };
     if (gGuest) {
-      if (gLevel.on && building.may == MAY_KEEP) return {{R_KEEP, 0, "Keep a copy of this level", "KEEP"}};
+      if (gLevel.on && building.copies) return {{R_KEEP, 0, "Keep a copy of this level", "KEEP"}};
       return {};
     }
     if (host.on) {
       std::vector<Row_> r = {{R_SHUT, 0, "Close this city to others", "CLOSE"}};
-      if (gLevel.on) r.push_back({R_MAY, 0, "In this level the others may", MAY[building.may]});
+      build(r);
       return r;
     }
-    std::vector<Row_> r = {{R_NAME, 0, "Your name", name}, {R_OPEN, 0, fmt("Open your %s to others", cityDef().name), "HOST"}};
+    std::vector<Row_> r = {{R_NAME, 0, "Your name", name}};
+    build(r);
+    r.push_back({R_OPEN, 0, fmt("Open your %s to others", cityDef().name), "HOST"});
     if (!title) return r;
     for (int i = 0; i < (int)finder.found.size(); i++) {
       const FoundS &f = finder.found[(size_t)i].f;
@@ -606,7 +615,13 @@ struct Front {
         host.shut();
         break;
       case R_MAY:
-        building.may = (building.may + 1) % MAY_N;
+        if (gLevel.on)
+          building.may = (building.may + 1) % MAY_N;
+        else
+          notice = "Only a level can be built on. LEVELS in the menu begins one, or opens one that you have.";
+        break;
+      case R_COPIES:
+        building.copies = !building.copies;
         break;
       case R_KEEP: {
         Level mine = gLevel;
@@ -663,7 +678,7 @@ struct Front {
       say = gGuest     ? "The host decides about time and weather. What you earn is saved on this " HERE "."
             : host.on  ? "Others join at  " + where()
             : !title   ? "Up to eight can play, all in the same home network."
-            : r.size() == 3 ? "Looking for open cities in your home network ..."
+            : finder.found.empty() ? "Looking for open cities in your home network ..."
                        : "Anybody in your home network can join an open city.";
     for (auto &l : ink.wrap(FN_BODY, 17, say, w - 60)) ink.text(FN_BODY, 17, x + 30, yy + 2, C(told_ ? Ink::CAB : Ink::PAPER), l), yy += 22;
     yy += 18;

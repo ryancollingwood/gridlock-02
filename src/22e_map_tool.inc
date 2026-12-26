@@ -41,9 +41,10 @@ struct MapTool {
   static vec3 land(vec3 q) { return {q.x, cellMap().level(q.x, q.z, q.y), q.z}; }
 
   // ---- the keys. ask: sends a step off ----
-  void choose(int d) {
-    const int n = (int)tools().size(), had = now().kind;
-    tool = (tool + d + n) % n;
+  void choose(int i) {
+    if (i == tool) return;
+    const int had = now().kind;
+    tool = i;
     pulling = false;
     if (now().kind != had || had != LINE || now().type < 0) p.clear();  // another width for the same road
   }
@@ -123,14 +124,10 @@ struct MapTool {
   }
 
   // ---- how it looks ----
-  std::string about() const {
-    if (now().kind == BLOCK) return fmt("%s,  houses no. %d", now().name, seed);
-    if (now().kind == PAINT) return fmt("%s,  %.0f m wide", now().name, R * 2);
-    if (slope()) return fmt("%s,  %.0f m wide", now().name, R * 2);
-    if (now().kind == BRUSH) return fmt("%s,  %.0f m wide,  strength %.1f", now().name, R * 2, power);
+  float length() const {  // of the road so far
     float L = 0;
     for (size_t i = 1; i < p.size(); i++) L += len(flat(p[i] - p[i - 1]));
-    return std::string(now().name) + (p.empty() ? "" : fmt(",  %d points,  %.0f m", (int)p.size(), L));
+    return L;
   }
   // The block under the cross, worked out again only when he looks at another cell of another map.
   std::vector<std::pair<vec3, vec3>> rim;

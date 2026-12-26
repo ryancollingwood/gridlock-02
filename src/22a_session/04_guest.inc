@@ -481,7 +481,7 @@ struct Guest {
         SharedS q;
         pass(r, q);
         if (r.bad) break;
-        building.may = q.may;
+        building.may = q.may, building.copies = q.copies;
         std::copy(q.held, q.held + SEATS, building.held);
         if (const std::string n = Level::plain(q.name); gLevel.on && !n.empty()) gLevel.name = n;
         break;

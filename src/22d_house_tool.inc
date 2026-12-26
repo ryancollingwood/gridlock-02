@@ -110,17 +110,30 @@ struct HouseTool {
   }
 
   // ---- how it looks ----
-  static std::string about(const Edit &e) {
+  struct Size {
+    const char *name = nullptr;  // what it is; nullptr: it is not here
+    int floors = 0;              // with the ground floor; 0: an empty lot
+    float high = 0, wide = 0, deep = 0;
+    vec3 at;  // the middle of its lot
+  };
+  static Size measure(const Edit &e) {
     const Houses::House *h = Houses::find(e);
     CityPlan::Lot l;
-    if (!h) return "A building that is not here";
+    Size o;
+    if (!h) return o;
     if (Houses::remake(*h, e, l)) l = h->lot;
-    std::string o = HOUSE_USE[l.use].name;
+    o.name = HOUSE_USE[l.use].name, o.at = h->at;
     if (l.tier.empty()) return o;
-    float w = 0, d = 0;
     const vec2 f = Houses::along(l.p, (size_t)Houses::front(l));
-    w = -Houses::gap(l.p, l.p, f), d = -Houses::gap(l.p, l.p, {-f.y, f.x});
-    return o + fmt(",  %d floor%s,  %.1f high,  %.1f wide,  %.1f deep", l.floors + 1, l.floors ? "s" : "", l.H, w, d);
+    o.floors = l.floors + 1, o.high = l.H;
+    o.wide = -Houses::gap(l.p, l.p, f), o.deep = -Houses::gap(l.p, l.p, {-f.y, f.x});
+    return o;
+  }
+  static std::string floors(int n) { return fmt("%d floor%s", n, n == 1 ? "" : "s"); }
+  static std::string about(const Edit &e) {
+    const Size s = measure(e);
+    if (!s.name) return "A building that is not here";
+    return s.name + (s.floors ? ",  " + floors(s.floors) + fmt(",  %.1f high,  %.1f wide,  %.1f deep", s.high, s.wide, s.deep) : "");
   }
   // Every edge of the walls of a building, as the level has it or as an edit would.
   template <class F>

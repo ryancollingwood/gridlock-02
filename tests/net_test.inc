@@ -308,7 +308,7 @@ static void testRubbish(int seed, double seconds) {
   if (seed % 2) {  // the same in a level that others may change
     gLevel.on = true, gLevel.id = 9, gLevel.name = "RUBBISH", gLevel.city = melbourne();
     for (int i = 0; i < 50; i++) workshop.set(anyEdit(r, gSeat->hero.p, 100));
-    building.may = MAY_KEEP;
+    building.may = MAY_ALL, building.copies = true;
     workshop.open = true;
   }
   long hellos = 0, in = 0;
@@ -531,8 +531,11 @@ static void testMenu(int port) {
   check(front.name == "PLA W and a na", "the name is short and plain: " + front.name);
   hit(K_OK);
   check(front.opt == 1 && !front.typing(), "ENTER goes on to the next line");
+  check(front.rows()[1].kind == Front::R_MAY, "which says who can build");
+  hit(K_OK);
+  check(front.notice.find("LEVELS") != std::string::npos, "without a level nobody can, and he is told: " + front.notice);
   hit(K_UP), hit(K_UP);
-  check(front.typing() && front.opt == 2, "up from the first line is the address");
+  check(front.typing() && front.opt == (int)front.rows().size() - 1, "up from the first line is the address");
   front.type("not an address 8.8.8.8", false);
   check(front.address == "8.8.8.8", "only numbers are taken: " + front.address);
   hit(K_OK);
@@ -550,7 +553,7 @@ static void testMenu(int port) {
   hit(K_PAUSE);
   check(front.page == Front::HOME, "ESC leads back");
   choose(9);
-  front.opt = 1;
+  while (front.rows()[(size_t)front.opt].kind != Front::R_OPEN) front.opt++;
   hit(K_OK);  // the usual port may be taken by a game that is really being played
   if (!host.on) {
     printf("the usual port is taken; opening another\n");

@@ -37,7 +37,7 @@ static void testTown(int n, int port) {
     gLevel.on = true, gLevel.id = 0x7043, gLevel.name = "TOWN", gLevel.city = OWN_MAP, gLevel.map = 4711;
     front.leave();
     game.mode = Game::PLAY;
-    building.may = MAY_BUILD;
+    building.may = MAY_ALL;
     saves.dir = testFolder();
     levelFiles.path = saves.dir + "/levels/town.txt";
     check(host.open("HOST", port), "the port is free");

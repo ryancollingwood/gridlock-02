@@ -91,11 +91,11 @@ struct Chat {
     return ink.wrap(FN_BODY, z, o, room);
   }
   // Above the radar and the names of places, the newest at the bottom.
-  void draw(float dt) {
+  void draw(float dt, float x = 30, float up = 292) {  // up: how far above the foot of the picture it ends
     hurry = std::max(0.f, hurry - dt);
     for (Line &l : line) l.t += dt;
-    const float x = 30, z = 18, step = 23, room = std::min(ink.W * .3f, 350.f);
-    float y = ink.H - 292;
+    const float z = 18, step = 23, room = std::min(ink.W * .3f, 350.f);
+    float y = ink.H - up;
     const Ink::Fx rim = Hud::ol(2);
     auto put = [&](const std::string &who, unsigned col, const std::string &text, float a, bool caret) {
       const float ww = ink.width(FN_CAPS, z * .92f, who) + 8;

@@ -51,6 +51,12 @@ enum Icon {
   IC_CHEV,
   IC_SWIM,
   IC_MAP,
+  IC_SELECT,
+  IC_CONE,
+  IC_HOUSE,
+  IC_LAND,
+  IC_ROAD,
+  IC_BLOCK,
   IC_KEY,
   IC_N
 };
@@ -565,6 +571,31 @@ struct Ink {
         p.poly(W_, {{4, 16}, {32, 6}, {32, 80}, {4, 90}});
         p.poly(W_, {{36, 6}, {60, 16}, {60, 90}, {36, 80}});
         p.poly(W_, {{64, 16}, {92, 6}, {92, 80}, {64, 90}});
+        break;
+      case IC_SELECT:
+        p.poly(W_, {{22, 92}, {22, 16}, {40, 33}, {51, 6}, {66, 12}, {55, 39}, {80, 40}});
+        break;
+      case IC_CONE:
+        p.poly(W_, {{40, 90}, {56, 90}, {76, 20}, {20, 20}});
+        p.fill(W_, 6, 6, 84, 13);
+        p.poly(K, {{34, 62}, {62, 62}, {67, 45}, {29, 45}});
+        break;
+      case IC_HOUSE:
+        p.fill(W_, 18, 6, 60, 84);
+        for (int k = 0; k < 4; k++) p.fill(K, k % 2 ? 54 : 30, k / 2 ? 66 : 42, 12, 13);
+        p.fill(K, 40, 6, 16, 22);
+        break;
+      case IC_LAND:
+        p.poly(W_, {{2, 14}, {36, 82}, {54, 48}, {66, 66}, {94, 14}});
+        break;
+      case IC_ROAD:
+        p.poly(W_, {{4, 6}, {36, 90}, {60, 90}, {92, 6}});
+        p.fill(K, 43, 8, 10, 20);
+        p.fill(K, 44, 40, 8, 16);
+        p.fill(K, 45, 68, 6, 13);
+        break;
+      case IC_BLOCK:
+        for (int k = 0; k < 4; k++) p.fill(W_, k % 2 ? 53 : 7, k / 2 ? 53 : 7, 36, 36);
         break;
       default:
         bar(36, 48, 88, 48, 12);

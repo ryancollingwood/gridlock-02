@@ -1,6 +1,6 @@
 # A calmer screen for the level editor: the plan
 
-Written on 2026-12-26, against `078b979`. **Nothing of it is built yet.** What the editor can do is in [LEVEL_EDITOR_PLAN.md](LEVEL_EDITOR_PLAN.md); this plan changes only how that is shown and reached.
+Written on 2026-12-26, against `078b979`. **Steps 1 to 5 are built, steps 6 to 8 are not.** What the editor can do is in [LEVEL_EDITOR_PLAN.md](LEVEL_EDITOR_PLAN.md); this plan changes only how that is shown and reached.
 
 **The goal:** the screen shows what matters for what one is doing, and nothing else.
 
@@ -60,6 +60,8 @@ So 4 and 5 become one, and 6 becomes 5, or 5, 6 and 7. All other keys stay, exce
 | TAB | Hides and shows the help | Held: the catalogue is open and the pointer is free |
 | `?` | Nothing | Shows and hides all keys |
 
+**Until step 6 is built, TAB still shows all keys, like `?`.** On a keyboard where `?` lies elsewhere, SDL knows only the key beside the right SHIFT; TAB works on all of them.
+
 ## How it will work
 
 **What to show is decided in one place.** Today `Editor::paint` asks again and again what is in hand. Instead one function looks at the editor and answers with plain data: the title, the rows, the warning, and the keys of the strip. The panels only draw that. The tests can then read it without looking at a picture.
@@ -86,16 +88,28 @@ One commit or a few for each. Every step leaves an editor that works.
 
 | Step | What | Size | Needs |
 | --- | --- | --- | --- |
-| **1** | Move the panels into a file of their own | Small | |
-| **2** | The strip, and all keys on `?` | Small | 1 |
-| **3** | The inspector, for reading | Medium | 1 |
-| **4** | Labels at the thing | Small | 3 |
-| **5** | The rail, and the new order of the tools | Medium | 2 |
+| **1** (built) | Move the panels into a file of their own | Small | |
+| **2** (built) | The strip, and all keys on `?` | Small | 1 |
+| **3** (built) | The inspector, for reading | Medium | 1 |
+| **4** (built) | Labels at the thing | Small | 3 |
+| **5** (built) | The rail, and the new order of the tools | Medium | 2 |
 | **6** | The catalogue, and a free pointer | Large | 5 |
 | **7** | The mouse in the inspector | Medium | 3, 6 |
 | **8** | Jobs in the inspector | Medium | 3, 5 |
 
 **After step 5 the screen is calm already.** Steps 6 to 8 make it quicker to use. That is a good moment to play it and decide again.
+
+### What was built, and what is different
+
+- **Steps 1 to 3 are one change:** moving the old panels first made no sense, as nothing of them was left.
+- **4 pressed once more** goes from the jobs of the city to new ones and back. Without a catalogue that would be up to forty presses of C.
+- **Z and C pass over what cannot be had:** a stage without a job, another place without a search. Before, one got stuck there, and also at "The last jump" when there was none.
+- **The right button** leads from land, roads and blocks back to an empty hand.
+- **Sizes** stand at the nearer edges, and of those at the one that lies furthest out in the picture, so that they do not cover the thing.
+- **A direction is written "15 deg":** the letters of the game have no degree sign.
+- **The switch BUILD / PLAY** was asked for later. It stands beside the name of the level while one builds. In the street it shows below the money, only if one can build: alone after one has begun to build, with others if the build mode allows it. The key alone still works in a level that one only plays.
+- **Build mode** (disabled, host only, everyone) is set on the page for playing with others, before or after the city is opened. Whoever is building when it is switched off is back in the street.
+- **Checked by** `testPanels` in `harness editor`: every value of every piece and pickup changes with the keys that stand beside it; no panel or size lies on another one, once round three pieces.
 
 ### 1. A file of their own
 

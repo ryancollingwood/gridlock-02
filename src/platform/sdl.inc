@@ -48,6 +48,7 @@ static int code(SDL_Scancode s) {  // the number a Mac gives to the key in this 
     case SDL_SCANCODE_ESCAPE: return 53;
     case SDL_SCANCODE_TAB: return 48;
     case SDL_SCANCODE_SPACE: return 49;
+    case SDL_SCANCODE_SLASH: return 44;
     case SDL_SCANCODE_BACKSPACE: return 51;
     case SDL_SCANCODE_DELETE: return 117;
     case SDL_SCANCODE_LEFT: return 123;

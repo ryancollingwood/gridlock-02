@@ -465,7 +465,7 @@ The messages, locks, permission from the host, and undo by player. Take one thin
 - damaged, excessive and forbidden requests change nothing;
 - two people have built something together on two computers.
 
-**Built,** except the last point, which needs two people. The rules are in `src/22a_session/02a_building.inc`, the scenes are `harness building` (the rules alone) and `harness builders` (a host and two guests, in `tests/net.sh`). To play: the host opens a level, then the city; on the page for playing with others he chooses whether the others may only play, build too, or also keep a copy. 0 changes between playing and building, for everybody; Y writes to the others. Details that the plan left open:
+**Built,** except the last point, which needs two people. The rules are in `src/22a_session/02a_building.inc`, the scenes are `harness building` (the rules alone) and `harness builders` (a host and two guests, in `tests/net.sh`). To play: the host opens a level, then the city; on the page for playing with others he chooses the build mode, before or after he opens it: disabled, host only or everyone. A second row says whether the others may keep a copy. 0 changes between playing and building, for everybody; Y writes to the others. Details that the plan left open:
 
 - An edit travels as its line of the level file. So the file and the network have the same limits, and a new kind of thing needs nothing in the network code.
 - `MSG_EDITED` says how things are now, not what was done. Hearing it twice does no harm.
@@ -489,7 +489,7 @@ A lane is closed if at some place of it an ordinary car finds no room, not even 
 - **Who is wedged** between parked cars for more than ten seconds may brush past other vehicles by up to 20 cm, never past people or walls. Two side by side turn round one after the other. Who has turned round but stands beside a queue is let in like somebody who changes lanes. Backwards over a junction he goes at a red light too, once he has waited and nobody is about. The scene counts whoever ends up more than 20 cm in another car.
 - **Drivers who wait for each other in a circle** (each stands behind the next) kept each other patient for ever, and the streets behind them filled up. With a level they now notice the circle and back up. It happens without a level too, but there traffic has to stay as it is.
 - **Routes** (the line on the radar, drivers of missions, racers, the police) go round closed lanes. They are not forbidden but count as five minutes longer, so that there is still a way when everything is closed.
-- **A jump is recorded by making it.** After a jump while trying the level, "The last jump" is the last thing on the shelf TO FIND, one press of Z after 3. A click makes it one of the level, where it was made; after that it can be moved, turned and made longer or shorter like other things. Setting a start and an end by hand would have meant guessing how far a car flies.
+- **A jump is recorded by making it.** After a jump while trying the level, "The last jump" is the last thing of the tool Find, one press of Z after 3. A click makes it one of the level, where it was made; after that it can be moved, turned and made longer or shorter like other things. Setting a start and an end by hand would have meant guessing how far a car flies.
 
 Differences from the plan, and what is open:
 
@@ -510,7 +510,7 @@ Edits to a `Lot` or `MelHouse`: outline, height, use, colour, or an empty lot. N
 
 **Done when** a house in each city can be raised, replaced and removed, looks right from near and far, and is solid where it is seen.
 
-**Built.** The rules are in `src/city/06b_houses.inc`, the keys of the editor in `src/22d_house_tool.inc`. The scene is `harness houses`, in both cities. In the editor, 6 has the buildings: a click takes one, Z and C change its kind, K and I its floors, U and O its depth, N and M its width, G and H its front, J and L its colour. X leaves an empty lot, and X there puts the building back. Details that the plan left open:
+**Built.** The rules are in `src/city/06b_houses.inc`, the keys of the editor in `src/22d_house_tool.inc`. The scene is `harness houses`, in both cities. In the editor, 5 has the buildings: a click takes one, Z and C change its kind, K and I its floors, U and O its depth, N and M its width, G and H its front, J and L its colour. X leaves an empty lot, and X there puts the building back. Details that the plan left open:
 
 - A building is named by its block and its place in the plan that was made without any level; in Melbourne by its number in the model and which part of it. The place where it stands is kept beside that. A level for another version of the city then changes nothing there, and the editor counts it as "in vain".
 - An edit is judged by itself, never beside other edits. So two neighbours share the ground between them half and half, and may grow no further, even if the other one is gone.
@@ -566,7 +566,7 @@ Open:
 
 **Done when** 1000 random strokes of the brush, while a player drives across them, leave no gap between tiles, nobody under the ground, and no complaint from `tsan`; and undo gives back the same cells.
 
-**Built.** What a stroke does to the cells is in `src/city/05d_shaping.inc`, changing the map while the game runs in `src/21b_map_room.inc`, the tools of the editor in `src/22e_map_tool.inc`. The scenes are `harness shaping` (the cells alone), `harness reshape` (1000 strokes while a player rides across them) and `harness shapekeys` (the keys). In the editor, 6 has the map, if the level lies on one of its own.
+**Built.** What a stroke does to the cells is in `src/city/05d_shaping.inc`, changing the map while the game runs in `src/21b_map_room.inc`, the tools of the editor in `src/22e_map_tool.inc`. The scenes are `harness shaping` (the cells alone), `harness reshape` (1000 strokes while a player rides across them) and `harness shapekeys` (the keys). In the editor, 5 has the land, 6 the roads and 7 the blocks, if the level lies on a map of its own.
 
 - A map is made of the land that the brush left, and roads on top of it. The cells of the game are worked out from both. So a road stays a road whatever the land below does, and leaves no trace when it goes.
 - A step waits until no other thread reads the cells. In the scene the slowest took about 30 ms, and the longest wait was under three seconds.

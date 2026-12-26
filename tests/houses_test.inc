@@ -308,8 +308,8 @@ static void testHouseKeys(HouseShots &S, int seed) {
   T.swap();
   check(game.mode == Game::EDIT, "Y begins to build");
   T.tap(K_1);
-  T.tap(K_6);
-  check(editor.group == Editor::HOUSES && !editor.full, "6 is the shelf of buildings, and puts away what he had");
+  T.tap(K_5);
+  check(editor.group == Editor::HOUSES && !editor.full, "5 is the tool for buildings, and puts away what he had");
   auto from = [&](const Houses::House &q) {  // straight down, whatever is there
     W.stream(q.at, {0, 0, 0}, true);
     T.aim(q.at + vec3{0, .1f, 0}, {1.5f, q.lot.H + 70, .5f});

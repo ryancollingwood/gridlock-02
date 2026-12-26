@@ -613,6 +613,82 @@ static std::string testFolder() {
   return mkdtemp(t) ? t : "";
 #endif
 }
+// What the panels say about the thing in his hand, and whether the keys that they name do what they say.
+static void testPanels(EditTest &T, vec3 spot) {
+  static const std::pair<const char *, Key> KEYS_[] = {{"U", K_TRE}, {"O", K_IMP}, {"K", K_HEEL}, {"I", K_HARD}, {"N", K_INDY},
+                                                       {"M", K_METHOD}, {"G", K_BOARD}, {"H", K_HORN}, {"J", K_KICK}, {"L", K_SHOVE}};
+  auto key = [&](const char *k) {
+    for (const auto &q : KEYS_)
+      if (!strcmp(q.first, k)) return q.second;
+    check(false, std::string("a key called ") + k);
+    return K_IMP;
+  };
+  auto value = [&](int which) {
+    for (const PanelRow &q : editor.panel().row)
+      if (q.which == which) return q.value;
+    return std::string();
+  };
+  auto apart = [&](const std::string &what) {
+    const auto &l = editor.panels.labels;
+    for (size_t i = 0; i < l.size(); i++) {
+      for (size_t j = 0; j < i; j++) check(!l[i].b.meets(l[j].b), what + ": two sizes lie on each other");
+      for (const auto &b : editor.panels.taken) check(!l[i].b.meets(b), what + ": a size lies below a panel");
+    }
+    for (size_t i = 0; i < editor.panels.taken.size(); i++)
+      for (size_t j = 0; j < i; j++) check(!editor.panels.taken[i].meets(editor.panels.taken[j]), what + ": two panels lie on each other");
+  };
+  check(editor.panel().title.empty() && editor.panels.labels.empty(), "with an empty hand there is no inspector, and no sizes");
+  int rows = 0;
+  for (int g : {(int)Editor::SKATE, (int)Editor::STREET, (int)Editor::FIND}) {
+    T.tap((Key)(K_1 + g));
+    const int n = g == Editor::STREET ? 3 : (int)Editor::shelf(g).size();
+    for (int i = 0; i < n; i++) {
+      if (editor.chosen().kind == ED_JUMP) break;
+      const Panel p = editor.panel();
+      check(editor.full && p.title == editor.chosenName(), "the inspector is about " + editor.chosenName());
+      check(!p.strip.empty() && p.strip.size() <= 4, "the strip has four keys at most");
+      for (const PanelRow &q : p.row) {
+        if (q.which < 0) continue;
+        rows++;
+        const std::string was = value(q.which);
+        T.tap(key(q.more));
+        const std::string up = value(q.which);
+        T.tap(key(q.less));
+        check(up != was || value(q.which) != was, p.title + ": the keys for " + q.name + " change it");
+        check(editor.lit == q.which, p.title + ": and it lights up");
+      }
+      apart(p.title);
+      T.tap(K_CAM);
+    }
+  }
+  check(rows > 40, fmt("%d values in all", rows));
+  for (int i = 0; i < PC_N; i++) editor.size[i] = PIECES[i].size;
+  for (int k : {(int)PC_KICKER, (int)PC_QUARTER, (int)PC_WALL}) {  // once round it
+    T.tap(K_AIM);
+    editor.group = Editor::SKATE, editor.ware[Editor::SKATE] = k, editor.take();
+    size_t least = 9;
+    for (int i = 0; i < 24; i++) {
+      T.aim(spot, turned(vec3{-7, 5, 0}, i * TAU / 24));
+      game.draw(T.v, 1 / 60.f, T.fb, PW, PH, 1);
+      apart(fmt("%s from %d", PIECES[k].name, i));
+      least = std::min(least, editor.panels.labels.size());
+    }
+    check(least >= 3, fmt("%s: at least %d sizes can be read", PIECES[k].name, (int)least));
+  }
+  auto ask = [&](const char *text) {
+    DeskEvent e;
+    e.kind = DeskEvent::KEY_DOWN, e.code = 1, e.text = text;
+    return editor.event(e);
+  };
+  check(!editor.help && ask("?") && editor.help, "? shows all keys");
+  T.frames(1);
+  T.look("all-keys");
+  check(ask("?") && !editor.help && !ask("x"), "and hides them, and other letters are left alone");
+  T.tap(K_AIM);
+  std::fill(editor.ware, editor.ware + Editor::TOOLS, 0);
+  editor.group = Editor::SKATE;
+  T.aim(spot);
+}
 static int shelf_() { return editor.hand.kind == ED_PICK ? editor.hand.what : -1; }
 static vec3 elsewhere(vec3 p, float r0, float r1, bool road, const std::vector<vec3> &apart = {});
 static void testEditor(int seed) {
@@ -637,6 +713,7 @@ static void testEditor(int seed) {
   gSeat->in = Input();
   T.frames(30);
   check(!Editor::no(), "he may build here");
+  check(!Editor::offered() && !hud.build, "but as long as he only plays, nothing about building is shown");
   const long cash = gSeat->hero.cash;
 
   T.swap();
@@ -647,6 +724,8 @@ static void testEditor(int seed) {
   T.aim(spot);
   check(editor.hit && len(editor.at - spot) < .4f, fmt("the cross points to the ground (%.2f away)", len(editor.at - spot)));
   T.look("1-empty");
+  testPanels(T, spot);
+  check(!editor.full && gLevel.list.empty(), "and nothing has been put down meanwhile");
   T.tap(K_1);
   check(editor.full && editor.hand.kind == ED_PIECE && editor.hand.what == PC_KICKER, "1 takes a launch ramp");
   const float w0 = editor.hand.size.x, y0 = editor.hand.yaw;
@@ -866,10 +945,19 @@ static void testEditor(int seed) {
   auto ware = [&](EditKind k, int what) {
     for (int i = 0; i < 30 && !(editor.full && editor.hand.kind == k && editor.hand.what == what); i++) T.tap(K_CAM);
   };
-  T.tap(K_5), ware(ED_STAGE, SG_GO);
-  check(!editor.full, "there is no stage without a job");
-  while (Editor::shelf(Editor::NEWJOB)[(size_t)editor.ware[Editor::NEWJOB]].kind != ED_MADE) editor.ware[Editor::NEWJOB]--;
-  T.tap(K_5);
+  T.tap(K_4);
+  bool early = false, city_ = false, new_ = false;
+  for (size_t i = 0; i < Editor::shelf(Editor::JOBS).size(); i++) {
+    T.tap(K_CAM);
+    early |= !editor.full || editor.hand.kind == ED_STAGE || editor.hand.kind == ED_STOP;
+    city_ |= editor.hand.kind == ED_GIVER, new_ |= editor.hand.kind == ED_MADE;
+  }
+  check(!early, "there is no stage without a job");
+  check(city_ && new_, "one tool has the jobs of the city and new ones");
+  editor.ware[Editor::JOBS] = 0, T.tap(K_AIM), T.tap(K_AIM);
+  check(editor.full && editor.hand.jobs(), "one of the city");
+  T.tap(K_4);
+  check(editor.full && editor.hand.kind == ED_MADE, "4 once more leads to new ones");
   put(lot);
   check(editor.sheet.open && editor.sheet.about == JobSheet::MADE && gLevel.list.size() == things_ + 1, "a new job opens its sheet");
   for (int i = 0; i < 40; i++) key(51, "");
@@ -938,6 +1026,25 @@ static void testEditor(int seed) {
   check(game.mode == Game::PLAY && len(gSeat->hero.p - editor.at) < 4 && gSeat->hero.mode == PM_FOOT, "Y puts him where he was looking");
   check(!workshop.dirty, "and has saved the level");
   T.look("5-playing");
+  check(Editor::offered() && hud.build, "the key that leads back is shown");
+  // The same with others: the host decides, before he opens it and afterwards.
+  gOnline = true;
+  building.may = MAY_NOBODY;
+  T.frames(1);
+  check(!Editor::offered() && !hud.build && Editor::no(), "nobody builds: the key is not shown");
+  T.swap();
+  check(game.mode == Game::PLAY, "and does nothing");
+  building.may = MAY_HOST;
+  T.frames(1);
+  check(Editor::offered() && hud.build && !strcmp(hud.build, "0"), "only the host: he sees it, and it is 0 now");
+  T.swap();
+  check(game.mode == Game::EDIT, "and he can build");
+  building.may = MAY_NOBODY;
+  T.frames(2);
+  check(game.mode == Game::PLAY, "when it is switched off he is back in the street");
+  gOnline = false;
+  building.may = MAY_HOST;
+  T.aim(spot + vec3{2, 0, 6});
   gSeat->hero.cash += 500;
   places.my().tape.add(3);
   T.frames(200);

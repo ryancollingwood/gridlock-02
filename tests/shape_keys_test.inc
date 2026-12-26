@@ -25,8 +25,16 @@ static void testShapeKeys(int seed) {
   check(game.mode == Game::EDIT, "he builds");
   MapTool &k = editor.map;
   const CellMap &m = cellMap();
+  auto seven = [] {  // 7 is no Key: see Editor::event
+    DeskEvent e;
+    e.kind = DeskEvent::KEY_DOWN, e.code = 26;
+    check(editor.event(e), "7 is for the editor");
+  };
   auto tool = [&](const char *name) {
-    for (int i = 0; i < 40 && strcmp(k.now().name, name); i++) T.tap(K_CAM);
+    for (int g = Editor::LAND; g <= Editor::BLOCKS && strcmp(k.now().name, name); g++) {
+      g == Editor::BLOCKS ? seven() : T.tap(g == Editor::LAND ? K_5 : K_6);
+      for (size_t i = 0; i < Editor::shelf(g).size() && strcmp(k.now().name, name); i++) T.tap(K_CAM);
+    }
     check(!strcmp(k.now().name, name), std::string("there is a tool called ") + name);
   };
   float patience = 60;  // seconds
@@ -56,8 +64,14 @@ static void testShapeKeys(int seed) {
     check(false, "there is an open place");
     return from;
   };
-  T.tap(K_6);
-  check(editor.mapping() && !editor.full, "6 is about the map");
+  T.tap(K_5);
+  check(editor.mapping() && !editor.full, "5 is about the land");
+  T.tap(K_AIM);
+  check(!editor.mapping() && !editor.full, "the right button leads back to an empty hand");
+  T.tap(K_5);
+  size_t all = 0;
+  for (int g = Editor::LAND; g <= Editor::BLOCKS; g++) all += Editor::shelf(g).size();
+  check(all == MapTool::tools().size(), "every tool for the map is on one of three shelves");
   const std::vector<float> y0 = m.y;
   const std::vector<uint8_t> f0 = m.flag;
   const vec3 spot = open(gSeat->hero.p);
@@ -79,7 +93,7 @@ static void testShapeKeys(int seed) {
   auto high = [&] { return gLevel.find(id) ? gLevel.find(id)->p.y - m.land(gLevel.find(id)->p.x, gLevel.find(id)->p.z) : 99; };
   const float stood = high();
   T.tap(K_AIM);
-  T.tap(K_6);
+  T.tap(K_5);
   T.aim(ground(spot + vec3{8, 0, 0}), {-30, 24, 0});
   T.hold(K_FIRE, 40);
   settle();
