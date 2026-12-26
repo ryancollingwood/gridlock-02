@@ -58,7 +58,7 @@ All seven stages are done, and `merge/android-and-level-editor` builds cleanly, 
 
 Not tried yet:
 
-- **More of a real phone, and a tablet**: f3a5e52 ran on a Pixel 8 Pro, but nobody has written down speed, heat and memory there, or whether the buttons are where thumbs want them. A phone without `GL_EXT_disjoint_timer_query` cannot say how busy its GPU is; there `Renderer::guess` lowers the resolution by looking at the time between pictures.
+- **More of a real phone, and a tablet**: f3a5e52 and 2d26dd5 ran on a Pixel 8 Pro, but nobody has written down speed, heat and memory there. Whoever wants the buttons elsewhere can now move them. A phone without `GL_EXT_disjoint_timer_query` cannot say how busy its GPU is; there `Renderer::guess` lowers the resolution by looking at the time between pictures.
 - **A gamepad.** The table of its buttons is in `src/platform/sdl.inc`.
 - BMX, motorcycle, swimming and weapons. They use the same code as what was tried.
 - The graphics being lost while the app is in the background: the game then starts again from its save.
