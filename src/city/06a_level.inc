@@ -96,7 +96,7 @@ struct Edit {
   // it is made of.
   Shape shape;
   vec2 reach;
-  int solids = 0;
+  int solids = 0, fronts = 0;
   // ED_STAND: worked out from its parts by Level::fit, reach and solids too. low, high: how far below and above p it reaches; things: how many parts there are.
   float low = 0, high = 0;
   int things = 1;
@@ -147,6 +147,7 @@ struct Edit {
 struct Level {
   static const int LINE = 400;  // letters in a line of its file
   static const int BLOCK = 6000;   // of all lines of one shape together, which travel as one: ChangeS
+  static const int FRONTS_CELL = 96;  // fronts in one tile: as much to draw as one more block of the city
   static const int EXTRAS = 2500;  // lines about the sides of shapes, in all
   static const int MOST = 4000, CELL = 400, FINDS = 200, OWN = 1000, LAST = 1000000000;  // edits in all, solid ones in one tile, pickups and tapes each; numbers start
                                                                                        // at OWN, because lower ones are the city's
@@ -218,13 +219,13 @@ struct Level {
     if (e.kind == ED_STAND) fit(e, pieces(e.of));
   }
   static void fit(Edit &e, const std::vector<const Edit *> &all) {
-    e.reach = {0, 0}, e.low = e.high = 0, e.solids = 0, e.things = (int)all.size();
+    e.reach = {0, 0}, e.low = e.high = 0, e.solids = e.fronts = 0, e.things = (int)all.size();
     for (const Edit *q : all) {
       const float c = fabsf(cosf(q->yaw)), s = fabsf(sinf(q->yaw));
       e.reach.x = std::max(e.reach.x, fabsf(q->p.x) + q->reach.x * c + q->reach.y * s);
       e.reach.y = std::max(e.reach.y, fabsf(q->p.z) + q->reach.x * s + q->reach.y * c);
       e.low = q == all[0] ? q->p.y : std::min(e.low, q->p.y), e.high = std::max(e.high, q->p.y + q->size.y);
-      e.solids += q->solids;
+      e.solids += q->solids, e.fronts += q->fronts;
     }
   }
   // Why nobody may change this as it is now, or nullptr. A copy that is locked protects what it is made of too, or one could reshape it through another copy.
@@ -428,7 +429,7 @@ struct Level {
     return e.text == Decals::letters(e.text) ? nullptr : "nobody can write that";
   }
   static const char *checkShape(Edit &e) {
-    if (e.kind != ED_STAND) e.reach = {}, e.solids = 0, e.low = e.high = 0, e.things = 1;  // of a copy only the level knows them: fit
+    if (e.kind != ED_STAND) e.reach = {}, e.solids = e.fronts = 0, e.low = e.high = 0, e.things = 1;  // of a copy only the level knows them: fit
     if (e.kind != ED_SHAPE) {
       e.shape = Shape();
       return nullptr;
@@ -440,11 +441,13 @@ struct Level {
     s.tidy();
     if (plan(s).size() > PLAN) return "it has too many curved corners";  // for a line
     if (const char *no = s.sort()) return no;
+    if (const char *no = b.fronts(s)) return no;
     std::vector<Solid> o;
     b.solids({0, 0, 0}, 0, 0, o);
     if (o.size() > ShapeBody::SOLIDS) return "it has too many curved corners";
     e.reach = {neat((float)b.hx), neat((float)b.hz)};
-    e.solids = (int)o.size();
+    e.solids = (int)o.size(), e.fronts = (int)s.fronts.size();
+    for (const WallFront &q : s.fronts) e.solids += q.def().solids;
     return nullptr;
   }
   // Only what counts for its kind is kept.
@@ -546,7 +549,7 @@ struct Level {
     if (const Edit *old = find(e.id); old && (old->kind != e.kind || (e.made() && old->of != e.of) || (e.kind == ED_STAGE && old->what != e.what)))
       return "it is something else";
     if (e.kind == ED_MADE && e.needs >> cityJobs()) return "it needs a job that does not exist";
-    int all = 0, near = 0, same = 0, stuck = 0, solids = e.solids, extras = e.shape.extras();
+    int all = 0, near = 0, same = 0, stuck = 0, solids = e.solids, extras = e.shape.extras(), fronts = e.fronts;
     for (const Edit &q : list) {
       if (q.id == e.id) continue;
       if ((e.jobs() || e.kind == ED_HOUSE) && q.kind == e.kind && q.what == e.what) return "the level changes that already";
@@ -554,22 +557,24 @@ struct Level {
       all++;
       same += q.kind == e.kind;
       extras += q.shape.extras();
-      if (q.solid() && e.solid() && cell(q.p) == cell(e.p)) near += q.things, solids += q.solids;
+      if (q.solid() && e.solid() && cell(q.p) == cell(e.p)) near += q.things, solids += q.solids, fronts += q.fronts;
       stuck += q.kind == ED_DECAL && e.kind == ED_DECAL && cell(q.p) == cell(e.p);
     }
     if (all >= MOST) return "the level is full";
     if (near + e.things > CELL || (e.solids && solids > SOLIDS)) return "too much stands here already";
+    if (e.fronts && fronts > FRONTS_CELL) return "there are too many shop fronts here already";
     if (e.part()) {  // it counts wherever a copy stands
       const Edit *old = find(e.id);
       const bool had = old && old->part() && old->of == e.of;
-      std::unordered_map<int, std::array<int, 3>> in;  // copies, things and solids of a tile
+      std::unordered_map<int, std::array<int, 4>> in;  // copies, things, solids and fronts of a tile
       for (const Edit &q : list)
         if (q.solid() && q.id != e.id) {
           auto &c = in[cell(q.p)];
-          c[0] += q.kind == ED_STAND && q.of == e.of, c[1] += q.things, c[2] += q.solids;
+          c[0] += q.kind == ED_STAND && q.of == e.of, c[1] += q.things, c[2] += q.solids, c[3] += q.fronts;
         }
       for (const auto &c : in)
-        if (c.second[0] && (c.second[1] + c.second[0] * !had > CELL || c.second[2] + c.second[0] * (e.solids - (had ? old->solids : 0)) > SOLIDS))
+        if (c.second[0] && (c.second[1] + c.second[0] * !had > CELL || c.second[2] + c.second[0] * (e.solids - (had ? old->solids : 0)) > SOLIDS ||
+                            (e.fronts && c.second[3] + c.second[0] * (e.fronts - (had ? old->fronts : 0)) > FRONTS_CELL)))
           return "too much stands at one of its copies already";
     }
     if (e.kind == ED_OBJECT && std::any_of(list.begin(), list.end(), [&](const Edit &q) { return q.kind == ED_OBJECT && q.id != e.id && q.text == e.text; }))
@@ -630,9 +635,16 @@ struct Level {
       if (q.x || q.y) o += fmt(" shift %.3f %.3f", q.x / 1000., q.y / 1000.);
       if (q.turn) o += fmt(" turn %d", q.turn);
     }
+    for (const WallFront &q : e.shape.fronts) {
+      o += fmt("\nfront of %d ", e.id) + sideKey(q.side) + fmt(" %s at %.3f wide %.3f high %.3f", FRONTS[q.kind].key, q.x / 1000., q.w / 1000., q.h / 1000.);
+      if (q.art) o += fmt(" sign %d", q.art);
+      if (q.form) o += std::string(" form ") + FORMS[q.form].key;
+      if (q.look) o += fmt(" look %d", q.look);
+      o += fmt(" trim %06x", q.trim);
+    }
     return o;
   }
-  static bool extra(const std::string &k) { return k == "skin"; }  // whether a line that begins like this is one of these
+  static bool extra(const std::string &k) { return k == "skin" || k == "front"; }  // whether a line that begins like this is one of these
   std::string cityKey() const { return city == OWN_MAP ? fmt("%016llx", (unsigned long long)map) : city == MELBOURNE ? "melbourne" : "newyork"; }
   static std::string line(const Edit &e) {
     const std::string at = fmt(" %.3f %.3f %.3f", e.p.x, e.p.y, e.p.z);
@@ -835,6 +847,32 @@ struct Level {
       if (!(fabs(v) <= most)) w.ok = false;
       return w.ok ? (int)lround(v) : 0;
     };
+    if (verb == "front") {
+      WallFront q;
+      q.side = side, q.kind = -1;
+      const std::string kind = w.word();
+      for (int i = 0; i < FRONT_N; i++)
+        if (kind == FRONTS[i].key) q.kind = i;
+      if (q.kind < 0 || side < 0 || side >= SIDE_TOP || w.word() != "at") return false;
+      q.x = milli(40000);
+      if (w.word() != "wide") return false;
+      q.w = milli(40000);
+      if (w.word() != "high") return false;
+      q.h = milli(WallFront::HIGH);
+      std::string f = w.word();
+      if (f == "sign") q.art = w.whole(), f = w.word();
+      if (f == "form") {
+        const std::string form = w.word();
+        q.form = -1;
+        for (int i = 0; i < FORM_N; i++)
+          if (form == FORMS[i].key) q.form = i;
+        f = w.word();
+      }
+      if (f == "look") q.look = w.whole(), f = w.word();
+      if (f != "trim" || !colour(w.word(), q.trim) || e.shape.fronts.size() >= (size_t)WallFront::MOST) return false;
+      e.shape.fronts.push_back(q);
+      return w.ok && !w.more() && !q.no();
+    }
     if (verb != "skin") return false;
     TexFit q;
     q.side = side;
@@ -1279,9 +1317,15 @@ struct Level {
       if (!readExtra(w, k, *e)) return bad("it makes no sense");
       dressed.insert(id);
     }
+    std::unordered_map<int, int> fronts;
     for (Edit &e : l.list)
-      if (dressed.count(e.id))
-        if (const char *no = check(e)) return why = fmt("%d: %s", e.id, no), false;
+      if (dressed.count(e.id)) {
+        const int had = e.solids;  // without what stands before its fronts
+        const char *no = check(e);
+        if (!no && !e.of && ((solids[cell(e.p)] += e.solids - had) > SOLIDS || (fronts[cell(e.p)] += e.fronts) > FRONTS_CELL))
+          no = "too much stands here already";
+        if (no) return why = fmt("%d: %s", e.id, no), false;
+      }
     std::vector<std::pair<int, int>> changed;
     for (const Edit &e : l.list) {
       if (const char *no = l.foreign(e)) return why = fmt("%d: %s", e.id, no), false;
@@ -1319,7 +1363,8 @@ struct Level {
         if (e.kind != ED_STAND) continue;
         fit(e, in[e.of]);
         const char *no = !e.things ? "there is nothing in it" : nullptr;
-        if ((cells[cell(e.p)] += e.things) > CELL || (solids[cell(e.p)] += e.solids) > SOLIDS) no = "too much stands here already";
+        if ((cells[cell(e.p)] += e.things) > CELL || (solids[cell(e.p)] += e.solids) > SOLIDS || (fronts[cell(e.p)] += e.fronts) > FRONTS_CELL)
+          no = "too much stands here already";
         if (no) return why = fmt("%d: %s", e.id, no), false;
       }
     }

@@ -32,9 +32,10 @@ struct Shape {
   bool across = false;  // the profile makes it narrower only, not shorter: a gable
   int look = 0, colour = SHAPE_LOOKS[0].colour;
   std::vector<TexFit> skin;  // by side, and only where the texture does not lie as it does by itself: sort
+  std::vector<WallFront> fronts;  // by side, and from left to right
   bool operator==(const Shape &o) const {
     return corners == o.corners && rises == o.rises && std::equal(corner, corner + CORNERS, o.corner) && std::equal(rise, rise + RISES, o.rise) &&
-           across == o.across && look == o.look && colour == o.colour && skin == o.skin;
+           across == o.across && look == o.look && colour == o.colour && skin == o.skin && fronts == o.fronts;
   }
   void box() {
     corners = 4;
@@ -50,7 +51,10 @@ struct Shape {
   // ---- what is on its sides (05o_dressing.inc) ----
   int sides() const { return std::max(1, corners); }
   bool side(int i) const { return i >= 0 && i < sides(); }
-  int extras() const { return (int)skin.size(); }  // lines that this takes in a level
+  bool fronted(int side) const {
+    return std::any_of(fronts.begin(), fronts.end(), [&](const WallFront &q) { return q.side == side; });
+  }
+  int extras() const { return (int)(skin.size() + fronts.size()); }  // lines that this takes in a level
   // How the texture lies on a side, or nullptr: as it does by itself.
   const TexFit *skinOf(int side) const {
     const TexFit *all = nullptr;
@@ -66,6 +70,10 @@ struct Shape {
       if (!q.sane() || !(q.side == SIDE_ALL || q.side == SIDE_TOP || q.side == SIDE_UNDER || side(q.side))) return "its texture makes no sense";
     std::sort(skin.begin(), skin.end(), [](const TexFit &a, const TexFit &b) { return a.side < b.side; });
     if (std::adjacent_find(skin.begin(), skin.end(), [](const TexFit &a, const TexFit &b) { return a.side == b.side; }) != skin.end()) return "one side has two textures";
+    if (fronts.size() > (size_t)WallFront::MOST) return "it has too many fronts";
+    for (const WallFront &q : fronts)
+      if (const char *no = !side(q.side) ? "there is no such side" : q.no()) return no;
+    std::sort(fronts.begin(), fronts.end(), [](const WallFront &a, const WallFront &b) { return a.side != b.side ? a.side < b.side : a.x < b.x; });
     const TexFit all = !skin.empty() && skin[0].side == SIDE_ALL ? skin[0] : TexFit();
     skin.erase(std::remove_if(skin.begin(), skin.end(), [&](const TexFit &q) { return q.alike(q.side == SIDE_ALL ? TexFit() : all); }), skin.end());
     return nullptr;
@@ -272,6 +280,73 @@ struct ShapeBody {
     for (double v : w)
       if (o.empty() || v - o.back() > SLIM) o.push_back(v);
     return o;
+  }
+
+  // ---- its flat upright sides, to build on ----
+  // A side as somebody sees it who stands before it: from its left end, a, to the right, as far as it goes and as high as it is upright.
+  struct Wall {
+    double ax = 0, az = 0, ux = 1, uz = 0, L = 0, high = 0;
+    double x(double along, double in) const { return ax + ux * along + uz * in; }  // in: metres behind it
+    double z(double along, double in) const { return az + uz * along - ux * in; }
+  };
+  // False for a side that is curved, or leans from the ground on.
+  bool wall(const Shape &s, int side, Wall &w) const {
+    if (!s.corners || !s.side(side) || s.corner[side].b) return false;
+    int a = -1, b = -1;
+    for (int j = 0; j < sides(); j++) {
+      if (out[(size_t)j].from == side && a < 0) a = j;
+      if (out[(size_t)j].from == (side + 1) % s.corners && b < 0) b = j;
+    }
+    if (a < 0 || b < 0) return false;
+    const Point &p = out[(size_t)a], &q = out[(size_t)b];
+    w.L = hypot(p.x - q.x, p.z - q.z);
+    if (w.L < 1e-6) return false;
+    w.ax = q.x, w.az = q.z, w.ux = (p.x - q.x) / w.L, w.uz = (p.z - q.z) / w.L;
+    w.high = 0;
+    for (size_t k = 0; k + 1 < up.size() && fabs(up[k + 1].w - 1) < 1e-9; k++) w.high = up[k + 1].h * H;
+    return w.high > 1e-6;
+  }
+  // How far one can go in behind a stretch of it before the shape ends, at most `far`.
+  bool deep(const Wall &w, int side, double x0, double x1, double far) const {
+    x0 += .02, x1 -= .02;
+    const double lo[2] = {x0, .02}, hi[2] = {x1, far};
+    for (int j = 0; j < sides(); j++) {
+      if (out[(size_t)j].from == side) continue;
+      const Point &p = out[(size_t)j], &q = out[(size_t)((j + 1) % sides())];
+      auto in = [&](const Point &c) { return std::array<double, 2>{(c.x - w.ax) * w.ux + (c.z - w.az) * w.uz, (c.x - w.ax) * w.uz - (c.z - w.az) * w.ux}; };
+      const std::array<double, 2> a = in(p), b = in(q);
+      double from = 0, to = 1;
+      for (int i = 0; i < 2 && from <= to; i++) {
+        const double d = b[(size_t)i] - a[(size_t)i];
+        if (fabs(d) < 1e-12) {
+          if (a[(size_t)i] < lo[i] || a[(size_t)i] > hi[i]) from = 2;
+          continue;
+        }
+        const double u = (lo[i] - a[(size_t)i]) / d, v = (hi[i] - a[(size_t)i]) / d;
+        from = std::max(from, std::min(u, v)), to = std::min(to, std::max(u, v));
+      }
+      if (from <= to) return false;
+    }
+    return true;
+  }
+  // Why one of the fronts does not fit where it is, or nullptr. They are in order already: Shape::sort.
+  const char *fronts(const Shape &s) const {
+    static thread_local std::string why;
+    for (size_t i = 0; i < s.fronts.size(); i++) {
+      const WallFront &f = s.fronts[i];
+      Wall w;
+      const char *no = !wall(s, f.side, w)                                                    ? "needs a flat upright side"
+                       : f.h > w.high * 1000 + 1                                              ? "is higher than its side"
+                       : f.end() > w.L * 1000 + 1                                             ? "does not fit on its side"
+                       : i && s.fronts[i - 1].side == f.side && s.fronts[i - 1].end() > f.x   ? "would stand in another one"
+                       : !deep(w, f.side, f.x / 1000., f.end() / 1000., f.def().deep / 1000.) ? "needs a thicker shape behind it"
+                                                                                              : nullptr;
+      if (!no) continue;
+      std::string name = f.def().name;
+      name[0] = (char)tolower(name[0]);
+      return (why = "the " + name + " on side " + std::to_string(f.side + 1) + " " + no).c_str();
+    }
+    return nullptr;
   }
 
   // ---- an outline as convex pieces of up to six corners ----

@@ -131,6 +131,7 @@ struct ShapeLines {
   Part now;
   std::vector<Bend> c;  // counted from home along and across the shape; none: it is round
   std::vector<Rise> r;  // the last one is the top; none: straight up
+  std::vector<Bend> old;  // the corners as the shape in his hand has them
   double H = 1, rx = 1, rz = 1;
   vec3 home;
   float yaw = 0;
@@ -140,6 +141,7 @@ struct ShapeLines {
     on = true, home = e.p, yaw = e.yaw, H = e.size.y, rx = e.size.x / 2., rz = e.size.z / 2.;
     for (int i = 0; i < e.shape.corners; i++) c.push_back({e.shape.corner[i].x / 1000. * rx, e.shape.corner[i].z / 1000. * rz, e.shape.corner[i].b, i});
     for (int i = 0; i < e.shape.rises; i++) r.push_back({e.shape.rise[i].w / 1000., e.shape.rise[i].h / 1000. * H, e.shape.rise[i].b});
+    old = c;
   }
   int n() const { return (int)c.size(); }
   std::vector<Part> parts() const {
@@ -167,6 +169,31 @@ struct ShapeLines {
   }
 
   // ---- back into a shape ----
+  // The fronts stay where they are in the city when the corners of their side move, or it is cut into several. One that does not fit any more goes with its
+  // side all the same: then the check refuses the change, and says which one it is.
+  void follow(Shape &s) const {
+    std::vector<WallFront> on;
+    for (const WallFront &q : s.fronts) {
+      if (q.side + 1 > (int)old.size()) continue;
+      const Bend &a = old[(size_t)((q.side + 1) % (int)old.size())], &b = old[(size_t)q.side];  // from left to right, as WallFront::x
+      const double L = hypot(b.x - a.x, b.z - a.z), ux = (b.x - a.x) / L, uz = (b.z - a.z) / L, X = q.x / 1000., W_ = q.w / 1000.;
+      WallFront best = q;
+      double off = 1e9;
+      best.side = -1;
+      for (int i = 0; i < n(); i++) {
+        if (c[(size_t)i].from != q.side) continue;
+        const Bend &p = at(i + 1), &r_ = at(i);
+        const double M = hypot(r_.x - p.x, r_.z - p.z);
+        if (M < 1e-6) continue;
+        const double x = ((a.x + ux * X - p.x) * (r_.x - p.x) + (a.z + uz * X - p.z) * (r_.z - p.z)) / M, to = std::min(std::max(0., x), std::max(0., M - W_));
+        if (fabs(x - to) >= off) continue;
+        off = fabs(x - to), best.side = i, best.x = (int)lround(to * 1000);
+      }
+      if (best.side < 0) best.side = Shape::CORNERS;  // its side has gone, and nothing may go with it unseen
+      on.push_back(best);
+    }
+    s.fronts = on;
+  }
   void fill(Edit &e, double ox, double oz, double hx, double hz) const {
     Shape &s = e.shape;
     s.corners = n(), s.rises = (int)r.size();
@@ -183,6 +210,7 @@ struct ShapeLines {
         for (TexFit q : s.skin)
           if (q.side >= 0 && q.side < SIDE_TOP && q.side == c[(size_t)i].from) q.side = i, on.push_back(q);
       s.skin = on;
+      follow(s);
     }
     const vec3 f = yawDir(yaw), q{-f.z, 0, f.x};
     const float y = e.p.y;
@@ -247,8 +275,10 @@ struct ShapeLines {
     if (!no) no = write(hand);
     if (no)
       *this = std::move(was);
-    else
+    else {
       for (int i = 0; i < n(); i++) c[(size_t)i].from = i;
+      old = c;
+    }
     return no;
   }
 

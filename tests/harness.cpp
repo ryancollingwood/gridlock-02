@@ -1540,6 +1540,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #include "dome_test.inc"
 #include "lock_test.inc"
 #include "texture_test.inc"
+#include "fronts_test.inc"
 #include "mixed_test.inc"
 #include "ambient_test.inc"
 // ---- looks -------------------------------------------------------------------
@@ -1768,6 +1769,8 @@ int main(int c, char **v) {
     testDome(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "texture")  // size, place and turn of the texture on a shape
     testTexture(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "fronts")  // shops and doors of the city on the sides of shapes
+    testFronts(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "lock")  // shapes and objects that nobody can change
     testLock(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "mixed")  // the tools of the editor used on what others of them have made

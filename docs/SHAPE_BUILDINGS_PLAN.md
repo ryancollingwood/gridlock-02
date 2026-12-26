@@ -2,7 +2,7 @@
 
 Shapes can already be combined into objects. What they lack to pass for a building of the city: textures that fit, and shop fronts, windows and doors. A bridge out of shapes lacks a road that traffic uses. And a finished shape needs a lock.
 
-**Built so far:** the lock (step 1), scene `harness lock`; the texture (step 2), scene `harness texture`.
+**Built so far:** the lock (step 1), scene `harness lock`; the texture (step 2), scene `harness texture`; shop fronts and doors (step 3), scene `harness fronts`.
 
 Asked for on 2026-12-27. Where this page says *suggested*, whoever builds it may choose otherwise and says so here.
 
@@ -70,6 +70,17 @@ This was read out of the code. Nothing of it has been tried yet.
 - **Solid things** (steps, counters, crates) have to be in `solids`, or be left out.
 - **Limits** for a tile and for the level, from measurements: triangles and time to build a tile, against a block of the city.
 - **Far away** a front becomes a flat picture or a colour, as houses do.
+
+**Built.** The fronts are in the catalogue below the paints. What came out:
+
+- **Kinds:** shop, house door, door with steps, lobby, door with a canopy, hotel, loading dock, theatre, garage, bank, gate, firehouse, barred windows. The shops of the old street, which were modelled one by one, are not among them.
+- **The wall is cut open** where a front is, as wide and as high as its ground floor. How thick the shape has to be behind it: 0.85 m for a shop, 5.7 m for a lobby, a hotel and a door with a canopy, which have a room behind the glass, and 0.1 to 0.6 m for the others. Two lobbies on neighbouring sides may still show through each other near the corner: only the outline is looked at, not the other front.
+- **A gate** always has its shutter down. The open one shows a yard of 5 m.
+- **Tall signs** over the pavement (hotel, theatre, garage) are left out where the shape is too low for them.
+- **Solid things** before a front are solid, as in the city, and are counted into the 2000 of a tile. One cannot walk into a recess: the shape stays solid behind its wall.
+- **When the shape changes** a front stays where it is in the city, also when its side is cut into several. If it does not fit any more, the change is refused, and the editor says which front it is. Nothing is shortened by itself.
+- **From afar** a front is a flat picture, as at houses.
+- **Limits:** 24 fronts on a shape and 96 in a tile of 64 m. Measured (Apple silicon, `TIME=1 harness fronts 1`): 96 shops of 6 m are about 23,000 triangles and take 1.0 ms; the largest single front has 1,300. A block of New York has 20,000 to 66,000 triangles and takes 0.8 to 2.6 ms. So a full tile costs about as much as one more block.
 
 ## Step 4: what is above the shop
 
