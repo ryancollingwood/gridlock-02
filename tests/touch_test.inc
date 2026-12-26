@@ -110,5 +110,6 @@ struct TouchTest {
   double worst() { return std::exchange(mapRoom.worst, 0); }
 #include "trees_test.inc"
 #include "homes_test.inc"
+#include "streets_test.inc"
 };
 #endif

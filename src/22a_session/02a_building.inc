@@ -182,6 +182,11 @@ struct Building {
     }
     if (s.what == MapStep::CUT || s.blocky()) return s.p.size() == 3 ? o.add(s.p[0], std::min(60.f, len(s.p[1]))), o : o;
     if (s.what == MapStep::HOUSE) return s.p.size() == 2 ? o.add(s.p[0], 4 + std::min(60.f, std::max(s.p[1].x, s.p[1].y))), o : o;
+    if (s.what == MapStep::DECK) {
+      if (s.p.size() == 3)
+        for (int i = 0; i < 2; i++) o.add(s.p[(size_t)i], std::min(20.f, s.p[2].x));
+      return o;
+    }
     if (s.what == MapStep::TREE)
       return s.p.size() == 3 ? s.id && !s.type ? o.add(s.p[0], 2), o.add(s.p[1], 2) : o.add(s.p[1], 2), o : o;
     for (vec2 q : s.p) o.add(q, 12);

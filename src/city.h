@@ -42,6 +42,7 @@
 #include "city/05e_structures.inc"  // Structure: what stands on a map out of blocks; to find one and take it away
 #include "city/05l_trees.inc"  // Trees: one tree of a map is moved, changed, added or taken away
 #include "city/05m_homes.inc"  // Homes: one house of a map is changed, or put down beside a street
+#include "city/05n_streets.inc"  // Decks and Adopt: decks of bridges, and streets that came with a map
 #include "city/05h_water.inc"  // Pond: all water of one surface, to take it away or to change its height
 #include "city/05f_shapes.inc"  // Shape: an outline and a profile; ShapeBody: its rings of points, and the solids that they make
 #include "city/05i_decals.inc"  // DECALS: what is flat and can be stuck to something; which way up it is there

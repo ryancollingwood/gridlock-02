@@ -14,7 +14,8 @@ struct MapStep {
   // forgotten
   // ADD: blocks of a material (type) where there is air. RUB: they go. TINT: they get that material. SWAP: all of one material (id) on the map do. The others either in a Blocks::Region or at some spots, see job().
   // TREE: a tree of the map, see tree(). HOUSE: one house, see home().
-  enum What { STROKES, ROAD, RUB_ROAD, PATH, RUB_PATH, FILL, CLEAR, TAKE, CUT, DYE, DRAIN, SURFACE, ADD, RUB, TINT, SWAP, TREE, HOUSE, BACK, AGAIN, FORGET, LAID, DROP, WHATS };
+  // ADOPT: street id, which came with the map, is one of those drawn here from now on. DECK: of a bridge, see deck().
+  enum What { STROKES, ROAD, RUB_ROAD, PATH, RUB_PATH, FILL, CLEAR, TAKE, CUT, DYE, DRAIN, SURFACE, ADD, RUB, TINT, SWAP, TREE, HOUSE, ADOPT, DECK, BACK, AGAIN, FORGET, LAID, DROP, WHATS };
   static const int DABS = 40, POINTS = 60, SPOTS = 64;
   int what = STROKES, id = 0, type = 0;  // id: STROKES that belong together, and are taken back together; which road goes; chance for the houses;
                                          // TAKE, DYE: how high the point is, in half metres above CellMap::Y0; CUT: from where to where, 10 bits each
@@ -65,6 +66,12 @@ struct MapStep {
     s.what = HOUSE, s.id = number, s.p = {at, size}, s.look = look;
     return s;
   }
+  // The brush went from a to b, R wide to each side, and leaves a deck at height y, or none.
+  static MapStep deck(vec2 a, vec2 b, float R, float y, bool away, int pull) {
+    MapStep s;
+    s.what = DECK, s.id = pull, s.type = away, s.p = {a, b, {R, y}};
+    return s;
+  }
   bool blocky() const { return what == ADD || what == RUB || what == TINT || what == SWAP; }
   Blocks::Job job() const {
     Blocks::Job t;
@@ -97,6 +104,7 @@ struct MapRoom {
     std::shared_ptr<const Blocks::Kept> kept;  // ADD and RUB: all that they have changed. Then r is empty, and roads and houses do not matter
     std::shared_ptr<const Trees::Change> tree;  // TREE: the same goes for that
     std::shared_ptr<const Homes::Change> home;  // HOUSE, if it was there before: and for that
+    std::shared_ptr<const Decks::Change> deck;  // DECK: and for that
     int H2 = 0;                                // CellMap::H2 before that
     long at0 = 0, at1 = 0;  // MapRoom::net before and after
     long at = 0;            // as Workshop::Step::at
@@ -245,6 +253,19 @@ struct MapRoom {
     }
     return false;
   }
+  bool inTheWay(const Decks::Change &c) const {  // a new deck may come under somebody's feet, but not through his body
+    const CellMap &m = cellMap();
+    for (const Seat &s : seats()) {
+      if (s.viewer.builds || (s.front() && away)) continue;
+      const vec3 p = s.hero.p;
+      const float R = s.hero.mode == PM_CAR ? 2.4f : .45f;
+      for (const Decks::Cell &q : c)
+        if (q.o1 && fabsf(m.X0 + q.i + .5f - p.x) < R + .5f && fabsf(m.Z0 + q.j + .5f - p.z) < R + .5f && !(q.o0 && fabsf(q.y0 - p.y) < 1) && q.y1 > p.y + .3f &&
+            q.y1 - CellMap::DECK < p.y + 1.9f)
+          return true;
+    }
+    return false;
+  }
   bool inTheWay(const MapHouse &h) const {
     for (const Seat &s : seats())
       if (!s.viewer.builds && !(s.front() && away) && fabsf(s.hero.p.y - h.y) < h.h + 3 && Shaping::touches(h, at(s.hero.p), 2)) return true;
@@ -324,7 +345,7 @@ struct MapRoom {
     if (s.what == MapStep::STROKES)
       for (const Stroke &q : s.dab)
         if (Shaping::sane(q)) r.add(Shaping::reach(m, q));
-    if (s.what == MapStep::RUB_ROAD)
+    if (s.what == MapStep::RUB_ROAD || s.what == MapStep::ADOPT)
       if (const int i = CellMap::find(m.road, s.id); i >= 0 && !m.road[(size_t)i].made) r = Shaping(const_cast<CellMap &>(m)).box(m.road[(size_t)i], m.road[(size_t)i].hw + 6);
     if (s.what == MapStep::TAKE && !s.p.empty())
       if (const Structure q = Structure::at(m, place(m, s)); q.kind && !q.large) r = q.land(m);
@@ -403,6 +424,21 @@ struct MapRoom {
       p.home = std::make_shared<const Homes::Change>(std::move(c)), p.at0 = p.at1 = net, p.at = at;
       done[seat].push_back(std::move(p)), room(done[seat]);
       undone[seat].clear();
+    } else if (s.what == MapStep::DECK) {
+      if (s.p.size() != 3 || s.type > 1) return why = "that is no deck", false;
+      if (!gGuest && !s.type && inTheWay(Decks::plan(m, s.p[0], s.p[1], s.p[2].x, s.p[2].y, false).cells)) return why = "somebody stands there", false;
+      Decks::Change c;
+      if (!Decks::run(k, s.p[0], s.p[1], s.p[2].x, s.p[2].y, s.type, c)) return why = k.why, false;
+      auto &v = done[seat];
+      if (s.id && !v.empty() && v.back().deck && v.back().pull == s.id)
+        v.back().deck = std::make_shared<const Decks::Change>(Decks::merge(*v.back().deck, c)), v.back().at = at;
+      else {
+        Past p;
+        p.deck = std::make_shared<const Decks::Change>(std::move(c)), p.at0 = p.at1 = net, p.at = at, p.pull = s.id;
+        v.push_back(std::move(p));
+      }
+      room(v);
+      undone[seat].clear();
     } else {
       if (MapHouse h{}; !gGuest && s.what == MapStep::HOUSE && s.p.size() == 2)
         if (const char *no = nullptr; Homes::fresh(m, s.p[0], s.p[1].x, s.p[1].y, s.look, h, no) && inTheWay(h)) return why = "somebody stands there", false;
@@ -418,7 +454,7 @@ struct MapRoom {
       if (tall) p.s1 = columns(m, p.r);
       p.at1 = net, p.at = at;
       auto &v = done[seat];
-      if (p.pull && !v.empty() && !v.back().kept && v.back().pull == p.pull)
+      if (p.pull && !v.empty() && !v.back().kept && !v.back().deck && v.back().pull == p.pull)
         merge(v.back(), p);
       else
         v.push_back(std::move(p));
@@ -456,6 +492,7 @@ struct MapRoom {
       }
       case MapStep::ROAD: return k.draw(s.p, s.type);
       case MapStep::RUB_ROAD: return k.erase(s.id);
+      case MapStep::ADOPT: return Adopt::street(k, s.id);
       case MapStep::PATH: return k.path(s.p);
       case MapStep::RUB_PATH: return one() && k.erasePath(k.pathAt(s.p[0], 3));
       case MapStep::FILL: return one() && k.fill(s.p[0], s.type, s.id) > 0;
@@ -524,8 +561,8 @@ struct MapRoom {
       return why = "somebody has changed the roads or houses since", false;
     }
     CellMap &m = k.m;
-    if (p.tree || p.home) {
-      if (p.tree ? !Trees::back(k, *p.tree, again) : !Homes::back(k, *p.home, again)) {
+    if (p.tree || p.home || p.deck) {
+      if (p.tree ? !Trees::back(k, *p.tree, again) : p.home ? !Homes::back(k, *p.home, again) : !Decks::back(k, *p.deck, again)) {
         MapStep s;
         s.what = MapStep::DROP, s.id = again;
         if (told) told(seat, s);

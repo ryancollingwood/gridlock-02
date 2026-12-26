@@ -198,6 +198,7 @@ using std::min;
 #include "src/22j_decal_tool.inc"
 #include "src/22l_tree_tool.inc"
 #include "src/22m_home_tool.inc"
+#include "src/22n_deck_tool.inc"
 #include "src/23_front.inc"
 #include "src/23a_editor.inc"
 #include "src/23c_postcard.inc"

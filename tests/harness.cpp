@@ -29,6 +29,7 @@
 //   harness reshape [seed]                      a map is changed a thousand times while somebody rides across it, and all of it taken back
 //   harness networks [seed] [maps] [seconds]    traffic and people on roads drawn at random
 //   harness shapekeys [seed]                    land, roads and houses with the keys of the editor
+//   harness streets [seed]                      streets of a copy of Melbourne are taken over, with traffic and trams, and decks changed
 //   harness homes [seed]                        houses of a copy of Melbourne are changed and put down, with keys and without
 //   harness trees [seed]                        the trees of a copy of Melbourne are moved, copied, sized and taken away, with keys and without
 //   harness ambient [seed]                      effects, birds, people, cars and sounds that a level puts somewhere; also with `melbourne` and `fresh`
@@ -1736,6 +1737,8 @@ int main(int c, char **v) {
     testTaking(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "blocks")
     testBlocks(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "streets")
+    TouchTest::streets(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "homes")
     TouchTest::homes(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "trees")

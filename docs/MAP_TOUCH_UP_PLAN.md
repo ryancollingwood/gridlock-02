@@ -2,7 +2,7 @@
 
 A map that came out of Minecraft has holes, leftovers and simplified parts. The editor can take blocks away today: **X** removes a building, **7** cuts a box or a round piece out of it and gives blocks another material. It could not add a block. This plan closes that gap and the others that a touch-up runs into.
 
-**Built so far: steps 0, 1 and 2.**
+**Built so far: steps 0 to 2 and 5 to 7.**
 
 Decided on 2026-12-27: the block brush comes first. Where this page says *suggested*, whoever builds it may choose otherwise and says so here.
 
@@ -14,10 +14,10 @@ Decided on 2026-12-27: the block brush comes first. Where this page says *sugges
 | Painting | **Built:** single blocks, an area, everywhere. Before, only all touching blocks of one material | 2 |
 | Copying and moving parts of a building | Not possible | 3 |
 | Finding leftovers and closing holes | Only by eye | 4 |
-| Trees that came with the map | Only a road that is drawn through them removes them. New ones can be planted as props | 5 |
-| Ordinary houses | Can be taken away. Not changed, and no single one can be put down: the tool Houses is for the built-in cities | 6 |
-| Streets that came with the map | Can be taken away and drawn again. Brushes do not change their height or surface, apart from puddles | 7 |
-| Decks of bridges that came with the map | Nothing changes them on purpose | 7 |
+| Trees that came with the map | **Built.** Before, only a road that was drawn through them removed them | 5 |
+| Ordinary houses | **Built:** changed, and put down one by one. Before, they could only be taken away | 6 |
+| Streets that came with the map | **Built:** can be taken over. Before, they could only be taken away and drawn again | 7 |
+| Decks of bridges that came with the map | **Built:** a brush for them | 7 |
 | Stairs, slopes, signs and doors | Simplified or lost by the converter | Not planned: shapes and decals do this |
 
 This was read out of the code, not tried on a freshly converted world. Step 0 does that.
@@ -51,7 +51,7 @@ One commit or more for each, in this order. 5, 6 and 7 do not need 3 and 4.
 | **4** | Find leftovers, close holes | Medium | 1 |
 | **5** | Trees that came with the map. **Built** | Medium | |
 | **6** | Ordinary houses: change one, put one down. **Built** | Large | |
-| **7** | Streets and bridges that came with the map | Large | |
+| **7** | Streets and bridges that came with the map. **Built** | Large | |
 
 ### 0. What a converted map needs
 
@@ -189,6 +189,20 @@ A change takes 1.2 ms on average on a copy of Melbourne, a new house 24 ms, beca
 This is the least certain step: try taking over one street of a copy of Melbourne before building the rest.
 
 **Done when** traffic drives over a street that was taken over as before, and nothing falls through a changed deck.
+
+**Built**, in the scene `streets`. The trial went well: on a copy of Melbourne all 54 streets can be taken over, with and without trams and over the river, and lanes, junctions, signals and tracks come out exactly the same. What was found, and what is different from the above:
+
+- **The number stays,** and the name, the line, the junctions and the tracks with it. So traffic and trams need nothing new. **F** with a road in the hand takes over the street under the cross.
+- **What had to change for it:** a street drawn here laid its footway across city streets that it met, and gave signals to its junctions by its own rule. Now it leaves streets of the city alone, signals are only worked out again where a road comes or goes, a street with trams has the cover of tracks, and a street that runs over a bridge which is there uses its deck.
+- **What it is good for:** land below it can be raised and dug without changing the street, and the ground beside it follows. The street itself keeps its line and height: a new one has to be drawn for that.
+- The kerb is straight afterwards, so along some streets a strip of 1 m changes between road and footway, and the bank at the end of a bridge can be shaped anew. A footway that was wider than a drawn one keeps the rest, also when the street is taken away later.
+- **Decks** are a brush of their own, *Bridge deck* beside the roads, 1 to 12 m to each side. It works in the plane of its height, not on the ground far below. Without a locked height it goes on at that of the deck where it begins. New cells get the cover of the deck beside them.
+- A deck stays as it is where a street or a path runs over it, and a new one needs 4.5 m of room above a street. It does not go through blocks, houses, the ground, or a player; pillars below it may stay. Whoever stands on it goes up and down with it, and comes to the ground if it is taken away.
+- **Taking back** a street works like that of a road, and only while nobody has changed roads or houses since. A deck goes back cell by cell, all of one pull at once, and spares what others have changed.
+- Found on the way, and left as it is: between the last cell of a deck and its bank there is a gap of half a metre in the ground that the game asks for, on Princes Bridge also in the built-in Melbourne. Traffic goes over it as before.
+- The steps are `ADOPT` and `DECK`. `NET_VERSION` stays 17.
+
+Taking over a street takes 26 ms on average on a copy of Melbourne, 32 at most, on one Mac; the streets around the player fill with traffic anew, as after every change of the roads. A step of the brush for decks takes 3.3 ms, 3.8 at most.
 
 ## Checks
 

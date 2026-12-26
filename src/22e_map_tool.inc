@@ -8,7 +8,7 @@
 // ============================================================================
 
 struct MapTool {
-  enum { BRUSH, PAINT, LINE, BLOCK, CUT, DYE, ADD, TINT, SWAP, HOME };  // kinds of tools. BLOCK: houses for one; from there on all are about what stands on the land
+  enum { BRUSH, PAINT, LINE, BLOCK, CUT, DYE, ADD, TINT, SWAP, HOME, DECK };  // kinds of tools. BLOCK: houses for one; from there on all are about what stands on the land
   static const int PUDDLES = MC_COUNT;  // a PAINT that is no cover of its own
   struct Tool {
     const char *name;
@@ -23,6 +23,7 @@ struct MapTool {
                              {"Water", PAINT, MC_WET, 0},          {"Puddle", PAINT, PUDDLES, 0}};
       for (int i = 0; i < ROAD_TYPE_N; i++) o.push_back({ROAD_TYPES[i].name, LINE, i, 0});
       o.push_back({"Footpath", LINE, -1, 0});
+      o.push_back({"Bridge deck", DECK, 0, 0});
       o.push_back({"Single blocks", ADD, 0, 0}), o.push_back({"Add a box", ADD, 1, 0}), o.push_back({"Add a round", ADD, 2, 0});
       o.push_back({"Cut a box", CUT, 0, 0}), o.push_back({"Cut a round", CUT, 1, 0});
       o.push_back({"Paint blocks", TINT, 0, 0}), o.push_back({"Paint a box", TINT, 1, 0}), o.push_back({"Paint a round", TINT, 2, 0});
@@ -53,7 +54,7 @@ struct MapTool {
   bool pours() const { return now().kind == PAINT && now().type == MC_WET; }
   bool puddles() const { return now().kind == PAINT && now().type == PUDDLES; }
   float depth() const { return clampf(roundf(deep * 10) / 10, Stroke::SHALLOW, Stroke::DEEP); }
-  bool locks() const { return pours() || now().kind == BRUSH && (now().type == Stroke::LEVEL || now().type == Stroke::RAISE); }
+  bool locks() const { return pours() || now().kind == DECK || now().kind == BRUSH && (now().type == Stroke::LEVEL || now().type == Stroke::RAISE); }
   bool toLock() const { return locked && locks(); }
   static vec3 land(vec3 q) { return {q.x, cellMap().level(q.x, q.z, q.y), q.z}; }
   static vec3 top(vec3 q) {  // the same, or the water that covers it
@@ -392,6 +393,8 @@ struct MapTool {
     }
     return nullptr;
   }
+  // The street that came with the map, and is to be one of those drawn here. Or -1.
+  int city(bool hit, vec3 at) const { return now().kind == LINE && now().type >= 0 && p.empty() && hit && !over.kind ? Adopt::at(cellMap(), {at.x, at.z}) : -1; }
   template <class F>
   const char *finish(F &&ask) {
     if (!line()) return nullptr;
@@ -462,7 +465,7 @@ struct MapTool {
     const CellMap &m = cellMap();
     from = eye, way = d;
     target = single() || (stuffed() && hit) ? seek(hit, at) : Target();
-    if (stuffed()) return over = Structure(), edge.clear(), overV = -1, void();  // it is about blocks, not about what they belong to
+    if (stuffed() || now().kind == DECK) return over = Structure(), edge.clear(), overV = -1, void();  // it is about blocks, not about what they belong to
     const vec3 q = at + d * .6f;
     const bool still = hit && overV == mapRoom.version;
     if (still && over.kind && !over.large && over.has(m.cx(q.x), m.cz(q.z)) && q.y > over.y0 && q.y < over.y1) return void(overAt = q);
@@ -575,6 +578,11 @@ struct MapTool {
         was = q;
       }
     };
+    if (const int i = CellMap::find(cellMap().road, city(hit, at)); i >= 0) {
+      const MapRoad &r = cellMap().road[(size_t)i];
+      for (size_t k = 1; k < r.p.size(); k++)
+        for (float s : {-r.hw, r.hw}) along(r.p[k - 1], r.p[k], s, true);
+    }
     if (line()) {
       std::vector<vec3> q = p;
       if (hit) q.push_back(at);
