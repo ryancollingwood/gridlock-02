@@ -71,6 +71,11 @@ struct Editor {
   bool full = false, city = false;  // full: something is in his hand; city: it stood in the city before
   Edit hand;                        // has a number if it is in the level already
   Edit hide;                        // what takes the thing of the city away that it was
+  bool pinned = false;              // what he has clicked stays where it is: the arrows move it, and SPACE lets it follow the cross
+  Edit was;                         // pinned: as it was then
+  bool arrow[4] = {};               // left, right, down, up are held: while something is pinned they are not for flying
+  int arrowed[4] = {};              // and how often they have been pressed since the last step
+  float arrowT = 0;
   float lift = 0;                   // how far above the ground it is to be
   vec3 size[PC_N];                  // as he had each piece last
   int worry = 0;
@@ -162,9 +167,10 @@ struct Editor {
     yaw = look;
     pitch = .4f;
     eye = gSeat->hero.p + vec3{0, 5, 0} - yawDir(yaw) * 6.f;
-    full = false;
+    full = pinned = false;
     holding = 0;
     wheel = 0;
+    calm();
     sheet.open = false;
     looked = houses.nowAt = -1;
     places.showAll = true;
@@ -358,7 +364,7 @@ struct Editor {
     return e.jobs() ? JobMarks::name(e) : chosen().name;
   }
   void drop() {  // whatever he has in his hand; the others may have it now
-    full = false;
+    full = pinned = false;
     if (holding) building.want(WANT_FREE);
     holding = 0;
   }
@@ -380,7 +386,8 @@ struct Editor {
   // While he is at it he keeps it; when he goes away from the keyboard for a minute, the host takes it from him.
   void keep(const Input &in, float mx, float my) {
     const double now = netNow();
-    if (in.any || mx != 0 || my != 0 || std::find(in.down, in.down + K_COUNT, true) != in.down + K_COUNT) touched = now;
+    const bool held_ = std::find(in.down, in.down + K_COUNT, true) != in.down + K_COUNT || std::find(arrow, arrow + 4, true) != arrow + 4;
+    if (in.any || mx != 0 || my != 0 || held_) touched = now;
     if (!holding) return;
     if (building.held[gMen.me] != holding && now - heldAt > 2) {
       holding = 0;
@@ -417,6 +424,7 @@ struct Editor {
       ware[JOBS] = newJobs() + (w.kind == ED_STOP && usable({ED_STAGE, 0, ""}) ? 1 + SG_GO : 0);
       return take();
     }
+    pinned = false;
     const float y = full ? hand.yaw : roundf(yaw / (PI / 12)) * (PI / 12);
     hand = Edit();
     hand.kind = w.kind;
@@ -464,7 +472,7 @@ struct Editor {
     return full = true;
   }
   bool cycles() const { return full && ((!hand.id && !city) || (group == JOBS && !hand.made())); }  // Z and C lead from what is in his hand to the next
-  bool aims() const { return full && (hit || stays); }
+  bool aims() const { return full && (hit || stays || pinned); }
   void mine(const Edit &e) {  // from now on he works on this
     const Edit *s = e.kind == ED_STOP ? gLevel.find(e.of) : &e;
     if (!s) return;
@@ -500,8 +508,41 @@ struct Editor {
       if (hand.kind == ED_JUMP) lift = clampf(hand.p.y - W.ground(hand.p.x, hand.p.z, hand.p.y).y, 0, 30);  // one takes off in the air
       stays = false;
       full = true;
+      pinned = !copy && hand.kind != ED_HOUSE;
+      if (pinned) pin();
       snd.play(SX_CLICK, .4f, 0, 1.4f);
     });
+  }
+  // It stays where it is, as high above the ground as it stands there.
+  void pin() {
+    calm();
+    Level::check(hand);  // rounds it, or it would look changed
+    was = hand;
+    lift = Level::neat(hand.p.y - W.ground(hand.p.x, hand.p.z, hand.p.y + .05f).y);
+    if (fabsf(lift) < .06f) lift = 0;
+    lift = clampf(lift, -3, 30);
+    base = hand.p.y - lift;
+  }
+  float base = 0;  // pinned: how high the ground is there
+  void calm() { std::fill(arrow, arrow + 4, false), std::fill(arrowed, arrowed + 4, 0), arrowT = 0; }
+  // The arrows: along the axis of the city that is nearest to where he looks. A tenth of a metre, or half a metre from line to line; more with SHIFT.
+  void nudge(bool quick, float dt) {
+    int go[4];
+    const bool any = std::find(arrow, arrow + 4, true) != arrow + 4;
+    arrowT = any ? arrowT + dt : 0;
+    const bool again = arrowT > .35f && fmodf(arrowT, .06f) < dt;
+    for (int i = 0; i < 4; i++) go[i] = arrowed[i] + (again && arrow[i]), arrowed[i] = 0;
+    const int side = go[1] - go[0], ahead = go[3] - go[2];
+    if (!pinned || (!side && !ahead)) return;
+    const int q = (int)roundf(yaw / (PI / 2));
+    const float step = grid ? quick ? 2.f : .5f : quick ? 1.f : .1f;
+    const vec3 f{(float)((q & 1) ? 0 : (q & 2) ? -1 : 1), 0, (float)((q & 1) ? (q & 2) ? -1 : 1 : 0)}, r{-f.z, 0, f.x};
+    vec3 p = hand.p + (f * (float)ahead + r * (float)side) * step;
+    if (grid) p.x = roundf(p.x * 2) * .5f, p.z = roundf(p.z * 2) * .5f;
+    const Edit *mine = hand.id ? gLevel.find(hand.id) : nullptr;  // it does not climb on itself
+    p.y = mine && in(*mine, {p.x, mine->p.y, p.z}, .1f) ? mine->p.y + .05f : base + .5f;
+    base = W.ground(p.x, p.z, p.y).y;
+    hand.p = {p.x, base + lift, p.z};
   }
   // The building in his hand becomes what he has made of it, wherever he looks.
   void build() {
@@ -526,7 +567,8 @@ struct Editor {
   }
   void put() {
     if (hand.kind == ED_HOUSE) return build();
-    if (!hit && !stays) return tell("Point to the ground or to something that stands on it.");
+    if (pinned && hand == was) return drop();  // nothing has changed
+    if (!hit && !stays && !pinned) return tell("Point to the ground or to something that stands on it.");
     const bool moved = hand.id || city || hand.jobs();
     std::vector<ChangeS> c;
     if (city) c.push_back(Building::set(hide));
@@ -550,6 +592,15 @@ struct Editor {
     });
   }
   void remove() {
+    if (full && pinned) {
+      if (hand.jobs()) return tell("A job needs this. F opens its sheet, where it can be closed.");
+      return building.change({city ? Building::set(hide) : Building::take(hand.id)}, [this](int id, const std::string &why) {
+        if (!id) return refuse(why);
+        full = pinned = false, holding = 0;
+        snd.play(SX_CLICK, .5f, 0, .8f);
+        tell("Gone. T brings it back.");
+      });
+    }
     if (full) return drop();
     if (!under.on) return tell("There is nothing here to take away.");
     if (under.e.kind == ED_HOUSE) return raze();
@@ -749,11 +800,16 @@ struct Editor {
     } else if (turn && full && !stays)
       hand.yaw += turn * (quick ? PI / 180 : PI / 12), light(PK_TURN);
     shape(in, dt);
+    nudge(quick, dt);
     if (hit_(K_V)) {
       grid = !grid;
       tell(grid ? "Half a metre at a time." : "Anywhere.");
     }
     point();
+    if (pinned && hit_(K_OLLIE)) {
+      pinned = false;
+      calm();
+    }
     if (hit_(K_OLLIE) && group == JOBS) {
       if (full || !under.on || !under.e.made())
         tell("Point to a stage to try the job from there.");
@@ -776,7 +832,10 @@ struct Editor {
       ware[HOUSES] = std::max(0, (int)(std::find(u.begin(), u.end(), hand.use) - u.begin()) % (int)u.size());
       if (!(told == hand) || toldAt != gLevel.version) own = HouseTool::onOwn(hand), told = hand, toldAt = gLevel.version;
     } else if (aims()) {
-      if (!stays) hand.p = at + vec3{0, lift, 0};
+      if (pinned)
+        hand.p.y = base + lift;
+      else if (!stays)
+        hand.p = at + vec3{0, lift, 0};
       Edit e = hand;
       if (Level::check(e) == nullptr) hand.p = e.p;
       if (!(told == hand) || toldAt != gLevel.version) {
@@ -806,6 +865,13 @@ struct Editor {
 
   // Keys that the game itself does not know, so that they need not be sent to a host: 7, and ? for the list of all keys.
   bool event(const DeskEvent &e) {
+    if (e.code >= 123 && e.code <= 126) {  // the arrows, which otherwise do the same as W A S D
+      const int i = e.code - 123;
+      if (e.kind == DeskEvent::KEY_UP) return arrow[i] = false;
+      if (!pinned || !full || sheet.open || e.kind != DeskEvent::KEY_DOWN || e.cmd) return false;
+      if (!e.again) arrow[i] = true, arrowed[i]++;
+      return true;
+    }
     if (sheet.open || e.kind != DeskEvent::KEY_DOWN || e.cmd || e.again) return false;
     if (e.code == 26) return pick(BLOCKS), true;
     if (e.code == 44 || (e.text && !strcmp(e.text, "?"))) return help = !help, true;
@@ -865,7 +931,7 @@ struct Editor {
       key("CLICK", "Build it"), key("RMB", "Leave it"), key("Z C", "Another kind");
     } else if (full) {
       o.title = nameOf(hand);
-      o.about = hand.id || city ? "You are moving it" : stays ? "Made by you just now" : "In your hand";
+      o.about = pinned ? "Selected" : hand.id || city ? "You are moving it" : stays ? "Made by you just now" : "In your hand";
       if (hand.kind == ED_PIECE) {
         const PieceDef &p = PIECES[hand.what];
         const float top = hand.what == PC_QUARTER ? std::min(p.hi.y, hand.size.x * .95f) : p.hi.y;
@@ -887,10 +953,14 @@ struct Editor {
         row(-1, "Half metres", grid ? "On" : "Off", -1, nullptr, "V");
       }
       if (aims() && worry) o.worry = std::string(worryText(worry)) + ".", o.bad = worry & WO_TRACK;
-      if (aims()) key("CLICK", stays ? "Keep this jump" : "Put down");
-      key("RMB", "Put away");
-      if (cycles()) key("Z C", "Another one");
-      if (group == JOBS && cycles() && newJobs()) key("4", ware[JOBS] < newJobs() ? "New jobs" : "Jobs of the city");
+      if (pinned)
+        key("^ v < >", "Move"), key("SPACE", "Move with the mouse"), key("CLICK", "Done"), key("RMB", "Leave as it was");
+      else {
+        if (aims()) key("CLICK", stays ? "Keep this jump" : "Put down");
+        key("RMB", hand.id || city ? "Leave as it was" : "Put away");
+      }
+      if (cycles() && !pinned) key("Z C", "Another one");
+      if (group == JOBS && cycles() && !pinned && newJobs()) key("4", ware[JOBS] < newJobs() ? "New jobs" : "Jobs of the city");
     } else {
       if (under.on && under.hidden)
         key("X", "Bring it back");
@@ -898,7 +968,7 @@ struct Editor {
         key("CLICK", "Change it"), key("X", under.e.use == CityPlan::US_EMPTY ? "Bring it back" : "Take it away");
       else if (under.on) {
         const bool job = under.e.jobs(), made_ = under.e.made();
-        key("CLICK", "Move it"), key("F", job || made_ ? "Its sheet" : "Copy it");
+        key("CLICK", "Select it"), key("F", job || made_ ? "Its sheet" : "Copy it");
         if (made_) key("SPACE", "Try the job from here");
         if (!(under.city && job)) key("X", "Take it away");
       } else {
@@ -922,7 +992,8 @@ struct Editor {
       add({{"CLICK", "Change; build"}, {"RMB", "Leave it"}, {"K I", "Fewer, more floors"}, {"U O", "Less, more deep"}, {"N M", "Narrower, wider"},
            {"G H", "Front back, forward"}, {"J L", "Colour (or wheel)"}, {"X", "Take away, bring back"}});
     if (group < HOUSES) {
-      add({{"CLICK", "Put down, or take"}, {"RMB", "Put away; take again"}, {"J L", "Turn (or wheel)"}});
+      add({{"CLICK", "Put down, or select"}, {"^ v < >", "Move what is selected"}, {"SPACE", "Move it with the mouse"}});
+      add({{"RMB", "Put away; take again"}, {"J L", "Turn (or wheel)"}});
       if (group == SKATE) add({{"U O", "Shorter, longer"}, {"K I", "Lower, higher"}, {"N M", "Narrower, wider"}});
       if (group == FIND) add({{"U O", "Cheaper, dearer"}, {"K I", "Back sooner, later"}, {"N M", "Less, more cash"}});
       add({{"G H", "Sink, raise"}, {"V", "Half metres"}, {"F", group == JOBS ? "Sheet of a job" : "Copy"}, {"X", "Take away, bring back"}});
@@ -937,7 +1008,7 @@ struct Editor {
   // ---- how it looks ----
   // What is in his hand, half transparent. To be called before the picture is made.
   void show() {
-    if (!full || (!hit && hand.kind != ED_HOUSE)) return;
+    if (!full || (!aims() && hand.kind != ED_HOUSE) || (pinned && hand == was)) return;  // it stands there already
     R.thin = 2;
     if (hand.kind == ED_HOUSE) houses.show(hand);
     if (hand.kind == ED_PROP) {

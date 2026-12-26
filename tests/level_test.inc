@@ -689,6 +689,70 @@ static void testPanels(EditTest &T, vec3 spot) {
   editor.group = Editor::SKATE;
   T.aim(spot);
 }
+// What he has clicked stays where it is until he presses SPACE. e is selected.
+static void testPinned(EditTest &T, const Edit e) {
+  auto arrow = [&](int code, int n = 1) {
+    DeskEvent q;
+    q.code = code;
+    for (int i = 0; i < n; i++) {
+      q.kind = DeskEvent::KEY_DOWN;
+      check(editor.event(q), "the arrows are for what is selected");
+      T.frames(1);
+      q.kind = DeskEvent::KEY_UP;
+      editor.event(q);
+      T.frames(1);
+    }
+  };
+  const vec3 eye = editor.eye;
+  const float yaw = editor.yaw;
+  check(editor.pinned && editor.hand == e, "it is as it was");
+  check(!editor.panel().title.empty() && editor.panel().strip.size() <= 4, "the inspector is there");
+  gSeat->in.mx = 300, T.frames(1);
+  check(editor.yaw != yaw && editor.hand == e, "the mouse turns the picture, but does not move it");
+  editor.yaw = 0;  // so ahead is x, and to the right is z
+  arrow(126);
+  const vec3 by = editor.hand.p - e.p;
+  check(len(flat(by) - vec3{.1f, 0, 0}) < .003f && fabsf(by.y) < .1f, fmt("up moves it away from him, along the ground (%.3f %.3f %.3f)", by.x, by.y, by.z));
+  arrow(125), arrow(124);
+  check(len(editor.hand.p - e.p - vec3{0, 0, .1f}) < .003f, "down and right too");
+  gSeat->in.down[K_MANUAL] = true;
+  arrow(123);
+  gSeat->in.down[K_MANUAL] = false;
+  check(len(editor.hand.p - e.p - vec3{0, 0, -.9f}) < .003f, "SHIFT makes the steps larger");
+  check(len(editor.eye - eye) < .001f, "and the camera stays where it is");
+  T.tap(K_V);
+  arrow(124);
+  auto line = [](float v) { return fabsf(v * 2 - roundf(v * 2)) < .001f; };
+  check(editor.grid && line(editor.hand.p.x) && line(editor.hand.p.z), "with half metres it stands on the lines");
+  const vec3 on = editor.hand.p;
+  arrow(124);
+  check(len(flat(editor.hand.p - on) - vec3{0, 0, .5f}) < .003f, "and goes from one to the next");
+  T.tap(K_V);
+  const Edit had = editor.hand;
+  T.tap(K_IMP), T.tap(K_SHOVE), T.tap(K_HORN);
+  check(editor.hand.size.x > had.size.x && editor.hand.yaw != had.yaw && len(editor.hand.p - had.p - vec3{0, .1f, 0}) < .003f,
+        "the other keys change it where it is");
+  T.look("3-selected");
+  const Edit now = editor.hand;
+  T.tap(K_FIRE);
+  check(!editor.full && gLevel.find(e.id) && len(gLevel.find(e.id)->p - now.p) < .003f && gLevel.find(e.id)->size.x == now.size.x, "a click keeps all that");
+  T.tap(K_T);
+  check(*gLevel.find(e.id) == e, "as one step to undo");
+  DeskEvent q;
+  q.kind = DeskEvent::KEY_DOWN, q.code = 126;
+  check(!editor.event(q), "with an empty hand the arrows fly again");
+  Edit high = e;  // one that stands in the air stays as high as it is
+  high.p.y += 2;
+  check(workshop.set(high), "it can stand in the air");
+  T.frames(2);
+  T.aim(high.p + vec3{0, .1f, 0});
+  T.tap(K_FIRE);
+  check(editor.pinned && fabsf(editor.lift - 2) < .1f && len(editor.hand.p - high.p) < .003f, fmt("it is not pulled down to the ground (%.2f)", editor.lift));
+  T.tap(K_X);
+  check(!editor.full && !gLevel.find(e.id), "X takes away what is selected");
+  T.tap(K_T), T.tap(K_T);
+  check(gLevel.find(e.id) && *gLevel.find(e.id) == e, "and all of it is as before");
+}
 static int shelf_() { return editor.hand.kind == ED_PICK ? editor.hand.what : -1; }
 static vec3 elsewhere(vec3 p, float r0, float r1, bool road, const std::vector<vec3> &apart = {});
 static void testEditor(int seed) {
@@ -757,7 +821,11 @@ static void testEditor(int seed) {
   T.aim(ramp.p + vec3{0, .1f, 0});
   check(editor.under.on && editor.under.e.id == ramp.id, "the cross finds it");
   T.tap(K_FIRE);
-  check(editor.full && editor.hand.id == ramp.id, "a click takes it");
+  check(editor.full && editor.hand.id == ramp.id, "a click selects it");
+  testPinned(T, ramp);
+  T.aim(ramp.p + vec3{0, .1f, 0});
+  T.tap(K_FIRE), T.tap(K_OLLIE);
+  check(editor.full && !editor.pinned, "SPACE lets it follow the cross");
   T.frames(2);
   check(fabsf(editor.at.y - ramp.p.y) < .1f, fmt("where it stands counts as ground, not its top (%.2f)", editor.at.y - ramp.p.y));
   T.aim(ramp.p + vec3{0, 0, 3});
@@ -798,7 +866,11 @@ static void testEditor(int seed) {
   check(gLevel.list.size() == 1 && stands(city.p), "and X brings it back");
   T.frames(2);
   T.tap(K_FIRE);
-  check(editor.full && editor.city, "it can be taken");
+  check(editor.full && editor.city && editor.pinned, "it can be selected");
+  T.tap(K_FIRE);
+  check(!editor.full && gLevel.list.size() == 1, "and left alone, which changes nothing");
+  T.aim(mid, from);
+  T.tap(K_FIRE), T.tap(K_OLLIE);
   T.aim(spot + vec3{-3, 0, -2});
   const vec3 to = editor.hand.p;
   T.tap(K_FIRE);
@@ -908,7 +980,8 @@ static void testEditor(int seed) {
   T.tap(K_PAUSE);
   check(!editor.sheet.open && game.mode == Game::EDIT && std::string(missions.nameOf(1)) == "SOUP", "ESC leaves it as it was, and stays in the editor");
   T.tap(K_FIRE);
-  check(editor.full && editor.hand.kind == ED_GIVER && !editor.hand.id && !editor.city, "a click takes the mark");
+  check(editor.full && editor.hand.kind == ED_GIVER && !editor.hand.id && !editor.city, "a click selects the mark");
+  T.tap(K_OLLIE);
   Edit where;
   T.aim(onLand(stood) + vec3{1.5f, 0, .5f}, side + vec3{0, 3, 0});
   where = editor.hand;

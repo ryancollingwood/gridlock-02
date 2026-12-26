@@ -53,6 +53,24 @@ What a cross points to is still named below the cross, in one line, as long as t
 | 6 | | Roads and footpaths |
 | 7 | | Blocks |
 
+### What has been clicked stays in place
+
+**Built.** With an empty hand, a click selects a thing. It stays where it is, and the inspector shows it:
+
+| Key | What it does |
+| --- | --- |
+| Mouse, WASD, E, Q | Only the camera moves |
+| Arrow keys | Move it over the ground by 0.1 m, along the axis of the city nearest to where one looks; held, they repeat. They do not move the camera meanwhile |
+| SHIFT and an arrow | Larger steps: 1 m |
+| V | Half metres: the arrows go from line to line, 0.5 m or, with SHIFT, 2 m |
+| The keys for size, direction and height | As before |
+| SPACE | Lets it follow the cross, as it always did before |
+| Click | Keeps the changes, as one step to undo |
+| Right mouse button | Leaves it as it was |
+| X | Takes it away |
+
+It keeps its height above the ground, so on a slope it goes up and down. Buildings are not moved, so nothing changes for them. A new thing and a copy follow the cross from the start.
+
 So 4 and 5 become one, and 6 becomes 5, or 5, 6 and 7. All other keys stay, except these:
 
 | Key | Today | New |

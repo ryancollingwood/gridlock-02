@@ -773,7 +773,7 @@ struct Held {
 static bool talk(const DeskEvent &e, Held &held, Input &in) {
   const bool was = chat.open;
   const Chat::Took q = chat.event(e);
-  if (chat.open && !was) held.none(in), game.mouseSteer = Game::MouseSteer();
+  if (chat.open && !was) held.none(in), editor.calm(), game.mouseSteer = Game::MouseSteer();
   if (q == Chat::ENTER) speak(chat.draft) ? chat.shut() : void(chat.hurry = 2);
   return q != Chat::NOT_MINE;
 }
@@ -894,6 +894,7 @@ struct Window final : DeskOwner {
   // The player has gone elsewhere: nothing stays pressed, the pointer is free and the street waits.
   void away() override {
     held.none(gSeat->in);
+    editor.calm();
     touch.none();
     front.press = false;
     if (turning) return;
@@ -1154,6 +1155,7 @@ struct Window final : DeskOwner {
     game.warm(0, pw, ph, scale, [this](float k) { loading(.95f + .05f * k); });
     gSeat->in = Input();
     held.none(gSeat->in);
+    editor.calm();
     ready = true;
     if (!front.toHost.empty()) {  // started again to get here
       Addr a;
