@@ -40,6 +40,7 @@ struct Editor {
       for (int k = 0; k < RS_N; k++) o[SKATE].push_back({ED_SHAPE, k, READY[k].name});
       for (int k = 0; k < PR_COUNT; k++)
         if (*PROP_KEY[k]) o[PROP].push_back({ED_PROP, k, PROPS[k].name});
+      if (MapRoom::can()) o[PROP].push_back({ED_KINDS, 0, "Tree of the map"});  // no thing of the level, see TreeTool
       o[FIND].push_back({ED_TAPE, 0, "Tape"});
       for (int k = 0; k < PICK_KINDS; k++)
         if (*PICK_KEY[k]) o[FIND].push_back({ED_PICK, k, Places::label(k)});
@@ -136,6 +137,7 @@ struct Editor {
   Naming naming;
   MapTool map;
   DecalTool decals;
+  TreeTool trees;  // those of the map: with the tool for props, in his hand instead of something of the level
   AmbientTool alive;  // effects, animals, people and sounds
   Setting scene;  // how he sees it while he builds. It stays with him whatever tool he takes
   float hourT = 0;  // until the clock goes on by itself
@@ -285,6 +287,7 @@ struct Editor {
   bool mapping() const { return group >= LAND && group <= BLOCKS && MapRoom::can(); }
   void point() {
     const vec3 d = dir();
+    trees.over = -1;
     const Edit *mine = self();  // what is being moved is not in its own way
     vec3 o = eye;
     float t = FAR_, gone = 0;
@@ -335,6 +338,7 @@ struct Editor {
     }
     // The nearest thing that can be taken: of the level, of the city, or the place where something was.
     under = Under();
+    if (trees.on) return hit ? trees.follow(at) : void();
     float best = gone + t + .3f;
     auto look = [&](const Edit &e, bool ofCity, bool hidden, int no) {
       if (len2(e.p - eye) > FAR_ * FAR_) return;
@@ -386,6 +390,11 @@ struct Editor {
         e.yaw = k.yaw;
         look(e, true, false, -1);
       }
+    }
+    if (group == PROP && MapRoom::can() && !full) {  // the trunk of a tree is as good as any prop, but its crown hides none
+      if (trees.look(eye, d, best, false); trees.over >= 0) return void(under = Under());
+      if (!under.on) trees.look(eye, d, gone + t + .3f, true);
+      if (trees.over >= 0) return;
     }
     if (!under.on)  // what is there comes before what was there
       for (const Edit &e : gLevel.list)
@@ -461,10 +470,10 @@ struct Editor {
     return q;
   }
   mutable Edit self_;
-  void away() { inside = 0, some.clear(), brush.on = false, lines.on = false; }  // whatever he has open or chosen
+  void away() { inside = 0, some.clear(), brush.on = false, lines.on = false, trees.drop(); }  // whatever he has open or chosen
   bool resting() const { return pinned && hand == was && (hand.id || city); }  // it stands there as it did
   void drop() {  // whatever he has in his hand; the others may have it now
-    full = pinned = lines.on = brush.on = false;
+    full = pinned = lines.on = brush.on = trees.on = false;
     if (holding) building.want(WANT_FREE);
     holding = 0;
   }
@@ -516,7 +525,7 @@ struct Editor {
   }
   void take() {  // from the shelf
     denied = false;
-    lines.on = brush.on = false, some.clear();
+    lines.on = brush.on = trees.on = false, some.clear();
     if (group != SKATE) inside = 0;
     if (group == SCENE) return drop();
     if (mapping()) return map.choose(chosen().what), drop();
@@ -537,7 +546,7 @@ struct Editor {
     if (hand.jobs())
       if (const Edit *q = JobMarks::edit(w.kind, w.what)) hand = *q;  // there is one of each: it is moved
     if (w.kind == ED_PIECE) hand.size = size[w.what];
-    if (w.kind == ED_KINDS) return drop(), brush.take(w.what);
+    if (w.kind == ED_KINDS) return drop(), group == PROP ? trees.fresh() : brush.take(w.what);
     if (w.kind != ED_SHAPE) inside = 0;
     if (w.kind == ED_SHAPE) shapes.take(hand, w.what);
     if (w.kind == ED_STAND || w.kind == ED_OBJECT) {
@@ -987,6 +996,47 @@ struct Editor {
       if (line) map.p.clear();
     });
   }
+  // A tree of the map stands where he has it, or goes.
+  void plant(const MapStep &s) {
+    AskS q;
+    q.what = WANT_MAP, q.step = s;
+    building.ask(std::move(q), [this, away = s.type == 1, moved = s.id > 0](int id, const std::string &why) {
+      if (!id) return refuse(why);
+      snd.play(away ? SX_CLICK : SX_LAND, .5f, 0, away ? .8f : 1.f);
+      if (moved) trees.on = false;  // of new ones he puts down one after the other
+      if (away) tell("Gone. T brings it back.");
+    });
+  }
+  // The keys while a tree is in his hand, or under the cross. All others go on as always.
+  void treeKeys(Input &in, float dt) {
+    auto hit_ = [&](Key k) {
+      const bool h = in.hit[k];
+      in.hit[k] = false;
+      return h;
+    };
+    if (!trees.on) {
+      if (group != PROP || full || !trees.there()) return;
+      const int n = trees.over;
+      if (hit_(K_FIRE)) trees.take(n, false), snd.play(SX_CLICK, .4f, 0, 1.4f);
+      else if (hit_(K_ENTER)) trees.take(n, true), snd.play(SX_CLICK, .4f, 0, 1.4f);
+      else if (hit_(K_X)) plant(trees.away(n));
+      return;
+    }
+    if (trees.i >= 0 && !(Trees::at(cellMap(), trees.i) == trees.was)) {
+      trees.on = false;
+      return tell("Somebody has changed that tree.");
+    }
+    if (trees.grow(in.down[K_IMP] - in.down[K_TRE], in.down[K_MANUAL], dt)) light(PK_LONG);
+    if (hit_(K_FIRE)) {
+      if (trees.same()) trees.on = false;
+      else if (!hit) tell("Point to the ground.");
+      else if (const char *no = trees.no()) refuse(no);
+      else plant(trees.step());
+    }
+    if (hit_(K_AIM)) trees.on = false;
+    if (hit_(K_X)) trees.i >= 0 ? plant(trees.away(trees.i)) : void(trees.on = false);
+    hit_(K_ENTER), hit_(K_OLLIE);
+  }
   // The keys of the scene. All others that would build something do nothing meanwhile.
   void sceneKeys(Input &in, float dt) {
     auto hit_ = [&](Key k) {
@@ -1295,7 +1345,10 @@ struct Editor {
       if (group == SCENE && (!i || i == Setting::CARS)) g.head = i ? "In the picture" : "Time of day";
       g.off = mapping() || group == SCENE ? false : group == HOUSES ? !full : !usable(w);
       g.on = group == SCENE ? scene.on(i) : mapping() ? i == ware[group] : full && w.kind == hand.kind && w.what == (group == HOUSES ? hand.use : w.kind == ED_SHAPE ? shapes.ready : hand.what);
-      if (w.kind == ED_KINDS) {
+      if (w.kind == ED_KINDS && group == PROP) {
+        g.head = "Of the map, not of the level", g.on = trees.on && trees.i < 0, g.piece = PC_N + RS_N;
+        g.model = [](Kit &to) { to.melTree(4, 0, 0, 0, 7, false); };
+      } else if (w.kind == ED_KINDS) {
         if (!w.what) g.head = "Paint";
         g.paint = SHAPE_LOOKS[w.what].colour, g.on = brush.on && brush.look == w.what;
       }
@@ -1362,7 +1415,7 @@ struct Editor {
       else if (group == SCENE)
         scene.use(ware[SCENE] = (ware[SCENE] + d + n) % n), light(PK_TURN);
       else {
-        if (mapping() || cycles() || (!full && denied)) do  // otherwise the first press only takes what was there last
+        if (mapping() || cycles() || (trees.on && trees.i < 0) || (!full && denied)) do  // otherwise the first press only takes what was there last
             ware[group] = (ware[group] + d + n) % n;
           while (!usable(chosen()) || (quick && group == JOBS && chosen().kind != ED_GIVER && chosen().kind != ED_MADE));  // from job to job
         take();
@@ -1439,6 +1492,7 @@ struct Editor {
         toldAt = gLevel.version;
       }
     }
+    treeKeys(in, dt);
     if (hit_(K_FIRE)) full ? put() : grab(false);
     if (hit_(K_AIM)) {
       if (full)
@@ -1614,6 +1668,15 @@ struct Editor {
       row(PK_TURN, "Colour", "", -1, "J", "L");
       o.row.back().paint = brush.colour;
       key("CLICK", "Paint it"), key("SHIFT CLICK", "All alike in its object"), key("F", "Take the look from there"), key("RMB", "Done");
+    } else if (trees.on) {
+      o.title = "Tree", o.about = trees.i < 0 ? "A new one of the map" : "Of the map";
+      const float S = trees.hand.size();
+      row(PK_LONG, "Height", metres(S), sqrtf(part(S, Trees::LEAST, Trees::HIGHEST)), "U", "O");
+      row(-1, "Crown", metres(S * .54f), -1, nullptr, nullptr);
+      if (hit && !trees.same())
+        if (const char *no = trees.no()) o.worry = no, o.worry[0] = (char)toupper(o.worry[0]), o.worry += ".", o.bad = true;
+      key("CLICK", trees.i < 0 ? "Plant it" : "It stands here"), key("U O", "Smaller, larger"), key("RMB", trees.i < 0 ? "Put away" : "Leave as it was");
+      trees.i < 0 ? key("Z C", "Another one") : key("X", "Take it away");
     } else if (full && lines.on) {
       typedef ShapeLines L;
       const L::Part &p = lines.now;
@@ -1738,7 +1801,9 @@ struct Editor {
         if (!under.on) key("F", "Take it apart"), key("SPACE", "Keep it for other levels");
         key("RMB", "Close it");
       }
-      if (under.on && under.hidden)
+      if (trees.over >= 0)
+        key("CLICK", "Select it"), key("F", "Copy it"), key("X", "Take it away");
+      else if (under.on && under.hidden)
         key("X", "Bring it back");
       else if (under.on && under.e.kind == ED_HOUSE)
         key("CLICK", "Change it"), key("X", under.e.use == CityPlan::US_EMPTY ? "Bring it back" : "Take it away");
@@ -1803,6 +1868,7 @@ struct Editor {
       add({{"CLICK", "Put down, or select"}, {"^ v < >", "Move what is selected"}, {"SPACE", "Move it with the mouse"}});
       add({{"RMB", "Put away; take again"}, {"J L", "Turn (or wheel)"}});
       if (group == SKATE) add({{"U O", "Shorter, longer; a shape: smaller, larger"}, {"K I", "Lower, higher"}, {"N M", "Narrower, wider"}, {"SHIFT CLICK", "Choose several shapes"}, {"F", "Open what is selected"}});
+      if (group == PROP && MapRoom::can()) add({{"U O", "Trees: smaller, larger"}});
       if (group == FIND) add({{"U O", "Cheaper, dearer"}, {"K I", "Back sooner, later"}, {"N M", "Less, more cash"}});
       add({{"G H", "Sink, raise"}, {"V", "Half metres"}, {"F", group == JOBS ? "Sheet of a job" : "Copy"}, {"X", "Take away, bring back"}});
       if (group == JOBS) add({{"SPACE", "Try a new job from here"}});
@@ -1822,6 +1888,7 @@ struct Editor {
   // What is in his hand, half transparent. To be called before the picture is made.
   void show() {
     decals.draw(aims() && hand.kind == ED_DECAL ? &hand : nullptr);
+    if (trees.on && hit) R.thin = 2, trees.show(), R.thin = 0;
     if (hand.kind == ED_DECAL) return;
     if (!full || (!aims() && hand.kind != ED_HOUSE) || resting()) return;  // it stands there already
     R.thin = 2;
@@ -2051,6 +2118,12 @@ struct Editor {
       frame(l, under.e, 2, Ink::C(under.hidden ? 0xff5a4a : under.city ? Ink::PAPER : Ink::CAB, .95f));
     if (mapping())
       map.lines(hit, at, [&](vec3 a, vec3 b, bool faint) { edge(l, a, b, faint ? 1.2f : 2, Ink::C(faint ? Ink::PAPER : 0x7dff9a, faint ? .5f : .95f)); });
+    if (trees.on || trees.there()) {
+      auto line = [&](const CellMap::Tree &t, float w, vec4 c) { TreeTool::lines(t, [&](vec3 a, vec3 b) { edge(l, a, b, w, c); }); };
+      if (trees.on && trees.i >= 0) line(trees.was, 1.2f, Ink::C(Ink::PAPER, .4f));
+      if (trees.on && hit) line(trees.hand, 2, Ink::C(!trees.same() && trees.no() ? 0xff5a4a : 0x7dff9a, .95f));
+      if (!trees.on) line(TreeTool::all()[(size_t)trees.over], 2, Ink::C(Ink::PAPER, .95f));
+    }
     const bool bad = worry & WO_TRACK;
     if (aims() && !house && hand.kind != ED_AMBIENT) {
       if (hand.kind == ED_JUMP) flight(l, hand, 3, Ink::C(0x7dff9a, .95f));
@@ -2085,6 +2158,8 @@ struct Editor {
       const std::string a = nameOf(under.e) + (under.hidden ? ", hidden" : (under.city ? ", of the city" : "") + sizes(under.e));
       ink.text(FN_BODY, 18, X, Y + 46, Ink::C(Ink::PAPER), a, 0, Hud::ol(2));
     }
+    if (trees.there() && !trees.on)
+      ink.text(FN_BODY, 18, X, Y + 46, Ink::C(Ink::PAPER), fmt("Tree of the map,  %.1f m high", TreeTool::all()[(size_t)trees.over].size()), 0, Hud::ol(2));
     if (mapping() && map.over.kind && map.p.empty() && !tray.open) {
       for (const auto &q : map.edge) edge(l, q.first, q.second, 2, Ink::C(0xffa24a, .9f));
       ink.text(FN_BODY, 18, X, Y + 46, Ink::C(Ink::PAPER), map.over.large ? "Too large to be taken away at once" : map.about(), 0, Hud::ol(2));

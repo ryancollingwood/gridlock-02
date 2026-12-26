@@ -176,6 +176,8 @@ struct Building {
       return o.lo = {x, z}, o.hi = {x + cellMap().GX, z + cellMap().GZ}, o;
     }
     if (s.what == MapStep::CUT || s.blocky()) return s.p.size() == 3 ? o.add(s.p[0], std::min(60.f, len(s.p[1]))), o : o;
+    if (s.what == MapStep::TREE)
+      return s.p.size() == 3 ? s.id && !s.type ? o.add(s.p[0], 2), o.add(s.p[1], 2) : o.add(s.p[1], 2), o : o;
     for (vec2 q : s.p) o.add(q, 12);
     if (s.what == MapStep::DRAIN || s.what == MapStep::SURFACE)  // all of the pond
       if (const CellRect r = MapRoom::reach(cellMap(), s); !r.none())

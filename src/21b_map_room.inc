@@ -13,7 +13,8 @@ struct MapStep {
   // FORGET: nobody can take back anything any more. LAID: layOut(). DROP: his last step (id: of those he has taken back) can no longer be taken back, and is
   // forgotten
   // ADD: blocks of a material (type) where there is air. RUB: they go. TINT: they get that material. SWAP: all of one material (id) on the map do. The others either in a Blocks::Region or at some spots, see job().
-  enum What { STROKES, ROAD, RUB_ROAD, PATH, RUB_PATH, FILL, CLEAR, TAKE, CUT, DYE, DRAIN, SURFACE, ADD, RUB, TINT, SWAP, BACK, AGAIN, FORGET, LAID, DROP, WHATS };
+  // TREE: a tree of the map, see tree().
+  enum What { STROKES, ROAD, RUB_ROAD, PATH, RUB_PATH, FILL, CLEAR, TAKE, CUT, DYE, DRAIN, SURFACE, ADD, RUB, TINT, SWAP, TREE, BACK, AGAIN, FORGET, LAID, DROP, WHATS };
   static const int DABS = 40, POINTS = 60, SPOTS = 64;
   int what = STROKES, id = 0, type = 0;  // id: STROKES that belong together, and are taken back together; which road goes; chance for the houses;
                                          // TAKE, DYE: how high the point is, in half metres above CellMap::Y0; CUT: from where to where, 10 bits each
@@ -50,6 +51,13 @@ struct MapStep {
     s.what = SWAP, s.id = from, s.type = to;
     return s;
   }
+  // number: which one, from 1, or 0 for a new one; was: as it stood when he chose it; now: as it is to be, or nothing if it goes.
+  static MapStep tree(int number, const CellMap::Tree &was, const CellMap::Tree *now) {
+    MapStep s;
+    const CellMap::Tree &to = now ? *now : was;
+    s.what = TREE, s.id = number, s.type = !now, s.p = {{was.x, was.z}, {to.x, to.z}, {to.h, to.r}};
+    return s;
+  }
   bool blocky() const { return what == ADD || what == RUB || what == TINT || what == SWAP; }
   Blocks::Job job() const {
     Blocks::Job t;
@@ -80,6 +88,7 @@ struct MapRoom {
     std::shared_ptr<const Shaping::Net> n0, n1;
     std::shared_ptr<const std::array<Structure::Cut, 2>> s0, s1;  // the columns in r, if some of them were taken away: what stands, and what is thin
     std::shared_ptr<const Blocks::Kept> kept;  // ADD and RUB: all that they have changed. Then r is empty, and roads and houses do not matter
+    std::shared_ptr<const Trees::Change> tree;  // TREE: the same goes for that
     int H2 = 0;                                // CellMap::H2 before that
     long at0 = 0, at1 = 0;  // MapRoom::net before and after
     long at = 0;            // as Workshop::Step::at
@@ -345,6 +354,14 @@ struct MapRoom {
         p.kept = std::make_shared<const Blocks::Kept>(std::move(q.kept)), v.push_back(std::move(p));
       room(v);
       undone[seat].clear();
+    } else if (s.what == MapStep::TREE) {
+      Trees::Change c;
+      if (s.p.size() != 3 || s.type > 1) return why = "that is no tree", false;
+      if (!Trees::change(k, s.id, s.p[0], {s.p[1].x, s.p[1].y, s.p[2].x, s.p[2].y}, s.type, c)) return why = k.why, false;
+      Past p;
+      p.tree = std::make_shared<const Trees::Change>(c), p.at0 = p.at1 = net, p.at = at;
+      done[seat].push_back(std::move(p)), room(done[seat]);
+      undone[seat].clear();
     } else {
       Past p;
       p.r = reach(m, s);
@@ -463,6 +480,15 @@ struct MapRoom {
       return why = "somebody has changed the roads or houses since", false;
     }
     CellMap &m = k.m;
+    if (p.tree) {
+      if (!Trees::back(k, *p.tree, again)) {
+        MapStep s;
+        s.what = MapStep::DROP, s.id = again;
+        if (told) told(seat, s);
+        return why = k.why, false;
+      }
+      return p.at = at, to.push_back(std::move(p)), true;
+    }
     if (p.kept) {
       Blocks::back(k, *p.kept, again);
       if (!again) {  // as high as before, unless somebody has built higher meanwhile
@@ -490,7 +516,7 @@ struct MapRoom {
     }
     if (p.n0) {
       const Shaping::Net now = k.net();
-      k.restore(again ? *p.n1 : *p.n0);
+      k.restore(again ? *p.n1 : *p.n0, again ? *p.n0 : *p.n1);
       m.next = std::max(m.next, now.next);  // a number is never used twice
       k.differ(now);
       net = again ? p.at1 : p.at0;

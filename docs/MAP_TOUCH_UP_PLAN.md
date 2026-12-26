@@ -49,7 +49,7 @@ One commit or more for each, in this order. 5, 6 and 7 do not need 3 and 4.
 | **2** | Paint a block, an area, or one material everywhere | Medium | 1 |
 | **3** | Copy, move, turn, repeat and keep a part | Large | 1 |
 | **4** | Find leftovers, close holes | Medium | 1 |
-| **5** | Trees that came with the map | Medium | |
+| **5** | Trees that came with the map. **Built** | Medium | |
 | **6** | Ordinary houses: change one, put one down | Large | |
 | **7** | Streets and bridges that came with the map | Large | |
 
@@ -145,6 +145,18 @@ Measured like step 1: the largest box takes 2.6 ms to be painted. The most commo
 With the tool Props the trees of the map can be pointed to, like things of the city: **click** to move, **G H** and **U O** for height and crown, **F** for a copy, **X** to remove. They are a list in the map (`CellMap::tree`) and have no numbers. *Suggested:* a step names a tree by its place, to a tenth of a metre, as it is kept in the file.
 
 **Done when** a tree can be moved, changed, copied and removed, all of it can be taken back, and drawing a road still fells those in its way.
+
+**Built**, in the scene `trees`. What is different from the above, or was open:
+
+- **One size, not two.** The map has a height and a crown for each tree, but the picture only uses the larger of the two (`CellMap::Tree::size`). So there is one pair of keys, **U O**, 1 to 40 m, and height and crown keep their proportion. Two would have changed how every tree of Melbourne looks.
+- **New ones** come from a copy or from *Tree of the map* at the end of the catalogue. The trunk under the cross counts like any prop; the crown only if nothing else is there.
+- **A step names a tree by its place in the list and by where it stood.** Both have to be right, or somebody has changed it meanwhile.
+- **The list never moves up.** Which leaves a tree has depends on its place in it, so before, a road that felled one tree changed all that came after it. Now a tree that goes leaves a hole, in the file a tree without a size, and new ones come to the end.
+- **Taking back** is done for one tree and works whatever others have done since, unless they changed that tree or something was built there. The other way round, taking back a road leaves trees alone that somebody has moved since.
+- A tree cannot go where a street, tracks, water, a deck, blocks, a house or another tree is, nor within 2 m of a place that every map needs. On a footway it can. Some trees of Melbourne stand where they could not be put today; those can still be taken back to there.
+- The step is `TREE`. `NET_VERSION` stays 17.
+
+A step takes 0.9 ms on average on a copy of Melbourne with its 930 trees, and 1.3 ms at most in about 390 steps; 22 ms at most while other programs were busy. On one Mac.
 
 ### 6. Ordinary houses
 

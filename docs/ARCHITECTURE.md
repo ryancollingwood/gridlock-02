@@ -313,6 +313,7 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 | Shapes that are ready in the catalogue, and what they can be made of | `READY` and `SHAPE_LOOKS` in `city/05f_shapes.inc`; `Kit::shape` in `05_world/46f_level_pieces.inc` draws them; `PAINTS` in `22h_shape_tool.inc` |
 | Cutting and painting what came with a map out of blocks | `Blocks` in `city/05e_structures.inc`, the steps `CUT` and `DYE` of `MapStep` |
 | Adding, erasing and painting single blocks or an area | `Blocks::plan`, `run` and `back` there, the steps `ADD`, `RUB`, `TINT` and `SWAP`; the brush is `MapTool::lay` in `22e_map_tool.inc` |
+| The trees of a map, one at a time | `Trees` in `city/05l_trees.inc`, the step `TREE` of `MapStep`, `TreeTool` in `22l_tree_tool.inc`. How one looks depends on its place in `CellMap::tree`, so nothing in that list ever moves up |
 | Water and puddles that somebody has painted | `Shaping::stroke` in `city/05d_shaping.inc`, `Pond` in `city/05h_water.inc` and `Lying` in `city/05h_puddles.inc`; drawn by `melWaters`, `05_world/46g_melbourne_waters.inc`, and `lain` in `02_render/02_scene_shaders.inc` |
 | Radio stations | `ST_NAME` and `Band` in `08_audio/08_station_tunes.inc` |
 

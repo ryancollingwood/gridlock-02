@@ -29,6 +29,7 @@
 //   harness reshape [seed]                      a map is changed a thousand times while somebody rides across it, and all of it taken back
 //   harness networks [seed] [maps] [seconds]    traffic and people on roads drawn at random
 //   harness shapekeys [seed]                    land, roads and houses with the keys of the editor
+//   harness trees [seed]                        the trees of a copy of Melbourne are moved, copied, sized and taken away, with keys and without
 //   harness ambient [seed]                      effects, birds, people, cars and sounds that a level puts somewhere; also with `melbourne` and `fresh`
 //   harness town [0 to 3] [port]                a host, two guests and somebody from another city make a map together, in real time
 //   harness maps [seed] [times]                map files: Melbourne written and read again, and so many damaged ones
@@ -1521,6 +1522,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #include "shape_keys_test.inc"
 #include "taking_test.inc"
 #include "blocks_test.inc"
+#include "touch_test.inc"
 #include "props_test.inc"
 #include "town_test.inc"
 #include "houses_test.inc"
@@ -1733,6 +1735,8 @@ int main(int c, char **v) {
     testTaking(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "blocks")
     testBlocks(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "trees")
+    TouchTest::trees(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "own")
     testOwn(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "decals")

@@ -605,7 +605,7 @@ struct Shaping {
     const RoadType &t = ROAD_TYPES[type];
     const Net was = net();
     if (put(p, t, type)) return true;
-    restore(was);
+    restore(was, net());
     return false;
   }
   bool put(std::vector<vec2> p, const RoadType &t, int type) {
@@ -704,14 +704,14 @@ struct Shaping {
     for (int id : roads) {
       const MapRoad &r = m.road[(size_t)CellMap::find(m.road, id)];
       const float edge = r.hw + walkOf(r) - 1;
-      m.tree.erase(std::remove_if(m.tree.begin(), m.tree.end(),
-                                  [&](const CellMap::Tree &t) {
-                                    for (size_t k = 1; k < r.p.size(); k++)
-                                      if (apart({t.x, t.z}, {r.p[k - 1].x, r.p[k - 1].z}, {r.p[k].x, r.p[k].z}) < edge) return true;
-                                    return false;
-                                  }),
-                   m.tree.end());
+      for (CellMap::Tree &t : m.tree)
+        for (size_t k = 1; k < r.p.size() && !t.gone(); k++)
+          if (apart({t.x, t.z}, {r.p[k - 1].x, r.p[k - 1].z}, {r.p[k].x, r.p[k].z}) < edge) t = m.felled();
     }
+    trim();
+  }
+  void trim() {  // holes at the end of the list of trees say nothing
+    while (!m.tree.empty() && m.tree.back().gone()) m.tree.pop_back();
   }
   void lights() {  // signals where three streets meet and one of them is wide, or four of any kind but lanes
     for (MapNode &n : m.node) {
@@ -1019,8 +1019,14 @@ struct Shaping {
     int next;
   };
   Net net() const { return {m.node, m.road, m.house, m.tree, m.place, m.next}; }
-  void restore(const Net &n) {
-    m.node = n.node, m.road = n.road, m.house = n.house, m.tree = n.tree, m.place = n.place, m.next = n.next;
+  // had: as it was left. A tree that somebody has changed since stays as it is now.
+  void restore(const Net &n, const Net &had) {
+    m.node = n.node, m.road = n.road, m.house = n.house, m.place = n.place, m.next = n.next;
+    auto at = [&](const std::vector<CellMap::Tree> &v, size_t i) { return i < v.size() ? v[i] : m.felled(); };
+    m.tree.resize(std::max(m.tree.size(), n.tree.size()), m.felled());
+    for (size_t i = 0; i < m.tree.size(); i++)
+      if (m.tree[i] == at(had.tree, i)) m.tree[i] = at(n.tree, i);
+    trim();
   }
   void differ(const Net &was) {  // after restore(): the land where something else was before
     auto line = [](const std::vector<vec3> &a, const std::vector<vec3> &b) {

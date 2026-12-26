@@ -76,6 +76,9 @@ struct CellMap {
   };  // first[c] .. first[c + 1]: what stands on cell c, from the ground up
   struct Tree {
     float x, z, h, r;
+    bool gone() const { return h <= 0 && r <= 0; }
+    float size() const { return std::max(h, r * 2.2f); }  // how high it looks: the picture knows only one size
+    bool operator==(const Tree &o) const { return x == o.x && z == o.z && h == o.h && r == o.r; }
   };
   struct Box {
     float x, z, hx, hz, yaw, y, h;
@@ -89,7 +92,7 @@ struct CellMap {
   std::vector<float> y, dy;  // height at the middle of every cell; dy, over: the same for the decks of the bridge and of the road over the underpass
   std::vector<uint8_t> flag, over;
   Columns stand, thin;
-  std::vector<Tree> tree;
+  std::vector<Tree> tree;  // how one looks depends on its place in the list, so whoever takes one away leaves a hole there: see felled()
   std::vector<Box> box;
   std::vector<MapNode> node;  // these three by number, which is theirs for good: nothing else ever gets it, so that edits and other players can name them
   std::vector<MapRoad> road;
@@ -112,6 +115,8 @@ struct CellMap {
     const auto i = std::lower_bound(v.begin(), v.end(), id, [](const T &a, int k) { return a.id < k; });
     return i != v.end() && i->id == id ? (int)(i - v.begin()) : -1;
   }
+
+  Tree felled() const { return {(float)X0, (float)Z0, 0, 0}; }
 
   static float tri(const std::vector<float> &g, int nx, int nz, float u, float v) {
     const int i = std::max(0, std::min(nx - 2, (int)floorf(u))), j = std::max(0, std::min(nz - 2, (int)floorf(v)));
