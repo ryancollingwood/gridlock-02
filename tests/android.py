@@ -13,6 +13,7 @@ import math
 import os
 import pathlib
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -24,21 +25,34 @@ ACTIVITY = f"{PKG}/.GameActivity"
 DEFAULT_APK = ROOT / "android/app/build/outputs/apk/debug/app-debug.apk"
 SHOT_DIR = ROOT / "tests/build/android"
 HOOK_MARK = b"chart_mag_to="  # a line that only src/24_test_hook.inc writes
-BAD_LOG = ("FATAL EXCEPTION", "SIGSEGV", "SIGABRT", "ANR in", "compile error", "link error", "no framebuffer with several samples")
+BAD_LOG = ("FATAL EXCEPTION", "SIGSEGV", "SIGABRT", "compile error", "link error", "no framebuffer with several samples")
+BAD_APP = re.compile(r"(shader|link) \S+ failed")  # what src/02_render/04_shader_programs.inc says
+# Logcat is that of the whole device, so there only what names the game counts.
+BAD_LOGCAT = re.compile(rf"ANR in {re.escape(PKG)}|Process: {re.escape(PKG)}\b|Fatal signal .*\({re.escape(PKG)}\)|>>> {re.escape(PKG)} <<<")
 
 
 class TestFailure(RuntimeError):
   pass
 
 
-def run(cmd, check=True, capture=True, input_bytes=None):
-  return subprocess.run(
-      cmd,
-      check=check,
-      stdout=subprocess.PIPE if capture else None,
-      stderr=subprocess.PIPE if capture else None,
-      input=input_bytes,
-  )
+def run(cmd, check=True, capture=True, input_bytes=None, timeout=60):
+  what = " ".join(cmd)
+  try:
+    r = subprocess.run(
+        cmd,
+        stdout=subprocess.PIPE if capture else None,
+        stderr=subprocess.PIPE if capture else None,
+        input=input_bytes,
+        timeout=timeout,
+    )
+  except subprocess.TimeoutExpired:
+    raise TestFailure(f"no answer within {timeout} s: {what}")
+  except FileNotFoundError:
+    raise TestFailure(f"not found: {cmd[0]}")
+  if check and r.returncode != 0:
+    said = ((r.stderr or b"") + (r.stdout or b"")).decode("utf-8", errors="replace").strip()
+    raise TestFailure(f"exit code {r.returncode}: {what}\n{said}")
+  return r
 
 
 class AndroidRunner:
@@ -50,13 +64,14 @@ class AndroidRunner:
     self.serial = None
     self.shots = []
     self.logs = []
+    self.launched = False
 
-  def adb(self, *parts, check=True, capture=True, input_bytes=None):
+  def adb(self, *parts, check=True, capture=True, input_bytes=None, timeout=60):
     cmd = ["adb"]
     if self.serial:
       cmd += ["-s", self.serial]
     cmd += list(parts)
-    return run(cmd, check=check, capture=capture, input_bytes=input_bytes)
+    return run(cmd, check=check, capture=capture, input_bytes=input_bytes, timeout=timeout)
 
   def shell(self, *parts, check=True):
     r = self.adb("shell", *parts, check=check)
@@ -73,6 +88,10 @@ class AndroidRunner:
 
   def ensure_device(self):
     devs = self.attached_devices()
+    if self.args.serial and self.args.serial not in devs:
+      raise TestFailure(f"{self.args.serial} is not ready. `adb devices` has: {', '.join(devs) or 'none'}")
+    if len(devs) > 1 and not self.args.serial:
+      raise TestFailure(f"several devices are attached, so say which with --serial: {', '.join(devs)}")
     if devs:
       self.serial = self.args.serial or devs[0]
       print(f"[device] using attached device {self.serial}")
@@ -95,7 +114,7 @@ class AndroidRunner:
       while time.time() < deadline:
         if self.emu_proc.poll() is not None:
           raise TestFailure(f"emulator exited early with code {self.emu_proc.returncode}; see {log_path}")
-        devs = self.attached_devices()
+        devs = [d for d in self.attached_devices() if d.startswith("emulator-")]  # not a phone plugged in meanwhile
         if devs:
           self.serial = devs[0]
           break
@@ -113,14 +132,20 @@ class AndroidRunner:
     else:
       raise TestFailure("timed out waiting for sys.boot_completed=1")
 
-    self.shell("wm dismiss-keyguard", check=False)
-    self.shell("input keyevent 82", check=False)
-    self.shell("settings put secure immersive_mode_confirmations confirmed", check=False)
     abi = self.shell("getprop ro.product.cpu.abi")
     if "arm64-v8a" not in abi:
       raise TestFailure(f"unsupported ABI '{abi}'; GRIDLOCK '02 requires arm64-v8a")
     self.refresh_screen_size()
     print(f"[device] ready ({abi}, landscape {self.screen_w}x{self.screen_h})")
+
+  def is_emulator(self):
+    return "1" in (self.shell("getprop ro.boot.qemu", check=False), self.shell("getprop ro.kernel.qemu", check=False))
+
+  def wake(self):
+    self.shell("wm dismiss-keyguard", check=False)
+    self.shell("input keyevent 82", check=False)
+    if self.is_emulator():  # a setting that stays: not on somebody's phone
+      self.shell("settings put secure immersive_mode_confirmations confirmed", check=False)
 
   def refresh_screen_size(self):
     out = self.shell("wm size", check=False)
@@ -136,8 +161,11 @@ class AndroidRunner:
   def stop_emulator(self):
     if self.emu_proc is not None and not self.args.keep_emulator:
       print("[device] stopping emulator...")
-      if self.serial:
-        self.adb("emu", "kill", check=False)
+      try:
+        if self.serial:
+          self.adb("emu", "kill", check=False, timeout=15)
+      except TestFailure as e:
+        print(f"[device] {e}")
       try:
         self.emu_proc.wait(timeout=15)
       except subprocess.TimeoutExpired:
@@ -173,6 +201,9 @@ class AndroidRunner:
       else:
         st[k] = v
     return st
+
+  def state(self):
+    return self.wait_for(lambda s: "mode" in s, 5, "the state of the game")
 
   def wait_for(self, pred, timeout, desc):
     deadline = time.time() + timeout
@@ -290,10 +321,13 @@ class AndroidRunner:
     for pat in BAD_LOG:
       if pat.lower() in text.lower():
         raise TestFailure(f"found '{pat}' in {name}; see {SHOT_DIR}")
+    bad = BAD_APP.search(text)
+    if bad:
+      raise TestFailure(f"found '{bad.group(0)}' in {name}; see {SHOT_DIR}")
 
   def may_wipe(self):
     """The test deletes the app's data. On a real device that may be somebody's saved game, so ask first."""
-    if self.args.wipe or "1" in (self.shell("getprop ro.boot.qemu", check=False), self.shell("getprop ro.kernel.qemu", check=False)):
+    if self.args.wipe or self.is_emulator():
       return
     r = self.adb("shell", "pm list packages", check=False)
     packages = r.stdout.decode("utf-8", errors="replace").split()
@@ -315,13 +349,16 @@ class AndroidRunner:
       raise TestFailure(f"APK not found: {apk}")
     self.check_hook(apk)
     self.may_wipe()
+    self.clear_results()
+    self.wake()
 
     print(f"[install] {apk}")
-    self.adb("install", "-r", str(apk), capture=False)
+    self.adb("install", "-r", str(apk), capture=False, timeout=600)
     self.shell(f"pm clear {PKG}")
     self.adb("logcat", "-c", check=False)
 
     print("[launch] starting GameActivity (New York)")
+    self.launched = True
     self.shell(f"am start -n {ACTIVITY}")
     st = self.wait_for(lambda s: s.get("ready") == 1 and s.get("mode") == "TITLE" and s.get("city") == "newyork" and len(s.get("spots", [])) >= 4, 60, "NY title ready")
     self.check_health(st, "NY title")
@@ -348,7 +385,7 @@ class AndroidRunner:
     self.tap_norm(px, py)
     st = self.wait_for(lambda s: s.get("mode") == "PLAY", 30, "NY PLAY mode")
     time.sleep(0.8)
-    st = self.read_state()
+    st = self.state()
     self.check_health(st, "NY play start")
     print(f"[ok] NY playing: hero_mode={st['hero_mode']} pos={st['pos']} pads={[l for _, _, l in st['pads']]}")
 
@@ -378,7 +415,7 @@ class AndroidRunner:
     # Real OS swipe on upper-right area to rotate camera
     self.swipe_norm(0.68, 0.42, 0.48, 0.42, 400)
     time.sleep(0.4)
-    st = self.read_state()
+    st = self.state()
     self.check_health(st, "NY foot")
     walked = st["way"][0] - way0_start
     yaw_delta = abs(st["cam_yaw"] - yaw_start)
@@ -406,7 +443,7 @@ class AndroidRunner:
     time.sleep(0.18)
     self.shot("03_ny_board")
     time.sleep(1.1)
-    st = self.read_state()
+    st = self.state()
     self.check_health(st, "NY board")
     skated = st["way"][1] - way1_start
     print(f"[ok] NY board: skated={skated:.2f}m sk8_score={st['sk8_score']} sk8_st={st['sk8_st']}")
@@ -420,7 +457,7 @@ class AndroidRunner:
     st = self.wait_for(lambda s: s.get("hero_mode") == "FOOT", 10, "FOOT before car")
     found_car = False
     for attempt in range(28):
-      st = self.read_state()
+      st = self.state()
       if st.get("ride_ready") == 1 and self.find_pad(st, "RIDE") is not None:
         found_car = True
         break
@@ -433,7 +470,7 @@ class AndroidRunner:
       self.steer_toward(dx, dz, st["cam_yaw"], ms=dur, strong=dist > 6)
       time.sleep(dur / 1000.0 + 0.12)
     if not found_car:
-      st = self.read_state()
+      st = self.state()
       raise TestFailure(f"could not reach enterable car within 28 bursts; near_car={st.get('near_car')} ride_ready={st.get('ride_ready')}")
 
     (rx, ry), st = self.wait_pad("RIDE", timeout=5)
@@ -481,7 +518,7 @@ class AndroidRunner:
           peak_speed = max(peak_speed, s["speed"])
         time.sleep(0.15)
       exit_pad = "OFF"
-    st = self.read_state()
+    st = self.state()
     self.check_health(st, "NY driving")
     driven = (st["way"][2] + st["way"][3]) - way_ride_start
     print(f"[ok] NY drive ({veh_mode}): driven={driven:.2f}m peak_speed={peak_speed:.2f}m/s")
@@ -498,14 +535,14 @@ class AndroidRunner:
     self.tap_norm(mx, my)
     st = self.wait_for(lambda s: s.get("mode") == "PAUSE" and s.get("page") == "CHART", 10, "CHART open")
     time.sleep(0.5)
-    st = self.read_state()
+    st = self.state()
     mag_before = st["chart_mag"]
     self.send_cmd(
         "slide 1 0.45 0.50 0.25 0.50 550",
         "slide 2 0.55 0.50 0.75 0.50 550",
     )
     time.sleep(1.0)
-    st = self.read_state()
+    st = self.state()
     mag_after = st["chart_mag"]
     print(f"[ok] NY map pinch: mag {mag_before:.4f} -> {mag_after:.4f}")
     if abs(mag_after - mag_before) < 0.05:
@@ -552,6 +589,7 @@ class AndroidRunner:
     time.sleep(0.8)
     self.shell(f"am start -n {ACTIVITY}")
     st = self.wait_for(lambda s: s.get("ready") == 1 and s.get("mode") == "TITLE" and s.get("city") == "newyork" and len(s.get("spots", [])) >= 4, 60, "NY relaunch title")
+    self.check_health(st, "NY relaunch")
     if self.find_spot(st, "CONTINUE") is None:
       raise TestFailure(f"expected CONTINUE on title after force-stop reload; spots={[l for _, _, l in st['spots']]}")
     print("[ok] CONTINUE shown after force-stop reload")
@@ -569,7 +607,7 @@ class AndroidRunner:
     self.tap_norm(px, py)
     st = self.wait_for(lambda s: s.get("mode") == "PLAY" and s.get("city") == "melbourne", 30, "Melbourne PLAY mode")
     time.sleep(0.8)
-    st = self.read_state()
+    st = self.state()
     if st["hero_mode"] == "BOARD":
       (ox, oy), _ = self.wait_pad("OFF")
       self.tap_norm(ox, oy)
@@ -585,7 +623,7 @@ class AndroidRunner:
     time.sleep(1.0)
     self.shot("07_melbourne")
     time.sleep(0.8)
-    st = self.read_state()
+    st = self.state()
     self.check_health(st, "Melbourne gameplay")
     mw, ms = st["way"][0] - mel_w0, st["way"][1] - mel_w1
     print(f"[ok] Melbourne gameplay: walked={mw:.2f}m skated={ms:.2f}m fps={st['fps']:.1f}")
@@ -603,14 +641,20 @@ class AndroidRunner:
       raise TestFailure(f"Melbourne save/city.txt missing: melbourne={bool(mel_save)} city.txt={city_txt!r}")
     print("[ok] Melbourne save (melbourne.txt) and city.txt persisted")
 
+    # The state file stays as it was while the game is out of sight, so wait for new pictures. Android may also have ended the game meanwhile.
+    seen = self.state()["frame"]
     self.shell(f"am start -n {ACTIVITY}")
-    st = self.wait_for(lambda s: s.get("ready") == 1 and s.get("city") == "melbourne", 30, "resume Melbourne")
+    st = self.wait_for(lambda s: s.get("ready") == 1 and s.get("city") == "melbourne"
+                       and (s.get("mode") == "PAUSE" and s["frame"] > seen + 30 or s.get("mode") == "TITLE"), 60, "resume Melbourne")
+    self.check_health(st, "Melbourne resumed")
+    print(f"[ok] Melbourne resumed: mode={st['mode']} frame {seen} -> {st['frame']}")
     if st["mode"] == "PAUSE":
       self.keep_log("Melbourne, first start")
       self.shell(f"am force-stop {PKG}")
       time.sleep(0.6)
       self.shell(f"am start -n {ACTIVITY}")
       st = self.wait_for(lambda s: s.get("ready") == 1 and s.get("mode") == "TITLE" and s.get("city") == "melbourne", 60, "Melbourne title reload")
+      self.check_health(st, "Melbourne reload")
     (nx, ny), _ = self.wait_spot("FLY TO NEW YORK")
     self.keep_log("Melbourne, last start")
     self.tap_norm(nx, ny)
@@ -621,8 +665,26 @@ class AndroidRunner:
     # 9. Check logs for fatal errors or GL/shader issues
     self.check_logs()
 
+  @staticmethod
+  def clear_results():
+    """What an earlier run left must not look like the result of this one."""
+    for old in [*SHOT_DIR.glob("0[1-7]_*.png"), SHOT_DIR / "app_stderr.log", SHOT_DIR / "logcat_filtered.log", SHOT_DIR / "logcat_failed.log"]:
+      old.unlink(missing_ok=True)
+
+  def keep_evidence(self):
+    """After a failure: save what the device still has, and never hide the failure itself."""
+    if not self.serial or not self.launched:
+      return
+    for save in (lambda: (SHOT_DIR / "logcat_failed.log").write_bytes(self.adb("logcat", "-d", check=False, timeout=20).stdout),
+                 lambda: self.keep_log("the start that failed")):
+      try:
+        SHOT_DIR.mkdir(parents=True, exist_ok=True)
+        save()
+      except (TestFailure, OSError) as e:
+        print(f"[logs] {e}")
+    print(f"[logs] what there is to see is in {SHOT_DIR}")
+
   def check_logs(self):
-    self.keep_log("New York, last start")
     logcat = self.adb("logcat", "-d", "-v", "brief", check=False).stdout.decode("utf-8", errors="replace")
     relevant = [
         line for line in logcat.splitlines()
@@ -630,7 +692,10 @@ class AndroidRunner:
     ]
     (SHOT_DIR / "logcat_filtered.log").write_text("\n".join(relevant) + "\n", encoding="utf-8")
 
-    self.check_text("logcat", logcat)
+    self.keep_log("New York, last start")
+    bad = BAD_LOGCAT.search(logcat)
+    if bad:
+      raise TestFailure(f"found '{bad.group(0)}' in logcat; see {SHOT_DIR}")
     gl_lines = [l for l in relevant if "OpenGL" in l]
     print(f"[logs] clean (starts={len(self.logs)}, stderr={sum(len(t) for _, t in self.logs)}B, OpenGL lines={len(gl_lines)}, shots={len(self.shots)})")
     for l in gl_lines[:10]:
@@ -642,12 +707,13 @@ def main():
   p.add_argument("--apk", default=str(DEFAULT_APK), help="path to instrumented debug APK")
   p.add_argument("--avd", default="pixel_api35", help="AVD name to launch if no device is attached")
   p.add_argument("--gpu", default="host", help="emulator GPU mode (host, angle_indirect, swiftshader_indirect)")
-  p.add_argument("--serial", default=None, help="adb device serial if multiple devices are attached")
+  p.add_argument("--serial", default=None, help="adb serial of the device to use; it must be attached already")
   p.add_argument("--wipe", action="store_true", help="delete the saved games on a real device without asking")
   p.add_argument("--headless", action="store_true", help="launch emulator with -no-window")
   p.add_argument("--keep-emulator", action="store_true", help="leave launched emulator running after tests")
   args = p.parse_args()
 
+  signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # so that the emulator is stopped then too
   runner = AndroidRunner(args)
   try:
     runner.ensure_device()
@@ -656,6 +722,7 @@ def main():
     return 0
   except TestFailure as e:
     print(f"\nFAIL: {e}", file=sys.stderr)
+    runner.keep_evidence()
     return 1
   finally:
     runner.stop_emulator()

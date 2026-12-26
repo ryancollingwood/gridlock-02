@@ -36,11 +36,12 @@ The plan for running the game on Android phones and tablets, and how far it is.
 
 ## Where it stands (26 December 2026)
 
-All seven stages are done, and `merge/android-and-level-editor` (`90fba3b`) builds cleanly and passes `tests/android.py` in the headless Android 15 (`arm64-v8a`) emulator on an M1 Max (`-gpu host -feature GuestAngle` for OpenGL ES 3.1 via MoltenVK):
+All seven stages are done, and `merge/android-and-level-editor` builds cleanly, also from an empty build folder, and passes `tests/android.py` in the headless Android 15 (`arm64-v8a`) emulator on an M1 Max (`-gpu host -feature GuestAngle` for OpenGL ES 3.1 via MoltenVK):
 
 - New York and Melbourne start and pass automated touch gameplay checks: title/menus (`MULTIPLAYER` and `LEVELS` hidden), walking/jumping/punching/camera drag, skateboarding and a multi-touch kickflip, walking to and stealing a car, driving with horn and braking, two-finger map pinch zoom, VHS replay, and flying between cities and back.
+- Coming back from the background shows new pictures again, not only the old state.
 - Background saves persist across force-stop (`save.txt`, `melbourne.txt`, `city.txt`) and `CONTINUE` appears on relaunch.
-- About 60 pictures a second at 1280 × 576 (scaled onto 2400 × 1080), with zero OpenGL errors, zero `Game::sane` rescues, and empty `files/log.txt`. That says nothing about a phone: the emulator uses the computer's GPU.
+- About 60 pictures a second at 1280 × 576 (scaled onto 2400 × 1080), with zero OpenGL errors, zero `Game::sane` rescues, and an empty `files/log.txt` after each of the five starts. That says nothing about a phone: the emulator uses the computer's GPU.
 - The uninstrumented debug APK builds cleanly and launches to the title screen without errors.
 - On the Mac, `tests/compare.sh` reports the compiled programs are identical with the opt-in hook compiled out.
 
