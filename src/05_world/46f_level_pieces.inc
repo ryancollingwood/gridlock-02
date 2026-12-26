@@ -63,16 +63,18 @@
         }
         const int from = b.out[(size_t)j].from;
         const TexFit *skin = e.shape.skinOf(from);
-        if (!far && !curve && b.up[(size_t)k].w > 1 - 1e-6 && b.up[(size_t)k + 1].w > 1 - 1e-6 && e.shape.fronted(from)) {
-          // Open where fronts are, which bring their own walls: seen from outside from left to right, and each stretch from the ground or from above the front.
+        const WallAbove *above = e.shape.aboveOf(from);
+        if (!curve && b.up[(size_t)k].w > 1 - 1e-6 && b.up[(size_t)k + 1].w > 1 - 1e-6 && (above || (!far && e.shape.fronted(from)))) {
+          // Open where windows begin, and close up also where fronts are, which bring their own walls: seen from outside from left to right, and each stretch
+          // from the ground or from above the front.
           const vec3 l0 = b.at(j + 1, k), l1 = b.at(j + 1, k + 1), r0 = b.at(j, k), r1 = b.at(j, k + 1);
           const float L = len(r0 - l0);
           float x = 0;
           auto wall = [&](float x1, float open) {
-            const float y0 = std::max(l0.y, open), y1 = l1.y;
+            const float y0 = std::max(l0.y, open), y1 = above ? std::min(l1.y, above->first / 1000.f) : l1.y;
             if (x1 - x > 1e-4f && y1 - y0 > 1e-4f) {
               auto corner = [&](float X, float y, int dk) {
-                const float s = X / L, h = (y - l0.y) / (y1 - l0.y);
+                const float s = X / L, h = (y - l0.y) / (l1.y - l0.y);
                 const vec3 p = lerp(lerp(l0, r0, s), lerp(l1, r1, s), h);
                 const vec2 on{dot(p, t), dot(p, w)};
                 return m.vert(p, X <= 0 ? normal(j, k, 1, dk) : X >= L ? normal(j, k, -1, dk) : own, skin ? skin->at(on) : on);
@@ -83,7 +85,7 @@
             x = x1;
           };
           for (const WallFront &q : e.shape.fronts)
-            if (q.side == from) wall(std::min(L, q.x / 1000.f), 0), wall(std::min(L, q.end() / 1000.f), q.h / 1000.f);
+            if (q.side == from && !far) wall(std::min(L, q.x / 1000.f), 0), wall(std::min(L, q.end() / 1000.f), q.h / 1000.f);
           wall(L, 0);
           continue;
         }
@@ -100,6 +102,10 @@
       const int k = side ? 0 : top;
       if (b.up[(size_t)k].w < 1e-6 || (far && side)) continue;
       const TexFit *skin = e.shape.skinOf(side ? SIDE_UNDER : SIDE_TOP);
+      const Finish own = m.st;
+      if (!side)  // behind the edge of a roof lies tar
+        for (const WallAbove &q : e.shape.above)
+          if (q.roof) m.st = aboveTar(q);
       for (const ShapeBody::Piece &q : ShapeBody::pieces(b.ring(b.up[(size_t)k].w))) {
         std::vector<uint32_t> v;
         for (int j : q) {
@@ -108,9 +114,11 @@
         }
         for (size_t i = 1; i + 1 < v.size(); i++) side ? m.tri(v[0], v[i], v[i + 1]) : m.tri(v[0], v[i + 1], v[i]);
       }
+      m.st = own;
     }
     for (size_t i = first; i < mesh.v.size(); i++) mesh.v[i].c[3] = OWN_PATTERN;  // the next shape can have the same bricks, but they begin somewhere else
     for (const WallFront &q : e.shape.fronts) sideFront(e, b, q, far);
+    for (const WallAbove &q : e.shape.above) sideAbove(e, b, q, far);
     if (far) return;
     const int surf = SHAPE_LOOKS[e.shape.look].surf;
     b.solids(e.p, e.yaw, surf, sol);

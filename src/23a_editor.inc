@@ -77,6 +77,8 @@ struct Editor {
     std::vector<Ware> o = first;
     for (int k = 0; k < SHAPE_LOOK_N; k++) o.push_back({ED_KINDS, k, SHAPE_LOOKS[k].name});
     for (int k = 0; k < FRONT_N; k++) o.push_back({ED_KINDS, SHAPE_LOOK_N + k, FRONTS[k].name});
+    for (int k = 0; k < ABOVE_N; k++) o.push_back({ED_KINDS, SHAPE_LOOK_N + FRONT_N + k, ABOVES[k].name});
+    for (int k = 0; k < WallTool::dresses(); k++) o.push_back({ED_KINDS, SHAPE_LOOK_N + FRONT_N + ABOVE_N + k, DressUp::all()[(size_t)k].name});
     for (const Edit &e : gLevel.list)
       if (e.kind == ED_OBJECT) o.push_back({ED_STAND, e.id, e.text});
     for (int k = 0; k < (int)objectFiles.all.size(); k++) {
@@ -134,6 +136,7 @@ struct Editor {
   ShapeLines lines;       // the shape in his hand is open
   Brush brush;            // he paints
   FrontTool fronts;       // he puts shops and doors on the sides of shapes
+  WallTool above;         // or rows of windows above them, or all of it at once
   std::vector<int> some;  // shapes and copies that he has chosen together, by number
   int inside = 0;         // the copy of an object that is open: only its parts can be chosen, and what is put down becomes one of them
   int keptNow = 0;        // in his hand is a copy of this one of objectFiles, which the level does not have yet
@@ -462,7 +465,7 @@ struct Editor {
     const auto &v = shelf(group);
     return v[(size_t)std::min(ware[group], (int)v.size() - 1)];  // an object may have gone
   }
-  bool objects() const { return group == SKATE && !brush.on && !fronts.on; }
+  bool objects() const { return group == SKATE && !brush.on && !fronts.on && !above.on; }
   std::string chosenName() const {
     Edit e;
     e.kind = chosen().kind, e.what = chosen().what;
@@ -475,10 +478,10 @@ struct Editor {
     return q;
   }
   mutable Edit self_;
-  void away() { inside = 0, some.clear(), brush.on = fronts.on = false, lines.on = false, trees.drop(); }  // whatever he has open or chosen
+  void away() { inside = 0, some.clear(), brush.on = fronts.on = above.on = false, lines.on = false, trees.drop(); }  // whatever he has open or chosen
   bool resting() const { return pinned && hand == was && (hand.id || city); }  // it stands there as it did
   void drop() {  // whatever he has in his hand; the others may have it now
-    full = pinned = lines.on = brush.on = fronts.on = trees.on = false;
+    full = pinned = lines.on = brush.on = fronts.on = above.on = trees.on = false;
     home.leave(), deck.leave();
     if (holding) building.want(WANT_FREE);
     holding = 0;
@@ -531,7 +534,7 @@ struct Editor {
   }
   void take() {  // from the shelf
     denied = false;
-    lines.on = brush.on = fronts.on = trees.on = false, some.clear();
+    lines.on = brush.on = fronts.on = above.on = trees.on = false, some.clear();
     if (group != SKATE) inside = 0;
     if (group == SCENE) return drop();
     if (mapping()) {
@@ -561,7 +564,11 @@ struct Editor {
     if (hand.jobs())
       if (const Edit *q = JobMarks::edit(w.kind, w.what)) hand = *q;  // there is one of each: it is moved
     if (w.kind == ED_PIECE) hand.size = size[w.what];
-    if (w.kind == ED_KINDS) return drop(), group == PROP ? trees.fresh() : w.what < SHAPE_LOOK_N ? brush.take(w.what) : fronts.take(w.what - SHAPE_LOOK_N);
+    if (w.kind == ED_KINDS)
+      return drop(), group == PROP                     ? trees.fresh()
+                     : w.what < SHAPE_LOOK_N           ? brush.take(w.what)
+                     : w.what < SHAPE_LOOK_N + FRONT_N ? fronts.take(w.what - SHAPE_LOOK_N)
+                                                       : above.take(w.what - SHAPE_LOOK_N - FRONT_N);
     if (w.kind != ED_SHAPE) inside = 0;
     if (w.kind == ED_SHAPE) shapes.take(hand, w.what);
     if (w.kind == ED_STAND || w.kind == ED_OBJECT) {
@@ -954,6 +961,85 @@ struct Editor {
     if (hit_(K_AIM)) fronts.full ? fronts.drop() : fronts.take(fronts.hand.kind);
     hit_(K_OLLIE);
   }
+  // What a click with a wall or a whole building makes of the shape under the cross, in p. Says why not, or nullptr.
+  const char *dressed(Edit &p, bool all) const {
+    if (!fronts.hit) return "point to a flat upright side of a shape";
+    const Edit *e = gLevel.find(fronts.e.id);
+    if (!e) return "it is gone";
+    if (e->locked || fronts.e.locked) return "it is locked. ; takes the lock off";
+    p = *e;
+    if (const char *no = above.put(p, fronts.side, all)) return no;
+    return Level::check(p);
+  }
+  void wallKeys(Input &in, float dt) {
+    auto hit_ = [&](Key k) {
+      const bool h = in.hit[k];
+      in.hit[k] = false;
+      return h;
+    };
+    const bool quick = in.down[K_MANUAL];
+    fronts.full = false;
+    lookFronts();
+    if (const int d = hit_(K_CAM) - hit_(K_REPLAY))
+      above.take(WallTool::turned(above.entry(), d, ABOVE_N + WallTool::dresses())), ware[SKATE] = PC_N + RS_N + SHAPE_LOOK_N + FRONT_N + above.entry(),
+                                                                                     snd.play(SX_CLICK, .3f, 0, 1.6f);
+    WallAbove &h = above.hand;
+    const int look = hit_(K_HORN) - hit_(K_BOARD), wall = hit_(K_SHOVE) - hit_(K_KICK) + (wheel > 0) - (wheel < 0), trim = hit_(K_METHOD) - hit_(K_INDY);
+    static const Key K[2][2] = {{K_TRE, K_IMP}, {K_HEEL, K_HARD}};
+    int d[2];
+    bool first = false;
+    for (int i = 0; i < 2; i++) {
+      const int n = hit_(K[i][1]) - hit_(K[i][0]);
+      d[i] = n ? n : in.down[K[i][1]] - in.down[K[i][0]];
+      first |= n != 0;
+    }
+    wheel = 0;
+    if (look) (above.whole ? above.look : h.look) = WallTool::turned(above.whole ? above.look : h.look, look, WallAbove::LOOKS + 1), light(PK_LIFT);
+    if (!above.whole) {
+      if (wall) WallTool::paint(h.wall, wall), light(PK_TURN);
+      if (trim) WallTool::paint(h.trim, trim), light(PK_WIDE);
+      if (first)
+        linesT = .35f;
+      else if (d[0] || d[1])
+        linesT -= dt;
+      if (first || linesT <= 0) {
+        if (!first) linesT += .08f;
+        const int by = quick ? 20 : 100;
+        if (d[0]) h.first = std::min(std::max(h.first + d[0] * by, 0), 39000), light(PK_LONG);
+        if (d[1]) h.floor = std::min(std::max(h.floor + d[1] * by, (int)WallAbove::LOWEST), (int)WallAbove::HIGHEST), light(PK_HIGH);
+      }
+    }
+    const Edit *e = fronts.hit ? gLevel.find(fronts.e.id) : nullptr;
+    if (hit_(K_FIRE)) {
+      Edit p;
+      if (const char *no = dressed(p, quick)) return refuse(no);
+      if (*e == p) return tell("It looks like that already.");
+      building.change({Building::set(p)}, [this](int id, const std::string &why) { id ? snd.play(SX_LAND, .5f, 0, 1.1f) : refuse(why); });
+    }
+    if (hit_(K_ENTER)) {
+      const WallAbove *q = e ? e->shape.aboveOf(fronts.side) : nullptr;
+      if (!q) return tell("Point to a side with windows to take them from there.");
+      above.whole = false, h = *q, ware[SKATE] = PC_N + RS_N + SHAPE_LOOK_N + FRONT_N + above.entry(), snd.play(SX_CLICK, .4f, 0, 1.4f);
+    }
+    if (hit_(K_X)) {
+      if (!e) return tell("There is nothing here to take away.");
+      Edit p = *e;
+      if (above.whole)
+        p.shape.above.clear(), p.shape.fronts.clear();
+      else if (quick)
+        p.shape.above.clear();
+      else
+        WallTool::take_(p, fronts.side);
+      if (p == *e) return tell("There is nothing here to take away.");
+      building.change({Building::set(p)}, [this](int id, const std::string &why) {
+        if (!id) return refuse(why);
+        snd.play(SX_CLICK, .5f, 0, .8f);
+        tell("Gone. T brings it back.");
+      });
+    }
+    if (hit_(K_AIM)) above.on = false;
+    hit_(K_OLLIE);
+  }
   // The keys while he paints, while a shape is open, and while several things are chosen. All others go on as always.
   void shapeKeys(Input &in, float dt) {
     auto hit_ = [&](Key k) {
@@ -983,6 +1069,10 @@ struct Editor {
     if (fronts.on) {
       if (group != SKATE) return void(fronts.on = false);
       return frontKeys(in, dt);
+    }
+    if (above.on) {
+      if (group != SKATE) return void(above.on = false);
+      return wallKeys(in, dt);
     }
     if (lines.on) {
       if (!full || hand.kind != ED_SHAPE) return void(lines.on = false);
@@ -1672,8 +1762,12 @@ struct Editor {
         if (w.what == SHAPE_LOOK_N) g.head = "Shop fronts and doors, for the sides of shapes";
         if (w.what < SHAPE_LOOK_N)
           g.paint = SHAPE_LOOKS[w.what].colour, g.on = brush.on && brush.look == w.what;
-        else
+        else if (w.what < SHAPE_LOOK_N + FRONT_N)
           g.on = fronts.on && fronts.hand.kind == w.what - SHAPE_LOOK_N;
+        else
+          g.on = above.on && above.entry() == w.what - SHAPE_LOOK_N - FRONT_N;
+        if (w.what == SHAPE_LOOK_N + FRONT_N) g.head = "Windows and roofs, above the ground floor";
+        if (w.what == SHAPE_LOOK_N + FRONT_N + ABOVE_N) g.head = "Dress all of a shape like a building";
       }
       if (w.kind == ED_STAND || w.kind == ED_OBJECT) {
         if (shelf(group)[(size_t)i - 1].kind != w.kind) g.head = w.kind == ED_STAND ? "My objects" : "My objects, from other levels";
@@ -1763,7 +1857,7 @@ struct Editor {
       light(PK_TURN);
     else if (turn && full && !stays)
       hand.yaw += turn * (quick ? PI / 180 : PI / 12), light(PK_TURN);
-    if (!lines.on && !brush.on && !fronts.on) {
+    if (!lines.on && !brush.on && !fronts.on && !above.on) {
       shape(in, dt);
       nudge(quick, dt);
     }
@@ -1772,7 +1866,7 @@ struct Editor {
       tell(grid ? "Half a metre at a time." : "Anywhere.");
     }
     point();
-    if (fronts.on) lookFronts();
+    if (fronts.on || above.on) lookFronts();
     if (pinned && hit_(K_OLLIE)) {
       pinned = false;
       still();
@@ -1865,6 +1959,16 @@ struct Editor {
       if (const char *no = size ? lines.grow(hand, d) : lines.spin(hand, -d * (e.shift ? 1 : 15)); no && !e.again) refuse(no);
       return light(size ? PK_INK : PK_FADE), true;
     }
+    if (above.on && !above.whole && !sheet.open && !tray.open && e.kind == DeskEvent::KEY_DOWN && !e.cmd && !e.again &&
+        (e.code == 33 || e.code == 30 || e.code == 43 || e.code == 47)) {
+      const bool win = e.code == 33 || e.code == 30;
+      const int d = e.code == 33 || e.code == 43 ? -1 : 1;
+      if (win)
+        above.hand.win = WallTool::turned(above.hand.win, d, WINDOW_N);
+      else
+        above.hand.roof = WallTool::turned(above.hand.roof, d, ROOF_N);
+      return light(win ? PK_INK : PK_FADE), true;
+    }
     if (fronts.on && fronts.full && !sheet.open && !tray.open && e.kind == DeskEvent::KEY_DOWN && !e.cmd && !e.again &&
         (e.code == 33 || e.code == 30 || e.code == 43 || e.code == 47)) {
       const bool form = e.code == 33 || e.code == 30;
@@ -1877,7 +1981,7 @@ struct Editor {
     if (mapping() && map.now().kind == MapTool::HOME && !sheet.open && !tray.open && e.kind == DeskEvent::KEY_DOWN && !e.cmd && (e.code == 33 || e.code == 30))
       return home.nextWall(e.code == 33 ? -1 : 1), light(PK_INK), true;
     if (sheet.open || e.kind != DeskEvent::KEY_DOWN || e.cmd || e.again) return false;
-    if (e.code == 41 && group == SKATE && !brush.on && !fronts.on && !lines.on && !naming.open && !tray.open) return lock(), true;  // ;
+    if (e.code == 41 && group == SKATE && !brush.on && !fronts.on && !above.on && !lines.on && !naming.open && !tray.open) return lock(), true;  // ;
     if (mapping() && map.hand.on && !tray.open && partEvent(e.code)) return true;
     if (const int i = e.code == 26 ? 6 : e.code == 28 ? 7 : e.code == 25 ? 8 : e.code == 27 ? 9 : tools(); i < tools()) return pick(toolAt(i)), true;
     if (e.code == 44 || (e.text && !strcmp(e.text, "?"))) return help = !help, true;
@@ -2084,6 +2188,26 @@ struct Editor {
       row(PK_TURN, "Colour", "", -1, "J", "L");
       o.row.back().paint = brush.colour;
       key("CLICK", "Paint it"), key("SHIFT CLICK", "All alike in its object"), key("F", "Take the look from there"), key("RMB", "Done");
+    } else if (above.on && above.whole) {
+      const DressUp::Def &d = DressUp::all()[(size_t)above.what];
+      o.title = d.name, o.about = "The side under the cross is its front";
+      row(PK_LIFT, "Look", fmt("%d", above.look + 1), -1, "G", "H");
+      Edit p;
+      if (const char *no = dressed(p, false)) o.worry = no, o.worry[0] = (char)toupper(o.worry[0]), o.worry += ".", o.bad = true;
+      key("CLICK", "Dress it"), key("Z C", "Another kind"), key("X", "All of it away"), key("RMB", "Done");
+    } else if (above.on) {
+      const WallAbove &q = above.hand;
+      o.title = q.def().name, o.about = "Windows for the side of a shape";
+      if (q.def().style >= 0) row(PK_INK, "Windows", WINDOWS[q.win].name, -1, "[", "]");
+      row(PK_FADE, "Roof", ROOFS[q.roof].name, -1, ",", ".");
+      row(PK_LIFT, "Look", fmt("%d", q.look + 1), -1, "G", "H");
+      row(PK_LONG, "They begin at", fmt("%.2f m", q.first / 1000.f), part((float)q.first, 0, 40000), "U", "O");
+      row(PK_HIGH, "Height of a floor", fmt("%.2f m", q.floor / 1000.f), part((float)q.floor, WallAbove::LOWEST, WallAbove::HIGHEST), "K", "I");
+      row(PK_TURN, "Wall", "", -1, "J", "L"), o.row.back().paint = q.wall;
+      row(PK_WIDE, "Stone", "", -1, "N", "M"), o.row.back().paint = q.trim;
+      Edit p;
+      if (const char *no = dressed(p, false)) o.worry = no, o.worry[0] = (char)toupper(o.worry[0]), o.worry += ".", o.bad = true;
+      key("CLICK", "On this side"), key("SHIFT CLICK", "On all flat sides"), key("F", "Take them from there"), key("X", "Take them away"), key("RMB", "Done");
     } else if (fronts.on) {
       const WallFront *q = fronts.full                                                           ? &fronts.hand
                            : fronts.over >= 0 && fronts.over < (int)fronts.e.shape.fronts.size() ? &fronts.e.shape.fronts[(size_t)fronts.over]
@@ -2599,6 +2723,14 @@ struct Editor {
       auto line = [&](float t, vec4 c) { return [&l, t, c, this](vec3 a, vec3 b) { edge(l, a, b, t, c); }; };
       if (fronts.over >= 0 && !fronts.full) FrontTool::outline(fronts.e, fronts.e.shape.fronts[(size_t)fronts.over], line(2.4f, Ink::C(Ink::CAB, .95f)));
       if (fronts.full && fronts.hit) FrontTool::outline(fronts.e, fronts.hand, line(2.4f, Ink::C(fronts.no.empty() ? 0x7dff9a : 0xff5a4a, .95f)));
+    } else if (above.on) {
+      ShapeBody b;
+      ShapeBody::Wall w;
+      if (fronts.hit && !b.make(fronts.e.shape, fronts.e.size, ShapeBody::FAR) && b.wall(fronts.e.shape, fronts.side, w)) {
+        WallFront q;  // the whole side
+        q.side = fronts.side, q.x = 0, q.w = (int)(w.L * 1000), q.h = (int)(w.high * 1000);
+        FrontTool::outline(fronts.e, q, [&](vec3 a, vec3 b) { edge(l, a, b, 2.4f, Ink::C(0x7dff9a, .95f)); });
+      }
     } else if (under.on && !full && under.e.kind != ED_AMBIENT)  // those have marks
       frame(l, under.e, 2, Ink::C(under.hidden ? 0xff5a4a : under.e.locked ? LOCKED : under.city ? Ink::PAPER : Ink::CAB, .95f));
     if (mapping() && map.hand.on && (hit || map.hand.set)) {
@@ -2649,7 +2781,7 @@ struct Editor {
       ink.line({X - 11, Y}, {X - 4, Y}, t, c), ink.line({X + 4, Y}, {X + 11, Y}, t, c);
       ink.line({X, Y - 11}, {X, Y - 4}, t, c), ink.line({X, Y + 4}, {X, Y + 11}, t, c);
     }
-    if (!full && !mapping() && under.on && !fronts.on) {
+    if (!full && !mapping() && under.on && !fronts.on && !above.on) {
       const std::string a = nameOf(under.e) + (under.hidden ? ", hidden" : (under.city ? ", of the city" : under.e.locked ? ", locked" : "") + sizes(under.e));
       if (under.e.locked) padlock({X, Y + 74});
       ink.text(FN_BODY, 18, X, Y + 46, Ink::C(Ink::PAPER), a, 0, Hud::ol(2));
@@ -2674,7 +2806,7 @@ struct Editor {
     panels.begin();
     const float top = panels.level(gLevel.name, workshop.dirty || mapRoom.dirty, wrong, swapKey()) + 12;
     tray.spots.all.clear(), tray.size = {ink.W, ink.H};
-    panels.rail(top, rail(), place(group), full || brush.on || fronts.on || mapping() || group == SCENE, tray);
+    panels.rail(top, rail(), place(group), full || brush.on || fronts.on || above.on || mapping() || group == SCENE, tray);
     const char *first = group == HOUSES && !mapping() && !full ? "Click a building first, then choose what it becomes."
                         : group == AMBIENT ? "Food carts, news stands, benches and bus stops are props. People come to them by themselves." : "";
     if (tray.open)

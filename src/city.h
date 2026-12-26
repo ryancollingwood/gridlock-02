@@ -52,6 +52,7 @@
 #include "city/06a_level.inc"  // struct Level gLevel: what somebody has added to the city, its limits and its file
 #include "city/06b_houses.inc"  // struct Houses: the buildings that a level can change, what an edit makes of one
 #include "city/06c_level_ambient.inc"  // what an ambient edit leaves in the city, and which effect of the city another one hides
+#include "city/06d_dress_up.inc"  // DressUp: a shape dressed like a building, in one go
 #include "city/07_world.inc"  // tiles, World: queries, props, what loading offers
 #include "city/08_tram_lines.inc"  // tramLines(): tracks, stops and junctions of the trams of Melbourne
 #include "city/09_level_edits.inc"  // struct Workshop: changing the level, with undo
