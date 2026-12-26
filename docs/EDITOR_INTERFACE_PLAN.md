@@ -1,0 +1,177 @@
+# A calmer screen for the level editor: the plan
+
+Written on 2026-12-26, against `078b979`. **Nothing of it is built yet.** What the editor can do is in [LEVEL_EDITOR_PLAN.md](LEVEL_EDITOR_PLAN.md); this plan changes only how that is shown and reached.
+
+**The goal:** the screen shows what matters for what one is doing, and nothing else.
+
+**Decided by the owner,** out of three directions: a rail of tools on the left, an inspector on the right, and sizes that stand at the thing itself.
+
+## What is wrong today
+
+- The help lists 19 keys, or 16 with the map tools, whatever one is doing. "Try a new job from here" is there with a ramp in hand.
+- Things are chosen one after another with Z and C. One sees a name and "1/7", never what else there is. On a map of one's own, land, roads and blocks are one list of 19 tools.
+- Sizes, warnings and messages lie on top of the thing one is placing.
+- JOBS and NEW are two shelves for one subject.
+
+## The new screen
+
+```
++--------------------------------------------------------------+
+| TEST SPOT  Not saved yet                      +------------+ |
+| +----+                                        | LAUNCH RAMP| |
+| |Sel |                                        | In your hand |
+| |Skat|               +-------+                | Length 3.6 | |
+| |Stre|         1.0 m |  the  | 3.6 m          | Height 1.0 | |
+| |Find|               | thing |                | Width  1.8 | |
+| |Jobs|               +-------+                | ...        | |
+| |Hous|                 1.8 m                  | ! warning  | |
+| +----+                                        +------------+ |
+|            CLICK Put down   RMB Put away   TAB Catalogue     |
++--------------------------------------------------------------+
+```
+
+| Part | Shows | When |
+| --- | --- | --- |
+| **Level** | Name; saved or not; jobs that are spoilt; edits in vain | Always. The numbers of things and tapes move to "All keys" |
+| **Rail** | The tools with their keys | Always |
+| **Catalogue** | Everything the tool has, beside the rail | Only while TAB is held |
+| **Inspector** | Name, every value that can be changed with its two keys, and the warning | Only with something in hand, a job being worked on, or a road being drawn |
+| **Labels** | Length, height, width and direction, at the edges they belong to | Only with a thing in hand. Numbers only: the keys are in the inspector |
+| **Strip** | Two to four keys for this moment | Always |
+| **All keys** | The whole list, for the tool in use | Only after `?` |
+
+What a cross points to is still named below the cross, in one line, as long as the hand is empty.
+
+### Tools
+
+| Key | In a city | On a map of one's own |
+| --- | --- | --- |
+| Right mouse button | Select: the hand is empty | The same |
+| 1, 2, 3 | Skate, Street, Find | The same |
+| 4 | Jobs: those of the city, and new ones | Jobs: new ones only |
+| 5 | Houses | Land: brushes and paint |
+| 6 | | Roads and footpaths |
+| 7 | | Blocks |
+
+So 4 and 5 become one, and 6 becomes 5, or 5, 6 and 7. All other keys stay, except these:
+
+| Key | Today | New |
+| --- | --- | --- |
+| TAB | Hides and shows the help | Held: the catalogue is open and the pointer is free |
+| `?` | Nothing | Shows and hides all keys |
+
+## How it will work
+
+**What to show is decided in one place.** Today `Editor::paint` asks again and again what is in hand. Instead one function looks at the editor and answers with plain data: the title, the rows, the warning, and the keys of the strip. The panels only draw that. The tests can then read it without looking at a picture.
+
+```cpp
+struct PanelRow { std::string name, value; float share; const char *less, *more; };  // share: where between least and most, or -1 for no slider
+struct Panel { std::string title, about, worry; std::vector<PanelRow> row; std::vector<KeyRow> strip; };
+```
+
+**Rules that this must not break:**
+
+- **No new entry in `enum Key`.** `Input` is sent to the host with `K_COUNT` keys, so that would mean a new `NET_VERSION`. `?` and `7` go from `DeskEvent` straight to the editor, like the letters of `JobSheet::event`.
+- **The pointer.** `Window::grab` holds it as long as there is no menu, and a click takes hold of it again. While TAB is held it has to be free, and clicks belong to the panels. It is taken hold of again when TAB is let go, unless the window has lost the keys meanwhile (`away`).
+- **Every value still has its keys.** The mouse is a second way, never the only one: the tests press keys, and so does whoever flies.
+- **The panels change nothing themselves.** A slider goes through the same limits as the key: `Editor::shape`, `HouseTool::shape`, `MapTool::shape`.
+- **All sizes are in units of the 720-high canvas** of `Ink`. The panels have to fit a window of 4:3 too, which is 960 units wide.
+- **With others in the city** `Chat::draw` writes at the lower left, from x = 30, where the rail will be. While somebody builds it has to begin to the right of the rail, and to stay above the strip. The colour and name of whoever holds a thing stay where they are.
+
+**Where it goes:** a new `src/22f_editor_panels.inc`, included before `23a_editor.inc`, with `22f_` in the layer `app` of `tests/layers.py`. `23a_editor.inc` keeps the lines and frames in the city.
+
+## Steps
+
+One commit or a few for each. Every step leaves an editor that works.
+
+| Step | What | Size | Needs |
+| --- | --- | --- | --- |
+| **1** | Move the panels into a file of their own | Small | |
+| **2** | The strip, and all keys on `?` | Small | 1 |
+| **3** | The inspector, for reading | Medium | 1 |
+| **4** | Labels at the thing | Small | 3 |
+| **5** | The rail, and the new order of the tools | Medium | 2 |
+| **6** | The catalogue, and a free pointer | Large | 5 |
+| **7** | The mouse in the inspector | Medium | 3, 6 |
+| **8** | Jobs in the inspector | Medium | 3, 5 |
+
+**After step 5 the screen is calm already.** Steps 6 to 8 make it quicker to use. That is a good moment to play it and decide again.
+
+### 1. A file of their own
+
+Only moving. **Done when** `harness editor`, `houses` and `shapekeys` pass, and their pictures (`LOOK=<folder>`) look the same as before.
+
+### 2. The strip
+
+`Panel::strip` for each state: empty hand, thing in hand, building in hand, brush, line, block, job. The old list becomes "All keys", closed at the start.
+
+**Done when** a test goes through all these states and finds at most four keys in the strip, and none that does nothing there.
+
+### 3. The inspector, for reading
+
+Rows for pieces, props, pickups, jumps, buildings, brushes and roads, each with its value and its two keys. Warnings of `worryText` move into it, and so does the reason why something was refused. Short messages such as "Saved." stay above the strip.
+
+**Done when** a test finds, for every kind of thing, a row for each key that changes it; the value in the row is that of the thing in hand; and with an empty hand there is no inspector.
+
+### 4. Labels at the thing
+
+For pieces: length, height and width at the middle of the edges that are nearest to the eye, and the direction at the arrow. The one that has just been changed lights up for a second. A label is left out where it would lie outside the picture, below a panel or on another label.
+
+Buildings show their floors only. Props have no sizes, so only their direction.
+
+**Done when** the scene turns once round a ramp and no two labels overlap, and none lies below a panel.
+
+### 5. The rail
+
+The chat moves to the right of it in the same step.
+
+`SHELVES` becomes a list of tools that depends on where one is. JOBS and NEW become one tool, with the jobs of the city first and then "A new job", its stages and "Another place". The map tools become three.
+
+New icons in `Ink::paintIcon`: select, street, house, land, road, block. Those for skate, find and jobs exist (`IC_RAMP`, `IC_TAPE`, `IC_JOB`).
+
+This changes what the keys 4 to 7 do. The scenes `editor`, `houses`, `leaps`, `own` and `shapekeys` press them, and have to follow **in the same commit.**
+
+**Done when** every thing that could be reached before can still be reached, which a test counts from the shelves before and after; and the keys in `README.md` are right.
+
+### 6. The catalogue
+
+While TAB is held: everything of the tool beside the rail, the pointer free, and the camera still. A click takes a thing and lets the catalogue close with TAB. Another tool of the rail can be clicked too. What does not fit is rolled with the wheel: `Front::Roll` and `Front::spot` do both already, so take them out of `Front` for both to use.
+
+- The seven pieces to skate get a drawing. Everything else is a list of names at first: real pictures of the almost thirty props would be a step of their own.
+- The jobs of New York are a long list, so they stand under the name of each job.
+- Z and C keep working without the catalogue.
+
+**Done when** a test holds TAB, clicks each entry of each tool and has it in hand; the picture does not turn meanwhile; losing the window while TAB is held leaves nothing pressed; and **somebody has tried it in a real window, with Cocoa and with SDL,** as no test covers the pointer.
+
+### 7. The mouse in the inspector
+
+While TAB is held, sliders can be dragged and the two buttons beside them pressed. Dragging is one step to undo, not a hundred.
+
+**Done when** a test drags each slider to both ends and gets the limits that the keys have.
+
+### 8. Jobs in the inspector
+
+With a new job: its stages in order, the chosen one lit, and what is on its sheet. F still opens it for typing, now in the inspector instead of over the middle of the picture. SPACE tries the job from that stage. `JobSheet::rows` and `JobSheet::write` stay as they are; only `JobSheet::paint` changes.
+
+**Done when** the parts of `harness editor` about sheets pass, and a job with 24 stages can be rolled through.
+
+## Checks
+
+- After every step: `tests/run.sh` and `tests/run.sh asan`. Until then, `editor`, `houses`, `leaps`, `own` and `shapekeys` answer in seconds.
+- Without a level nothing may change: `tests/compare.sh` says `same`.
+- **The tests cannot see whether it looks right.** Look at the pictures of `LOOK`, also at 4:3, and play steps 5 and 6 in a real window.
+- Bring `README.md` ("The keys are shown at the side") and [ARCHITECTURE.md](ARCHITECTURE.md) up to date with step 5.
+
+## Risks
+
+| Risk | Answer |
+| --- | --- |
+| The free pointer behaves differently with Cocoa and SDL | Step 6 is last but two, and everything works without it |
+| Whoever knows the old keys presses the wrong one | Only 4 to 7 and TAB change, all but TAB in one step, and the rail shows them |
+| Panels cover the thing | It stays at the cross, in the middle, and the catalogue is open only with TAB |
+| Branches that change `23a_editor.inc` | Do step 1 when no other one is open: `git worktree list` |
+
+## Later
+
+- Pictures of the props in the catalogue.
+- Controls for fingers. The editor is left out on Android today ([ANDROID.md](ANDROID.md)); buttons that can be clicked are a first step towards that.

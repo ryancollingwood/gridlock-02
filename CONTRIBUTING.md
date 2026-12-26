@@ -8,6 +8,7 @@ You need a Mac with Apple's Command Line Tools (`xcode-select --install`), and P
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the game works, where things are, and rules that are easy to break |
 | [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md) | Tasks ready to pick up, with a definition of done for each |
 | [docs/LEVEL_EDITOR_PLAN.md](docs/LEVEL_EDITOR_PLAN.md) | The plan for making levels and maps inside the game |
+| [docs/EDITOR_INTERFACE_PLAN.md](docs/EDITOR_INTERFACE_PLAN.md) | The plan for a calmer screen of the level editor |
 | [docs/REARCHITECTURE.md](docs/REARCHITECTURE.md) | Why the code is being restructured, and how far that should go |
 | [docs/FINDINGS.md](docs/FINDINGS.md) | Known problems, and what has and has not been checked |
 | [docs/CONTRIBUTORS.md](docs/CONTRIBUTORS.md) | Who contributed what, and how to credit work from elsewhere |

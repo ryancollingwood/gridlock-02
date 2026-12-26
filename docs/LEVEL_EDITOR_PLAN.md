@@ -1,6 +1,6 @@
 # Level and map editor: the plan
 
-Written on 2026-12-24, extended on 2026-12-25 with jobs, a saved game for each level, and new maps. Brought up to date with the work on several players as of `e80a274`; the times were measured before that, at `b57b721`. **All steps are built, but nobody has played with the editor in a real window yet, and what only people can check is open:** see [Steps](#steps). Read [ARCHITECTURE.md](ARCHITECTURE.md) first, and [MULTIPLAYER.md](MULTIPLAYER.md) before step 8.
+Written on 2026-12-24, extended on 2026-12-25 with jobs, a saved game for each level, and new maps. Brought up to date with the work on several players as of `e80a274`; the times were measured before that, at `b57b721`. **All steps are built.** Checked against the code on 2026-12-26: what was promised and is missing is under [Still missing](#still-missing), and what only people can check is under [Steps](#steps). Read [ARCHITECTURE.md](ARCHITECTURE.md) first, and [MULTIPLAYER.md](MULTIPLAYER.md) before step 8.
 
 **The goal:** create and change levels inside the game, together with other players at the same time. Pickups, collectables and jobs can be placed and changed, not only scenery.
 
@@ -85,7 +85,7 @@ jump 1025 52.10 9.30 316.00 yaw 1.571 far 14.200 fall 1.350 name OVER THE LANE
 end
 ```
 
-`job` and `stage`, which make new jobs, are still a plan; the rest is what `src/city/06a_level.inc` reads and writes. `size` is length, height and width. A `jump` begins where the player took off; `far` is how far he flew, and `fall` how much lower he came down.
+All of this is what `src/city/06a_level.inc` reads and writes. `size` is length, height and width. A `jump` begins where the player took off; `far` is how far he flew, and `fall` how much lower he came down.
 
 - Plain text, one edit on each line, sorted by ID, so that two versions can be compared.
 - `id` is drawn once and never changes. Finds are saved under it, so a level can be renamed or passed on. A copy that is developed further on its own gets a new one.
@@ -346,6 +346,25 @@ Steps 1 and 2 can run side by side. So can 3 and 4, once 2 is done, and 8 beside
 - **Steps 8 and 16:** two people build a level, and a small map, on two computers.
 - **Step 12:** Mini-Melbourne is converted to a file. That needs its Minecraft world.
 
+**In a real window** the editor has been started on a Mac, on 2026-12-26: a level begun, a ramp put down, taken back, saved, and there again after the next start. The owner has also played a build of that day (2d26dd5) by hand. See [MERGE_PLAN.md](MERGE_PLAN.md#played-in-a-real-window-on-a-mac). That is less than the points above ask for.
+
+### Still missing
+
+Promised in this plan, but not in the code. Found on 2026-12-26 by comparing the two.
+
+| What | Promised under | Now |
+| --- | --- | --- |
+| Moving the home, hospital, police station and paint shop of a map | [What a map must have](#what-a-map-must-have) | They only follow the ground up and down. The editor has no tool that moves them |
+| Avenues with trams, and tram lines | [Roads](#roads) | The avenue of the editor has no tracks. The map file knows tracks and lines, but only a copy of Melbourne has them |
+| Districts of a map | [A map file](#a-map-file) | The file knows them. On a new map all have the name of the map, and nothing in the editor changes that |
+| Larger maps | [A map file](#a-map-file) | `freshMap` can make up to 1024 x 1024 m. The page LEVELS always makes 512 x 512 m |
+| A copy of the level when a session starts | [Risks](#risks) | None is made. `LevelFiles::save` keeps an `.old` only of a file that somebody else has changed meanwhile |
+| A list of the edits that do nothing any more | [Naming what the city generated](#naming-what-the-city-generated) | Only their number: "2 in vain" |
+
+What else is open stands with each step.
+
+How the editor looks, and which keys it shows, has a plan of its own: [EDITOR_INTERFACE_PLAN.md](EDITOR_INTERFACE_PLAN.md).
+
 ### 1. Permanent IDs
 
 Turn the tables into lists as described above. Change `Places`, `Visitor`, drawing, saves and `SelfS`. No visible change.
@@ -381,10 +400,9 @@ First the named questions for `who`, with no change. Then points 1 to 3 above.
 
 **Done when** the owner has built a small skate spot with it, played it, and loaded it again the next day. The tests hardly cover menus and do not cover the real window, so somebody has to play it, in the Cocoa and the SDL build.
 
-**Built, but not done:** the owner has not played it yet. `harness editor` presses the keys of a player and looks at the result; with `LOOK=<folder>` it also saves pictures. Differences from the plan:
+**Built, but not done:** the skate spot above has not been reported yet. `harness editor` presses the keys of a player and looks at the result; with `LOOK=<folder>` it also saves pictures. Differences from the plan:
 
 - Levels are begun, named and opened on the page LEVELS of the menus.
-- With a level loaded, a city cannot be opened to others, and joining one leaves the level. That waits for step 8.
 - Things lie level. They cannot be tilted to follow a slope.
 - What was recorded is forgotten when somebody goes back to playing, as suggested above.
 
@@ -477,7 +495,7 @@ Differences from the plan, and what is open:
 
 - The warning "This blocks the street" still looks at one thing at a time. Several things that close a street together do close it, but bring no warning.
 - Wide vehicles do not count by themselves: where a car gets through and a bus does not, the bus waits until nobody looks.
-- **It does not always work out.** The scene `harness closed` fails in 5 of 50 streets that were tried. In two, a player watches and the last car does not get out for good, because the queue beside it hardly moves (Melbourne 10, New York 4). In one, cars that turn round overlap others by slightly more than 20 cm (New York 33). In two, the street empties but has not filled again a while after it was opened (Melbourne 16 and 48). Only Melbourne 10 and 16 were looked into, and neither is solved.
+- **It does not always work out.** When step 9 was built, the scene `harness closed` failed in 5 of 50 streets that were tried. In two, a player watches and the last car does not get out for good, because the queue beside it hardly moves (Melbourne 10, New York 4). In one, cars that turn round overlap others by slightly more than 20 cm (New York 33). In two, the street empties but has not filled again a while after it was opened (Melbourne 16 and 48). Only Melbourne 10 and 16 were looked into. **On 2026-12-26,** one run each of the release build: Melbourne 16 passes. Melbourne 10 and 35 fail "elsewhere traffic goes on", and seed 2 on a new map (`closed 2 0 0 fresh`) fails because a car appears 114 m away in view. New York 4, 33 and Melbourne 48 were not run again.
 - In one full run under the memory checker, one car appeared and one vanished in view. Run alone, the scene passes. Why is not known: see [CLOSED_STREETS_RETEST.md](CLOSED_STREETS_RETEST.md), which is put off.
 - A wedged car may put a wheel up to 80 cm over the kerb while it turns. Somebody should look whether that seems right.
 - A jump is named JUMP 1, JUMP 2 and so on. Another name can only be written into the file.
@@ -542,7 +560,7 @@ Open:
 
 - **Mini-Melbourne has not been converted to a file.** Its world is not in the repository. A small generated world went through all rules and was played. Signals follow the rule of the editor there, tram lines, districts and marks are missing, and materials have to be those of `blocks.toml`.
 - With eight players on a fresh map (`hunted 5 30 8 fresh`) the police do not get to everybody in time: cars appear only where nobody looks, and there is hardly such a place. This is still so after step 16.
-- The program itself was not started with a window for this, only its parts in the harness.
+- Shaping a map in a real window has only been tried by the owner, by hand.
 
 ### 13. Shaping land
 
@@ -601,7 +619,7 @@ The host's order holds, as in step 8. A stroke of the brush is sent as a stroke,
 | Traffic goes wrong on roads nobody has tried: sharp angles, short pieces, six roads at one junction | The editor allows only what step 14 has tested, and warns about the rest |
 | A map is dull or slow to make | Filling blocks, and beginning from a copy or from Minecraft |
 | Step 11 collides with everybody's work | Small commits, merged at once |
-| Somebody ruins a level | Permission from the host, undo, and a copy of the file when a session starts |
+| Somebody ruins a level | Permission from the host, and undo. The copy of the file when a session starts is [still missing](#still-missing) |
 
 ## Later
 
