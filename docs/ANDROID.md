@@ -30,20 +30,25 @@ The plan for running the game on Android phones and tablets, and how far it is.
 
 **Done when** the APK starts in the emulator, both cities can be played with touch, a game is saved and found again, and the Mac tests give the same results as before.
 
-## Where it stands (25 December 2026)
+## Automated testing
 
-All seven stages are done, tried in the Android 15 emulator on an M1 Max with its GPU:
+`tests/android.py` drives the Android build over `adb` using an opt-in hook (`src/24_test_hook.inc`), enabled only when built with `gradle assembleDebug -PtestHook=1` (`-DGRIDLOCK_TEST_HOOK`). It writes state telemetry to `files/test_state.txt` and reads multi-touch commands from `files/test_cmd.txt`, routing them through `Window::event()` without bypassing touch controls or game rules and without adding Android network permissions. Normal builds leave the hook compiled out. See [CONTRIBUTING.md](../CONTRIBUTING.md#testing-on-android) for commands.
 
-- New York and Melbourne start and can be played with touch: walking, skateboard, car, map, replay, menus.
-- Progress is found again after the app was ended by force, and flying from one city to the other and back works.
-- 60 pictures a second at 1280 × 576. That says nothing about a phone: the emulator uses the computer's GPU.
-- On the Mac, world and sound are exactly as before. Pictures differ by as little as two runs of the old version do.
+## Where it stands (26 December 2026)
+
+All seven stages are done, and `merge/android-and-level-editor` (`90fba3b`) builds cleanly and passes `tests/android.py` in the headless Android 15 (`arm64-v8a`) emulator on an M1 Max (`-gpu host -feature GuestAngle` for OpenGL ES 3.1 via MoltenVK):
+
+- New York and Melbourne start and pass automated touch gameplay checks: title/menus (`MULTIPLAYER` and `LEVELS` hidden), walking/jumping/punching/camera drag, skateboarding and a multi-touch kickflip, walking to and stealing a car, driving with horn and braking, two-finger map pinch zoom, VHS replay, and flying between cities and back.
+- Background saves persist across force-stop (`save.txt`, `melbourne.txt`, `city.txt`) and `CONTINUE` appears on relaunch.
+- About 60 pictures a second at 1280 × 576 (scaled onto 2400 × 1080), with zero OpenGL errors, zero `Game::sane` rescues, and empty `files/log.txt`. That says nothing about a phone: the emulator uses the computer's GPU.
+- The uninstrumented debug APK builds cleanly and launches to the title screen without errors.
+- On the Mac, `tests/compare.sh` reports the compiled programs are identical with the opt-in hook compiled out.
 
 Not tried yet:
 
 - **A real phone or tablet**: speed, heat, memory, and whether the buttons are where thumbs want them. A phone without `GL_EXT_disjoint_timer_query` cannot say how busy its GPU is; there `Renderer::guess` lowers the resolution by looking at the time between pictures.
 - **A gamepad.** The table of its buttons is in `src/platform/sdl.inc`.
-- BMX, motorcycle, swimming, weapons and pinching the map with fingers. They use the same code as what was tried.
+- BMX, motorcycle, swimming and weapons. They use the same code as what was tried.
 - The graphics being lost while the app is in the background: the game then starts again from its save.
 
 Before it can be given to others it needs a key of its own to sign it with: `gradle assembleDebug` signs with the one for testing.

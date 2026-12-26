@@ -2,6 +2,10 @@
 //  24. GAME LOOP + WINDOW
 // ============================================================================
 
+#ifdef GRIDLOCK_TEST_HOOK
+static int gTestSane = 0;
+#endif
+
 struct Game {
   enum Mode { TITLE, PLAY, REPLAY, PAUSE, EDIT } mode = TITLE;
   Mode back = PLAY;   // where the pause menu leads back to: PLAY or EDIT
@@ -124,9 +128,17 @@ struct Game {
       if (c.on && !(fine(c.p) && fine(c.v) && fine(c.w) && fabsf(c.q.x) + fabsf(c.q.y) + fabsf(c.q.z) + fabsf(c.q.w) < 9)) {
         for (Seat &s : seats()) lost |= (uint32_t)(s.hero.veh == c.id) << s.no();
         cars.remove(c.id);
+#ifdef GRIDLOCK_TEST_HOOK
+        gTestSane++;
+#endif
       }
     for (auto &q : life.npc)
-      if (q.on && !(fine(q.p) && fine(q.v))) q.on = false;
+      if (q.on && !(fine(q.p) && fine(q.v))) {
+        q.on = false;
+#ifdef GRIDLOCK_TEST_HOOK
+        gTestSane++;
+#endif
+      }
     for (Seat &s : seats()) {
       const Turn turn(s);
       putRight(lost >> s.no() & 1);
@@ -138,6 +150,9 @@ struct Game {
         (gSeat->hero.mode == PM_BOARD && !(fine(gSeat->sk8->pos) && fine(gSeat->sk8->vel) && fabsf(gSeat->sk8->yaw) < 1e4f))) {
       him.toFoot(Player::freeNear(him.well, him.well.y + 1), 0);
       him.board = true;
+#ifdef GRIDLOCK_TEST_HOOK
+      gTestSane++;
+#endif
     } else if (++him.wellT % 60 == 0 && gSeat->hero.mode != PM_RAGDOLL)
       him.well = gSeat->hero.p;
   }
@@ -825,6 +840,11 @@ struct Pacer {
 static double now() { return Desk::now(); }
 static void rest(double s) { std::this_thread::sleep_for(std::chrono::duration<double>(s)); }
 
+#ifdef GRIDLOCK_TEST_HOOK
+struct Window;
+static void testHookStep(Window &win, bool force = false);
+#endif
+
 struct Window final : DeskOwner {
   Desk desk;
   Held held;
@@ -1119,6 +1139,9 @@ struct Window final : DeskOwner {
       game.build();
     }
     picture();
+#ifdef GRIDLOCK_TEST_HOOK
+    testHookStep(*this, true);
+#endif
     snd.start();
     desk.live(true);
     while (!quit && !front.quit) {
@@ -1148,6 +1171,9 @@ struct Window final : DeskOwner {
         hidden = 0;
         if (R.dozing) rest(.04);
         picture();
+#ifdef GRIDLOCK_TEST_HOOK
+        testHookStep(*this);
+#endif
       } else {
         const double t = now();
         if (hidden == 0) hidden = t;
@@ -1166,6 +1192,9 @@ struct Window final : DeskOwner {
   }
 };
 static Window window;
+#ifdef GRIDLOCK_TEST_HOOK
+#include "24_test_hook.inc"
+#endif
 
 int main(int n, char *arg[]) {
 #ifdef __ANDROID__

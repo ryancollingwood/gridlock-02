@@ -74,7 +74,7 @@ Results at 73add54, on a Mac, with 5 to 12 scenes at a time:
 ## Before it goes into `main`
 
 - [ ] Build on Windows and start it. Nobody has since 95219ee.
-- [ ] Build for Android and start it on a phone. The merged version has never been built there.
+- [ ] Build for Android and start it on a phone. The merged branch builds cleanly and passes `tests/android.py` in the Android 15 emulator (`-gpu host -feature GuestAngle`); a real phone has not been tried yet.
 - [ ] Play it on a Mac in a real window, the editor too. Copy the saved games first.
 - [ ] Look whether `main` or `level-editor-plan` has moved since e80a274 and 6267322.
 
