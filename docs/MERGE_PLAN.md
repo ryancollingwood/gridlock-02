@@ -143,7 +143,7 @@ Checked on a Mac, on a trial merge of both: `layers.py`, `ownership.py`, `header
 
 On 26 December 2026, driven by a program that presses keys and clicks, with saved games of its own: title, New York and Melbourne, on the board, on foot and into a car, map, list of keys, pause. In LEVELS a level was begun, for which the game started itself anew; a ramp was put down, taken back and put down again, saved, stood on, and there again after the next start. Pictures and text were as they should be.
 
-Keys could only be tapped, not held. So nobody has driven or skated any distance in the window, listened to the sound, used full screen, looked around with the mouse, or shaped a map of one's own.
+Keys could only be tapped, not held. So that program did not drive or skate any distance, listen to the sound, use full screen, look around with the mouse, or shape a map of one's own. The owner has since played 2d26dd5 there by hand for a while, and reports that it works.
 
 ## Before it goes into `main`
 
@@ -155,7 +155,7 @@ Keys could only be tapped, not held. So nobody has driven or skated any distance
 - [x] Start it on a real phone, by hand. The builds of f3a5e52 and 2d26dd5 (larger menus, touch controls that can be moved) ran on a Pixel 8 Pro on 26 December 2026.
 - [x] Start it on a Mac in a real window, the editor too: see step 5.
 - [x] Steer the board with a real mouse. It works on a Mac, in 2d26dd5.
-- [ ] Play it there by hand for a while: drive, skate, listen, full screen, shape a map. Copy the saved games first.
+- [x] Play it there by hand for a while: drive, skate, listen, full screen, shape a map. The owner reports that it works, in 2d26dd5.
 - [ ] Look once more, just before, whether `main` or `level-editor-plan` has moved. On 26 December, at noon, everything on both was here: `main` at fcf5222 on GitHub, `level-editor-plan` at 6267322.
 
 Then merge the pull request with a merge commit. Do not squash it: the fixes are separate commits so that each can be taken back alone.
