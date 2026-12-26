@@ -202,7 +202,7 @@ struct Building {
     }
     if (s.what == MapStep::TREE)
       return s.p.size() == 3 ? s.id && !s.type ? o.add(s.p[0], 2), o.add(s.p[1], 2) : o.add(s.p[1], 2), o : o;
-    for (vec2 q : s.p) o.add(q, 12);
+    for (size_t i = 0; i < (s.what == MapStep::HIGH_ROAD ? s.p.size() / 2 : s.p.size()); i++) o.add(s.p[i], 12);  // what follows there are heights
     if (s.what == MapStep::DRAIN || s.what == MapStep::SURFACE)  // all of the pond
       if (const CellRect r = MapRoom::reach(cellMap(), s); !r.none())
         for (vec2 q : {vec2{(float)r.i0, (float)r.j0}, vec2{r.i1 + 1.f, r.j1 + 1.f}}) o.add({cellMap().X0 + q.x, cellMap().Z0 + q.y}, 1);

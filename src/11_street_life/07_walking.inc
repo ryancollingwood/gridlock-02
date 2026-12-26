@@ -155,6 +155,7 @@
           const vec3 h = car[k]->s().half;
           hit = fabsf(w.x) < h.x + pad && fabsf(w.z) < h.z + pad;
         }
+        if (!hit && !edge && t > .3f && t < 1.7f) hit = brink(n.p, q);
         if (!hit && edge && t > .6f && t < 1.7f) hit = W.ground(q.x, q.z, y + .6f).y < y - .55f;
         if (hit) {
           fr = t - .2f;
@@ -201,6 +202,14 @@
       }
     n.slow = sl;
   }
+  // Would he step off a bridge that somebody has drawn over a road? It has no railing.
+  static bool brink(vec3 from, vec3 to) {
+    if (!cellLand()) return false;
+    const CellMap &m = cellMap();
+    const float d = m.deck(from.x, from.z);
+    if (d < -100 || fabsf(d - from.y) > 1 || m.floor(to.x, to.z, from.y + .6f) > from.y - 1) return false;
+    return Shaping(const_cast<CellMap &>(m)).tiered() && W.ground(to.x, to.z, from.y + .6f).y < from.y - 1;
+  }
   // Keeps people out of each other. Soft, so a crowd squeezes past.
   void apart(float dt) {
     static int id[NPC_N];
@@ -219,8 +228,11 @@
         bool fa = p.mode == M_SIT || p.mode == M_STAND || p.mode == M_PUPPET, fb = q.mode == M_SIT || q.mode == M_STAND || q.mode == M_PUPPET;
         if (fa && fb) continue;
         float k = (R - L) * std::min(1.f, 9 * dt);
+        const vec3 p0 = p.p, q0 = q.p;
         if (!fa) p.p -= u * (fb ? k : k * .5f);
         if (!fb) q.p += u * (fa ? k : k * .5f);
+        if (brink(p0, p.p)) p.p = p0;
+        if (brink(q0, q.p)) q.p = q0;
       }
     }
   }

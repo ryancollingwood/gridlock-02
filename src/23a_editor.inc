@@ -1211,7 +1211,8 @@ struct Editor {
     AskS q;
     q.what = WANT_MAP, q.step = s;
     if (quiet && gGuest) return building.ask(std::move(q));  // he sees what comes of it
-    building.ask(std::move(q), [this, quiet, line = s.what == MapStep::ROAD || s.what == MapStep::PATH](int id, const std::string &why) {
+    building.ask(std::move(q), [this, quiet, line = s.what == MapStep::ROAD || s.what == MapStep::HIGH_ROAD || s.what == MapStep::PATH](int id,
+        const std::string &why) {
       if (!id) return refuse(why);
       if (quiet) return;
       snd.play(SX_LAND, .5f);
@@ -1505,7 +1506,7 @@ struct Editor {
     if (wide || strong) light(wide ? PK_LONG : PK_HIGH);
     if (hit_(K_OLLIE)) {
       if (!map.locks())
-        tell("Level, Raise and Dig can be locked to a height, and Water.");
+        tell("Level, Raise and Dig can be locked to a height, and Water and roads.");
       else if (!hit && !map.locked)
         tell("Point to the ground that has the height.");
       else
@@ -1522,7 +1523,7 @@ struct Editor {
     map.brush(in.down[K_FIRE] || map.wiping, hit, at, dt, ask);
     const char *no = hit && in.hit[K_FIRE] ? map.spared(at) : nullptr;
     if (hit_(K_FIRE) && (map.line() || map.now().kind >= MapTool::BLOCK))
-      no = hit || (map.set && map.boxy()) || map.swapping || !map.hole.none() ? map.click(at, ask) : "Point to the ground.";
+      no = hit || (map.roads() && map.locked) || (map.set && map.boxy()) || map.swapping || !map.hole.none() ? map.click(at, ask) : "Point to the ground.";
     if (map.stuffed() && hit_(K_ENTER)) no = map.pick(), light(PK_INK);
     else if (const int id = map.city(hit, at); id >= 0 && hit_(K_ENTER)) {
       MapStep s;
@@ -2038,6 +2039,17 @@ struct Editor {
         if (map.footways()) row(-1, "Footways", map.walks ? "Unlocked" : "Locked", -1, nullptr, "V");
         if (!map.p.empty()) row(-1, "Points", fmt("%d", (int)map.p.size()), -1, nullptr, nullptr);
         if (map.p.size() > 1) row(-1, "Length", fmt("%.0f m", map.length()), -1, nullptr, nullptr);
+        if (map.roads()) {
+          const MapTool::Way w = map.route(hit, at);
+          if (map.locked) row(PK_LIFT, "Locked height", fmt("%.2f m", map.lock), -1, "G", "H");
+          if (map.locked && !w.p.empty()) row(-1, "Above the ground", fmt("%.1f m", w.p.back().y - cellMap().land(w.p.back().x, w.p.back().z)), -1, nullptr,
+              nullptr);
+          float most = 0;
+          for (size_t i = 1; i < w.p.size(); i++) most = std::max(most, MapTool::steep(w, i));
+          if (most > 0) row(-1, "Steepest", most > 9.99f ? "far too steep" : fmt("%.0f%%", most * 100), -1, nullptr, nullptr);
+          if (most > Shaping::SLOPE + .001f) o.worry = "Too steep where it is red: 10% is the most";
+          key("SPACE", map.locked ? "Follow the ground" : "Lock the height");
+        }
         key("CLICK", "Set a point");
         if (map.p.size() > 1) key("F", "Build it");
         if (!map.p.empty()) key("RMB", "Take back a point");
@@ -2426,7 +2438,8 @@ struct Editor {
     if (group == ROADS && map.now().kind == MapTool::DECK)
       add({{"CLICK", "Hold to lay a deck"}, {"X", "Hold to take it away"}, {"U O", "Smaller, larger (or wheel)"}, {"SPACE", "Lock the height"}, {"G H", "Locked height"}, {"RMB", "Select"}});
     else if (group == ROADS)
-      add({{"CLICK", "Set a point"}, {"F", "Build; take a street over"}, {"RMB", "Point back; select"}, {"X", "Road away"}});
+      add({{"CLICK", "Set a point"}, {"SPACE", "Lock the height of points"}, {"G H", "Locked height"}, {"F", "Build; take a street over"},
+          {"RMB", "Point back; select"}, {"X", "Road away"}});
     if (group == BLOCKS && map.now().kind == MapTool::BLOCK) add({{"CLICK", "Fill the block"}, {"J L", "Other houses"}, {"RMB", "Select"}, {"X", "Houses away"}});
     if (group == BLOCKS && map.now().kind == MapTool::HOME)
       add({{"CLICK", "Choose a house; build it"}, {"K I", "Fewer, more floors"}, {"[ ]", "Windows or glass"}, {"J L", "Colour (or wheel)"}, {"U O", "New: narrower, wider"},
@@ -2746,6 +2759,11 @@ struct Editor {
       map.lines(hit, at, [&](vec3 a, vec3 b, bool faint) { edge(l, a, b, faint ? 1.2f : 1.8f, Ink::C(c, faint ? .6f : .95f)); });
     } else if (mapping())
       map.lines(hit, at, [&](vec3 a, vec3 b, bool faint) { edge(l, a, b, faint ? 1.2f : 2, Ink::C(faint ? Ink::PAPER : 0x7dff9a, faint ? .5f : .95f)); });
+    if (mapping() && map.roads()) {
+      const MapTool::Way w = map.route(hit, at);
+      for (size_t i = 1; i < w.p.size(); i++)
+        if (MapTool::steep(w, i) > Shaping::SLOPE + .001f) edge(l, w.p[i - 1], w.p[i], 4, Ink::C(0xff5a4a, .95f));
+    }
     if (mapping() && map.now().kind == MapTool::DECK) deck.lines([&](vec3 a, vec3 b, bool faint) { edge(l, a, b, faint ? 1.2f : 2, Ink::C(faint ? Ink::PAPER : 0x7dff9a, faint ? .5f : .95f)); });
     if (mapping() && map.now().kind == MapTool::HOME) home.lines([&](vec3 a, vec3 b) { edge(l, a, b, 2, Ink::C(home.no ? 0xff5a4a : 0x7dff9a, .95f)); });
     if (trees.on || trees.there()) {

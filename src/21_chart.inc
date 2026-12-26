@@ -182,6 +182,19 @@ struct Chart {
         cut({X0 + (bx + ex) * .5f * S, Z0 + (bz + ez) * .5f * S}, BLK * S * .75f);
       }
     for (auto &r : gMap.road) band(flatten(r.p, 2), r.hw - .5f, r.hw > 7 ? 1.1f : .7f, Ink::C(ROAD));
+    const auto &drawn = cellMap().road;
+    // a road that passes over others covers them, with a rim, so that nobody takes it for a junction
+    for (size_t i = 0; i < drawn.size() && i < gMap.road.size(); i++) {
+      const auto &q = drawn[i].p;
+      if (!drawn[i].high) continue;
+      for (size_t a = 0; a + 1 < q.size(); a++) {
+        auto up = [&](size_t k) { return cellMap().deck(q[k].x, q[k].z) > -100 && q[k].y - cellMap().land(q[k].x, q[k].z) > Shaping::TALL; };
+        if (!up(a) && !up(a + 1)) continue;
+        const std::vector<vec2> l{{q[a].x, q[a].z}, {q[a + 1].x, q[a + 1].z}};
+        band(l, drawn[i].hw + 1.1f, .7f, Ink::C(WALK));
+      }
+      band(flatten(gMap.road[i].p, 2), drawn[i].hw - .5f, drawn[i].hw > 7 ? 1.1f : .7f, Ink::C(ROAD));
+    }
     for (auto &t : tramLines()) band(flatten(t.mid), 1.1f, .5f, Ink::C(0x4f7f63));
   }
   void build() {

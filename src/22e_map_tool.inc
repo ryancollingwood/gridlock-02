@@ -53,6 +53,7 @@ struct MapTool {
   bool walks = false;  // the brushes change footways that came with the map, too, until he switches it off
   MapStep dabs;
   std::vector<vec3> p;  // a road, a path or a slope so far
+  std::vector<uint8_t> fixed;  // of those, whose height was chosen. Points only ever go from the end, so it may be longer than p
 
   const Tool &now() const { return tools()[(size_t)tool]; }
   bool slope() const { return now().kind == BRUSH && now().type == Stroke::RAMP; }
@@ -60,7 +61,8 @@ struct MapTool {
   bool pours() const { return now().kind == PAINT && now().type == MC_WET; }
   bool puddles() const { return now().kind == PAINT && now().type == PUDDLES; }
   float depth() const { return clampf(roundf(deep * 10) / 10, Stroke::SHALLOW, Stroke::DEEP); }
-  bool locks() const { return pours() || now().kind == DECK || now().kind == BRUSH && (now().type == Stroke::LEVEL || now().type == Stroke::RAISE); }
+  bool roads() const { return now().kind == LINE && now().type >= 0; }
+  bool locks() const { return pours() || roads() || now().kind == DECK || now().kind == BRUSH && (now().type == Stroke::LEVEL || now().type == Stroke::RAISE); }
   // A map that was begun in the editor has no footways but those of its roads, and they follow the road.
   bool footways() const { return now().kind <= PAINT && !puddles() && !cellMap().made; }
   bool toLock() const { return locked && locks(); }
@@ -390,6 +392,7 @@ struct MapTool {
     if (i == tool) return (void)(now().kind == PART && now().type == 3 && !hand.on && holdKept(hand.kept));
     const int had = now().kind;
     tool = i;
+    if (roads() && had != LINE) locked = false;  // a height for the land is none for a road, which would become a bridge unasked
     pulling = false;
     if (!boxy()) set = false;
     if (now().kind == DYE) stuff = now().type;
@@ -406,7 +409,7 @@ struct MapTool {
   // The height that counts at the moment: the locked one, the one that LEVEL is spreading, or that of the ground.
   float height(vec3 at) const { return toLock() ? lock : pours() ? top(at).y : pulling && now().type == Stroke::LEVEL && now().kind == BRUSH ? level : land(at).y; }
   void hold(vec3 at) {  // the same key locks it and lets it go
-    if (!locked) lock = height(at);
+    if (!locked) lock = roads() ? clampf(Shaping::grain(at.y), -20, 200) : height(at);  // of a road also that of a shape or a roof
     locked = !locked;
   }
   // To the next tenth of a metre, or by whole metres. As exact as it was taken from the ground otherwise, so that new land meets the old without a step.
@@ -445,7 +448,8 @@ struct MapTool {
   // The button went down once. Returns what he should be told, or nullptr.
   template <class F>
   const char *click(vec3 at_, F &&ask) {
-    const vec3 at = land(at_);
+    if (roads() && locked && !aloft(at_)) return "Look down to that height.";
+    const vec3 at = roads() && locked ? at_ : land(at_);
     MapStep s;
     if (now().kind == BLOCK) {
       s.what = MapStep::FILL, s.type = now().type, s.id = seed, s.p = {{at.x, at.z}};
@@ -478,13 +482,14 @@ struct MapTool {
     } else if (line()) {
       if (!p.empty() && len(flat(p.back() - at)) < 3) return finish(ask);  // twice at the same place
       if (p.size() >= (size_t)MapStep::POINTS) return "It has as many points as a road can have. F builds it.";
+      fixed.resize(p.size()), fixed.push_back(roads() && locked);
       p.push_back(at);
       if (slope() && p.size() == 2) return finish(ask);
     }
     return nullptr;
   }
   // The street that came with the map, and is to be one of those drawn here. Or -1.
-  int city(bool hit, vec3 at) const { return now().kind == LINE && now().type >= 0 && p.empty() && hit && !over.kind ? Adopt::at(cellMap(), {at.x, at.z}) : -1; }
+  int city(bool hit, vec3 at) const { return now().kind == LINE && now().type >= 0 && p.empty() && hit && !over.kind ? Adopt::at(cellMap(), at) : -1; }
   template <class F>
   const char *finish(F &&ask) {
     if (!line()) return nullptr;
@@ -495,12 +500,57 @@ struct MapTool {
       q.tool = Stroke::RAMP, q.p = p[0], q.q = p[1], q.R = R, q.amount = 1, q.walks = walks;
       if (!Shaping::sane(q)) return p.pop_back(), "That slope is too long or too short.";
       s.what = MapStep::STROKES, s.id = ++pull, s.dab = {q};
+    } else if (rises()) {
+      if (p.size() > (size_t)MapStep::POINTS / 2) return "A road with heights of its own can have 30 points. RMB takes one back.";
+      s = MapStep::high(now().type, p, {fixed.begin(), fixed.begin() + (long)p.size()});
     } else {
       s.what = now().type < 0 ? MapStep::PATH : MapStep::ROAD, s.type = std::max(0, now().type);
       for (vec3 q : p) s.p.push_back({q.x, q.z});
     }
     ask(s);  // the points stay until it is built, so that he can move the one that was wrong
     return nullptr;
+  }
+  // ---- a road with heights of its own ----
+  bool set_(size_t i) const { return i < p.size() && i < fixed.size() && fixed[i]; }
+  bool rises() const {
+    bool any = false;
+    for (size_t i = 0; i < p.size(); i++) any |= set_(i);
+    return any && roads();
+  }
+  // Where the cross meets the locked height, and not the ground far below it.
+  bool aloft(vec3 &at) const {
+    const float k = fabsf(way.y) < 1e-4f ? -1 : (lock - from.y) / way.y;
+    if (!(k > 0 && k < 200)) return false;
+    return at = from + way * k, true;
+  }
+  // The points so far and the one under the cross, as high as the road will be there. An end takes the height of the road that it joins.
+  struct Way {
+    std::vector<vec3> p;
+    std::vector<uint8_t> set;
+  };
+  Way route(bool hit, vec3 at) const {
+    Way o;
+    for (size_t i = 0; i < p.size(); i++) o.p.push_back(p[i]), o.set.push_back(set_(i));
+    if (roads() && locked) hit = aloft(at);
+    if (hit && (p.empty() || len(flat(p.back() - at)) >= 3)) o.p.push_back(at), o.set.push_back(roads() && locked);
+    if (!roads()) return o;
+    const Shaping k(const_cast<CellMap &>(cellMap()));
+    for (size_t i : {(size_t)0, o.p.size() - 1}) {
+      if (i >= o.p.size() || (i && o.p.size() < 2)) continue;
+      vec3 &q = o.p[i];
+      const float y = q.y;
+      if (const int n = k.nodeAt({q.x, q.z}, 14, &y); n >= 0) q.y = cellMap().node[(size_t)CellMap::find(cellMap().node, n)].y;
+      else if (const Shaping::On r = k.nearest({q.x, q.z}, 13, &y); r.road >= 0) q.y = r.p.y;
+    }
+    return o;
+  }
+  // How steep the piece before point i is, 1 for 100%; 0 where the road follows the land. The bends are not in it, so the map may still refuse a close one.
+  static float steep(const Way &w, size_t i) {
+    if (!i || i >= w.p.size() || (!w.set[i] && !w.set[i - 1])) return 0;
+    float L = 0;
+    for (size_t k = 1; k < w.p.size(); k++) L += len(flat(w.p[k] - w.p[k - 1]));
+    const float level = std::min(14.f, L * .25f), run = len(flat(w.p[i] - w.p[i - 1])) - (i == 1 ? level : 0) - (i + 1 == w.p.size() ? level : 0);
+    return fabsf(w.p[i].y - w.p[i - 1].y) / std::max(run, .1f);
   }
   // The whole pond under the cross gets the height that is locked. Returns what he should be told, or nullptr.
   template <class F>
@@ -536,7 +586,7 @@ struct MapTool {
     if (now().kind <= PAINT && !puddles() && wet(at)) return s.what = MapStep::DRAIN, true;
     if (now().kind != LINE) return false;
     if (now().type < 0) return s.what = MapStep::RUB_PATH, k.pathAt(s.p[0], 3) < m.place.trail.size();
-    const Shaping::On o = k.nearest(s.p[0], 14);
+    const Shaping::On o = k.nearest(s.p[0], 14, &at.y);
     if (o.road < 0 || o.d > m.road[(size_t)o.road].hw + 2) return false;
     return s.what = MapStep::RUB_ROAD, s.id = m.road[(size_t)o.road].id, true;
   }
@@ -678,14 +728,21 @@ struct MapTool {
         for (float s : {-r.hw, r.hw}) along(r.p[k - 1], r.p[k], s, true);
     }
     if (line()) {
-      std::vector<vec3> q = p;
-      if (hit) q.push_back(at);
+      const Way w = route(hit, at);
+      const std::vector<vec3> &q = w.p;
       const float hw = slope() ? R : now().type < 0 ? 1.5f : ROAD_TYPES[now().type].hw;
       for (size_t i = 1; i < q.size(); i++) {
+        if (w.set[i] || w.set[i - 1]) {  // evenly from one to the other, whatever lies below
+          const vec3 d = norm(flat(q[i] - q[i - 1])), r = vec3{-d.z, 0, d.x} * hw;
+          f(q[i - 1] + r, q[i] + r, false), f(q[i - 1] - r, q[i] - r, false), f(q[i - 1], q[i], true);
+          continue;
+        }
         along(q[i - 1], q[i], 0, true);
         along(q[i - 1], q[i], hw, false), along(q[i - 1], q[i], -hw, false);
       }
       for (const vec3 &c : q) f(c, c + vec3{0, 2.5f, 0}, false);
+      for (size_t i = 0; i < q.size(); i++)
+        if (w.set[i]) f({q[i].x, cellMap().land(q[i].x, q[i].z), q[i].z}, q[i], true);  // how far above the ground it is
       return;
     }
     if (single()) {

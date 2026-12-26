@@ -18,7 +18,8 @@
 //      The lines in between are in MapFile::text, in the order in which they are
 //      written. A name always comes last and goes on to the end of its line.
 //      Roads, houses and trails that were made in the editor are called
-//      drawn-road, drawn-house and drawn-trail: they follow the ground.
+//      drawn-road, drawn-house and drawn-trail: they follow the ground. A
+//      high-road is a drawn one with heights of its own, which passes over others.
 // ============================================================================
 #define GRIDLOCK_MAPS 1  // for a harness that has to fit older versions as well
 
@@ -82,7 +83,7 @@ struct MapFile {
     word("next"), whole({m.next}), end();
     for (const MapNode &n : m.node) word("node"), whole({n.id}), put({n.x, n.y, n.z}), whole({n.lights}), end();
     for (const MapRoad &r : m.road) {
-      word(r.made ? "drawn-road" : "road"), whole({r.id, r.a, r.b, r.kind, r.tram}), put({r.hw}), whole({(int)r.p.size()});
+      word(r.high ? "high-road" : r.made ? "drawn-road" : "road"), whole({r.id, r.a, r.b, r.kind, r.tram}), put({r.hw}), whole({(int)r.p.size()});
       for (vec3 p : r.p) put({p.x, p.y, p.z});
       end(r.name);
     }
@@ -404,6 +405,8 @@ struct MapFile {
         m.node.push_back(n);
       } else if (is_("road"))
         return road(w, drawn);
+      else if (is("high-road"))
+        return road(w, true, true);
       else if (is("tram")) {
         const std::string l = w.at < w.l.size() ? w.l.substr(w.at) : "";
         w.at = w.l.size() + 1;
@@ -429,9 +432,9 @@ struct MapFile {
         return "nobody knows what this is";
       return w.done() ? nullptr : DAMAGED;
     }
-    const char *road(Words &w, bool made) {
+    const char *road(Words &w, bool made, bool high = false) {
       MapRoad r{};
-      r.made = made;
+      r.made = made, r.high = high;
       r.id = w.whole(0, 999999999);
       r.a = w.whole(0, 999999999);
       r.b = w.whole(0, 999999999);

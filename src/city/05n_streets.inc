@@ -65,6 +65,7 @@ struct Decks {
           if (Shaping::apart(p, t.p[n - 1], t.p[n]) < 1.5f && fabsf(t.h - h) < 3) return true;
       return false;
     };
+    const bool tiers = k.tiered();
     const char *no = away ? "there is no deck" : "it is like that already";
     for (int j = r.j0; j <= r.j1; j++)
       for (int i = r.i0; i <= r.i1; i++) {
@@ -81,6 +82,10 @@ struct Decks {
         }
         if ((q.o0 && carries(p, q.y0)) || (!away && carries(p, y))) {
           spare("a street or a path runs there");
+          continue;
+        }
+        if (!away && tiers && m.deckAt(i, j) && carries(p, m.deckY(i, j))) {  // there is room for one deck only
+          spare("a road passes over there: two bridges would lie over each other");
           continue;
         }
         if (k.needed(p.x, p.y)) {
@@ -186,8 +191,9 @@ struct Decks {
 
 struct Adopt {
   // Of the streets of the map, which one is at p?
-  static int at(const CellMap &m, vec2 p) {
-    const Shaping::On o = Shaping(const_cast<CellMap &>(m)).nearest(p, 14);
+  static int at(const CellMap &m, vec3 q) {
+    const vec2 p{q.x, q.z};
+    const Shaping::On o = Shaping(const_cast<CellMap &>(m)).nearest(p, 14, &q.y);
     if (o.road < 0 || m.road[(size_t)o.road].made || o.d > m.road[(size_t)o.road].hw + 2) return -1;
     return m.road[(size_t)o.road].id;
   }
