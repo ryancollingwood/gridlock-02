@@ -95,6 +95,7 @@ Then the touch stick was fixed in its place and the page for moving the touch co
 | `tests/android.py` in the emulator | passes; it now moves the stick and a button and finds both there after a restart |
 | `tsan` | not run again: nothing about threads was changed |
 | On a real phone, by hand | 2d26dd5 works on a Pixel 8 Pro |
+| Steering the board with a real mouse, on a Mac | works in 2d26dd5 |
 
 ### What is still open
 
@@ -153,6 +154,7 @@ Keys could only be tapped, not held. So nobody has driven or skated any distance
 - [x] Run the changed `tests/android.py` in the emulator once more. It passes, also after the corrections of 26 December.
 - [x] Start it on a real phone, by hand. The builds of f3a5e52 and 2d26dd5 (larger menus, touch controls that can be moved) ran on a Pixel 8 Pro on 26 December 2026.
 - [x] Start it on a Mac in a real window, the editor too: see step 5.
+- [x] Steer the board with a real mouse. It works on a Mac, in 2d26dd5.
 - [ ] Play it there by hand for a while: drive, skate, listen, full screen, shape a map. Copy the saved games first.
 - [ ] Look once more, just before, whether `main` or `level-editor-plan` has moved. On 26 December, at noon, everything on both was here: `main` at fcf5222 on GitHub, `level-editor-plan` at 6267322.
 
