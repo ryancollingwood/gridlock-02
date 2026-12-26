@@ -57,7 +57,7 @@ struct Tally {  // since the game was started
 };
 
 struct Front {
-  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, NET, LEVELS } page = HOME;
+  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, NET, LEVELS, MOVE } page = HOME;  // MOVE: where the controls on the glass are put elsewhere
   int sel = 0, opt = 0, tab = GU_FOOT;
   float t = 0, pageT = 0;
   bool travel = false;  // to the other city: the program starts again there
@@ -95,7 +95,8 @@ struct Front {
   static constexpr float LARGE = 1.5f;
   enum { SMALLEST = 10, LARGEST = 300, NORMAL = 98 };  // NORMAL: the button that brings back the normal size
   float scale() const { return LARGE * size / 100; }
-  float tall() const { return page == CHART ? 720 : 720 / scale(); }  // the big map keeps its canvas, and enlarges what is written over it
+  // The big map keeps its canvas, and enlarges what is written over it. The controls are moved on the canvas of the game.
+  float tall() const { return page == CHART ? 720 : page == MOVE ? ink.tallNow(ink.pw, ink.ph) : 720 / scale(); }
   float startHour = 17.1f;  // options
   vec2 mouse{-1, -1};
   vec2 spotted{-1, -1};  // the same as shares of the picture, which stay right when the canvas changes
@@ -181,7 +182,12 @@ struct Front {
   }
   void option(int i, int d) {
     static const float H[] = {6.2f, 9, 12.5f, 16, 18.4f, 21.3f, .5f};
-    if (gGuest && i > 4) return;
+    if (gGuest && (i == 5 || i == 6)) return;
+    if (i == TOUCH_) {
+      tick_();
+      go(MOVE);
+      return;
+    }
     if (!d) d = 1;
     tick_(d > 0 ? 1.8f : 1.5f);
     switch (i) {
@@ -210,10 +216,14 @@ struct Front {
         break;
     }
   }
-  static const int OPT_N = 7;
+  enum { TOUCH_ = 7, OPT_N = 8 };  // TOUCH_: leads to the page where the controls are moved
+  bool glassRow = false;           // that one is there: decided when the page opens, so that no line moves under a finger
+  int options_() const { return glassRow ? OPT_N : OPT_N - 1; }
+  int what(int row) const { return !glassRow || !row ? row : row == 1 ? (int)TOUCH_ : row - 1; }  // which option is in a row
   std::string optValue(int i) const {
     static const char *D[] = {"DAWN", "MORNING", "NOON", "AFTERNOON", "GOLDEN HOUR", "NIGHT", "MIDNIGHT"}, *S[] = {"AS IT COMES", "CLEAR", "RAIN", "FOG"},
                       *G[] = {"SLOW", "EASY", "NORMAL", "QUICK", "FAST"};
+    if (i == TOUCH_) return "MOVE THEM";
     if (gGuest && i > 4) return "UP TO THE HOST";
     return i == 0   ? fmt("%d%%", size)
            : i == 1 ? snd.music ? "ON" : "OFF"
@@ -687,7 +697,14 @@ struct Front {
     follow = true;
     againBy = 0;
     asked = false;
-    if (p == KEYS) tab = title ? GU_FOOT : hud.guide(gSeat->hero.mode, gSeat->hero.veh) % GU_N;
+    if (p == OPTIONS) {
+#ifdef __ANDROID__
+      glassRow = true;
+#else
+      glassRow = ink.glass;
+#endif
+    }
+    if (p == KEYS || p == MOVE) tab = title ? GU_FOOT : hud.guide(gSeat->hero.mode, gSeat->hero.veh) % GU_N;
   }
   void openPause() {
     title = false;
@@ -775,7 +792,7 @@ struct Front {
     pageT += dt;
     const float wh = wheel;
     recanvas();
-    if (page != CHART) rolling(wh);
+    if (page != CHART && page != MOVE) rolling(wh);
     const bool mv = moved && !slid, ck = click && !slid;
     if (!press) hold = slid = false;
     moved = click = false;
@@ -792,6 +809,11 @@ struct Front {
     const int was = hot;
     hot = page != HOME && pointing && (!ink.glass || press) && !slid && at >= 0 && at < (int)items().size() ? at : -1;  // a finger that is gone is on nothing
     if (hot >= 0 && hot != was && hot != sel && mv) tick_();
+    if (page == MOVE) {  // the rest is in 23b_touch.inc
+      if (ck && at >= 100 && at < 100 + GU_TAPE) tab = at - 100, tick_();
+      if (esc || (ck && at == 99)) go(OPTIONS), opt = glassRow, tick_(1.3f);
+      return NOTHING;
+    }
     if (dy || dx || ok || esc || wh != 0 || len(spotted - again_) > .03f) againBy = 0;
     if (page == OPTIONS && ck && againBy) {
       opt = 0;
@@ -869,18 +891,18 @@ struct Front {
     }
     if (page == OPTIONS) {
       if (dy) {
-        opt = (opt + dy + OPT_N) % OPT_N;
+        opt = (opt + dy + options_()) % options_();
         tick_();
       }
-      if (mv && at >= 200 && at < 200 + OPT_N) opt = at - 200;
-      if (dx)
-        option(opt, dx);
+      if (mv && at >= 200 && at < 200 + options_()) opt = at - 200;
+      if (dx && what(opt) != TOUCH_)
+        option(what(opt), dx);
       else if (ok)
-        option(opt, 1);
-      else if (ck && at >= 200 && at < 200 + OPT_N) {
+        option(what(opt), 1);
+      else if (ck && at >= 200 && at < 200 + options_()) {
         opt = at - 200;
         const int by = mouse.x < valueX ? -1 : 1, before = size;
-        option(opt, by);
+        option(what(opt), by);
         if (size != before) againBy = by, again_ = spotted;
       }
     }
@@ -1010,6 +1032,22 @@ struct Front {
       chart.big(s, dt);
       return;
     }
+    if (page == MOVE) {
+      ink.box(0, 0, W_, H, 0, C(Ink::NIGHT, .55f));
+      const float x = ink.inL * W_ + 6;
+      tabs(x, 6, std::min(480.f, W_ - ink.inR * W_ - x - 111), GU_TAPE);  // RESET begins there
+      ink.text(FN_STEN, 25, x + 24, 84, C(Ink::CAB), keySheet(tab).name);
+      ink.fit(FN_BODY, 18, x + 24, 114, C(Ink::PAPER), "Drag the stick and the buttons to where you want them.", W_ * .5f);
+      ink.fit(FN_BODY, 18, x + 24, 138, C(Ink::PAPER, .8f), "The buttons have places for each way of getting about, the stick has one for all.", W_ * .5f);
+      if (!ink.glass) {  // opened with a mouse, a key or a gamepad: the first finger brings the controls
+        ink.fit(FN_BODY, 18, x + 24, 162, C(Ink::CAB), "Touch the screen to see them.", W_ * .5f);
+        ink.box(x + 24, 184, 110, 40, 8, C(Ink::CAB));
+        ink.fit(FN_CAPS, 20, x + 79, 204, C(Ink::NIGHT), "BACK", 90, 0);
+        spot(x + 24, 184, 110, 40, 99);
+        foot({{"ESC", "Back"}});
+      }
+      return;
+    }
     if (title) {
       float a = smooth(0, .8f, t);
       ink.side(0, 0, W_ * .62f, H, C(Ink::NIGHT, .66f * a), C(Ink::NIGHT, 0));
@@ -1117,10 +1155,10 @@ struct Front {
     else
       foot({{"ESC", "Back"}});
   }
-  void tabs(float x, float y, float w) {  // of the page with the keys: one for each way of getting about
-    const float gap = std::min(52.f, (w - 22 - 100) / GU_N), k = gap / 52;
+  void tabs(float x, float y, float w, int n = GU_N) {  // of the page with the keys: one for each way of getting about
+    const float gap = std::min(52.f, (w - 22 - 100) / n), k = gap / 52;
     float q = x + 22;
-    for (int i = 0; i < GU_N; i++) {
+    for (int i = 0; i < n; i++) {
       bool on = i == tab;
       ink.box(q, y + 30 - 20 * k, 46 * k, 40 * k, 8 * k, C(on ? Ink::CAB : 0x34313b));
       ink.icon(keySheet(i).icon, q + 23 * k, y + 30, 27 * k, C(on ? Ink::NIGHT : Ink::PAPER));
@@ -1135,12 +1173,13 @@ struct Front {
     roll[1].fit(40 + Hud::list(tab, x + 26, y + 40, in, 1e6f, z, true, cols) + 8);
   }
   void options(float x, float y, float w) {
-    static const char *N[OPT_N] = {"Menu size", "Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather"};
-    static const int I[OPT_N] = {-1, IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN};
+    static const char *N[OPT_N] = {"Menu size", "Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Touch controls"};
+    static const int I[OPT_N] = {-1, IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_ARROW};
     if (follow) roll[1].show(opt * 48.f, opt * 48.f + 56);
-    for (int i = 0; i < OPT_N; i++) {
-      float yy = y + 28 + i * 48;
-      const bool on = i == opt;
+    for (int row = 0; row < options_(); row++) {
+      const int i = what(row);
+      float yy = y + 28 + row * 48;
+      const bool on = row == opt;
       const Slot o = slot(x, yy, w, std::min(236.f, w * .5f), 21, 48, 400);
       const float mid = valueX = o.vx + o.vw * .5f;
       if (on) ink.box(x + 14, yy - 21, w - 28, 42, 8, C(0x34313b));
@@ -1151,10 +1190,11 @@ struct Front {
       ink.fit(FN_BODY, o.z, x + 62, o.y, C(Ink::PAPER), N[i], o.w - 28);
       ink.box(o.vx, o.vy - o.vh * .5f, o.vw, o.vh, 6, C(on ? Ink::CAB : 0x24222a));
       ink.fit(FN_CAPS, o.vz, mid, o.vy + .5f, C(on ? Ink::NIGHT : Ink::PAPER), optValue(i), o.vw - 50, 0);
-      for (float s : {-1.f, 1.f}) ink.icon(IC_CHEV, mid + s * (o.vw * .5f - 15), o.vy, 12, C(on ? Ink::NIGHT : Ink::DUST), Ink::Fx(), s * PI / 2);
-      spot(x + 14, yy - 24, w - 28, 48, 200 + i);
+      if (i != TOUCH_)
+        for (float s : {-1.f, 1.f}) ink.icon(IC_CHEV, mid + s * (o.vw * .5f - 15), o.vy, 12, C(on ? Ink::NIGHT : Ink::DUST), Ink::Fx(), s * PI / 2);
+      spot(x + 14, yy - 24, w - 28, 48, 200 + row);
     }
-    roll[1].fit(OPT_N * 48 + 8);
+    roll[1].fit(options_() * 48 + 8);
   }
   static std::string miles(double m) { return m * 6.2137e-4 < 10 ? fmt("%.2f mi", m * 6.2137e-4) : fmt("%.1f mi", m * 6.2137e-4); }
   std::vector<std::pair<const char *, std::string>> figures() const {

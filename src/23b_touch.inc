@@ -1,13 +1,14 @@
 // ============================================================================
 //  23b. TOUCH
 //      A stick and buttons on the glass. They press the same keys as a
-//      keyboard does, so the rules know nothing of them. The left thumb steers
-//      wherever it lands, the right one looks around or presses. What there is
-//      to press depends on what the player is doing.
+//      keyboard does, so the rules know nothing of them. The stick stays
+//      where it is; beside it and the buttons a finger looks around. What there
+//      is to press depends on what the player is doing. A page of the options
+//      lets him move the stick and the buttons under the right thumb.
 // ============================================================================
 
 struct Touch {
-  enum { NEXT_WEAPON = -2, NONE = -1 };
+  enum { NEXT_WEAPON = -2, NONE = -1, THE_STICK = -3, BACK_AGAIN = -4 };  // what a finger holds, if it is no key. BACK_AGAIN: everything where it was
   struct Pad {
     int key;
     float x, y, r;
@@ -16,9 +17,10 @@ struct Touch {
   };
   struct Finger {
     long long id;
-    enum Role { STICK, LOOK, PRESS, IDLE } role;
+    enum Role { STICK, LOOK, PRESS, IDLE, MOVE } role;  // MOVE: has hold of a button to put it elsewhere
     int key;
     vec2 from, at;
+    int way = 0;
   };
 #ifdef __ANDROID__
   bool on = true;
@@ -27,7 +29,6 @@ struct Touch {
 #endif
   std::vector<Pad> pads;
   std::vector<Finger> fingers;
-  vec2 rest{0, 0};  // where the stick is shown when nobody holds it; 0: not chosen yet
   float spread = 0;
   static constexpr float R0 = 78;
 
@@ -41,6 +42,63 @@ struct Touch {
   static vec2 canvas(float x, float y) { return {x * tall() * ink.pw / std::max(1, ink.ph), y * tall()}; }  // x and y as shares of the picture
   static bool inGame() { return game.mode == Game::PLAY || game.mode == Game::REPLAY; }
   static bool chartOpen() { return !inGame() && front.page == Front::CHART; }
+  static bool moving() { return !inGame() && game.mode != Game::EDIT && front.page == Front::MOVE; }  // the page where the controls are moved is open
+
+  // ---- where they are: as far from their usual places as he has moved them ----
+  static constexpr float TOP = 250;              // above it are the small buttons, which stay: with armour, tiredness and stars over them they reach down to 242
+  static constexpr float REACH = R0 * 1.25f + 8;  // round the middle of the stick: room to push it beyond the ring, which is running
+  std::map<std::pair<int, int>, vec2> by;  // way of getting about (0 for the stick, which is the same everywhere) and key
+  static constexpr const char *WAY[GU_TAPE] = {"foot", "board", "bmx", "moto", "car", "swim"};
+  static const std::vector<std::pair<const char *, int>> &names() {  // in the file, so that it can be read when the numbers have changed
+    static const std::vector<std::pair<const char *, int>> N = {
+        {"stick", THE_STICK}, {"gas", K_UP},     {"brake", K_DOWN},   {"jump", K_OLLIE},   {"j", K_KICK},     {"k", K_HEEL},  {"l", K_SHOVE},     {"u", K_TRE},
+        {"n", K_INDY},        {"ride", K_ENTER}, {"board", K_BOARD}, {"use", K_ACT}, {"aim", K_Q}, {"horn", K_HORN}, {"reset", K_RESET}, {"manual", K_MANUAL}};
+    return N;
+  }
+  // The usual place of something, and where it is now: always all of it in the picture.
+  static vec2 usual(float dx, float dy) {
+    const float H = tall(), W = H * ink.pw / std::max(1, ink.ph);
+    return {dx < 0 ? ink.inL * W - dx : W - ink.inR * W - dx, H - dy};  // dx below 0: from the left
+  }
+  static vec2 inside(vec2 p, float r) {
+    const float H = tall(), W = H * ink.pw / std::max(1, ink.ph), x0 = ink.inL * W + r + 4, y0 = TOP + r;
+    return {clampf(p.x, x0, std::max(x0, W - ink.inR * W - r - 4)), clampf(p.y, y0, std::max(y0, H - r - 4))};
+  }
+  vec2 place(int way, int key, vec2 from, float r) const {
+    const auto i = by.find({key == THE_STICK ? 0 : way, key});
+    return i == by.end() ? from : inside(from + i->second, r);
+  }
+  vec2 stick() const { return place(0, THE_STICK, usual(-158, 150), REACH); }
+  bool onStick(vec2 p) const { return len(p - stick()) < R0 * 1.7f; }  // a thumb need not hit it exactly
+  void put(int way, int key, vec2 p) {
+    if (key == THE_STICK) {
+      by[{0, key}] = inside(p, REACH) - usual(-158, 150);
+      return;
+    }
+    for (auto &q : thumb(way))
+      if (q.key == key) by[{way, key}] = inside(p, q.r) - usual(q.x, q.y);
+  }
+  void load() {
+    by.clear();
+    FILE *f = saves.dir.empty() ? nullptr : disk::read(saves.dir + "/touch.txt");
+    if (!f) return;
+    char l[128], a[16], b[16];
+    float x, y;
+    while (fgets(l, sizeof l, f)) {
+      if (sscanf(l, "%15s %15s %f %f", a, b, &x, &y) != 4 || !(fabsf(x) < 4000 && fabsf(y) < 4000)) continue;
+      for (int w = 0; w < GU_TAPE; w++)
+        for (auto &n : names())
+          if (!strcmp(a, n.second == THE_STICK ? "all" : WAY[w]) && !strcmp(b, n.first)) by[{n.second == THE_STICK ? 0 : w, n.second}] = {x, y};
+    }
+    fclose(f);
+  }
+  void keep() const {
+    std::string s;
+    for (auto &q : by)
+      for (auto &n : names())
+        if (n.second == q.first.second) s += fmt("%s %s %.1f %.1f\n", n.second == THE_STICK ? "all" : WAY[q.first.first], n.first, q.second.x, q.second.y);
+    Saves::write(saves.dir, "touch.txt", s);
+  }
 
   // The buttons under the right thumb for one way of getting about. x and y: from the right and the lower edge.
   static std::vector<Pad> thumb(int g) {
@@ -113,6 +171,12 @@ struct Touch {
       if (gSeat->dash.pinOn) pads.push_back({K_X, xr - 184, H - 104, 50, "CLEAR PIN", Ink::NIGHT});
       return;
     }
+    if (moving()) {
+      pads.push_back({K_PAUSE, xr - 60, 62, 42, "DONE", Ink::CAB});
+      pads.push_back({BACK_AGAIN, xr - 160, 62, 42, "RESET", Ink::NIGHT});
+      arrange(front.tab, true);
+      return;
+    }
     if (game.mode == Game::REPLAY) {
       pads.push_back({K_REPLAY, xr - 190, H - 190, 46, "ANGLE", Ink::NIGHT});
       pads.push_back({K_OLLIE, xr - 82, H - 190, 50, "BACK", Ink::CAB});
@@ -121,13 +185,7 @@ struct Touch {
     if (game.mode != Game::PLAY || missions.job.talking()) return;
     const Hero &h = me();
     const int g = Hud::guide(h.mode, h.veh);
-    if (!h.dead && !h.busted)
-      for (Pad p : thumb(g))
-        if (useful(g, p.key)) {
-          p.x = xr - p.x;
-          p.y = H - p.y;
-          pads.push_back(p);
-        }
+    if (!h.dead && !h.busted) arrange(g, false);
     // under the corner with the money
     float x = xr - 28 - 23;
     auto small = [&](int key, const char *word, unsigned face = Ink::NIGHT) {
@@ -143,6 +201,14 @@ struct Touch {
     if (!h.riding()) pads.push_back({NEXT_WEAPON, xr - 28 - 32, 56, 36, "", 0});
     const vec2 m = mapAt(W);
     if (g != GU_BOARD && g != GU_BMX) pads.push_back({K_METHOD, m.x, m.y, 62, "", 0});  // in the air the same key is a grab
+  }
+  void arrange(int g, bool all) {
+    for (Pad p : thumb(g))
+      if (all || useful(g, p.key)) {
+        const vec2 q = place(g, p.key, usual(p.x, p.y), p.r);
+        p.x = q.x, p.y = q.y;
+        pads.push_back(p);
+      }
   }
   static vec2 mapAt(float W) { return {28 + ink.inL * W + 60, 28 + 60}; }
   int over(vec2 p) const {  // the nearest pad under a finger, with a margin for thumbs
@@ -189,7 +255,9 @@ struct Touch {
   static constexpr int K[5] = {K_UP, K_DOWN, K_LEFT, K_RIGHT, K_MANUAL};
   bool was[5] = {};  // which of them the stick holds
   void none() {
-    for (auto &f : fingers) f.role = Finger::IDLE;
+    bool moved = false;
+    for (auto &f : fingers) moved |= f.role == Finger::MOVE, f.role = Finger::IDLE;
+    if (moved) keep();  // nobody will see that finger let go
     memset(was, 0, sizeof was);
   }
   void tap(int key, Held &held, Input &in) {
@@ -206,7 +274,18 @@ struct Touch {
     const vec2 p = canvas(x, y);
     Finger f{id, Finger::IDLE, NONE, p, p};
     const int i = over(p);
-    if (game.mode == Game::PLAY && missions.job.talking())
+    if (moving() && !(i >= 0 && pads[i].key == K_PAUSE)) {
+      if (i >= 0 && pads[i].key == BACK_AGAIN) {
+        for (auto q = by.begin(); q != by.end();) q = q->first.first == front.tab || q->first.second == THE_STICK ? by.erase(q) : std::next(q);
+        keep();
+        front.tick_();
+      } else if (i >= 0 || onStick(p)) {
+        f.role = Finger::MOVE;
+        f.key = i >= 0 ? pads[i].key : (int)THE_STICK;
+        f.way = front.tab;
+        f.from = (i >= 0 ? vec2{pads[i].x, pads[i].y} : stick()) - p;  // it does not jump under the finger
+      }
+    } else if (game.mode == Game::PLAY && missions.job.talking())
       tap(K_OLLIE, held, in);  // on with the talk
     else if (i >= 0) {
       if (pads[i].key == NEXT_WEAPON) {
@@ -222,14 +301,14 @@ struct Touch {
     } else if (game.mode == Game::PLAY) {
       bool steering = false;
       for (auto &o : fingers) steering |= o.role == Finger::STICK;
-      if (p.x < canvas(1, 0).x * .40f && p.y > 190 && !steering) {
+      if (onStick(p) && !steering) {
         f.role = Finger::STICK;
-        rest = p;
+        f.from = stick();
       } else
         f.role = Finger::LOOK;
     }
     fingers.push_back(f);
-    if (f.role == Finger::PRESS) steer(held, in);
+    if (f.role == Finger::PRESS || f.role == Finger::STICK) steer(held, in);
     if (chartOpen() && fingers.size() > 1) chart.pinched = true;  // two fingers set no pin, even if they never move
     spread = 0;
   }
@@ -242,12 +321,8 @@ struct Touch {
           in.my += (p.y - f.at.y) * 1.25f;
         }
         f.at = p;
-        if (f.role == Finger::STICK) {  // the ring follows a thumb that wanders off
-          const vec2 d = p - f.from;
-          if (const float l = len(d), far = R0 * 1.6f; l > far) f.from = p - d * (far / l);
-          rest = f.from;
-          steer(held, in);
-        }
+        if (f.role == Finger::STICK) steer(held, in);
+        if (f.role == Finger::MOVE && moving()) put(f.way, f.key, p + f.from);
       }
     if (chartOpen() && fingers.size() == 2) {
       const float s = std::max(20.f, len(fingers[0].at - fingers[1].at));
@@ -264,6 +339,7 @@ struct Touch {
         const Finger f = fingers[i];
         fingers.erase(fingers.begin() + (long)i);
         if (f.role == Finger::STICK || f.role == Finger::PRESS) steer(held, in);
+        if (f.role == Finger::MOVE) keep();
         if (f.role == Finger::PRESS) {
           bool more = false;
           for (auto &o : fingers) more |= o.role == Finger::PRESS && o.key == f.key;
@@ -281,13 +357,12 @@ struct Touch {
     ink.begin(fb, pw, ph, tall());
     layout();
     const vec4 paper = Ink::C(Ink::PAPER);
-    if (game.mode == Game::PLAY && !missions.job.talking()) {
-      if (rest.x <= 0 || rest.y > ink.H || rest.x > ink.W) rest = {Hud::left() + 130, ink.H - 150};
+    if (moving() || (game.mode == Game::PLAY && !missions.job.talking())) {
       const Finger *s = nullptr;
       for (auto &f : fingers)
         if (f.role == Finger::STICK) s = &f;
-      const vec2 c = s ? s->from : rest;
-      Ink::Dim d(ink, s ? .8f : .35f);
+      const vec2 c = stick();
+      Ink::Dim d(ink, s || moving() ? .8f : .35f);
       ink.disc(c.x, c.y, R0, Ink::C(Ink::NIGHT, .35f));
       ink.ring(c.x, c.y, R0, 2.4f, paper);
       vec2 k = s ? s->at - s->from : vec2{0, 0};
@@ -297,7 +372,7 @@ struct Touch {
     for (auto &p : pads) {
       if (!p.face) continue;
       bool held = false;
-      for (auto &f : fingers) held |= f.role == Finger::PRESS && f.key == p.key;
+      for (auto &f : fingers) held |= (f.role == Finger::PRESS || f.role == Finger::MOVE) && f.key == p.key;
       const bool dark = p.face == Ink::NIGHT;
       ink.disc(p.x, p.y, p.r, Ink::C(held ? Ink::PAPER : p.face, held ? .85f : dark ? .5f : .62f));
       ink.ring(p.x, p.y, p.r, 2, Ink::C(Ink::PAPER, .7f));

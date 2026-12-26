@@ -86,6 +86,16 @@ And once more on the same day and the same Mac, with the larger menus, the map a
 | `tests/android.py` in the emulator | passes, with the new checks of menus, map and stick |
 | `tsan` | not run again: nothing about threads was changed |
 
+Then the touch stick was fixed in its place and the page for moving the touch controls was added (see [ANDROID.md](ANDROID.md#the-stick-the-menus-and-the-map)):
+
+| Check | Result |
+| --- | --- |
+| `release`, 82 scenes, and the network tests | all `ok` |
+| `asan`, 82 scenes, 6 at a time, and the network tests | all `ok` |
+| `tests/android.py` in the emulator | passes; it now moves the stick and a button and finds both there after a restart |
+| `tsan` | not run again: nothing about threads was changed |
+| On a real phone, by hand | not yet |
+
 ### What is still open
 
 - `closed 10 0 0 melbourne` and, on some runs, seeds 23 and 35 (on 26 December: 35, not 23) fail "elsewhere traffic goes on". Queues form, and `refill()` then lets fewer cars come on purpose. The same happens in some streets without any wall. The seeds in `run.sh` pass.

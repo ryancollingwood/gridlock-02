@@ -29,6 +29,7 @@
 #include <cstring>
 #include <deque>
 #include <functional>
+#include <map>
 #include <initializer_list>
 #include <memory>
 #include <mutex>

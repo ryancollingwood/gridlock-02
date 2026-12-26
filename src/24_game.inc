@@ -987,7 +987,7 @@ struct Window final : DeskOwner {
       desk.points(w, h);
       touch.on = true;
       touch.layout();
-      if (e.kind == E::LEFT_DOWN && touch.over(Touch::canvas(e.x / w, e.y / h)) >= 0) return true;
+      if (const vec2 p = Touch::canvas(e.x / w, e.y / h); e.kind == E::LEFT_DOWN && (touch.over(p) >= 0 || (Touch::moving() && touch.onStick(p)))) return true;
     } else if (e.kind == E::KEY_DOWN || e.kind == E::LOOK || e.kind == E::LEFT_DOWN)
       touch.on = touch.on && (e.glass || front.typing());
     if (e.kind == E::LOOK) {
@@ -1143,6 +1143,7 @@ struct Window final : DeskOwner {
     ink.say = Touch::say;
     labels();
     saves.open(Saves::folder());
+    touch.load();
     game.init([this](float k) { loading(k); });
     game.warm(0, pw, ph, scale, [this](float k) { loading(.95f + .05f * k); });
     gSeat->in = Input();

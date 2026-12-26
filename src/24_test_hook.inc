@@ -35,6 +35,7 @@ struct TestHook {
       case Front::CHART: return "CHART";
       case Front::NET: return "NET";
       case Front::LEVELS: return "LEVELS";
+      case Front::MOVE: return "MOVE";
     }
     return "?";
   }
@@ -198,6 +199,8 @@ struct TestHook {
         label = items[(size_t)s.id].first;
       else if (s.id == 99)
         label = "BACK";
+      else if (front.page == Front::OPTIONS && s.id >= 200 && front.what(s.id - 200) == Front::TOUCH_)
+        label = "TOUCH CONTROLS";
       else if (s.id == Front::NORMAL)
         label = "NORMAL SIZE";
       else
@@ -208,6 +211,8 @@ struct TestHook {
     // Touch pads use Touch::tall() canvas coordinates.
     touch.layout();
     const float tH = Touch::tall(), tW = tH * std::max(1, win.pw) / std::max(1, win.ph);
+    if (Touch::inGame() || Touch::moving())  // the canvas of the other pages has another size
+      out += fmt("stick=%.4f %.4f\n", touch.stick().x / tW, touch.stick().y / tH);
     for (const auto &p : touch.pads) {
       const char *label = p.word && p.word[0] ? p.word : p.key == K_METHOD ? "MAP" : p.key == Touch::NEXT_WEAPON ? "WEAPON" : "?";
       out += fmt("pad=%.4f %.4f|%s\n", p.x / tW, p.y / tH, label);

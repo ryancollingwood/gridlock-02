@@ -65,6 +65,7 @@ class AndroidRunner:
     self.shots = []
     self.logs = []
     self.launched = False
+    self.stick = [0.16, 0.72]  # where its middle is; the app says so
 
   def adb(self, *parts, check=True, capture=True, input_bytes=None, timeout=60):
     cmd = ["adb"]
@@ -196,10 +197,11 @@ class AndroidRunner:
         st[k] = int(v)
       elif k in ("fps", "chart_mag", "chart_mag_to", "speed", "yaw", "cam_yaw", "hp", "armor", "heat", "secs", "board_yaw"):
         st[k] = float(v)
-      elif k in ("pos", "way", "win", "near_car"):
+      elif k in ("pos", "way", "win", "near_car", "stick"):
         st[k] = [float(x) for x in v.split()]
       else:
         st[k] = v
+    self.stick = st.get("stick", self.stick)
     return st
 
   def state(self):
@@ -217,7 +219,17 @@ class AndroidRunner:
       time.sleep(0.2)
     raise TestFailure(f"timed out after {timeout:.1f}s waiting for {desc}; last state={last}")
 
+  def on_stick(self, *points):
+    """The commands below think of the stick at 0.16 0.72. It has a fixed place, which the player may change."""
+    dx, dy = self.stick[0] - 0.16, self.stick[1] - 0.72
+    return [q + (dy if i % 2 else dx) for i, q in enumerate(points)]
+
   def send_cmd(self, *lines):
+    lines = list(lines)
+    for i, line in enumerate(lines):
+      if line.startswith("hold 0 "):  # the finger on the stick
+        w = line.split()
+        lines[i] = " ".join(w[:2] + [f"{q:.4f}" for q in self.on_stick(*map(float, w[2:6]))] + w[6:])
     payload = ("\n".join(lines) + "\n").encode("utf-8")
     self.adb("shell", f"run-as {PKG} sh -c 'cat > files/test_cmd.tmp && mv files/test_cmd.tmp files/test_cmd.txt'", input_bytes=payload)
 
@@ -285,7 +297,6 @@ class AndroidRunner:
       return
     sx = right / mag
     sy = -fwd / mag
-    # Left stick rest sits near (0.16, 0.72) in normalized landscape screen space.
     # Push far enough beyond R0 to sprint on foot when strong=True.
     radius_y = 0.22 if strong else 0.14
     radius_x = radius_y * (self.screen_h / max(1, self.screen_w))
@@ -388,6 +399,23 @@ class AndroidRunner:
     st = self.wait_for(lambda s: s.get("page") == "KEYS", 10, "CONTROLS straight from OPTIONS")
     time.sleep(0.4)
     self.shot("09_controls")
+    # the stick and a button are put elsewhere
+    (cx, cy), _ = self.wait_spot("OPTIONS")
+    self.tap_norm(cx, cy)
+    (cx, cy), _ = self.wait_spot("TOUCH CONTROLS")
+    self.tap_norm(cx, cy)
+    self.wait_for(lambda s: s.get("page") == "MOVE", 10, "page for moving the controls")
+    (jx, jy), st = self.wait_pad("JUMP")
+    sx, sy = st["stick"]
+    self.swipe_norm(sx, sy, sx + 0.03, sy - 0.04, 700)
+    self.swipe_norm(jx, jy, jx - 0.02, jy + 0.02, 700)
+    st = self.wait_for(lambda s: abs(s["stick"][0] - sx) > 0.02 and abs(self.find_pad(s, "JUMP")[0] - jx) > 0.01, 5, "stick and JUMP moved")
+    moved_stick, moved_jump = st["stick"], self.find_pad(st, "JUMP")
+    self.shot("10_moving")
+    (cx, cy), _ = self.wait_pad("DONE")
+    self.tap_norm(cx, cy)
+    self.wait_for(lambda s: s.get("page") == "OPTIONS", 10, "OPTIONS after DONE")
+    print(f"[ok] controls moved: stick {sx:.3f} {sy:.3f} -> {moved_stick[0]:.3f} {moved_stick[1]:.3f}")
     self.shell("input keyevent KEYCODE_BACK")
     st = self.wait_for(lambda s: s.get("page") == "HOME", 10, "HOME page after back")
 
@@ -412,11 +440,13 @@ class AndroidRunner:
     way0_start = st["way"][0]
     yaw_start = st["cam_yaw"]
     # Real OS swipe on left thumbstick to move forward
-    self.swipe_norm(0.16, 0.72, 0.16, 0.44, 1000)
+    self.swipe_norm(*self.on_stick(0.16, 0.72, 0.16, 0.44), 1000)
     # Multi-frame hook stick hold for sustained walking/sprinting
     self.send_cmd("hold 0 0.16 0.72 0.16 0.40 1600")
     time.sleep(1.8)
     (jx, jy), _ = self.wait_pad("JUMP")
+    if math.dist((jx, jy), moved_jump) > 0.005:
+      raise TestFailure(f"JUMP was put at {moved_jump} and is at {jx:.3f} {jy:.3f}")
     self.tap_norm(jx, jy)
     time.sleep(0.3)
     (fx, fy), _ = self.wait_pad("PUNCH")
@@ -532,14 +562,14 @@ class AndroidRunner:
       for _ in range(3):  # something may have stood in the way: back off, turn, and try again
         if fast > 3:
           break
-        self.send_cmd("hold 0 0.16 0.60 0.20 0.80 1500")
+        self.send_cmd("hold 0 0.16 0.72 0.20 0.92 1500")
         time.sleep(1.7)
         self.send_cmd("hold 0 0.16 0.72 0.162 0.50 1600")
         time.sleep(1.4)
         fast = self.state()["speed"]
       if fast <= 3:
         raise TestFailure(f"the stick could not be tried as a brake: only {fast:.1f} m/s")
-      self.send_cmd("hold 0 0.16 0.60 0.16 0.80 400")  # and backwards the brake
+      self.send_cmd("hold 0 0.16 0.72 0.16 0.92 400")  # and backwards the brake
       time.sleep(0.55)
       slow = self.state()["speed"]
       if slow > fast * 0.8:
@@ -665,12 +695,18 @@ class AndroidRunner:
     (px, py), _ = self.wait_spot("PLAY")
     self.tap_norm(px, py)
     st = self.wait_for(lambda s: s.get("mode") == "PLAY" and s.get("city") == "melbourne", 30, "Melbourne PLAY mode")
+    if math.dist(st["stick"], moved_stick) > 0.005:
+      raise TestFailure(f"the stick was put at {moved_stick} and is at {st['stick']} after the restart")
+    print("[ok] the stick is where it was put, after a restart and in the other city")
     time.sleep(0.8)
     st = self.state()
     if st["hero_mode"] == "BOARD":
       (ox, oy), _ = self.wait_pad("OFF")
       self.tap_norm(ox, oy)
       st = self.wait_for(lambda s: s.get("hero_mode") == "FOOT", 10, "Melbourne FOOT")
+    (jx, jy), _ = self.wait_pad("JUMP")
+    if math.dist((jx, jy), moved_jump) > 0.005:
+      raise TestFailure(f"JUMP was put at {moved_jump} and is at {jx:.3f} {jy:.3f} after the restart")
     mel_w0 = st["way"][0]
     self.send_cmd("hold 0 0.16 0.72 0.16 0.40 1400")
     time.sleep(1.6)

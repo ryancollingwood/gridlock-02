@@ -84,7 +84,7 @@ struct SizesTest {
             draw(i ? "" : shot ? pic + (front.title ? "title" : "pause") : "");
           }
           front.sel = entry(4), front.go(Front::OPTIONS), front.pageT = 9;
-          for (int i = 0; i < Front::OPT_N; i++) {
+          for (int i = 0; i < front.options_(); i++) {
             front.opt = i, front.follow = true;
             draw(), draw(shot && (!i || i == 6) ? pic + fmt("options%d", i) : ""), whole(200 + i, 46, at + fmt(", option %d", i));
           }
@@ -301,6 +301,110 @@ struct SizesTest {
     check(front.size == 170, "and comes back");
     saves.held = was, saves.options(), front.size = 100;
   }
+  void arrange() {  // the page where the controls are put elsewhere
+    const auto was = touch.by;
+    const std::string dir = saves.dir;
+    saves.dir = std::string(getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp") + "/gridlock-touch-" + std::to_string(disk::self());  // never the owner's
+    Input &in = gSeat->in;
+    for (int g = 0; g < GU_TAPE; g++)
+      for (auto &p : Touch::thumb(g)) {
+        bool named = false;
+        for (auto &n : Touch::names()) named |= n.second == p.key;
+        check(named, fmt("'%s' has a name in the file", p.word));
+      }
+    for (auto &p : {std::pair<int, int>{960, 432}, {960, 540}, {720, 540}, {540, 960}}) {
+      w = p.first, h = p.second, touch.on = ink.glass = true, front.size = 100;
+      const std::string at = fmt("%d x %d", w, h);
+      touch.by.clear(), touch.fingers.clear(), in = Input(), held = Held();
+      ink.pw = w, ink.ph = h;
+      game.mode = Game::PLAY, game.pause();
+      front.go(Front::OPTIONS), front.pageT = 9, draw(), draw();
+      check(front.what(1) == Front::TOUCH_ && tap(201) && front.page == Front::MOVE, at + ": a line of the options leads there");
+      draw(), draw();
+      auto shareOf = [&](vec2 q) { return vec2{q.x / Touch::canvas(1, 0).x, q.y / Touch::tall()}; };
+      auto pad = [&](int key) {
+        touch.layout();
+        for (auto &q : touch.pads)
+          if (q.key == key) return vec2{q.x, q.y};
+        return vec2{-1, -1};
+      };
+      auto carry = [&](vec2 from, vec2 to) {
+        const vec2 a = shareOf(from), b = shareOf(to);
+        touch.down(3, a.x, a.y, held, in);
+        for (int i = 1; i <= 8; i++) touch.move(3, lerp(a.x, b.x, i / 8.f), lerp(a.y, b.y, i / 8.f), held, in);
+        touch.up(3, held, in);
+      };
+      auto press = [&](int key) {
+        const vec2 a = shareOf(pad(key));
+        touch.down(4, a.x, a.y, held, in), still(), touch.up(4, held, in), still();
+        in = Input();
+      };
+      for (int g = 0; g < GU_TAPE; g++) {
+        const Front::Spot s = *spot(100 + g);
+        touch.layout();
+        check(touch.over({s.x + s.w * .5f, s.y + s.h * .5f}) < 0, at + fmt(": no button lies over way %d", g));
+        check(tap(100 + g) && front.tab == g, at + fmt(": way %d can be chosen", g));
+        if (h > w) continue;  // too narrow for all the buttons beside each other
+        draw(), draw(g < 5 ? fmt("move%dx%d-%d", w, h, g) : "");
+        for (auto &q : Touch::thumb(g)) {
+          const vec2 a = pad(q.key), to = Touch::inside(a + vec2{-60, 20}, q.r);
+          carry(a, to);
+          check(len(pad(q.key) - to) < 1.5f, at + fmt(": '%s' of way %d goes along", q.word, g));
+          touch.by.erase({g, q.key});
+        }
+      }
+      if (h > w) continue;
+      check(tap(100 + GU_BOARD), at + ": the board");
+      const vec2 jump = pad(K_OLLIE), kick = pad(K_KICK), ring = touch.stick(), off{-300, -70};
+      carry(jump, jump + off);
+      check(len(pad(K_OLLIE) - (jump + off)) < 1.5f && len(pad(K_KICK) - kick) < .01f, at + ": one goes, the others stay");
+      carry(ring + vec2{20, 0}, ring + vec2{80, -40});
+      check(len(touch.stick() - (ring + vec2{60, -40})) < 1.5f, at + ": the stick goes along and does not jump under the finger");
+      check(!in.down[K_OLLIE] && in.lean == 0, at + ": and nothing is pressed by that");
+      draw(), draw(fmt("moved%dx%d", w, h));
+      const vec2 there = pad(K_OLLIE), stick = touch.stick();
+      press(K_PAUSE);
+      check(front.page == Front::OPTIONS, at + ": DONE leads back");
+      // in the game
+      const PMode mode = gSeat->hero.mode;
+      game.mode = Game::PLAY, gSeat->hero.mode = PM_BOARD;
+      check(len(pad(K_OLLIE) - there) < .01f, at + ": it is there in the game");
+      const vec2 a = shareOf(there);
+      touch.down(4, a.x, a.y, held, in);
+      check(in.down[K_OLLIE], at + ": and works");
+      touch.up(4, held, in), in = Input();
+      gSeat->hero.mode = mode;
+      // written when the finger went up, and read
+      game.pause(), front.go(Front::MOVE), front.tab = GU_BOARD;
+      touch.by.clear(), touch.load();
+      check(len(pad(K_OLLIE) - there) < .2f && len(touch.stick() - stick) < .2f, at + ": and is there again after the next start");
+      Saves::write(saves.dir, "touch.txt", "all stick nan 5\nboard jump 1e30 0\nboard\nfoot what 3 3\nboard j -3000 -3000\n\n\xff\xfe");
+      touch.load();
+      const vec2 k = pad(K_KICK);
+      check(touch.by.size() == 1 && k.x >= 40 && k.y >= Touch::TOP + 40, at + ": a damaged file does no harm");
+      // never out of the picture, and back
+      touch.by.clear();
+      carry(pad(K_KICK), {-500, -500}), carry(touch.stick(), {9000, 9000});
+      const vec2 e = pad(K_KICK), f = touch.stick();
+      const vec2 rim = Touch::canvas(1, 1);
+      check(e.x >= 40 && e.y >= Touch::TOP + 40 && f.x + 1.25f * Touch::R0 < rim.x && f.y + 1.25f * Touch::R0 < rim.y, at + ": all of it stays in the picture, and he can run");
+      // the system takes the window away while a finger holds a button
+      const vec2 hold = shareOf(pad(K_HEEL));
+      touch.down(3, hold.x, hold.y, held, in), touch.move(3, hold.x - .1f, hold.y, held, in), touch.none();
+      const vec2 left = pad(K_HEEL);
+      touch.up(3, held, in), touch.by.clear(), touch.load();
+      check(len(pad(K_HEEL) - left) < .2f && len(pad(K_KICK) - e) < .2f, at + ": what was moved is written even then");
+      press(Touch::BACK_AGAIN);
+      check(len(pad(K_KICK) - kick) < .01f && len(touch.stick() - ring) < .01f, at + ": RESET puts them back");
+      key(K_PAUSE);
+      check(front.page == Front::OPTIONS, at + ": and ESC leads back too");
+      front.go(Front::MOVE), touch.on = false, draw(), draw(fmt("nofinger%dx%d", w, h));
+      check(tap(99) && front.page == Front::OPTIONS, at + ": without fingers there is a button that leads back");
+    }
+    disk::drop(saves.dir + "/touch.txt"), saves.dir = dir;
+    touch.by = was, touch.on = ink.glass = false, front.go(Front::HOME);
+    ink.pw = w = 960, ink.ph = h = 432, in = Input();
+  }
   void mouse() {  // sideways it steers the board, and nothing else
     game.mode = Game::PLAY;
     touch.on = ink.glass = false;
@@ -346,7 +450,20 @@ struct SizesTest {
     touch.none(), touch.fingers.clear(), held = Held();
     Input &in = gSeat->in;
     in = Input();
-    const vec2 at{.16f, .7f};
+    const vec2 c = touch.stick(), at{c.x / Touch::canvas(1, 0).x, c.y / Touch::tall()};
+    // the ring stays where it is, however far the thumb goes
+    touch.down(6, at.x, at.y, held, in);
+    for (int i = 0; i < 40; i++) touch.move(6, at.x + i * .02f, at.y, held, in);
+    check(len(touch.stick() - c) < .01f && in.lean > .97f && in.down[K_RIGHT], "the stick stays in place");
+    touch.move(6, at.x, at.y, held, in);
+    check(in.lean == 0 && !in.down[K_RIGHT], "and lets go in its middle");
+    touch.up(6, held, in);
+    touch.down(6, at.x + .8f * Touch::R0 / Touch::canvas(1, 0).x, at.y, held, in);
+    check(in.lean > .3f && in.down[K_RIGHT], "a thumb that lands beside the middle steers at once");
+    touch.up(6, held, in);
+    touch.down(6, .35f, .5f, held, in);
+    check(touch.fingers.back().role == Touch::Finger::LOOK, "a finger beside it looks around");
+    touch.up(6, held, in), in = Input();
     auto push = [&](float x, float y) { touch.move(7, at.x + x * Touch::R0 / Touch::canvas(1, 0).x, at.y + y * Touch::R0 / Touch::tall(), held, in); };
     touch.down(7, at.x, at.y, held, in);
     float was = 0;
@@ -413,6 +530,7 @@ static void testSizes() {
   T.hover();
   T.pages();
   T.map();
+  T.arrange();
   T.mouse();
   T.stick();
   T.kept();
