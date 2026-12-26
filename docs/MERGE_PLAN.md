@@ -84,21 +84,23 @@ Both came on 26 December 2026, on top of 90fba3b. Neither changes the game: with
 
 Checked on a Mac, on a trial merge of both: `layers.py`, `ownership.py`, `headers.sh` and `join.py` pass; the game compiles with Cocoa, with SDL, and with SDL and the hook; the checksum of SDL 3.4.22 is the one that its release page gives. The Android test and the PowerShell script have not been run here: what is said about them below comes from reading.
 
-**Corrected after the merge:** `tests/android.py` took the first device that was attached and deleted the saved game on it without asking. On a real device that has the game it now asks first. This was tried with a made-up `adb`, not with a phone.
+**Corrected after the merge:**
 
-**Smaller things that are still open:**
+- `tests/android.py` took the first device that was attached and deleted the saved game on it. On a real device that has the game it now asks first.
+- It read `files/log.txt` only at the end, though the game begins that file anew with every start. It now keeps the messages of every start.
+- It refuses an app that was built without the hook, before it installs or deletes anything.
+- `install-windows-deps.ps1` says when clang is installed but not on `PATH`, and what to do about it.
+- `CONTRIBUTING.md` gives a command that Windows does not refuse.
 
-- `files/log.txt` begins anew with every start of the game, and the test reads it only at the end. Messages from New York's first runs and from Melbourne are lost, except what `logcat` has. It should read the file before each new start.
-- The debug app with the hook and the one without have the same file name. If the wrong one is installed, the test only says that it waited in vain for the title.
-- `install-windows-deps.ps1` says `OK` when it finds clang in `C:\Program Files\LLVM` though it is not on `PATH`. The build command then fails all the same. It should say so.
-- Windows does not run scripts by default. `CONTRIBUTING.md` should give `powershell -ExecutionPolicy Bypass -File tools\install-windows-deps.ps1`.
-- Its author has run it only where everything was installed already. Installing has not been tried.
+**Not tried yet:** the changed Android test was tried with a made-up `adb` only, not in the emulator or with a phone. The changed PowerShell script has not been run at all, and nobody has let it install anything: before the change it was run only where everything was there already.
 
 ## Before it goes into `main`
 
 - [x] Merge `windows-deps-and-test-guards`.
+- [ ] Run `tools/install-windows-deps.ps1` on Windows, with `-CheckOnly` first.
 - [ ] Build on Windows and start it, and run `tests/run.sh` there. Nobody has reported that since 95219ee; the branch with the tools tried only the script and the guards.
 - [x] Build for Android and try it in the emulator. Its author reports that it builds cleanly and passes `tests/android.py` in the Android 15 emulator (`-gpu host -feature GuestAngle`).
+- [ ] Run the changed `tests/android.py` in the emulator once more.
 - [ ] Start it on a real phone, by hand. Nobody has yet.
 - [ ] Play it on a Mac in a real window, the editor too. Copy the saved games first.
 - [ ] Look once more, just before, whether `main` or `level-editor-plan` has moved. On 26 December everything on both was here: `main` at fcf5222 on GitHub, `level-editor-plan` at 6267322.
