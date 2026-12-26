@@ -2,7 +2,8 @@
 //  4k. PARTS OUT OF BLOCKS
 //      A piece of a building that can be put down somewhere else: copied,
 //      moved, turned by quarters, repeated in a row, or kept in a file for
-//      other maps.
+//      other maps. And what a conversion leaves behind: blocks that hang in
+//      the air, and holes in walls.
 //
 //      Like the block brush it works everything out first, as a
 //      Blocks::Plan, and MapRoom does it.
@@ -329,5 +330,194 @@ struct BlockPart {
     std::sort(all.begin(), all.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
     Blocks::finish(k, all, had, has, from != nullptr, o);
     return o;
+  }
+};
+
+// ---- what hangs in the air ----
+// Runs that touch each other, also corner to corner, and neither the ground nor a deck nor a house. What leads out of the playable area counts as held.
+struct LooseBlocks {
+  std::vector<uint32_t> run[2];
+  CellRect r;
+  size_t blocks = 0;  // half a metre high each
+  int a = 0, b = 0, m = 0;  // from where to where, in half metres above CellMap::Y0; the material that most of it is made of
+  vec3 at;                  // a point in it, which finds it again
+  bool held = false, large = false;
+
+  static const int MOST = 20000;  // runs: more is no leftover
+  typedef std::vector<uint8_t> Seen[2];
+  static LooseBlocks follow(const CellMap &m, int k0, int i0, int j0, uint32_t n0, Seen &seen, bool all) {
+    struct Step {
+      int k, i, j;
+      uint32_t n;
+    };
+    LooseBlocks o;
+    size_t of[MM_COUNT] = {};
+    const Run &first = (k0 ? m.thin : m.stand).run[n0];
+    o.a = first.a, o.b = first.b, o.at = {m.X0 + i0 + .5f, m.Y0 + (first.a + first.b) * .25f, m.Z0 + j0 + .5f};
+    std::vector<Step> todo{{k0, i0, j0, n0}};
+    seen[k0][n0] = 1;
+    for (size_t t = 0; t < todo.size(); t++) {
+      const Step s = todo[t];
+      const Run a = (s.k ? m.thin : m.stand).run[s.n];
+      if (m.outsideAt(s.i, s.j) || m.Y0 + a.a * .5f < m.y[(size_t)s.j * m.GX + s.i] + .6f) o.held = true;
+      if (m.deckAt(s.i, s.j)) {
+        const float y = m.deckY(s.i, s.j);
+        o.held |= m.Y0 + a.a * .5f < y + .6f && m.Y0 + a.b * .5f > y - CellMap::DECK - .6f;
+      }
+      if (t >= (size_t)MOST) o.large = true;
+      if ((o.held || o.large) && !all) return o;
+      if (!o.held && !o.large) {
+        o.r.add(s.i, s.j), o.run[s.k].push_back(s.n), of[a.m] += (size_t)(a.b - a.a), o.blocks += (size_t)(a.b - a.a);
+        o.a = std::min(o.a, (int)a.a), o.b = std::max(o.b, (int)a.b);
+      }
+      for (int d = 0; d < 9; d++) {
+        const int i = s.i + d % 3 - 1, j = s.j + d / 3 - 1;
+        if (!m.on(i, j)) continue;
+        for (int k = 0; k < 2; k++) {
+          const CellMap::Columns &c = k ? m.thin : m.stand;
+          for (uint32_t n = c.first[j * m.GX + i]; n < c.first[j * m.GX + i + 1]; n++)
+            if (!seen[k][n] && c.run[n].a <= a.b && a.a <= c.run[n].b) seen[k][n] = 1, todo.push_back({k, i, j, n});
+        }
+      }
+    }
+    if (o.held || o.large) return o;
+    for (int i = 1; i < MM_COUNT; i++)
+      if (of[i] > of[o.m]) o.m = i;
+    for (auto &v : o.run) std::sort(v.begin(), v.end());
+    o.held = onHouse(m, o);
+    return o;
+  }
+  static bool onHouse(const CellMap &m, const LooseBlocks &o) {  // such as a sign on its wall
+    const CellRect w = o.r.wider(1);
+    for (const MapHouse &h : m.house) {
+      CellRect r;
+      for (const MapCorner &c : h.corner) r.add(m.cx(c.x), m.cz(c.z));
+      if (r.i0 > w.i1 || r.i1 < w.i0 || r.j0 > w.j1 || r.j1 < w.j0 || h.y > m.Y0 + o.b * .5f + .1f || h.y + h.h < m.Y0 + o.a * .5f - .6f) continue;
+      for (const BlockPart::Bit &q : BlockPart::bits(m, o.run))
+        if (h.y < m.Y0 + q.r.b * .5f + .1f && h.y + h.h > m.Y0 + q.r.a * .5f - .6f)
+          for (int d = 0; d < 9; d++)
+            if (Shaping::inside(h, {m.X0 + q.i + d % 3 - .5f, m.Z0 + q.j + d / 3 - .5f})) return true;
+    }
+    return false;
+  }
+  static LooseBlocks find(const CellMap &m, vec3 p) {  // what is at that point. held: it is none
+    int k;
+    uint32_t n;
+    LooseBlocks o;
+    if (!Blocks::at(m, p, k, n)) return o.held = true, o;
+    Seen seen = {std::vector<uint8_t>(m.stand.run.size(), 0), std::vector<uint8_t>(m.thin.run.size(), 0)};
+    return follow(m, k, m.cx(p.x), m.cz(p.z), n, seen, false);
+  }
+  static std::vector<LooseBlocks> all(const CellMap &m) {
+    std::vector<LooseBlocks> o;
+    Seen seen = {std::vector<uint8_t>(m.stand.run.size(), 0), std::vector<uint8_t>(m.thin.run.size(), 0)};
+    for (int k = 0; k < 2; k++) {
+      const CellMap::Columns &c = k ? m.thin : m.stand;
+      for (int j = 0; j < m.GZ; j++)
+        for (int i = 0; i < m.GX; i++)
+          for (uint32_t n = c.first[j * m.GX + i]; n < c.first[j * m.GX + i + 1]; n++)
+            if (!seen[k][n])
+              if (LooseBlocks q = follow(m, k, i, j, n, seen, true); !q.held && !q.large) o.push_back(std::move(q));
+    }
+    return o;
+  }
+  // Taking it away.
+  static Blocks::Plan plan(const Shaping &k, vec3 p) {
+    const CellMap &m = k.m;
+    Blocks::Plan o;
+    const LooseBlocks q = find(m, p);
+    if (q.held || q.large) return o.no = q.large ? "that is too large for a leftover" : "that does not hang in the air", o;
+    std::map<uint32_t, Blocks::One> now;
+    size_t had = 0, has = 0;
+    for (const BlockPart::Bit &b : BlockPart::bits(m, q.run)) now[(uint32_t)b.j * (uint32_t)m.GX + (uint32_t)b.i];
+    std::vector<std::pair<uint32_t, Blocks::One>> all;
+    for (auto &c : now) {
+      for (int s = 0; s < 2; s++) {
+        const CellMap::Columns &v = s ? m.thin : m.stand;
+        for (uint32_t n = v.first[c.first]; n < v.first[c.first + 1]; n++, had++)
+          if (!std::binary_search(q.run[s].begin(), q.run[s].end(), n)) c.second.run[s].push_back(v.run[n]), has++;
+      }
+      all.push_back({c.first, std::move(c.second)});
+    }
+    o.blocks = q.blocks;
+    Blocks::finish(k, all, had, has, true, o);
+    return o;
+  }
+
+ private:
+  typedef CellMap::Run Run;
+};
+
+// ---- a hole in a wall, a floor or a roof ----
+// Air that is closed all round in one plane, and not too large. Only what is to be filled is worked out here; filling it is ADD at some spots.
+struct BlockHole {
+  static const int MOST = 48, DEEP = 4;  // half metres of a wall, or cells of a roof; how thick the wall may be, in layers
+  int axis = 0;                          // which way through: 0 x, 1 up, 2 z
+  int m = -1;                            // the material that most of its rim is made of
+  size_t layer = 0;                      // how large it is in the first layer
+  std::vector<Blocks::Spot> spot;        // each half a metre high
+  bool none() const { return spot.empty(); }
+
+  static int at(const CellMap &m, int i, int j, int h) {  // the material there, or -1 for air. The ground counts as filling
+    if (!m.on(i, j) || h < 0 || h >= CellMap::HIGHEST) return -1;
+    for (const CellMap::Columns *c : {&m.stand, &m.thin})
+      for (uint32_t n = c->first[j * m.GX + i]; n < c->first[j * m.GX + i + 1]; n++)
+        if (h >= c->run[n].a && h < c->run[n].b) return c->run[n].m;
+    return m.Y0 + (h + 1) * .5f <= m.y[(size_t)j * m.GX + i] + .05f ? (int)MM_CORE : -1;
+  }
+  // The air in that plane round the spot. False if it is open or too large.
+  static bool flood(const CellMap &m, int axis, Blocks::Spot s, std::vector<Blocks::Spot> &o, size_t *rim) {
+    o.assign(1, s);
+    for (size_t t = 0; t < o.size(); t++) {
+      if (o.size() > (size_t)MOST) return false;
+      for (int d = 0; d < 4; d++) {
+        const int u = d == 0 ? 1 : d == 1 ? -1 : 0, v = d == 2 ? 1 : d == 3 ? -1 : 0;
+        Blocks::Spot q = o[t];
+        axis == 0 ? (q.j += u, q.lo += v) : axis == 1 ? (q.i += u, q.j += v) : (q.i += u, q.lo += v);
+        const int k = at(m, q.i, q.j, q.lo);
+        if (k < 0 && (!m.on(q.i, q.j) || m.outsideAt(q.i, q.j) || q.lo < 0 || q.lo >= CellMap::HIGHEST)) return false;
+        if (k >= 0)
+          rim[k]++;
+        else if (std::find(o.begin(), o.end(), q) == o.end())
+          o.push_back(q);
+      }
+    }
+    return o.size() <= (size_t)MOST;
+  }
+  // The hole that this air belongs to. in: which way he looks along each axis, so that the layers behind the first are looked at too.
+  static BlockHole find(const CellMap &m, Blocks::Spot s, vec3 in) {
+    BlockHole best;
+    if (at(m, s.i, s.j, s.lo) >= 0 || m.outsideAt(s.i, s.j)) return best;
+    for (int axis = 0; axis < 3; axis++) {
+      BlockHole o;
+      size_t rim[MM_COUNT] = {};
+      if (!flood(m, axis, s, o.spot, rim)) continue;
+      o.axis = axis, o.layer = o.spot.size();
+      if (!best.none() && o.layer >= best.layer) continue;
+      for (int i = MM_CORE + 1; i < MM_COUNT; i++)
+        if (rim[i] && (o.m < 0 || rim[i] > rim[o.m])) o.m = i;
+      if (o.m < 0) continue;  // a pit in the ground
+      const int step = (axis == 0 ? in.x : axis == 1 ? in.y : in.z) < 0 ? -1 : 1;
+      std::vector<Blocks::Spot> last = o.spot;
+      for (int n = 1; n < DEEP; n++) {  // as long as it does not open into a room
+        std::vector<Blocks::Spot> next, all;
+        for (Blocks::Spot q : last) (axis == 0 ? q.i : axis == 1 ? q.lo : q.j) += step, next.push_back(q);
+        next.erase(std::remove_if(next.begin(), next.end(), [&](const Blocks::Spot &q) { return at(m, q.i, q.j, q.lo) >= 0; }), next.end());
+        size_t more[MM_COUNT] = {};
+        bool ok = !next.empty();
+        std::vector<Blocks::Spot> layer;
+        for (const Blocks::Spot &q : next) {
+          if (!ok || std::find(layer.begin(), layer.end(), q) != layer.end()) continue;
+          ok = flood(m, axis, q, all, more);
+          for (const Blocks::Spot &p : all) ok = ok && std::find(next.begin(), next.end(), p) != next.end();
+          layer.insert(layer.end(), all.begin(), all.end());
+        }
+        if (!ok) break;
+        o.spot.insert(o.spot.end(), layer.begin(), layer.end());
+        last = layer;
+      }
+      best = std::move(o);
+    }
+    return best;
   }
 };

@@ -14,8 +14,9 @@ struct MapStep {
   // forgotten
   // ADD: blocks of a material (type) where there is air. RUB: they go. TINT: they get that material. SWAP: all of one material (id) on the map do. The others either in a Blocks::Region or at some spots, see job().
   enum What { STROKES, ROAD, RUB_ROAD, PATH, RUB_PATH, FILL, CLEAR, TAKE, CUT, DYE, DRAIN, SURFACE, ADD, RUB, TINT, SWAP,
-              COPY, MOVE, GIVE, PUT, BACK, AGAIN, FORGET, LAID, DROP, WHATS };
-  // COPY, MOVE: a BlockPart of the map, to another place. GIVE: a piece of one that comes from a file, for that seat; PUT: it is put down.
+              COPY, MOVE, GIVE, PUT, LOOSE, BACK, AGAIN, FORGET, LAID, DROP, WHATS };
+  // COPY, MOVE: a BlockPart of the map, to another place. GIVE: a piece of one that comes from a file, for that seat; PUT: it is put down. LOOSE: what
+  // hangs in the air at that place goes.
   static const int DABS = 40, POINTS = 60, SPOTS = 64, BYTES = 24000;
   int what = STROKES, id = 0, type = 0;  // id: STROKES that belong together, and are taken back together; which road goes; chance for the houses;
                                          // TAKE, DYE: how high the point is, in half metres above CellMap::Y0; CUT: from where to where, 10 bits each
@@ -76,7 +77,7 @@ struct MapStep {
     sum = carries() ? (int)v[-1].x | (int)v[-1].y << 11 : id;
     return true;
   }
-  bool partly() const { return carries() || what == PUT; }
+  bool partly() const { return carries() || what == PUT || what == LOOSE; }
   bool blocky() const { return what == ADD || what == RUB || what == TINT || what == SWAP; }
   Blocks::Job job() const {
     Blocks::Job t;
@@ -329,7 +330,7 @@ struct MapRoom {
       if (const Pond q = Pond::at(m, s.p[0]); !q.large) r = q.r;
     return r;
   }
-  static vec3 place(const CellMap &m, const MapStep &s) { return {s.p[0].x, m.Y0 + std::min(s.id, (int)CellMap::HIGHEST) * .5f, s.p[0].y}; }
+  static vec3 place(const CellMap &m, const MapStep &s, float up = 0) { return {s.p[0].x, m.Y0 + std::min(s.id, (int)CellMap::HIGHEST) * .5f + up, s.p[0].y}; }
   static std::shared_ptr<const std::array<Structure::Cut, 2>> columns(const CellMap &m, const CellRect &r) {
     typedef std::array<Structure::Cut, 2> Both;
     return std::make_shared<const Both>(Both{Structure::cut(m.stand, m.GX, r), Structure::cut(m.thin, m.GX, r)});
@@ -404,7 +405,7 @@ struct MapRoom {
     mapChanged();
     version++, dirty = true;
     lift(old, k.changed);
-    if (s.what == MapStep::ADD || s.partly() || (tall && (s.what == MapStep::BACK || s.what == MapStep::AGAIN))) free(k.changed);
+    if (s.what == MapStep::ADD || (s.partly() && s.what != MapStep::LOOSE) || (tall && (s.what == MapStep::BACK || s.what == MapStep::AGAIN))) free(k.changed);
     places.stand();
     const CellRect r = k.changed.wider(tall ? 44 : 2);  // walls are rounded by what is built within 21 cells of the coarser picture: see MelRound
     const float x0 = (float)m.X0 + r.i0, x1 = (float)m.X0 + r.i1 + 1, z0 = (float)m.Z0 + r.j0, z1 = (float)m.Z0 + r.j1 + 1;
@@ -437,6 +438,7 @@ struct MapRoom {
   }
   Blocks::Plan partly(const Shaping &k, int seat, const MapStep &s) const {
     Blocks::Plan o;
+    if (s.what == MapStep::LOOSE) return s.p.size() == 1 ? LooseBlocks::plan(k, place(k.m, s, .25f)) : (o.no = "it has no place", o);
     int sum = 0;
     BlockPart::Put q;
     if (!s.putting(sum, q)) return o.no = "it has no place", o;

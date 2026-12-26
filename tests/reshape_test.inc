@@ -118,6 +118,7 @@ struct ReshapeTest {
     to.lo = m.on(to.x, to.z) ? half(to.x, to.z) + (r.chance(.4f) ? 10 + r.i(50) : r.i(3) - 1) : 5, to.dx = r.i(20) - 10, to.dz = r.i(20) - 10, to.dy = r.i(4);
     MapStep s;
     if (k == 5) return s.what = MapStep::GIVE, s.id = 1 << 10, s.bytes = kept().zip(), s;
+    if (k == 6 && r.chance(.5f)) return s.what = MapStep::LOOSE, s.p = {q.at}, s.id = q.lo + r.i(30), s;
     if (k < 8) return s.what = MapStep::PUT, s.put(kept().sum(), to), s;
     if (r.chance(.4f)) {
       s.p = {q.at}, s.id = q.lo;

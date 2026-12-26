@@ -1,8 +1,9 @@
 // ============================================================================
 //  22k. PARTS OUT OF BLOCKS IN THE HAND
 //      A BlockPart (city/05k_block_parts.inc) that follows the cross until it
-//      is put down, and the files of those that are kept for other maps.
-//      MapTool has the tools for it, the editor the keys.
+//      is put down, the files of those that are kept for other maps, and the
+//      way from one leftover of a conversion to the next. MapTool has the
+//      tools for it, the editor the keys.
 // ============================================================================
 // ---- parts for all maps ----
 // A small file for each, beside the objects. Anybody may have written it: it is read as strictly as a map, and refused as a whole.
@@ -228,5 +229,61 @@ struct PartHand {
         f(a, b, true), f(a + top, b + top, true), f(a, a + top, true);
       }
     }
+  }
+};
+
+// ---- what a conversion leaves ----
+struct LooseList {
+  std::vector<LooseBlocks> all;  // the nearest first, from where he was when he began
+  int version = -1, now = 0;
+  vec3 from;
+  void begin(vec3 eye) { version = -1, now = 0, from = eye; }
+  void look() {
+    if (version == mapRoom.version) return;
+    version = mapRoom.version;
+    all = LooseBlocks::all(cellMap());
+    std::stable_sort(all.begin(), all.end(), [&](const LooseBlocks &a, const LooseBlocks &b) { return len2(a.at - from) < len2(b.at - from); });
+    now = std::max(0, std::min(now, (int)all.size() - 1));
+  }
+  bool point(const Blocks::Spot &s) {  // the one that has that block
+    const CellMap &m = cellMap();
+    for (size_t i = 0; i < all.size(); i++)
+      for (const BlockPart::Bit &b : BlockPart::bits(m, all[i].run))
+        if (b.i == s.i && b.j == s.j && s.lo >= b.r.a && s.lo < b.r.b) return now = (int)i, true;
+    return false;
+  }
+  void next(int d) {
+    if (!all.empty()) now = (now + d + (int)all.size()) % (int)all.size();
+  }
+  const LooseBlocks *it() const { return all.empty() ? nullptr : &all[(size_t)now]; }
+  static MapStep step(const LooseBlocks &q) {
+    MapStep s;
+    s.what = MapStep::LOOSE, s.id = std::max(0, (int)floorf((q.at.y - cellMap().Y0) * 2)), s.p = {{q.at.x, q.at.z}};
+    return s;
+  }
+  static vec3 middle(const LooseBlocks &q) {
+    const CellMap &m = cellMap();
+    return {m.X0 + (q.r.i0 + q.r.i1 + 1) * .5f, m.Y0 + (q.a + q.b) * .25f, m.Z0 + (q.r.j0 + q.r.j1 + 1) * .5f};
+  }
+  // From where it can be seen. The blocks are asked and not the picture, which is not there yet so far away.
+  static vec3 seenFrom(const LooseBlocks &q) {
+    const CellMap &m = cellMap();
+    const vec3 c = middle(q);
+    const float far = clampf(std::max({q.r.i1 - q.r.i0, q.r.j1 - q.r.j0, (q.b - q.a) / 2}) * 1.6f + 8, 9, 60);
+    vec3 best = c + vec3{-far, far * .5f, 0};
+    float most = -1;
+    for (int n = 0; n < 24; n++) {
+      const vec3 d = norm(yawDir(n * TAU / 12) + vec3{0, n < 12 ? .45f : 1.1f, 0});
+      float free = 0;
+      for (float t = 1; t <= far; t += .5f) {
+        const vec3 p = c + d * t;
+        const int i = m.cx(p.x), j = m.cz(p.z);
+        const bool own = i >= q.r.i0 && i <= q.r.i1 && j >= q.r.j0 && j <= q.r.j1;
+        if (!m.on(i, j) || (!own && BlockHole::at(m, i, j, (int)floorf((p.y - m.Y0) * 2)) >= 0)) break;
+        free = t;
+      }
+      if (free > most) most = free, best = c + d * std::max(3.f, free - .5f);
+    }
+    return best;
   }
 };

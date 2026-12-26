@@ -8,7 +8,7 @@
 // ============================================================================
 
 struct MapTool {
-  enum { BRUSH, PAINT, LINE, BLOCK, CUT, DYE, ADD, TINT, SWAP, PART };  // kinds of tools. BLOCK: houses for one; from there on all are about what stands on the land
+  enum { BRUSH, PAINT, LINE, BLOCK, CUT, DYE, ADD, TINT, SWAP, PART, FLOAT, HOLE };  // kinds of tools. BLOCK: houses for one; from there on all are about what stands on the land
   static const int PUDDLES = MC_COUNT;  // a PAINT that is no cover of its own
   struct Tool {
     const char *name;
@@ -30,6 +30,7 @@ struct MapTool {
       o.push_back({"Everywhere on the map", SWAP, 0, 0});
       o.push_back({"Copy a structure", PART, 0, 0}), o.push_back({"Copy a box", PART, 1, 0}), o.push_back({"Copy a round", PART, 2, 0});
       o.push_back({"Kept parts", PART, 3, 0});
+      o.push_back({"Floating blocks", FLOAT, 0, 0}), o.push_back({"Close a hole", HOLE, 0, 0});
       for (int i = MM_CORE + 1; i < MM_COUNT; i++) o.push_back({Blocks::name(i), DYE, i, 0});
       for (int i = 0; i < CH_N; i++) o.push_back({CHARACTERS[i], BLOCK, i, 0});
       return o;
@@ -129,15 +130,46 @@ struct MapTool {
   bool single() const { return (now().kind == ADD || now().kind == TINT) && !now().type; }
   bool paints() const { return now().kind == TINT || now().kind == SWAP; }
   bool stuffed() const { return now().kind == ADD || paints(); }  // it has a material, which [ and ] change
-  // ---- parts ----
+  // ---- parts, and what a conversion leaves ----
   PartHand hand;
-  bool repairs() const { return now().kind == PART; }
+  LooseList loose;
+  BlockHole hole;  // the one under the cross
+  int holeAt = -1;
+  Blocks::Spot holeOf{0, 0, 0};
+  // Tools that only look for something, or have a part in the hand: X and the brushes do not know them.
+  bool repairs() const { return now().kind == PART || now().kind == FLOAT || now().kind == HOLE; }
   // On top of a block, beside its wall, or on the ground.
   BlockPart::Put put(vec3 at) const {
     const CellMap &m = cellMap();
     return target.block ? hand.place({m.X0 + target.add.i + .5f, m.Y0 + target.add.lo * .5f, m.Z0 + target.add.j + .5f}, false) : hand.place(at, true);
   }
 
+  // The nearest air under the cross that belongs to a hole: he looks into it, or through it.
+  void seekHole(bool hit, vec3 at) {
+    const CellMap &m = cellMap();
+    const float far = std::min(hit ? len(at - from) + 1 : 80.f, 80.f);
+    Blocks::Spot last{-1, 0, 0};
+    std::vector<Blocks::Spot> way_;
+    for (float t = 0; t < far; t += .1f) {
+      const vec3 q = from + way * t;
+      const Blocks::Spot s{m.cx(q.x), m.cz(q.z), (int)floorf((q.y - m.Y0) * 2)};
+      if (s == last) continue;
+      last = s;
+      if (BlockHole::at(m, s.i, s.j, s.lo) >= 0) break;
+      way_.push_back(s);
+    }
+    if (holeAt == mapRoom.version && !way_.empty() && way_.back() == holeOf) return;
+    hole = BlockHole(), holeAt = mapRoom.version;
+    if (!way_.empty()) holeOf = way_.back();
+    // Out in the open nothing is closed, so only air beside a block can be in a hole.
+    for (const Blocks::Spot &s : way_) {
+      int walls = 0;
+      for (int d = 0; d < 6; d++) walls += BlockHole::at(m, s.i + (d == 0) - (d == 1), s.j + (d == 2) - (d == 3), s.lo + (d == 4) - (d == 5)) >= 0;
+      if (!walls) continue;
+      hole = BlockHole::find(m, s, way);
+      if (!hole.none()) return;
+    }
+  }
   // Whatever is under the cross, or the box, comes into his hand. Returns why not, or nullptr.
   const char *grab(vec3 at) {
     const CellMap &m = cellMap();
@@ -355,7 +387,7 @@ struct MapTool {
     if (!boxy()) set = false;
     if (now().kind == DYE) stuff = now().type;
     pullOf = Pull(), swapping = 0;
-    hand.drop();
+    hand.drop(), loose.begin(from), hole = BlockHole(), holeAt = -1;
     if (now().kind == PART && now().type == 3) partFiles.look(), holdKept(0);
     if (now().kind != had || had != LINE || now().type < 0) p.clear();  // another width for the same road
   }
@@ -417,6 +449,13 @@ struct MapTool {
     } else if (now().kind == ADD || now().kind == TINT) {
       ask(MapStep::blocks(paints() ? MapStep::TINT : MapStep::ADD, region(at_), stuff));
       set = false;
+    } else if (now().kind == FLOAT) {
+      if (!target.block || !loose.point(target.hit)) return "Nothing that hangs in the air is there. J and L go from one to the next.";
+    } else if (now().kind == HOLE) {
+      if (hole.none()) return "There is no hole under the cross that is closed on all sides and small enough.";
+      pull++;
+      for (size_t i = 0; i < hole.spot.size(); i += MapStep::SPOTS)
+        ask(MapStep::blocks(MapStep::ADD, {hole.spot.begin() + (long)i, hole.spot.begin() + (long)std::min(hole.spot.size(), i + MapStep::SPOTS)}, true, pull, hole.m));
     } else if (now().kind == PART) {
       return now().type == 3 ? holdKept(hand.kept) : grab(at_);
     } else if (now().kind == SWAP) {
@@ -507,6 +546,8 @@ struct MapTool {
     const CellMap &m = cellMap();
     from = eye, way = d;
     target = single() || ((stuffed() || repairs()) && hit) ? seek(hit, at) : Target();
+    if (now().kind == FLOAT) loose.look();
+    if (now().kind == HOLE) seekHole(hit, at);
     if (repairs() && (now().kind != PART || now().type || hand.on)) return over = Structure(), edge.clear(), overV = -1, void();
     if (stuffed()) return over = Structure(), edge.clear(), overV = -1, void();  // it is about blocks, not about what they belong to
     const vec3 q = at + d * .6f;
@@ -654,6 +695,22 @@ struct MapTool {
       if (hit || hand.set) hand.lines(put(at), f);
       return;
     }
+    auto cells = [&](int i0, int j0, int a, int i1, int j1, int b, bool faint) {  // a box round them
+      const CellMap &m = cellMap();
+      const float g = .04f;
+      const vec3 p{m.X0 + i0 - g, m.Y0 + a * .5f - g, m.Z0 + j0 - g}, q{m.X0 + i1 + 1 + g, m.Y0 + b * .5f + g, m.Z0 + j1 + 1 + g};
+      for (int i = 0; i < 4; i++) {
+        const float x = i & 1 ? q.x : p.x, z = i & 2 ? q.z : p.z, y = i & 1 ? q.y : p.y;
+        f({x, p.y, z}, {x, q.y, z}, faint), f({p.x, y, z}, {q.x, y, z}, faint), f({i & 2 ? q.x : p.x, y, p.z}, {i & 2 ? q.x : p.x, y, q.z}, faint);
+      }
+    };
+    if (now().kind == FLOAT) {
+      for (const LooseBlocks &q : loose.all)
+        if (const bool mine = &q == loose.it(); mine || len2(q.at - from) < 120 * 120) cells(q.r.i0, q.r.j0, q.a, q.r.i1, q.r.j1, q.b, !mine);
+      return;
+    }
+    if (now().kind == HOLE)
+      for (const Blocks::Spot &q : hole.spot) cells(q.i, q.j, q.lo, q.i, q.j, q.lo + 1, false);
     if (boxy() && (hit || set)) {
       const Blocks::Region q = region(at);
       const float y0 = cellMap().Y0 + q.lo * .5f, y1 = cellMap().Y0 + q.hi * .5f;

@@ -520,6 +520,7 @@ struct Editor {
     if (group != SKATE) inside = 0;
     if (group == SCENE) return drop();
     if (mapping()) {
+      sayT = 0;  // it was about the tool before
       map.choose(chosen().what);
       if (map.now().kind == MapTool::PART && map.now().type == 3) {
         if (partFiles.bad) tell(fmt("%d kept parts are damaged and were left out.", partFiles.bad), 0xffc27a);
@@ -1060,6 +1061,26 @@ struct Editor {
     hit_(K_X);
     if (hit_(K_AIM)) h.set ? h.set = false : h.on = false;
   }
+  // From one floating piece to the next. X takes away the one that is shown, wherever the cross is.
+  void lookAt(const LooseBlocks &q) {
+    eye = LooseList::seenFrom(q);
+    const vec3 d = norm(LooseList::middle(q) - eye);
+    yaw = atan2f(d.z, d.x), pitch = clampf(-asinf(d.y), -1.45f, 1.5f);
+    point();
+  }
+  void looseKeys(Input &in) {
+    if (const int d = (int)in.hit[K_SHOVE] - (int)in.hit[K_KICK] + (wheel > 0) - (wheel < 0)) {
+      map.loose.next(d), light(PK_TURN);
+      if (map.loose.it()) lookAt(*map.loose.it());
+      else tell("Nothing hangs in the air on this map.");
+    }
+    wheel = 0;
+    if (in.hit[K_X]) {
+      if (const LooseBlocks *q = map.loose.it()) shapeMap(LooseList::step(*q), false);
+      else tell("Nothing hangs in the air on this map.");
+    }
+    in.hit[K_SHOVE] = in.hit[K_KICK] = in.hit[K_X] = false;
+  }
   bool partEvent(int code) {  // [ ] , . ;
     PartHand &h = map.hand;
     sayT = 0;  // what he was told about it is over
@@ -1104,6 +1125,7 @@ struct Editor {
       return h;
     };
     if (map.hand.on) return partKeys(in, dt);
+    if (map.now().kind == MapTool::FLOAT) looseKeys(in);
     if (map.single()) {
       map.half = map.pullOf.on ? map.pullOf.tall == 1 : in.down[K_MANUAL];
       const int was = map.pull;
@@ -1148,7 +1170,7 @@ struct Editor {
     map.brush(in.down[K_FIRE] || map.wiping, hit, at, dt, ask);
     const char *no = hit && in.hit[K_FIRE] ? map.spared(at) : nullptr;
     if (hit_(K_FIRE) && (map.line() || map.now().kind >= MapTool::BLOCK))
-      no = hit || (map.set && map.boxy()) || map.swapping ? map.click(at, ask) : "Point to the ground.";
+      no = hit || (map.set && map.boxy()) || map.swapping || !map.hole.none() ? map.click(at, ask) : "Point to the ground.";
     if (map.stuffed() && hit_(K_ENTER)) no = map.pick(), light(PK_INK);
     else if (hit_(K_ENTER)) no = map.pours() ? map.stand(hit, at, ask) : map.finish(ask);
     if (hit_(K_AIM)) {
@@ -1371,9 +1393,9 @@ struct Editor {
       if (mapping() && group == LAND && (!i || MapTool::tools()[(size_t)w.what].kind != MapTool::tools()[(size_t)shelf(group)[(size_t)i - 1].what].kind))
         g.head = MapTool::tools()[(size_t)w.what].kind == MapTool::PAINT ? "Paint" : "Shape";
       if (mapping() && group == BLOCKS && (!i || MapTool::tools()[(size_t)w.what].kind != MapTool::tools()[(size_t)shelf(group)[(size_t)i - 1].what].kind) &&
-          MapTool::tools()[(size_t)w.what].kind != MapTool::SWAP) {
+          MapTool::tools()[(size_t)w.what].kind != MapTool::SWAP && MapTool::tools()[(size_t)w.what].kind != MapTool::HOLE) {
         const int k = MapTool::tools()[(size_t)w.what].kind;
-        g.head = k == MapTool::BLOCK ? "Houses for a block" : k == MapTool::PART ? "Copy and move"
+        g.head = k == MapTool::BLOCK ? "Houses for a block" : k == MapTool::PART ? "Copy and move" : k == MapTool::FLOAT ? "Repair"
                  : k == MapTool::ADD ? "Add" : k == MapTool::TINT || k == MapTool::SWAP ? "Paint" : k == MapTool::CUT ? "Take away" : "Paint all blocks that touch";
       }
       if (group == AMBIENT) g.head = AmbientTool::head(i);
@@ -1669,6 +1691,26 @@ struct Editor {
         key("V", "Mirror it"), key("SPACE", h.set ? "Move it with the mouse" : "Keep it here"), key(";", "Keep it for other maps");
         if (h.kept >= 0 && partFiles.all.size() > 1) key(", .", "Another part");
         key("RMB", h.set ? "Let go of it" : "Put it away");
+      } else if (t.kind == MapTool::FLOAT) {
+        const LooseBlocks *q = map.loose.it();
+        o.about = q ? "It touches neither ground nor bridge" : "Nothing hangs in the air on this map";
+        if (q) {
+          const vec3 c = LooseList::middle(*q);
+          row(PK_TURN, "Which one", fmt("%d of %d", map.loose.now + 1, (int)map.loose.all.size()), -1, "J", "L");
+          row(-1, "Size", fmt("%d x %d x %.1f m", q->r.i1 - q->r.i0 + 1, q->r.j1 - q->r.j0 + 1, (q->b - q->a) * .5f), -1, nullptr, nullptr);
+          row(-1, "Blocks (0.5 m)", fmt("%d", (int)q->blocks), -1, nullptr, nullptr);
+          row(-1, "Most of it is", Blocks::name(q->m), -1, nullptr, nullptr);
+          row(-1, "Above the ground", metres(cellMap().Y0 + q->a * .5f - cellMap().land(c.x, c.z)), -1, nullptr, nullptr);
+          key("J L", "Go to the next one"), key("CLICK", "The one under the cross"), key("X", "Take this one away");
+        }
+      } else if (t.kind == MapTool::HOLE) {
+        o.about = map.hole.none() ? "Point into a hole" : "It can be closed";
+        if (!map.hole.none()) {
+          row(-1, "Blocks (0.5 m)", fmt("%d", (int)map.hole.spot.size()), -1, nullptr, nullptr);
+          row(-1, "Material", Blocks::name(map.hole.m), -1, nullptr, nullptr);
+          row(-1, "It looks like", "", -1, nullptr, nullptr), o.row.back().paint = colourOf(map.hole.m);
+          key("CLICK", "Close it");
+        }
       } else if (t.kind == MapTool::PART && !map.boxy()) {
         o.about = t.type == 3 ? "For every map of your own" : "It comes into your hand";
         if (t.type == 3) row(-1, "Parts", fmt("%d", (int)partFiles.all.size()), -1, nullptr, nullptr);
@@ -1901,6 +1943,8 @@ struct Editor {
       add({{"CLICK", "Fill the air in it"}, {"X", "Erase what is in it"}, {"[ ]", "Material"}, {"F", "Material at the cross"}});
     if (group == BLOCKS && map.now().kind == MapTool::CUT) add({{"CLICK", "Cut it out"}});
     if (group == BLOCKS && map.now().kind == MapTool::PART && !map.hand.on) add({{"CLICK", "Take it into your hand"}, {"RMB", "Select"}});
+    if (group == BLOCKS && map.now().kind == MapTool::FLOAT) add({{"J L", "To the next one (or wheel)"}, {"CLICK", "The one under the cross"}, {"X", "Take it away"}, {"RMB", "Select"}});
+    if (group == BLOCKS && map.now().kind == MapTool::HOLE) add({{"CLICK", "Close the hole"}, {"RMB", "Select"}});
     if (group == BLOCKS && map.hand.on)
       add({{"CLICK", "Copy it here"}, {"F", "Move it here"}, {"J L", "Turn (or wheel)"}, {"V", "Mirror"}, {"G H", "Lower, higher"}, {"U O", "Fewer, more in a row"},
            {"N M", "Where the row goes"}, {"K I", "Closer, wider apart"}, {"SPACE", "Keep it in its place"}, {"[ ]", "All or nothing; what fits"},

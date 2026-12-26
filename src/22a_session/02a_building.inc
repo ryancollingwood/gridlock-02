@@ -177,7 +177,7 @@ struct Building {
       return o.lo = {x, z}, o.hi = {x + cellMap().GX, z + cellMap().GZ}, o;
     }
     if (s.what == MapStep::CUT || s.blocky()) return s.p.size() == 3 ? o.add(s.p[0], std::min(60.f, len(s.p[1]))), o : o;
-    if (s.partly()) {  // from where, and to where; how large it is one knows only when its turn has come
+    if (s.partly() && s.what != MapStep::LOOSE) {  // from where, and to where; how large it is one knows only when its turn has come
       int sum;
       BlockPart::Put q;
       if (!s.putting(sum, q)) return o;

@@ -2,7 +2,7 @@
 
 A map that came out of Minecraft has holes, leftovers and simplified parts. The editor can take blocks away today: **X** removes a building, **7** cuts a box or a round piece out of it and gives blocks another material. It could not add a block. This plan closes that gap and the others that a touch-up runs into.
 
-**Built so far: steps 0, 1, 2 and 3.**
+**Built so far: steps 0 to 4.**
 
 Decided on 2026-12-27: the block brush comes first. Where this page says *suggested*, whoever builds it may choose otherwise and says so here.
 
@@ -13,7 +13,7 @@ Decided on 2026-12-27: the block brush comes first. Where this page says *sugges
 | Adding blocks | **Built:** single blocks, a box, something round | 1 |
 | Painting | **Built:** single blocks, an area, everywhere. Before, only all touching blocks of one material | 2 |
 | Copying and moving parts of a building | **Built:** a structure, a box or something round; also in a row, and kept for other maps | 3 |
-| Finding leftovers and closing holes | Only by eye | 4 |
+| Finding leftovers and closing holes | **Built:** from one floating piece to the next; a hole is closed with a click | 4 |
 | Trees that came with the map | Only a road that is drawn through them removes them. New ones can be planted as props | 5 |
 | Ordinary houses | Can be taken away. Not changed, and no single one can be put down: the tool Houses is for the built-in cities | 6 |
 | Streets that came with the map | Can be taken away and drawn again. Brushes do not change their height or surface, apart from puddles | 7 |
@@ -163,6 +163,17 @@ Measured in the scene `parts`, on one Mac with other programs running, with a st
 - Both only suggest. Nothing goes without a click, because a sign or a crane may be meant to hang.
 
 **Done when** holes and floating blocks that a test makes are found, and what stands on the ground is not.
+
+**Built.** The catalogue has the heading Repair with Floating blocks and Close a hole.
+
+- **Floating blocks:** the nearest one comes first. **J L** or the wheel go to the next, and the camera flies to where it can be seen; a click chooses the one under the cross; **X** takes away the one with the green outline. The others nearby have a faint one. The inspector has its number, size, material and height above the ground.
+- Blocks hold each other also where only edges or corners meet. What touches an ordinary house or leads out of the playable area counts as held, and so does everything with more than 20,000 runs. Trees, props and objects of the level hold nothing, so something that hangs on one of them is shown as well.
+- Taking one away is a step of its own (`LOOSE`), which names a point in it. Everybody follows its blocks again, and refuses it if they reach the ground by then.
+- **Close a hole:** the first closed opening along the look is outlined, block for block, before the click. Closed means blocks or ground on all sides in one plane, upright or level; if it is closed in several, the smallest is taken. At most 48 half metres in a layer, which is 24 blocks of 1 m. The layers behind it are filled too, up to four, as long as they do not open into a room.
+- It gets the material that most of its rim has. The filling of the walls does not count, and where nothing else is round it the hole is not offered. Closing it is an `ADD` like any other, so streets stay free.
+- Windows are holes for this tool too: it cannot know what is meant to be open.
+
+In Melbourne it finds 136 floating pieces, one fewer than step 0 did, in 34 ms, once for every change of the map while the tool is in use. All of them can be taken away. In walls of the city 150 holes of half a metre were made by chance, with four different seeds: all of them are found, and 140 to 144 are closed exactly as they were. The others get the more common material of their rim, or are closed in another plane.
 
 ### 5. Trees
 
