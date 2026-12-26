@@ -38,7 +38,7 @@ function Install-WingetPackage {
     return $false
   }
   $args = @("install", "--id", $Id, "-e", "--accept-package-agreements", "--accept-source-agreements") + $ExtraArgs
-  & winget @args
+  & winget @args | Out-Host  # what it says must be seen, and not become part of what this returns
   if ($LASTEXITCODE -ne 0) {
     throw "winget failed to install $Id (exit code $LASTEXITCODE)"
   }
