@@ -47,11 +47,11 @@ What a cross points to is still named below the cross, in one line, as long as t
 | Key | In a city | On a map of one's own |
 | --- | --- | --- |
 | Right mouse button | Select: the hand is empty | The same |
-| 1, 2, 3 | Skate, Props, Find | The same |
+| 1, 2, 3 | Build (it was Skate), Props, Find | The same |
 | 4 | Jobs: those of the city, and new ones | Jobs: new ones only |
 | 5 | Houses | Land: brushes and paint |
 | 6 | Decals | Roads and footpaths |
-| 7 | Scene | Blocks |
+| 7 | Scene | Fill (it was Blocks) |
 | 8 | | Decals |
 | 9 | | Scene |
 

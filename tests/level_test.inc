@@ -139,7 +139,8 @@ static void testLevels(int seed) {
   refused(with("put 7 kicker 1 2 3"), "a number of the city's own");
   refused(with("put 1100 kicker 1 2 3"), "a number that is still to be given");
   refused(with("tape 1002 1 2 3\ntape 1002 1 2 3"), "a number twice");
-  refused(with("tape 1003 1 2 3\ntape 1002 1 2 3"), "numbers out of order");
+  check(Level::parse(with("tape 1003 1 2 3\ntape 1002 4 2 3"), back, why) && back.list.size() == 2 && back.list[0].id == 1002 && back.list[1].id == 1003,
+        "numbers out of order are put in order: an older version writes them like that");
   refused(with("pick 1001 cash 1 2 3 price -5"), "a price below nothing");
   refused(with("tape 1001 1 2 3 4"), "too much in a line");
   const std::string leap = "jump 1001 1.000 2.000 3.000 yaw 0.500 far 12.000 fall 1.500 name THE GAP";
@@ -665,7 +666,7 @@ static void testPanels(EditTest &T, vec3 spot) {
     T.tap((Key)(K_1 + g));
     const int n = g == Editor::PROP ? 3 : (int)Editor::shelf(g).size();
     for (int i = 0; i < n; i++) {
-      if (editor.chosen().kind == ED_JUMP) break;
+      if (editor.chosen().kind == ED_JUMP || editor.chosen().kind == ED_KINDS) break;
       const Panel p = editor.panel();
       check(editor.full && p.title == editor.chosenName(), "the inspector is about " + editor.chosenName());
       check(!p.strip.empty() && p.strip.size() <= 4, "the strip has four keys at most");
@@ -771,7 +772,7 @@ static void testCatalogue(EditTest &T) {
   check(gLevel.list.size() == things && editor.full, "and nothing is put down");
   check(tabKey(true, true) && editor.tray.open, "holding it changes nothing");
   T.photo("tab-skate");
-  check(testGoods(T) == PC_N, "every piece can be taken");
+  check(testGoods(T) == PC_N + RS_N + SHAPE_LOOK_N, "every piece, shape and material can be taken");
   check(clickOn(T, Tray::TOOL + Editor::PROP) && editor.group == Editor::PROP && editor.tray.open, "a click on the rail takes another tool");
   T.frames(1), game.draw(T.v, 1 / 60.f, T.fb, PW, PH, 1);
   T.photo("tab-props");

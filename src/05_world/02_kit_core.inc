@@ -44,12 +44,17 @@ struct Kit : CityPlan {
   }
   // While a tile is being built only its own solids and the land exist, and for a prototype not even the land.
   Ground ground(float x, float z, float yMax) const {
+    return ground(x, z, yMax, sol.size(), [](size_t i) { return i; });
+  }
+  template <class F>
+  Ground ground(float x, float z, float yMax, size_t n, F &&which) const {  // only which(0) to which(n - 1) of the solids are looked at
     Ground g{apart ? 0 : floorY(x, z, yMax - 1), {0, 1, 0}, SF_ASPHALT, -1};
-    for (size_t i = 0; i < sol.size(); i++) {
+    for (size_t k = 0; k < n; k++) {
+      const size_t i = which(k);
       const Solid &s = sol[i];
       float u, v;
       if (!s.local(x, z, u, v)) continue;
-      float y = s.top(u);
+      float y = s.top(u, v, nullptr);
       if (y <= yMax && y > g.y) {
         g.y = y;
         g.surf = s.surf;
@@ -73,10 +78,13 @@ struct Kit : CityPlan {
     for (Rail &q : rails) {
       vec3 d, c = q.at(q.total * .45f, &d), s = norm(cross(d, vec3{0, 1, 0}));
       float w[2] = {0, 0};
+      std::vector<size_t> by;  // there can be thousands of solids in a tile, and only those close by matter
+      for (size_t i = 0; i < sol.size(); i++)
+        if (const vec2 r = sol[i].reach(); fabsf(sol[i].cx - c.x) < r.x + 3.1f && fabsf(sol[i].cz - c.z) < r.y + 3.1f) by.push_back(i);
       for (int k = 0; k < 2; k++)
         for (float x = .06f; x < 3; x += .06f) {
           vec3 p = c + s * (k ? -x : x);
-          if (fabsf(ground(p.x, p.z, c.y + .08f).y - c.y) > .09f) break;
+          if (fabsf(ground(p.x, p.z, c.y + .08f, by.size(), [&](size_t i) { return by[i]; }).y - c.y) > .09f) break;
           w[k] = x;
         }
       q.side = w[0] < .05f && w[1] < .05f ? 0 : w[0] > w[1] ? 1 : -1;
@@ -95,7 +103,7 @@ struct Kit : CityPlan {
       if (q.kind != PR_SHED && q.kind != PR_TOLLARM) {
         for (const Solid &s : sol) {
           if (!s.local(q.p.x, q.p.z, u, v)) continue;
-          float t = s.top(u);
+          float t = s.top(u, v, nullptr);
           if (t < q.p.y + .35f)
             y = std::max(y, t);
           else if (s.y0 < q.p.y + .6f && t > q.p.y + .7f)

@@ -144,10 +144,76 @@ static void testTaking(int seed) {
   for (int i = took; i > 0; i--) check(ReshapeTest::now(back) && MapRoom::sum() == sums[(size_t)i - 1], "one after the other they come back");
   check(MapRoom::sum() == sum0, "and all is as it was");
 
+  // Cutting a part out, and another material.
+  int cuts = 0, dyed = 0;
+  double slowCut = 0, slowDye = 0;
+  mapRoom.worst = 0;
+  for (size_t n = 0; n < 40; n++) {
+    const One &o = all[n * std::min<size_t>(all.size() / 41, 12)];
+    Blocks::Region q;
+    q.round = n % 2, q.at = {o.p.x + r.r(-3, 3), o.p.z + r.r(-3, 3)}, q.half = {r.r(1, 9), r.r(1, 9)}, q.yaw = r.r(-3, 3);
+    const int mid = (int)lroundf((o.p.y - m.Y0) * 2);
+    q.lo = std::max(0, mid - r.i(12)), q.hi = mid + 1 + r.i(20);
+    q = MapStep::cut(q).region();  // as it is after it has been sent
+    auto count = [&](bool inside) {
+      std::map<int, long> c;  // half metres of each material
+      for (const CellMap::Columns *k : {&m.stand, &m.thin})
+        for (size_t a = 0; a + 1 < k->first.size(); a++)
+          for (uint32_t e = k->first[a]; e < k->first[a + 1]; e++)
+            for (int h = k->run[e].a; h < k->run[e].b; h++)
+              if ((h >= q.lo && h < q.hi && q.has(m, (int)(a % (size_t)m.GX), (int)(a / (size_t)m.GX))) == inside) c[k->run[e].m]++;
+      return c;
+    };
+    double &most = mapRoom.worst;
+    const auto out = count(false), in = count(true);
+    most = 0;
+    const uint32_t was = MapRoom::sum();
+    const bool did = ReshapeTest::now(MapStep::cut(q), &why);
+    check(did == !in.empty(), "it is cut if there is anything: " + why);
+    slowCut = std::max(slowCut, most), most = 0;
+    if (!did) continue;
+    cuts++;
+    check(count(true).empty() && count(false) == out, "what is inside goes, everything else stays");
+    const CellRect w = q.cells(m).wider(1).on(m);
+    int bare = 0;
+    for (int j = w.j0; j <= w.j1; j++)
+      for (int i = w.i0; i <= w.i1; i++) bare += Shaping(const_cast<CellMap &>(m)).bare(i, j) && m.coverAt(i, j) == MC_NONE && q.has(m, i, j);
+    check(!bare, fmt("%d cells have no ground to be seen after a cut", bare));
+    const uint32_t gone = MapRoom::sum();
+    check(gone != was && ReshapeTest::now(back) && MapRoom::sum() == was && ReshapeTest::now(again) && MapRoom::sum() == gone && ReshapeTest::now(back) && MapRoom::sum() == was,
+          "a cut can be taken back and done again");
+    MapStep d;
+    d.what = MapStep::DYE, d.p = {{o.p.x, o.p.z}}, d.id = mid, d.type = MM_CORE + 1 + r.i(MM_COUNT - MM_CORE - 1);
+    const Blocks::Patch pa = Blocks::patch(m, o.p);
+    const bool can_ = pa.m >= 0 && !pa.large && pa.m != d.type;
+    most = 0;
+    const bool done = ReshapeTest::now(d, &why);
+    slowDye = std::max(slowDye, most);
+    check(done == can_, "blocks get another material if they can: " + why);
+    if (!can_) continue;
+    dyed++;
+    size_t same = 0;
+    for (int k = 0; k < 2; k++)
+      for (uint32_t e : pa.run[k]) same += (k ? m.thin : m.stand).run[e].m == d.type;
+    check(same == pa.run[0].size() + pa.run[1].size(), "all of them");
+    check(ReshapeTest::now(back) && MapRoom::sum() == was, "which can be taken back");
+  }
+  printf("%d cuts, %d painted, the slowest took %.0f and %.0f ms\n", cuts, dyed, slowCut, slowDye);
+  check(cuts > 20 && dyed > 15, "most of them did something");
+  {  // whatever is sent: what makes no sense is refused
+    MapStep s = MapStep::cut({});
+    s.p[0].x = NAN, check(!ReshapeTest::now(s), "a cut nowhere");
+    s = MapStep::cut({}), s.p[1] = {1e9f, 1}, check(!ReshapeTest::now(s), "a cut without an end");
+    s = MapStep::cut({}), s.p.pop_back(), check(!ReshapeTest::now(s), "a cut without a direction");
+    s = MapStep(), s.what = MapStep::DYE, s.p = {{all[0].p.x, all[0].p.z}}, s.id = (int)lroundf((all[0].p.y - m.Y0) * 2);
+    for (int t : {-1, 0, (int)MM_COUNT, 250}) s.type = t, check(!ReshapeTest::now(s), "a material that does not exist");
+    check(MapRoom::sum() == sum0, "and nothing has changed");
+  }
+
   // With the keys of a player: one of middling size that can be seen from the side.
   T.swap();
   check(game.mode == Game::EDIT, "he builds");
-  T.tap(K_5);
+  T.tap((Key)(K_1 + Editor::place(Editor::LAND)));
   auto wait = [&](vec3 p) {
     for (int i = 0; i < 3; i++) W.stream(p, {0, 0, 0}, true), T.frames(3);
   };
@@ -186,6 +252,39 @@ static void testTaking(int seed) {
     T.look(fmt("take-%d-after", seen_).c_str());
     T.tap(K_T), mapRoom.flush();
     wait(at);
+    if (seen_ == 1) {  // a piece out of it, and paint, with keys
+      auto ware = [&](const std::string &name) {
+        tabKey(true), T.frames(1);
+        const auto goods = editor.goods();
+        for (size_t i = 0; i < goods.size(); i++)
+          if (goods[i].name == name) check(clickOn(T, Tray::GOODS + (int)i), "a click on " + name);
+        tabKey(false), T.frames(1);
+        check(editor.chosenName() == name, "the catalogue has " + name);
+      };
+      const std::string tool = editor.chosenName();
+      auto fill = [&] {
+        tabKey(true), check(clickOn(T, Tray::TOOL + Editor::BLOCKS), "a click on Fill"), tabKey(false), T.frames(1), T.aim(at, editor.eye - at);
+      };
+      for (const char *which : {"Cut a round", "Cut a box"}) {
+        fill(), ware(which);
+        for (int i = 0; i < 20; i++) T.tap(K_IMP);
+        T.look(*(which + 6) == 'r' ? "cut-1-round" : "cut-3-box");
+        T.tap(K_FIRE), mapRoom.flush(), wait(at);
+        if (MapRoom::sum() == sum1) T.tap(K_FIRE), mapRoom.flush(), wait(at);  // the first click keeps it there
+        check(MapRoom::sum() != sum1 && m.stand.run.size() != runs0, "a click cuts it out: " + editor.say);
+        T.look(*(which + 6) == 'r' ? "cut-2-gone" : "cut-4-gone");
+        T.tap(K_T), mapRoom.flush(), wait(at);
+        check(MapRoom::sum() == sum1, "T fills it again: " + editor.say);
+        T.tap(K_AIM);
+      }
+      fill(), ware("Brick"), T.tap(K_FIRE), mapRoom.flush(), wait(at);
+      check(MapRoom::sum() != sum1, "a click paints blocks: " + editor.say);
+      T.look("cut-5-brick");
+      T.tap(K_T), mapRoom.flush(), wait(at);
+      T.tap((Key)(K_1 + Editor::place(Editor::LAND)));
+      check(editor.chosenName() == tool, "and he has the brush again");
+      T.aim(at, editor.eye - at);
+    }
     const float now = W.sight(editor.eye, d, 400, true);
     check(MapRoom::sum() == sum1, "T brings it back: " + editor.say);
     check(fabsf(now - len(hit - editor.eye)) < .1f, fmt("walls and all: %.2f, it was %.2f", now, len(hit - editor.eye)));

@@ -99,7 +99,7 @@
           float u, v;
           vec3 h = f + e * (t + .03f);
           g.local(h.x, h.z, u, v, .1f);
-          float top = g.top(clampf(u, -g.hx, g.hx));
+          float top = g.over(u, v);
           if (top > y + 1.4f) break;
           for (float b = .45f; b < 1.3f && !l.over; b += .2f) {
             z = f + e * (t + b);

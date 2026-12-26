@@ -9,8 +9,7 @@ inline void Traffic::placed() {
     barred.assign(spot.size(), 0);
     static constexpr float SIDE = 3.6f, UNDER = 3.6f, OVER = .13f;  // SIDE: from the middle of a lane, as far as anybody steers off it
     std::vector<int> lanes;
-    for (const Edit &e : gLevel.list) {
-      if (!e.solid()) continue;
+    gLevel.bodies([&](const Edit &e) {
       const Edit::Box b = e.box();
       const vec3 f = yawDir(e.yaw), rt{-f.z, 0, f.x};
       const float hx = std::max(b.hx, .1f), hz = std::max(b.hz, .1f), far_ = sqrtf(hx * hx + hz * hz);
@@ -42,7 +41,7 @@ inline void Traffic::placed() {
           const bool along = ux >= uz;
           fixed.push_back({{c, along ? f : rt, {0, 0, 0}, along ? ux : uz, along ? uz : ux, FIXED + e.id, -1}, e.p, e.kind == ED_PROP ? e.what : -1, false});
         }
-    }
+    });
     for (const Edit &e : gLevel.list) {  // no car is parked where a building has come or gone, or before a new driveway
       const Houses::House *h = e.kind == ED_HOUSE ? Houses::find(e) : nullptr;
       CityPlan::Lot l;

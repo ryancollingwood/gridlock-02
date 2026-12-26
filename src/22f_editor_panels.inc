@@ -23,7 +23,9 @@ struct Panel {
 // One entry of the catalogue: all that a tool has.
 struct Goods {
   std::string head, name;  // head: what stands above it, if it begins a new part of the list
-  int piece = -1;          // a PieceKind to be drawn
+  int piece = -1;          // a picture of it, by a number of its own: a PieceKind,
+  std::function<void(Kit &)> model;  // or what this builds
+  int paint = -1;                // a colour beside its name
   bool on = false, off = false;  // on: it is in his hand. off: it cannot be had now
 };
 // The catalogue and the pointer over it. It is open as long as TAB is held; what has been clicked is dealt with in Editor::step.
@@ -130,14 +132,18 @@ struct EditorPanels {
     vec3 col;
     float far;
   };
-  std::vector<Face3> art[PC_N];
-  void piece(int what, const Box &b) {
+  std::unordered_map<int, std::vector<Face3>> art;
+  void piece(int what, const std::function<void(Kit &)> &model, const Box &b) {
     std::vector<Face3> &all = art[what];
     if (all.empty()) {
-      Edit e;
-      e.kind = ED_PIECE, e.what = what, e.size = PIECES[what].size;
       Kit k;
-      k.piece(e);
+      if (model)
+        model(k);
+      else {
+        Edit e;
+        e.kind = ED_PIECE, e.what = what, e.size = PIECES[what].size;
+        k.piece(e);
+      }
       const vec3 to = norm(vec3{-.62f, .55f, .75f}), r = norm(cross(vec3{0, 1, 0}, to)), u = cross(to, r), sun = norm(vec3{-.2f, 1, .6f});  // to: to the eye
       vec2 lo{1e9f, 1e9f}, hi{-1e9f, -1e9f};
       for (size_t i = 0; i + 2 < k.mesh.i.size(); i += 3) {
@@ -202,8 +208,9 @@ struct EditorPanels {
         const int id = Tray::GOODS + (int)i;
         tray.spots.add(b.x, b.y, b.w, b.h, id);
         ink.box(b.x, b.y, b.w, b.h, 5, Ink::C(g.on ? Ink::CAB : tray.over() == id && !g.off ? 0x4a4752 : 0x2a2730));
-        if (g.piece >= 0) piece(g.piece, {b.x + 14, b.y + 6, b.w - 28, b.h - 34});
-        ink.fit(FN_BODY, 16, b.x + 9, b.y + b.h - 16, Ink::C(g.on ? Ink::NIGHT : Ink::PAPER, g.off ? .4f : 1), g.name, b.w - 18);
+        if (g.piece >= 0) piece(g.piece, g.model, {b.x + 14, b.y + 6, b.w - 28, b.h - 34});
+        if (g.paint >= 0) ink.box(b.x + b.w - 32, b.y + 7, 24, 18, 4, Ink::C((unsigned)g.paint), {0, 0, 0, -1}, 1, Ink::C(Ink::NIGHT));
+        ink.fit(FN_BODY, 16, b.x + 9, b.y + b.h - 16, Ink::C(g.on ? Ink::NIGHT : Ink::PAPER, g.off ? .4f : 1), g.name, b.w - (g.paint >= 0 ? 44 : 18));
       }
     }
     r.more();

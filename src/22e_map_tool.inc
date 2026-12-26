@@ -8,10 +8,10 @@
 // ============================================================================
 
 struct MapTool {
-  enum { BRUSH, PAINT, LINE, BLOCK };  // kinds of tools
+  enum { BRUSH, PAINT, LINE, BLOCK, CUT, DYE };  // kinds of tools
   struct Tool {
     const char *name;
-    int kind, type;  // type: Stroke::Tool, LandCover, number in ROAD_TYPES or -1 for a path, or Character
+    int kind, type;  // type: Stroke::Tool, LandCover, number in ROAD_TYPES or -1 for a path, Character, 1 for a round cut, or MM_...
     float sign;
   };
   static const std::vector<Tool> &tools() {
@@ -23,6 +23,8 @@ struct MapTool {
       for (int i = 0; i < ROAD_TYPE_N; i++) o.push_back({ROAD_TYPES[i].name, LINE, i, 0});
       o.push_back({"Footpath", LINE, -1, 0});
       for (int i = 0; i < CH_N; i++) o.push_back({CHARACTERS[i], BLOCK, i, 0});
+      o.push_back({"Cut a box", CUT, 0, 0}), o.push_back({"Cut a round", CUT, 1, 0});
+      for (int i = MM_CORE + 1; i < MM_COUNT; i++) o.push_back({Blocks::name(i), DYE, i, 0});
       return o;
     }();
     return all;
@@ -44,12 +46,49 @@ struct MapTool {
   bool toLock() const { return locked && locks(); }
   static vec3 land(vec3 q) { return {q.x, cellMap().level(q.x, q.z, q.y), q.z}; }
 
+  // ---- what is to be cut out of the blocks ----
+  vec3 cut{16, 12, 16};  // length, height, width
+  float cutYaw = 0, cutLift = 0;
+  bool set = false;  // it stays where it is, while he looks at it from all sides
+  vec3 setAt, cutAt;
+  float cutT = 0;
+  // at: what the cross points to. Whole cells go, so its middle keeps to half metres.
+  Blocks::Region region(vec3 at) const {
+    const CellMap &m = cellMap();
+    if (set) at = setAt;
+    Blocks::Region q;
+    q.round = now().type == 1, q.yaw = cutYaw;
+    q.at = {roundf(at.x * 2) * .5f, roundf(at.z * 2) * .5f}, q.half = {cut.x * .5f, cut.z * .5f};
+    q.lo = std::max(0, std::min((int)CellMap::HIGHEST - 1, (int)lroundf((at.y + cutLift - m.Y0) * 2)));
+    q.hi = std::min((int)CellMap::HIGHEST, q.lo + (int)lroundf(cut.y * 2));
+    return q;
+  }
+  // d: which way each of length and width together, height, width alone, and how high it begins; whole: by two metres. Returns which has changed, or -1.
+  int resize(const int d[4], bool whole, float dt) {
+    int which = -1;
+    for (int i = 0; i < 4; i++)
+      if (d[i]) which = i;
+    if (which < 0) return cutT = 0, -1;
+    if (cutT > 0 && (cutT -= dt) > 0) return -1;
+    cutT = cutT == 0 ? .35f : .07f;
+    const float by = d[which] * (whole ? 2.f : .5f), most = Blocks::Region::MOST * 2;
+    if (which == 0) {
+      const float to = clampf(cut.x + by, 1, most), z = cut.z + to - cut.x;
+      if (z >= 1 && z <= most) cut.x = to, cut.z = z;
+    }
+    if (which == 1) cut.y = clampf(cut.y + by, .5f, 200);
+    if (which == 2) cut.z = clampf(cut.z + by, 1, most);
+    if (which == 3) cutLift = clampf(cutLift + by, -100, 60);
+    return which;
+  }
+
   // ---- the keys. ask: sends a step off ----
   void choose(int i) {
     if (i == tool) return;
     const int had = now().kind;
     tool = i;
     pulling = false;
+    if (now().kind != CUT) set = false;
     if (now().kind != had || had != LINE || now().type < 0) p.clear();  // another width for the same road
   }
   void shape(int which, float d) {  // 0: wider, 1: stronger
@@ -95,11 +134,18 @@ struct MapTool {
   }
   // The button went down once. Returns what he should be told, or nullptr.
   template <class F>
-  const char *click(vec3 at, F &&ask) {
-    at = land(at);
+  const char *click(vec3 at_, F &&ask) {
+    const vec3 at = land(at_);
     MapStep s;
     if (now().kind == BLOCK) {
       s.what = MapStep::FILL, s.type = now().type, s.id = seed, s.p = {{at.x, at.z}};
+      ask(s);
+    } else if (now().kind == CUT) {
+      ask(MapStep::cut(region(at_)));
+      set = false;
+    } else if (now().kind == DYE) {
+      if (over.kind != Structure::BLOCKS) return over.kind ? "This is a house, not blocks. X takes it away." : "Point to something that came with the map.";
+      s.what = MapStep::DYE, s.type = now().type, s.id = std::max(0, (int)lroundf((overAt.y - cellMap().Y0) * 2)), s.p = {{overAt.x, overAt.z}};
       ask(s);
     } else if (line()) {
       if (!p.empty() && len(flat(p.back() - at)) < 3) return finish(ask);  // twice at the same place
@@ -194,6 +240,11 @@ struct MapTool {
   }
   vec3 lookedAt{1e9f, 0, 0};
   std::string about() const {
+    if (now().kind == DYE && over.kind == Structure::BLOCKS) {  // it is the material that counts
+      int k;
+      uint32_t n;
+      if (Blocks::at(cellMap(), overAt, k, n)) return fmt("%s, now", Blocks::name((k ? cellMap().thin : cellMap().stand).run[n].m));
+    }
     return fmt("%s, %d x %d m, %.0f m high", over.kind == Structure::HOUSE ? "House" : "Structure", over.r.i1 - over.r.i0 + 1, over.r.j1 - over.r.j0 + 1,
                over.y1 - over.y0);
   }
@@ -272,7 +323,23 @@ struct MapTool {
       for (const vec3 &c : q) f(c, c + vec3{0, 2.5f, 0}, false);
       return;
     }
-    if (!hit) return;
+    if (now().kind == CUT && (hit || set)) {
+      const Blocks::Region q = region(at);
+      const float y0 = cellMap().Y0 + q.lo * .5f, y1 = cellMap().Y0 + q.hi * .5f;
+      const int n = q.round ? 32 : 4;
+      auto P = [&](int i) {
+        const vec2 u = q.round ? vec2{cosf(TAU * i / n), sinf(TAU * i / n)} : vec2{i % 4 < 2 ? 1.f : -1.f, (i + 1) % 4 < 2 ? 1.f : -1.f};
+        const vec3 a = yawDir(q.yaw) * (u.x * q.half.x), b = vec3{-sinf(q.yaw), 0, cosf(q.yaw)} * (u.y * q.half.y);
+        return vec3{q.at.x, 0, q.at.y} + a + b;
+      };
+      for (int i = 0; i < n; i++) {
+        const vec3 a = P(i), b = P(i + 1), lo{0, y0, 0}, hi{0, y1, 0};
+        f(a + lo, b + lo, false), f(a + hi, b + hi, false);
+        if (!q.round || i % 4 == 0) f(a + lo, a + hi, q.round);
+      }
+      return;
+    }
+    if (!hit || now().kind == DYE || now().kind == CUT) return;
     if (now().kind == BLOCK) {
       block(at);
       for (const auto &q : rim) f(q.first, q.second, false);

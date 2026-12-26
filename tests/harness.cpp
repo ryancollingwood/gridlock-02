@@ -1525,6 +1525,9 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #include "repairs_test.inc"
 #include "sizes_test.inc"
 #include "decals_test.inc"
+#include "solids_test.inc"
+#include "shapes_test.inc"
+#include "dome_test.inc"
 // ---- looks -------------------------------------------------------------------
 // The cities share the code of their buildings, so work on one can change the other unnoticed. A line per block: triangles near and far, then sums over
 // the corners of where they are, of their colours and of what they are made of. Built without a picture: the shaders are not part of it.
@@ -1729,6 +1732,12 @@ int main(int c, char **v) {
     testBuilders(atoi(v[2]), atoi(v[3]));
   else if (mode == "menu")
     testMenu(c > 2 ? atoi(v[2]) : 27700);
+  else if (mode == "shapes")  // outlines and profiles: the file, the facets, and what stands on them
+    testShapes(c > 2 ? atoi(v[2]) : 1), testLines(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "dome")  // a dome with keys and clicks, as an object, walked over and skated down
+    testDome(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "solids")  // pieces with a leaning top, against plain geometry
+    testSolids(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "sizes")
     testSizes();
   else if (mode == "chat")

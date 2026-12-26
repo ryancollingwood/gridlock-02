@@ -234,7 +234,7 @@ struct Contacts {
   std::vector<int> near;
   static bool holds(const Solid &s, vec3 p) {
     float u, v;
-    return p.y > s.y0 && s.local(p.x, p.z, u, v) && p.y < s.top(u);
+    return p.y > s.y0 && s.local(p.x, p.z, u, v) && p.y < s.top(u, v, nullptr);
   }
   // The way out of a solid for a point inside it that moves at v: through the face it entered by, never one that is buried in a neighbouring solid. from: the
   // middle of the body, which must end up outside.
@@ -242,7 +242,7 @@ struct Contacts {
     const Solid &s = W.sol[id];
     float u, w;
     if (p.y <= s.y0 || !s.local(p.x, p.z, u, w)) return false;
-    float sl, ty = s.top(u, &sl);
+    float sl, ty = s.top(u, w, &sl);
     if (p.y >= ty) return false;
     float best = 1e9f;
     bool first = true;
@@ -263,7 +263,7 @@ struct Contacts {
         depth = d;
       }
     };
-    vec3 up = sl != 0 ? norm(vec3{-sl * s.cs, 1, -sl * s.sn}) : vec3{0, 1, 0};
+    vec3 up = s.normal(sl);
     float dt = (ty - p.y) * up.y;
     if (dt < .07f && from.y > ty - .1f) {
       n = up;
@@ -275,8 +275,9 @@ struct Contacts {
     if (s.t == SOL_CYL) {
       float r = sqrtf(u * u + w * w);
       face(r > .01f ? vec3{(u * s.cs - w * s.sn) / r, 0, (u * s.sn + w * s.cs) / r} : norm(flat(from - p)), s.hx - r, true);
-    } else if (s.t == SOL_POLY) {
+    } else if (s.outlined()) {
       for (int i = 0; i < s.np; i++) {
+        if (s.inner >> i & 1) continue;
         vec2 a = s.pt[i], e = norm(s.pt[(i + 1) % s.np] - a), o{e.y, -e.x};
         face({o.x, 0, o.y}, -((u - a.x) * o.x + (w - a.y) * o.y), true);
       }
@@ -363,7 +364,7 @@ struct Contacts {
         float d;
         if (!wayOut(id, p, s.vel(p), s.G, n, d)) continue;
         if (n.y < .3f && q.prop < 0 && q.t != SOL_CYL) {
-          float lift = q.top(clampf((p.x - q.cx) * q.cs + (p.z - q.cz) * q.sn, -q.hx, q.hx)) - p.y;
+          float lift = q.over((p.x - q.cx) * q.cs + (p.z - q.cz) * q.sn, (p.z - q.cz) * q.cs - (p.x - q.cx) * q.sn) - p.y;
           if (lift < .27f && s.G.y + .1f > p.y + lift && dot(n, s.X) * (dot(s.vel(p), s.X) + s.c->in.thr) < 0) {
             n = norm(n * .45f + vec3{0, 1, 0});
             d = lift * n.y;
@@ -374,19 +375,20 @@ struct Contacts {
       // posts and corners slip between the nodes: test the solid's upright edges against the body instead
       float rad = q.t == SOL_CYL ? q.hx : 0;
       if (rad > .6f) continue;
-      int ne = q.t == SOL_CYL ? 1 : q.t == SOL_POLY ? q.np : 4;
+      int ne = q.t == SOL_CYL ? 1 : q.outlined() ? q.np : 4;
       for (int e = 0; e < ne; e++) {
         float u = 0, v = 0;
-        if (q.t == SOL_POLY) {
+        if (q.inner >> e & 1) continue;  // nothing stands out there
+        if (q.outlined()) {
           u = q.pt[e].x;
           v = q.pt[e].y;
         } else if (ne == 4) {
           u = e & 1 ? q.hx : -q.hx;
           v = e & 2 ? q.hz : -q.hz;
         }
-        float x = q.cx + (q.t == SOL_POLY ? u : u * q.cs - v * q.sn), z = q.cz + (q.t == SOL_POLY ? v : u * q.sn + v * q.cs);
+        float x = q.cx + (q.outlined() ? u : u * q.cs - v * q.sn), z = q.cz + (q.outlined() ? v : u * q.sn + v * q.cs);
         if (x < s.lo.x - rad || x > s.hi.x + rad || z < s.lo.z - rad || z > s.hi.z + rad) continue;
-        float y0 = std::max(q.y0, s.lo.y), y1 = std::min(q.top(clampf(u, -q.hx, q.hx)), s.hi.y);
+        float y0 = std::max(q.y0, s.lo.y), y1 = std::min(q.over(u, v), s.hi.y);
         if (y1 < y0 + (rad > 0 || q.prop >= 0 ? .03f : .24f)) continue;
         vec3 bn;  // the end of a low median is a kerb, not a post
         float bd = 1e9f, by = 0;

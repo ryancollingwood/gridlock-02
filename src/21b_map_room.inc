@@ -8,14 +8,27 @@
 //      in the same order, so that all have the same map.
 // ============================================================================
 struct MapStep {
-  // TAKE: a Structure goes. From BACK on they are the host's: no guest can ask for them, see Building::decide. FORGET: nobody can take back anything any more.
+  // TAKE: a Structure goes. CUT: what is in a Blocks::Region, see region(). DYE: another material (type) for the Blocks::Patch there. From BACK on they are the host's: no guest can ask for them, see Building::decide. FORGET: nobody can take back anything any more.
   // LAID: layOut(). DROP: his last step (id: of those he has taken back) can no longer be taken back, and is forgotten
-  enum What { STROKES, ROAD, RUB_ROAD, PATH, RUB_PATH, FILL, CLEAR, TAKE, BACK, AGAIN, FORGET, LAID, DROP, WHATS };
+  enum What { STROKES, ROAD, RUB_ROAD, PATH, RUB_PATH, FILL, CLEAR, TAKE, CUT, DYE, BACK, AGAIN, FORGET, LAID, DROP, WHATS };
   static const int DABS = 40, POINTS = 60;
   int what = STROKES, id = 0, type = 0;  // id: STROKES that belong together, and are taken back together; which road goes; chance for the houses;
-                                         // TAKE: how high the point is, in half metres above CellMap::Y0
+                                         // TAKE, DYE: how high the point is, in half metres above CellMap::Y0; CUT: from where to where, 10 bits each
   std::vector<Stroke> dab;
   std::vector<vec2> p;
+  // A CUT: p has its middle, half its size, and its direction. type: 1 if it is round.
+  static MapStep cut(const Blocks::Region &q) {
+    MapStep s;
+    s.what = CUT, s.type = q.round, s.id = std::max(0, std::min(1023, q.lo)) | std::max(0, std::min(1023, q.hi)) << 10;
+    s.p = {q.at, q.half, {q.yaw, 0}};
+    return s;
+  }
+  Blocks::Region region() const {
+    Blocks::Region q;
+    if (what != CUT || p.size() != 3) return q;
+    q.round = type == 1, q.at = p[0], q.half = p[1], q.yaw = p[2].x, q.lo = id & 1023, q.hi = id >> 10 & 1023;
+    return q;
+  }
 };
 
 struct MapRoom {
@@ -160,8 +173,11 @@ struct MapRoom {
     for (Ragdoll &q : life.rag) lies(q);
     for (Ragdoll &q : police.rag) lies(q);
     if (gGuest) return o;  // the host says where they are
-    for (const Edit &e : gLevel.list) o.edit.push_back({e.id, m.level(e.p.x, e.p.z, e.p.y)});
-    workshop.eachPast([&](Edit &e) { o.old.push_back({&e, m.level(e.p.x, e.p.z, e.p.y)}); });
+    for (const Edit &e : gLevel.list)
+      if (e.placed()) o.edit.push_back({e.id, m.level(e.p.x, e.p.z, e.p.y)});
+    workshop.eachPast([&](Edit &e) {
+      if (e.placed()) o.old.push_back({&e, m.level(e.p.x, e.p.z, e.p.y)});
+    });
     return o;
   }
   static void lift(const Stands &o, const CellRect &r) {
@@ -202,6 +218,10 @@ struct MapRoom {
       if (const int i = CellMap::find(m.road, s.id); i >= 0 && !m.road[(size_t)i].made) r = Shaping(const_cast<CellMap &>(m)).box(m.road[(size_t)i], m.road[(size_t)i].hw + 6);
     if (s.what == MapStep::TAKE && !s.p.empty())
       if (const Structure q = Structure::at(m, place(m, s)); q.kind && !q.large) r = q.land(m);
+    if (s.what == MapStep::CUT)
+      if (const Blocks::Region q = s.region(); !q.no()) r = q.cells(m).wider(1).on(m);
+    if (s.what == MapStep::DYE && !s.p.empty())
+      if (const Blocks::Patch q = Blocks::patch(m, place(m, s)); q.m >= 0 && !q.large) r = q.r;
     return r;
   }
   static vec3 place(const CellMap &m, const MapStep &s) { return {s.p[0].x, m.Y0 + std::min(s.id, (int)CellMap::HIGHEST) * .5f, s.p[0].y}; }
@@ -234,7 +254,7 @@ struct MapRoom {
     const Stands old = stands();
     const bool cells = s.what == MapStep::STROKES;
     const long was = net;
-    bool tall = s.what == MapStep::TAKE;
+    bool tall = s.what == MapStep::TAKE || s.what == MapStep::CUT || s.what == MapStep::DYE;
     if (s.what == MapStep::BACK || s.what == MapStep::AGAIN) {
       const auto &from = s.what == MapStep::AGAIN ? undone[seat] : done[seat];
       tall = !from.empty() && from.back().s0;
@@ -288,6 +308,8 @@ struct MapRoom {
       case MapStep::FILL: return one() && k.fill(s.p[0], s.type, s.id) > 0;
       case MapStep::CLEAR: return one() && k.clear(s.p[0]) > 0;
       case MapStep::TAKE: return one() && Structure::take(k, place(k.m, s));
+      case MapStep::CUT: return Blocks::cut(k, s.region());
+      case MapStep::DYE: return one() && Blocks::paint(k, place(k.m, s), s.type);
     }
     return false;
   }

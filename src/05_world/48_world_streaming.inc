@@ -171,7 +171,10 @@ static void buildFarBare(const Tile &t, Kit &k) {
       break;
     case TK_EDIT:
       for (const Edit &e : t.made)
-        if (e.kind == ED_PIECE) k.piece(e);
+        if (e.kind == ED_PIECE)
+          k.piece(e);
+        else if (e.kind == ED_SHAPE)
+          k.shape(e, true);
       break;
   }
 }
@@ -388,7 +391,7 @@ inline void World::renew(Tile &t) {
   n.kind = t.kind;
   n.a = t.a, n.b = t.b;
   n.x0 = t.x0, n.x1 = t.x1, n.z0 = t.z0, n.z1 = t.z1;
-  n.made = t.plan;
+  n.made = gLevel.unfolded(t.plan);
   n.got = t.want;
   n.housesGot = t.houses, n.housesFar = t.housesFar;
   n.state = Tile::QUEUED;
@@ -423,7 +426,7 @@ inline void World::exchange(Tile &t) {
       }
 }
 inline void World::refar(Tile &t) {
-  t.made = t.plan;
+  t.made = gLevel.unfolded(t.plan);
   t.got = t.farGot = t.want;
   t.housesGot = t.housesFar = t.houses;
   Kit k;
@@ -465,7 +468,7 @@ inline void World::init(const std::function<void(float)> &show) {
   listTiles();
   for (const Edit &e : gLevel.list) change(nullptr, &e);
   for (auto &t : tile) {
-    t->made = t->plan;
+    t->made = gLevel.unfolded(t->plan);
     t->got = t->farGot = t->want;
     t->housesGot = t->housesFar = t->houses;
   }
@@ -538,7 +541,7 @@ inline void World::stream(vec3 p, vec3 v, bool block) {
           renew(*t);
           jobs.push_back(t->next.get());
         } else {
-          t->made = t->plan;
+          t->made = gLevel.unfolded(t->plan);
           t->got = t->want;
           t->housesGot = t->houses;
           t->state = Tile::QUEUED;

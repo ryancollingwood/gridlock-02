@@ -255,7 +255,7 @@
   static bool blocked(vec3 p, float rad) {
     return solidNear(p, rad, [&](const Solid &s) {
       float u, v;
-      return std::max(s.ya, s.yb) > p.y + .3f && s.y0 < p.y + 1.7f && s.local(p.x, p.z, u, v, rad) && s.top(clampf(u, -s.hx, s.hx)) > p.y + .3f;
+      return std::max(s.ya, s.yb) > p.y + .3f && s.y0 < p.y + 1.7f && s.local(p.x, p.z, u, v, rad) && s.over(u, v) > p.y + .3f;
     });
   }
 

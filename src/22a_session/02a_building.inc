@@ -20,8 +20,9 @@ static void pass(IO &io, ChangeS &c) {
   io.text(c.line, Level::LINE);
 }
 // What somebody wants. HOLD: nobody else may change that thing until he lets go. ARRIVE: he has done with building and wants to stand there. TRY: a new job.
-// MAP: land, roads or houses. LAND: all of the map, his own is another.
-enum Want { WANT_CHANGE, WANT_UNDO, WANT_REDO, WANT_HOLD, WANT_FREE, WANT_ARRIVE, WANT_TRY, WANT_MAP, WANT_LAND, WANT_N };
+// MAP: land, roads or houses. OBJECT: the first change has the name of a new object, as its line; the others are the shapes and copies that become it, by
+// number, or shapes that are not in the level yet, and then a line that says where a copy is to stand. APART: a copy becomes shapes again. LAND: all of the map, his own is another.
+enum Want { WANT_CHANGE, WANT_UNDO, WANT_REDO, WANT_HOLD, WANT_FREE, WANT_ARRIVE, WANT_TRY, WANT_MAP, WANT_LAND, WANT_OBJECT, WANT_APART, WANT_N };
 struct AskS {
   static const int MOST = 32;
   int no = 0, what = WANT_CHANGE, id = 0, from = 0;
@@ -50,7 +51,7 @@ template <class IO>
 static void pass(IO &io, MapStep &s) {
   io.whole(s.what, 1, 0, MapStep::WHATS - 1);
   io.whole(s.id, 4, 0, 1 << 30);
-  io.whole(s.type, 1, 0, 15);
+  io.whole(s.type, 1, 0, 31);
   list(io, s.dab, MapStep::DABS, 32);
   list(io, s.p, MapStep::POINTS, 8);
 }
@@ -160,6 +161,7 @@ struct Building {
       o.add({q.p.x, q.p.z}, q.R);
       if (q.tool == Stroke::RAMP) o.add({q.q.x, q.q.z}, q.R);
     }
+    if (s.what == MapStep::CUT) return s.p.size() == 3 ? o.add(s.p[0], std::min(60.f, len(s.p[1]))), o : o;
     for (vec2 q : s.p) o.add(q, 12);
     return o;
   }
@@ -237,8 +239,10 @@ struct Building {
           std::string why;
           if (s.there && !Level::one(s.line, k.e, why)) return no_(why);
           k.e.id = s.id;
+          const Edit *old = gLevel.find(s.id);
+          if (s.there && (old ? k.e.of != old->of && (old->part() || k.e.part() || old->kind == ED_STAND) : k.e.kind == ED_OBJECT)) return no_("it is something else");
           if (s.id) {
-            if (!gLevel.find(s.id)) return no_("it is gone");
+            if (!old) return no_("it is gone");
             if (sum(s.id) != s.saw) return no_("somebody else has just changed it");
             if (const std::string w = free(s.id, seat, !s.there); !w.empty()) return no_(w);
           } else if (!s.there)
@@ -247,6 +251,47 @@ struct Building {
         }
         workshop.as(seat);
         a.id = workshop.set(c);
+        a.why = a.id || !workshop.why ? "" : workshop.why;
+        workshop.as(0);
+        if (a.id) held[seat] = 0, mapRoom.undone[seat].clear();
+        return a;
+      }
+      case WANT_OBJECT: {
+        Edit head, stand;
+        std::string why;
+        if (q.change.empty() || !Level::one(q.change[0].line, head, why) || head.kind != ED_OBJECT) return no_(why.empty() ? "it has no name" : why);
+        std::vector<int> ids;
+        std::vector<Edit> fresh;
+        for (size_t i = 1; i < q.change.size(); i++) {
+          const ChangeS &s = q.change[i];
+          if (s.id) {
+            if (!gLevel.find(s.id)) return no_("it is gone");
+            if (sum(s.id) != s.saw) return no_("somebody else has just changed it");
+            if (const std::string w = free(s.id, seat, false); !w.empty()) return no_(w);
+            if (std::find(ids.begin(), ids.end(), s.id) == ids.end()) ids.push_back(s.id);
+            continue;
+          }
+          Edit k;
+          if (!Level::one(s.line, k, why)) return no_(why);
+          if (k.kind == ED_STAND)
+            stand = k;
+          else if (k.part())
+            fresh.push_back(k);
+          else
+            return no_("only shapes can become an object");
+        }
+        if (ids.empty() == fresh.empty() || (ids.empty() && stand.kind != ED_STAND)) return no_("there is nothing in it");
+        workshop.as(seat);
+        a.id = workshop.gather(head.text, ids, fresh, stand);
+        a.why = a.id || !workshop.why ? "" : workshop.why;
+        workshop.as(0);
+        if (a.id) held[seat] = 0, mapRoom.undone[seat].clear();
+        return a;
+      }
+      case WANT_APART: {
+        if (const std::string w = free(q.id, seat, false); !w.empty()) return no_(w);
+        workshop.as(seat);
+        a.id = workshop.scatter(q.id);
         a.why = a.id || !workshop.why ? "" : workshop.why;
         workshop.as(0);
         if (a.id) held[seat] = 0, mapRoom.undone[seat].clear();
@@ -352,7 +397,14 @@ struct Building {
     return s;
   }
   // The things with these numbers as they are now, in parts that fit into a message.
-  static std::vector<EditedS> told(const std::vector<int> &ids, int seat) {
+  // What is gone comes first, then whatever others belong to: they may not arrive in the same message.
+  static int rank(const Edit &e) { return e.kind == ED_MADE || e.kind == ED_OBJECT ? 0 : e.kind == ED_STAGE || e.kind == ED_SHAPE ? 1 : 2; }
+  static std::vector<EditedS> told(std::vector<int> ids, int seat) {
+    auto of = [](int id) {
+      const Edit *e = gLevel.find(id);
+      return e ? rank(*e) : -1;
+    };
+    std::stable_sort(ids.begin(), ids.end(), [&](int a, int b) { return of(a) < of(b); });
     std::vector<EditedS> o(1);
     for (int id : ids) {
       if (o.back().change.size() >= (size_t)EditedS::MOST) o.emplace_back();
@@ -420,7 +472,6 @@ struct Building {
       else
         ok = false;
     }
-    auto rank = [](const Edit &e) { return e.kind == ED_MADE ? 0 : e.kind == ED_STAGE ? 1 : 2; };
     std::stable_sort(come.begin(), come.end(), [&](const Edit &a, const Edit &b) { return rank(a) < rank(b); });
     for (const Edit &e : come)
       if (gLevel.room(e))

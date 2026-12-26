@@ -21,9 +21,9 @@ struct Editor {
   };
   static const std::vector<EditorPanels::Tool> &rail() {
     static const std::vector<EditorPanels::Tool> all = [] {
-      std::vector<EditorPanels::Tool> o = {{"Skate", IC_RAMP}, {"Props", IC_CONE}, {"Find", IC_TAPE}, {"Jobs", IC_JOB}};
+      std::vector<EditorPanels::Tool> o = {{"Build", IC_RAMP}, {"Props", IC_CONE}, {"Find", IC_TAPE}, {"Jobs", IC_JOB}};
       if (MapRoom::can())
-        o.push_back({"Land", IC_LAND}), o.push_back({"Roads", IC_ROAD}), o.push_back({"Blocks", IC_BLOCK});
+        o.push_back({"Land", IC_LAND}), o.push_back({"Roads", IC_ROAD}), o.push_back({"Fill", IC_BLOCK});
       else
         o.push_back({"Houses", IC_HOUSE});
       o.push_back({"Decals", IC_SPRAY});
@@ -36,6 +36,7 @@ struct Editor {
     static const std::vector<std::vector<Ware>> all = [] {
       std::vector<std::vector<Ware>> o(TOOLS);
       for (int k = 0; k < PC_N; k++) o[SKATE].push_back({ED_PIECE, k, PIECES[k].name});
+      for (int k = 0; k < RS_N; k++) o[SKATE].push_back({ED_SHAPE, k, READY[k].name});
       for (int k = 0; k < PR_COUNT; k++)
         if (*PROP_KEY[k]) o[PROP].push_back({ED_PROP, k, PROPS[k].name});
       o[FIND].push_back({ED_TAPE, 0, "Tape"});
@@ -53,7 +54,7 @@ struct Editor {
       if (MapRoom::can())
         for (int k = 0; k < (int)MapTool::tools().size(); k++) {
           const MapTool::Tool &t = MapTool::tools()[(size_t)k];
-          o[t.kind == MapTool::LINE ? ROADS : t.kind == MapTool::BLOCK ? BLOCKS : LAND].push_back({ED_HOUSE, k, t.name});
+          o[t.kind == MapTool::LINE ? ROADS : t.kind >= MapTool::BLOCK ? BLOCKS : LAND].push_back({ED_HOUSE, k, t.name});
         }
       else
         for (int u : HouseTool::uses()) o[HOUSES].push_back({ED_HOUSE, u, HouseTool::name(u)});
@@ -61,7 +62,25 @@ struct Editor {
       for (int k = 0; k < Setting::ENTRIES; k++) o[SCENE].push_back({ED_HOUSE, k, Setting::entry(k).name});
       return o;
     }();
-    return all[(size_t)i];
+    return i == SKATE ? stock(all[SKATE]) : all[(size_t)i];
+  }
+  // The first tool also has materials to paint with, the objects of this level, and those that are kept for all levels: ED_KINDS, ED_STAND, ED_OBJECT.
+  static const std::vector<Ware> &stock(const std::vector<Ware> &first) {
+    static std::vector<Ware> v;
+    static int at = -1, kept = -1;
+    if (at == gLevel.version && kept == objectFiles.version && !v.empty()) return v;
+    at = gLevel.version, kept = objectFiles.version;
+    std::vector<Ware> o = first;
+    for (int k = 0; k < SHAPE_LOOK_N; k++) o.push_back({ED_KINDS, k, SHAPE_LOOKS[k].name});
+    for (const Edit &e : gLevel.list)
+      if (e.kind == ED_OBJECT) o.push_back({ED_STAND, e.id, e.text});
+    for (int k = 0; k < (int)objectFiles.all.size(); k++) {
+      const std::string &s = objectFiles.all[(size_t)k].name;
+      if (std::none_of(gLevel.list.begin(), gLevel.list.end(), [&](const Edit &e) { return e.kind == ED_OBJECT && e.text == s; })) o.push_back({ED_OBJECT, k, s});
+    }
+    auto same = [](const Ware &a, const Ware &b) { return a.kind == b.kind && a.what == b.what && a.name == b.name; };
+    if (o.size() != v.size() || !std::equal(o.begin(), o.end(), v.begin(), same)) v = std::move(o);
+    return v;
   }
   static int newJobs() {  // where the new jobs begin among all of them; before that come those of the city
     const auto &v = shelf(JOBS);
@@ -101,10 +120,18 @@ struct Editor {
     bool on = false, city = false, hidden = false;
     Edit e;       // as if it were in the level. Of a hidden one what is missing, but with the number of the edit that hides it
     int no = -1;  // of the pickups and tapes of the city: which one
+    int part = 0;  // of a copy: which part of the object is there
   } under;
   JobSheet sheet;
   Tray tray;  // the catalogue
   HouseTool houses;
+  ShapeTool shapes;
+  ShapeLines lines;       // the shape in his hand is open
+  Brush brush;            // he paints
+  std::vector<int> some;  // shapes and copies that he has chosen together, by number
+  int inside = 0;         // the copy of an object that is open: only its parts can be chosen, and what is put down becomes one of them
+  int keptNow = 0;        // in his hand is a copy of this one of objectFiles, which the level does not have yet
+  Naming naming;
   MapTool map;
   DecalTool decals;
   Setting scene;  // how he sees it while he builds. It stays with him whatever tool he takes
@@ -119,6 +146,7 @@ struct Editor {
   GpuMesh ghost;
   Edit cast;  // what ghost shows
   bool ready = false;
+  int castAt = -1, castOf = 0;
   float held = 0;  // seconds a key for sizes has been down
 
   Editor() {
@@ -182,7 +210,10 @@ struct Editor {
     holding = 0;
     wheel = 0;
     calm();
-    sheet.open = false;
+    sheet.open = naming.open = false;
+    away();
+    objectFiles.look();
+    if (objectFiles.bad) tell(fmt("%d kept objects are damaged and were left out.", objectFiles.bad), 0xffc27a);
     looked = houses.nowAt = -1;
     places.showAll = true;
   }
@@ -192,7 +223,8 @@ struct Editor {
     drop();
     calm();
     skins.clear();
-    sheet.open = false;
+    away();
+    sheet.open = naming.open = false;
     vec3 p = hit ? at : eye;
     if (!hit) p.y = W.ground(p.x, p.z, p.y).y;
     p -= flat(dir()) * .5f;
@@ -248,7 +280,7 @@ struct Editor {
   bool mapping() const { return group >= LAND && group <= BLOCKS && MapRoom::can(); }
   void point() {
     const vec3 d = dir();
-    const Edit *mine = full && hand.id ? gLevel.find(hand.id) : nullptr;  // what is being moved is not in its own way
+    const Edit *mine = self();  // what is being moved is not in its own way
     vec3 o = eye;
     float t = FAR_, gone = 0;
     for (int i = 0; i < 4; i++) {
@@ -293,19 +325,35 @@ struct Editor {
       const float top = mine && in({*mine}, {p.x, mine->p.y, p.z}, .1f) ? mine->p.y + .05f : at.y + .3f;
       p.y = W.ground(p.x, p.z, top).y;
       at = p;
+      if (full && !pinned && hand.kind == ED_SHAPE) ShapeTool::seat(at, hand.id ? hand.id : -1);
     }
     // The nearest thing that can be taken: of the level, of the city, or the place where something was.
     under = Under();
     float best = gone + t + .3f;
     auto look = [&](const Edit &e, bool ofCity, bool hidden, int no) {
       if (len2(e.p - eye) > FAR_ * FAR_) return;
-      const float k = ray(e, eye, d, best);
+      float k = ray(e, eye, d, best);
+      int part = 0;
+      if (k < best && e.kind == ED_SHAPE) k = ShapeTool::hit(e, eye, d, best);
+      if (k < best && e.kind == ED_STAND) {
+        k = best;
+        for (const Edit *q : gLevel.pieces(e.of)) {
+          const Edit o = Level::placed(e, *q);
+          if (ray(o, eye, d, k) >= k) continue;
+          if (const float now = ShapeTool::hit(o, eye, d, k); now < k) k = now, part = q->id;
+        }
+      }
       if (k >= best) return;
       best = k;
-      under.on = true, under.city = ofCity, under.hidden = hidden, under.e = e, under.no = no;
+      under.on = true, under.city = ofCity, under.hidden = hidden, under.e = e, under.no = no, under.part = part;
     };
+    if (const Edit *s = inside ? gLevel.find(inside) : nullptr) {
+      for (const Edit *q : gLevel.pieces(s->of)) look(Level::placed(*s, *q), false, false, -1);
+      return;
+    }
     for (const Edit &e : gLevel.list)
-      if (!e.hides() && !e.jobs() && e.kind != ED_HOUSE && e.kind != ED_DECAL && (!e.made() || group == JOBS) && (e.kind != ED_JUMP || group == FIND)) look(e, false, false, -1);
+      if (!e.hides() && !e.jobs() && e.placed() && e.kind != ED_HOUSE && e.kind != ED_DECAL && (!e.made() || group == JOBS) && (e.kind != ED_JUMP || group == FIND))
+        look(e, false, false, -1);
     for (const Pick &q : finds.pick)
       if (q.id < Finds::OWN) look(ofPick(q), true, false, q.id);
     for (const Reel &q : finds.tape)
@@ -380,14 +428,27 @@ struct Editor {
   }
 
   // ---- what he does with it ----
-  const Ware &chosen() const { return shelf(group)[(size_t)ware[group]]; }
+  const Ware &chosen() const {
+    const auto &v = shelf(group);
+    return v[(size_t)std::min(ware[group], (int)v.size() - 1)];  // an object may have gone
+  }
+  bool objects() const { return group == SKATE && !brush.on; }
   std::string chosenName() const {
     Edit e;
     e.kind = chosen().kind, e.what = chosen().what;
     return e.jobs() ? JobMarks::name(e) : chosen().name;
   }
+  // The thing of the level that is in his hand, as it stands there now, or nullptr.
+  const Edit *self() const {
+    const Edit *q = full && hand.id ? gLevel.find(hand.id) : nullptr, *s = q && q->part() ? gLevel.find(inside) : nullptr;
+    if (q && q->part()) return s ? &(self_ = Level::placed(*s, *q)) : nullptr;
+    return q;
+  }
+  mutable Edit self_;
+  void away() { inside = 0, some.clear(), brush.on = false, lines.on = false; }  // whatever he has open or chosen
+  bool resting() const { return pinned && hand == was && (hand.id || city); }  // it stands there as it did
   void drop() {  // whatever he has in his hand; the others may have it now
-    full = pinned = false;
+    full = pinned = lines.on = brush.on = false;
     if (holding) building.want(WANT_FREE);
     holding = 0;
   }
@@ -439,6 +500,8 @@ struct Editor {
   }
   void take() {  // from the shelf
     denied = false;
+    lines.on = brush.on = false, some.clear();
+    if (group != SKATE) inside = 0;
     if (group == SCENE) return drop();
     if (mapping()) return map.choose(chosen().what), drop();
     if (group == HOUSES) return drop(), tell("Point to a building and click. Then Z and C change what it is.");
@@ -458,6 +521,13 @@ struct Editor {
     if (hand.jobs())
       if (const Edit *q = JobMarks::edit(w.kind, w.what)) hand = *q;  // there is one of each: it is moved
     if (w.kind == ED_PIECE) hand.size = size[w.what];
+    if (w.kind == ED_KINDS) return drop(), brush.take(w.what);
+    if (w.kind != ED_SHAPE) inside = 0;
+    if (w.kind == ED_SHAPE) shapes.take(hand, w.what);
+    if (w.kind == ED_STAND || w.kind == ED_OBJECT) {
+      hand.kind = ED_STAND, hand.what = 0, hand.of = w.kind == ED_STAND ? w.what : 0, keptNow = w.kind == ED_OBJECT ? w.what : 0;
+      Level::fit(hand, partsOf(hand));
+    }
     if (w.kind == ED_PICK && w.what == PU_CASH) hand.sum = 100;
     if ((stays = w.kind == ED_JUMP) && !flown()) return void(denied = true);
     if (w.kind == ED_MADE) hand.who = melbourne() ? C_GIO : C_MINA, hand.pay = 500, hand.needs = 0, hand.text = "NEW JOB";
@@ -496,6 +566,14 @@ struct Editor {
     lift = 0, city = false;
     return full = true;
   }
+  // The parts of the copy in his hand, whose object may be in a file only.
+  std::vector<const Edit *> partsOf(const Edit &e) const {
+    if (e.of) return gLevel.pieces(e.of);
+    std::vector<const Edit *> o;
+    if (keptNow < (int)objectFiles.all.size())
+      for (const Edit &q : objectFiles.all[(size_t)keptNow].part) o.push_back(&q);
+    return o;
+  }
   bool cycles() const { return full && ((!hand.id && !city) || (group == JOBS && !hand.made())); }  // Z and C lead from what is in his hand to the next
   bool aims() const { return full && (hit || stays || pinned); }
   void mine(const Edit &e) {  // from now on he works on this
@@ -523,10 +601,12 @@ struct Editor {
       });
     }
     hold(under.city || copy ? 0 : e.id, [this, e, copy, new_, away] {
-      const Edit *now = e.id && !copy ? gLevel.find(e.id) : nullptr;
-      hand = now ? *now : e;
+      const Edit *now = e.id && !copy ? gLevel.find(e.id) : nullptr, *s = gLevel.find(inside);
+      hand = now ? now->part() && s ? Level::placed(*s, *now) : *now : e;
+      hand.of = hand.kind == ED_SHAPE ? 0 : hand.of;
       if (hand.kind == ED_PIECE) size[hand.what] = hand.size;
       if (hand.kind == ED_DECAL) decals.took(hand);
+      shapes.ready = -1;
       city = new_;
       if (city) hide = away;
       if (copy) hand.id = 0;
@@ -568,7 +648,7 @@ struct Editor {
     const vec3 f{(float)((q & 1) ? 0 : (q & 2) ? -1 : 1), 0, (float)((q & 1) ? (q & 2) ? -1 : 1 : 0)}, r{-f.z, 0, f.x};
     vec3 p = hand.p + (f * (float)ahead + r * (float)side) * step;
     if (grid) p.x = roundf(p.x * 2) * .5f, p.z = roundf(p.z * 2) * .5f;
-    const Edit *mine = hand.id ? gLevel.find(hand.id) : nullptr;  // it does not climb on itself
+    const Edit *mine = self();  // it does not climb on itself
     p.y = mine && in(*mine, {p.x, mine->p.y, p.z}, .1f) ? mine->p.y + .05f : base + .5f;
     base = W.ground(p.x, p.z, p.y).y;
     hand.p = {p.x, base + lift, p.z};
@@ -596,18 +676,22 @@ struct Editor {
   }
   void put() {
     if (hand.kind == ED_HOUSE) return build();
-    if (pinned && hand == was) return drop();  // nothing has changed
+    if (resting()) return drop();  // nothing has changed
     if (!hit && !stays && !pinned) return tell("Point to the ground or to something that stands on it.");
     if (bool none; hand.kind == ED_DECAL && !pinned && (decals.worry(none), none)) return tell("There is nothing here that it could stick to.");
     const bool moved = hand.id || city || hand.jobs();
+    if (hand.kind == ED_STAND && !hand.of) return bring();
     std::vector<ChangeS> c;
     if (city) c.push_back(Building::set(hide));
-    c.push_back(Building::set(hand));
+    const Edit *open = hand.kind == ED_SHAPE ? gLevel.find(inside) : nullptr;
+    c.push_back(Building::set(open ? Level::inside(*open, hand) : hand));
     building.change(std::move(c), [this, moved, fresh = stays, made = hand.made()](int id, const std::string &why) {
       if (!id) return refuse(why);
       snd.play(SX_LAND, .5f);
       decals.lay(id);
       if (moved || fresh) full = false, holding = 0;
+      lines.on = false;
+      if (!moved) pinned = false;  // the next one follows the cross again
       if (fresh) tell("From now on this is a jump of the level.", 0x7dff9a);
       const Edit *q = made && !moved ? gLevel.find(id) : nullptr;
       if (!q) return;
@@ -621,6 +705,235 @@ struct Editor {
         hold(id, [this, e] { sheet.show(e); });
       if (e.kind == ED_MADE) ware[JOBS] = newJobs() + 1 + SG_GO;  // what comes next is a stage
     });
+  }
+  // An object out of a file comes into the level, and the first copy of it stands there.
+  void bring() {
+    const ObjectFiles::Kept &k = objectFiles.all[(size_t)std::min(keptNow, (int)objectFiles.all.size() - 1)];
+    AskS q;
+    q.what = WANT_OBJECT;
+    Edit o, s = hand;
+    o.kind = ED_OBJECT, o.id = s.of = Level::OWN, o.text = k.name;
+    q.change.push_back(Building::set(o));
+    q.change.back().id = 0;
+    int id = Level::OWN + 1;
+    for (Edit e : k.part) e.id = id++, q.change.push_back({0, true, 0, Level::line(e)});
+    s.id = id, q.change.push_back({0, true, 0, Level::line(s)});
+    building.ask(std::move(q), [this, name = k.name](int id, const std::string &why) {
+      if (!id) return refuse(why);
+      snd.play(SX_LAND, .5f);
+      const Edit *e = gLevel.find(id);
+      if (full && !hand.id && hand.kind == ED_STAND && !hand.of && e) hand.of = e->of;  // from now on it is one of the level
+      const auto &v = shelf(SKATE);
+      for (size_t i = 0; e && i < v.size(); i++)
+        if (v[i].kind == ED_STAND && v[i].what == e->of) ware[SKATE] = (int)i;
+    });
+  }
+  // SHIFT and a click: one more, or one less, of those that he has chosen together.
+  void choose() {
+    if (resting() && hand.kind != ED_PROP && hand.id && (hand.kind == ED_SHAPE || hand.kind == ED_STAND)) some = {hand.id};
+    drop();
+    if (!under.on || under.city || (under.e.kind != ED_SHAPE && under.e.kind != ED_STAND)) return tell("Point to a shape or an object.");
+    const auto i = std::find(some.begin(), some.end(), under.e.id);
+    if (i != some.end())
+      some.erase(i);
+    else if (some.size() >= (size_t)Level::PARTS)
+      return tell("An object has 30 parts at most.");
+    else
+      some.push_back(under.e.id);
+    snd.play(SX_CLICK, .4f, 0, 1.4f);
+  }
+  static std::string freshName() {
+    for (int n = 1;; n++) {
+      const std::string s = fmt("OBJECT %d", n);
+      auto same = [&](const std::string &q) { return q == s; };
+      if (std::none_of(gLevel.list.begin(), gLevel.list.end(), [&](const Edit &e) { return e.kind == ED_OBJECT && same(e.text); }) &&
+          std::none_of(objectFiles.all.begin(), objectFiles.all.end(), [&](const ObjectFiles::Kept &k) { return same(k.name); }))
+        return s;
+    }
+  }
+  // Those that he has chosen become one object, under the name that he has typed.
+  void unite() {
+    AskS q;
+    q.what = WANT_OBJECT;
+    Edit o;
+    o.kind = ED_OBJECT, o.id = Level::OWN, o.text = naming.text;
+    if (const char *no = Level::check(o)) return refuse(no);
+    q.change.push_back({0, true, 0, Level::line(o)});
+    for (int id : some) q.change.push_back({id, true, Building::sum(id), ""});
+    building.ask(std::move(q), [this](int id, const std::string &why) {
+      if (!id) return refuse(why);
+      naming.open = false, some.clear();
+      snd.play(SX_LAND, .5f);
+      const Edit *e = gLevel.find(id);
+      const bool kept = e && keep(e->of, false);
+      tell(kept ? "One object now. It is under \"My objects\", in every level." : "One object now. It is under \"My objects\".", 0x7dff9a);
+    });
+  }
+  static bool keep(int object, bool again) {
+    const Edit *o = gLevel.find(object);
+    return o && objectFiles.keep(o->text, gLevel.pieces(object), again);
+  }
+  void apart() {
+    building.want(WANT_APART, inside, [this](int id, const std::string &why) {
+      if (!id) return refuse(why);
+      inside = 0;
+      snd.play(SX_CLICK, .5f, 0, .8f);
+      tell("Taken apart. The other copies stay as they are.");
+    });
+  }
+  // The shape under the cross gets the look of the brush. alike: and every part of the same object that looks the same.
+  void dab(bool alike) {
+    if (!under.on || under.city || (under.e.kind != ED_SHAPE && under.e.kind != ED_STAND)) return tell("Point to a shape. Everything else keeps its colours.");
+    const int id = under.e.kind == ED_STAND ? under.part : under.e.id;
+    const Edit *e = gLevel.find(id);
+    if (!e) return;
+    std::vector<ChangeS> c;
+    auto wear = [&](Edit k) {
+      if (k.shape.look == brush.look && k.shape.colour == brush.colour) return;
+      k.shape.look = brush.look, k.shape.colour = brush.colour;
+      c.push_back(Building::set(k));
+    };
+    if (alike && e->part())
+      for (const Edit *q : gLevel.pieces(e->of)) {
+        if (q->shape.look == e->shape.look && q->shape.colour == e->shape.colour) wear(*q);
+      }
+    else
+      wear(*e);
+    if (c.empty()) return tell("It looks like that already.");
+    building.change(std::move(c), [this](int id, const std::string &why) { id ? snd.play(SX_LAND, .4f, 0, 1.3f) : refuse(why); });
+  }
+  // The keys while he paints, while a shape is open, and while several things are chosen. All others go on as always.
+  void shapeKeys(Input &in, float dt) {
+    auto hit_ = [&](Key k) {
+      const bool h = in.hit[k];
+      in.hit[k] = false;
+      return h;
+    };
+    if (inside && !gLevel.find(inside)) inside = 0;
+    if (group == SKATE && (in.hit[K_FIRE] || in.hit[K_ENTER])) point();
+    some.erase(std::remove_if(some.begin(), some.end(), [](int id) { return !gLevel.find(id); }), some.end());
+    if (brush.on) {
+      if (const int d = hit_(K_CAM) - hit_(K_REPLAY)) brush.take((brush.look + d + SHAPE_LOOK_N) % SHAPE_LOOK_N), ware[SKATE] = PC_N + RS_N + brush.look;
+      if (const int d = hit_(K_SHOVE) - hit_(K_KICK) + (wheel > 0) - (wheel < 0)) brush.turn(d), light(PK_TURN);
+      wheel = 0;
+      if (hit_(K_FIRE)) dab(in.down[K_MANUAL]);
+      if (hit_(K_ENTER)) {
+        const Edit *e = !under.on || under.city ? nullptr : gLevel.find(under.e.kind == ED_STAND ? under.part : under.e.id);
+        if (e && e->kind == ED_SHAPE)
+          brush.look = e->shape.look, brush.colour = e->shape.colour, ware[SKATE] = PC_N + RS_N + brush.look, light(PK_TURN), snd.play(SX_CLICK, .4f, 0, 1.4f);
+        else
+          tell("Point to a shape to take its look.");
+      }
+      if (hit_(K_AIM)) brush.on = false;
+      hit_(K_X), hit_(K_OLLIE);
+      return;
+    }
+    if (lines.on) {
+      if (!full || hand.kind != ED_SHAPE) return void(lines.on = false);
+      if (const int d = hit_(K_CAM) - hit_(K_REPLAY)) lines.choose(d), snd.play(SX_CLICK, .3f, 0, 1.6f);
+      const bool quick = in.down[K_MANUAL];
+      const char *no = nullptr;
+      static const Key K[3][2] = {{K_TRE, K_IMP}, {K_HEEL, K_HARD}, {K_KICK, K_SHOVE}};
+      int d[3], first = 0;
+      for (int i = 0; i < 3; i++) {
+        const int h = hit_(K[i][1]) - hit_(K[i][0]);
+        d[i] = in.down[K[i][1]] - in.down[K[i][0]];
+        if (h) d[i] = h, first = 1;
+      }
+      int side = arrow[1] - arrow[0], ahead = arrow[3] - arrow[2];
+      if (arrowed[0] || arrowed[1] || arrowed[2] || arrowed[3]) first = 1, side = arrowed[1] - arrowed[0], ahead = arrowed[3] - arrowed[2];
+      std::fill(arrowed, arrowed + 4, 0);
+      if (first)
+        linesT = .35f;
+      else if (d[0] || d[1] || d[2] || side || ahead)
+        linesT -= dt;
+      if (first || linesT <= 0) {
+        if (!first) linesT += quick ? .15f : .06f;
+        const float by = quick ? 1.f : .1f;
+        if (d[0]) no = lines.widen(hand, d[0] * by), light(PK_LONG);
+        if (d[1]) no = lines.pull(hand, d[1] * by), light(PK_HIGH);
+        if (d[2]) no = lines.bend(hand, d[2] * 50), light(PK_TURN);
+        if (side || ahead) {  // along the axis of the shape that is nearest to where he looks
+          const int q = (int)roundf((yaw - lines.yaw) / (PI / 2)) & 3;
+          static const int C[4] = {1, 0, -1, 0}, S[4] = {0, 1, 0, -1};
+          no = lines.move(hand, (C[q] * ahead - S[q] * side) * by, (S[q] * ahead + C[q] * side) * by);
+        }
+        if (no && !first) no = nullptr;  // held at a limit: he has been told
+      }
+      if (hit_(K_ENTER)) no = lines.split(hand), snd.play(SX_CLICK, .4f, 0, 1.4f);
+      if (hit_(K_X)) no = lines.drop(hand), snd.play(SX_CLICK, .5f, 0, .8f);
+      if (no) refuse(no);
+      if (hit_(K_FIRE)) aimLine();
+      if (hit_(K_AIM)) lines.on = false;
+      hit_(K_OLLIE);
+      return;
+    }
+    if (group != SKATE) return;
+    if (!some.empty() && !full) {
+      if (hit_(K_ENTER)) naming.ask(freshName());
+      if (hit_(K_AIM)) some.clear();
+      if (hit_(K_X)) {
+        std::vector<ChangeS> c;
+        for (int id : some) c.push_back(Building::take(id));
+        building.change(std::move(c), [this](int id, const std::string &why) {
+          if (!id) return refuse(why);
+          some.clear();
+          snd.play(SX_CLICK, .5f, 0, .8f);
+          tell("Gone. T brings them back.");
+        });
+      }
+    }
+    if (in.hit[K_FIRE] && in.down[K_MANUAL] && !inside && (!full || resting())) return hit_(K_FIRE), choose();
+    if (in.hit[K_FIRE]) some.clear();
+    if (full && in.hit[K_ENTER] && hand.kind == ED_SHAPE) {
+      hit_(K_ENTER);
+      if (!aims()) return tell("Point to where it is to stand.");
+      if (!pinned) pinned = true, pin();
+      lines.open(hand);
+      return;
+    }
+    if (full && in.hit[K_ENTER] && hand.kind == ED_STAND) {
+      hit_(K_ENTER);
+      if (!resting()) return tell(hand.id ? "Click first, to keep it there." : "Put it down first, then select it.");
+      const int id = hand.id;
+      drop();
+      inside = id;
+      return tell("It is open. What you change here changes all its copies.");
+    }
+    if (inside && !full) {
+      if (hit_(K_AIM)) return void(inside = 0);
+      if (hit_(K_OLLIE)) {
+        const Edit *e = gLevel.find(inside);
+        tell(e && keep(e->of, true) ? "Kept as it is now, for other levels." : "It cannot be written to the disk.");
+      }
+      if (!under.on && hit_(K_ENTER)) apart();
+    }
+    if (full && !pinned && !hand.id && hand.kind == ED_STAND && hand.of && in.hit[K_X]) {
+      const int n = copies(hand.of);
+      hit_(K_X);
+      if (n) return tell(fmt("%d of it stand in this level. Take those away first.", n));
+      building.change({Building::take(hand.of)}, [this](int id, const std::string &why) {
+        if (!id) return refuse(why);
+        drop();
+        tell("This level does not have it any more. T brings it back.");
+      });
+    }
+  }
+  float linesT = 0;
+  static int copies(int object) {
+    return (int)std::count_if(gLevel.list.begin(), gLevel.list.end(), [&](const Edit &e) { return e.kind == ED_STAND && e.of == object; });
+  }
+  // The part of the open shape that the cross is closest to.
+  void aimLine() {
+    const vec3 d = dir();
+    float best = .06f;  // of the distance
+    bool any = false;
+    for (const ShapeLines::Part &p : lines.parts()) {
+      const vec3 to = lines.spot(hand, p) - eye;
+      const float k = len(norm(to) - d);
+      if (dot(to, d) > 0 && k < best) best = k, lines.now = p, any = true;
+    }
+    any ? snd.play(SX_CLICK, .3f, 0, 1.6f) : tell("Point to one of the dots, or use Z and C.");
   }
   void remove() {
     if (full && pinned) {
@@ -688,6 +1001,17 @@ struct Editor {
       in.hit[k] = false;
       return h;
     };
+    if (map.now().kind == MapTool::CUT) {
+      const int d[4] = {in.down[K_IMP] - in.down[K_TRE], in.down[K_HARD] - in.down[K_HEEL], in.down[K_METHOD] - in.down[K_INDY], in.down[K_HORN] - in.down[K_BOARD]};
+      if (const int i = map.resize(d, in.down[K_MANUAL], dt); i >= 0) light(i == 3 ? (int)PK_LIFT : i);
+      if (const int t = hit_(K_SHOVE) - hit_(K_KICK) + (wheel > 0) - (wheel < 0))
+        map.cutYaw += t * (in.down[K_MANUAL] ? PI / 180 : PI / 12), map.cutYaw -= TAU * roundf(map.cutYaw / TAU), light(PK_TURN);
+      wheel = 0;
+      if (hit_(K_OLLIE)) {
+        if (map.set || hit) map.set = !map.set, map.setAt = at;
+        else tell("Point to where it is to be.");
+      }
+    }
     const int wide = in.down[K_IMP] - in.down[K_TRE] + 4 * ((wheel > 0) - (wheel < 0)), strong = in.down[K_HARD] - in.down[K_HEEL];
     wheel = 0;
     map.shape(0, wide * dt * 14), map.shape(1, strong * dt * 14);
@@ -708,10 +1032,11 @@ struct Editor {
     if (const int d = hit_(K_SHOVE) - hit_(K_KICK)) map.seed = 1 + (map.seed - 1 + d + 999) % 999;
     map.brush(in.down[K_FIRE], hit, at, dt, ask);
     const char *no = hit && in.hit[K_FIRE] ? map.spared(at) : nullptr;
-    if (hit_(K_FIRE) && (map.line() || map.now().kind == MapTool::BLOCK))
-      no = hit ? map.click(at, ask) : "Point to the ground.";
+    if (hit_(K_FIRE) && (map.line() || map.now().kind >= MapTool::BLOCK))
+      no = hit || (map.set && map.now().kind == MapTool::CUT) ? map.click(at, ask) : "Point to the ground.";
     if (hit_(K_ENTER)) no = map.finish(ask);
     if (hit_(K_AIM)) {
+      if (map.set) return void(map.set = false);
       if (map.p.empty()) return group = last, drop();
       map.p.pop_back();
     }
@@ -792,7 +1117,8 @@ struct Editor {
       any |= d != 0;
       if (!d && !h) continue;
       if (full) which = i;
-      const bool again = held > .35f && fmodf(held, .06f) < dt;
+      const bool whole = hand.kind == ED_SHAPE && in.down[K_MANUAL];  // metres, which go by more slowly
+      const bool again = held > .35f && fmodf(held, whole ? .15f : .06f) < dt;
       if (!full || (!h && !again)) continue;
       if (hand.kind == ED_HOUSE) {
         if (const char *no = HouseTool::shape(hand, i, h ? h : d); no && h) refuse(no);
@@ -814,6 +1140,7 @@ struct Editor {
         if (i == 1) hand.back = std::max(10, std::min(86400, hand.back + s));
         if (i == 2 && hand.what == PU_CASH) hand.sum = std::max(10, std::min(100000, hand.sum + s));
       }
+      if (hand.kind == ED_SHAPE) shapes.grow(hand, i, h ? h : d, whole);
       if (hand.kind == ED_JUMP && i == 0 && !stays) hand.size.x = clampf(Level::neat(hand.size.x + step * 5), 3, 300);
       if (hand.kind != ED_PIECE) continue;
       const PieceDef &p = PIECES[hand.what];
@@ -830,7 +1157,16 @@ struct Editor {
   }
   // While the catalogue is open the camera stands still, and of the keys only those count that choose something.
   Act step(Input &in, float dt, float mx, float my) {
-    if (sheet.open) tray.open = false;  // it was on its way when he pressed TAB
+    if (naming.open) {
+      if (in.hit[K_OK]) unite();
+      if (in.hit[K_PAUSE]) naming.open = false;
+      Input none;
+      memset(in.hit, 0, sizeof in.hit);
+      wheel = 0;
+      work(none, dt, 0, 0);
+      return NOTHING;
+    }
+    if (sheet.open || naming.open) tray.open = false;  // it was on its way when he pressed TAB
     if (!tray.open) return work(in, dt, mx, my);
     Input few;
     for (Key k : {K_1, K_2, K_3, K_4, K_5, K_6, K_CAM, K_REPLAY, K_PAUSE}) few.hit[k] = in.hit[k];
@@ -851,6 +1187,7 @@ struct Editor {
       snd.play(SX_CLICK, .3f, 0, 1.6f);
       if (mapping()) map.p.clear();
       if (mapping() || group == SCENE) group = last;
+      some.clear();
       return drop();
     }
     if (i < Tray::GOODS) {
@@ -883,6 +1220,16 @@ struct Editor {
       const int i = (int)o.size();
       g.name = w.name;
       if (w.kind == ED_PIECE) g.piece = w.what;
+      if (w.kind == ED_PIECE && !i) g.head = "To skate";
+      if (w.kind == ED_SHAPE) {
+        if (!w.what) g.head = "Shapes";
+        g.piece = PC_N + w.what;
+        g.model = [k = w.what](Kit &to) {
+          Edit e;
+          e.kind = ED_SHAPE, e.size = READY[k].size, e.shape = readyShape(k);
+          to.shape(e);
+        };
+      }
       if (w.kind == ED_PROP) {  // written in capitals, and several share a name
         for (size_t k = 1; k < g.name.size(); k++) g.name[k] = (char)tolower(g.name[k]);
         auto same = [&](const Ware &q) { return q.name == w.name; };
@@ -902,9 +1249,32 @@ struct Editor {
       if (w.kind == ED_DECAL && (!i || strcmp(::DECALS[w.what].group, ::DECALS[w.what - 1].group))) g.head = ::DECALS[w.what].group;
       if (mapping() && group == LAND && (!i || MapTool::tools()[(size_t)w.what].kind != MapTool::tools()[(size_t)shelf(group)[(size_t)i - 1].what].kind))
         g.head = MapTool::tools()[(size_t)w.what].kind == MapTool::PAINT ? "Paint" : "Shape";
+      if (mapping() && group == BLOCKS && (!i || MapTool::tools()[(size_t)w.what].kind != MapTool::tools()[(size_t)shelf(group)[(size_t)i - 1].what].kind)) {
+        const int k = MapTool::tools()[(size_t)w.what].kind;
+        g.head = k == MapTool::BLOCK ? "Houses for a block" : k == MapTool::CUT ? "Cut out of what came with the map" : "Paint what came with the map";
+      }
       if (group == SCENE && (!i || i == Setting::CARS)) g.head = i ? "In the picture" : "Time of day";
       g.off = mapping() || group == SCENE ? false : group == HOUSES ? !full : !usable(w);
-      g.on = group == SCENE ? scene.on(i) : mapping() ? i == ware[group] : full && w.kind == hand.kind && w.what == (group == HOUSES ? hand.use : hand.what);
+      g.on = group == SCENE ? scene.on(i) : mapping() ? i == ware[group] : full && w.kind == hand.kind && w.what == (group == HOUSES ? hand.use : w.kind == ED_SHAPE ? shapes.ready : hand.what);
+      if (w.kind == ED_KINDS) {
+        if (!w.what) g.head = "Paint";
+        g.paint = SHAPE_LOOKS[w.what].colour, g.on = brush.on && brush.look == w.what;
+      }
+      if (w.kind == ED_STAND || w.kind == ED_OBJECT) {
+        if (shelf(group)[(size_t)i - 1].kind != w.kind) g.head = w.kind == ED_STAND ? "My objects" : "My objects, from other levels";
+        g.on = full && hand.kind == ED_STAND && (w.kind == ED_STAND ? hand.of == w.what : !hand.of && keptNow == w.what);
+        std::vector<Edit> part;
+        uint32_t sum = 7;
+        if (w.kind == ED_STAND)
+          for (const Edit *q : gLevel.pieces(w.what)) part.push_back(*q);
+        else
+          part = objectFiles.all[(size_t)w.what].part;
+        for (Edit &e : part) e.id = e.of = Level::OWN, sum = sum * 31 + lineSum(Level::line(e));
+        g.piece = 1000 + (int)(sum & 0xffffff);  // it is drawn again when it has changed
+        g.model = [part](Kit &to) {
+          for (const Edit &e : part) to.shape(e);
+        };
+      }
       o.push_back(g);
     }
     return o;
@@ -943,6 +1313,7 @@ struct Editor {
     eye.x = clampf(eye.x, all.x0, all.x1), eye.z = clampf(eye.z, all.z0, all.z1);
     eye.y = clampf(eye.y, floorY(eye.x, eye.z, eye.y) + .4f, 390);
 
+    shapeKeys(in, dt);
     for (int i = 0; i < 6; i++)  // 7 and 8 come as a DeskEvent
       if (hit_((Key)(K_1 + i)) && i < tools()) pick(toolAt(i));
     if (const int d = hit_(K_CAM) - hit_(K_REPLAY)) {
@@ -975,8 +1346,10 @@ struct Editor {
       decals.turn -= a, hand.yaw = wrapPi(hand.yaw - a), light(PK_TURN);
     } else if (turn && full && !stays)
       hand.yaw += turn * (quick ? PI / 180 : PI / 12), light(PK_TURN);
-    shape(in, dt);
-    nudge(quick, dt);
+    if (!lines.on && !brush.on) {
+      shape(in, dt);
+      nudge(quick, dt);
+    }
     if (hit_(K_V)) {
       grid = !grid;
       tell(grid ? "Half a metre at a time." : "Anywhere.");
@@ -1016,7 +1389,7 @@ struct Editor {
       if (pinned)
         hand.p.y = base + lift;
       else if (!stays)
-        hand.p = at + vec3{0, lift, 0};
+        hand.p = at + vec3{0, lift - (hand.kind == ED_SHAPE && lift == 0 && ShapeTool::onShape(at, hand.id ? hand.id : -1) ? ShapeTool::SINK : 0), 0};
       Edit e = hand;
       if (Level::check(e) == nullptr) hand.p = e.p;
       if (!(told == hand) || toldAt != gLevel.version) {
@@ -1083,7 +1456,7 @@ struct Editor {
       q.which = which, q.name = name, q.value = value, q.share = share, q.less = less, q.more = more;
       o.row.push_back(q);
     };
-    auto metres = [](float v) { return fmt("%.1f m", v); };
+    auto metres = [](float v) { return fmt("%.1f m", fabsf(v) < .05f ? 0 : v); };
     auto part = [](float v, float lo, float hi) { return sat((v - lo) / (hi - lo)); };
     auto key = [&](const char *k, const char *d) {
       if (!tray.open) o.strip.push_back({k, d});
@@ -1121,6 +1494,19 @@ struct Editor {
         o.about = "Fills the block with houses";
         row(PK_TURN, "Houses", fmt("no. %d", map.seed), -1, "J", "L");
         key("CLICK", "Fill the block");
+      } else if (t.kind == MapTool::CUT) {
+        o.about = map.set ? "Stays here" : "At the cross";
+        const bool even = fabsf(map.cut.x - map.cut.z) < .01f;
+        const float most = Blocks::Region::MOST * 2;
+        row(PK_LONG, even ? "Across" : "Length and width", metres(map.cut.x), sqrtf(part(map.cut.x, 1, most)), "U", "O");
+        row(PK_HIGH, "Height", metres(map.cut.y), sqrtf(part(map.cut.y, .5f, 200)), "K", "I");
+        row(PK_WIDE, "Width alone", metres(map.cut.z), sqrtf(part(map.cut.z, 1, most)), "N", "M");
+        row(PK_LIFT, "Begins above the cross", metres(map.cutLift), part(map.cutLift, -100, 60), "G", "H");
+        row(PK_TURN, "Direction", fmt("%d deg", degrees(map.cutYaw)), degrees(map.cutYaw) / 360.f, "J", "L");
+        key("CLICK", "Cut it out"), key("SPACE", map.set ? "Move it with the mouse" : "Keep it here");
+      } else if (t.kind == MapTool::DYE) {
+        o.about = "Another material for blocks";
+        key("CLICK", "Paint all that touch");
       } else {
         o.about = t.kind == MapTool::PAINT ? "Hold the button to paint" : "Hold the button to shape";
         row(PK_LONG, "Width", fmt("%.0f m", map.R * 2), wide, "U", "O");
@@ -1138,6 +1524,41 @@ struct Editor {
                  : t.type < 0               ? "This path away"
                                             : "This road away");
       key("Z C", "Another one");
+    } else if (brush.on) {
+      o.title = "Paint", o.about = "A click gives a shape this look";
+      row(-1, "Material", SHAPE_LOOKS[brush.look].name, -1, "Z", "C");
+      row(PK_TURN, "Colour", "", -1, "J", "L");
+      o.row.back().paint = brush.colour;
+      key("CLICK", "Paint it"), key("SHIFT CLICK", "All alike in its object"), key("F", "Take the look from there"), key("RMB", "Done");
+    } else if (full && lines.on) {
+      typedef ShapeLines L;
+      const L::Part &p = lines.now;
+      o.title = lines.name(), o.about = "The shape is open";
+      const float wide = hand.shape.across ? hand.size.z : std::max(hand.size.x, hand.size.z);
+      if (p.kind == L::CORNER) {
+        row(-1, "Along", metres((float)lines.c[(size_t)p.i].x), -1, nullptr, nullptr), row(-1, "Across", metres((float)lines.c[(size_t)p.i].z), -1, nullptr, nullptr);
+        key("^ v < >", "Move the corner"), key("X", "Take the corner away");
+      } else if (p.kind == L::SIDE) {
+        if (lines.c.empty())
+          row(PK_HIGH, "Pull out, push in", metres(hand.size.x), -1, "K", "I");
+        else {
+          const L::Bend &a = lines.at(p.i), &b = lines.at(p.i + 1);
+          row(PK_HIGH, "Pull out, push in", metres((float)hypot(b.x - a.x, b.z - a.z)), -1, "K", "I");
+          row(PK_LONG, "Curve", fmt("%d %%", a.b / 10), (a.b + 1000) / 2000.f, "U", "O");
+        }
+        key("K I", "Pull this side"), key("F", lines.c.empty() ? "Make corners" : "Two more corners");
+      } else {
+        const L::Rise q = lines.r.empty() ? L::Rise{1, lines.H, 0} : p.kind == L::TOP ? lines.r.back() : lines.r[(size_t)p.i];
+        row(PK_HIGH, "Height", metres((float)q.h), -1, "K", "I");
+        row(PK_LONG, "Width there", metres((float)q.w * wide), -1, "U", "O");
+        row(PK_TURN, "Curve up to it", fmt("%d %%", q.b / 10), (q.b + 1000) / 2000.f, "J", "L");
+        key("F", p.kind == L::TOP ? "A step on it" : "One more point");
+        if (!lines.r.empty()) key("X", "Take the point away");
+      }
+      key("Z C", "Another part"), key("RMB", "Close it");
+    } else if (!some.empty() && !full) {
+      o.title = fmt("%d chosen", (int)some.size()), o.about = "To be one object";
+      key("SHIFT CLICK", "One more, or less"), key("F", "Make one object"), key("X", "Take them away"), key("RMB", "Let go");
     } else if (full && hand.kind == ED_HOUSE) {
       const HouseTool::Size z = HouseTool::measure(hand);
       o.title = z.name ? z.name : "Building", o.about = hand.id ? "Changed by this level" : "Of the city";
@@ -1184,6 +1605,15 @@ struct Editor {
         if (p.hi.x > p.lo.x) row(PK_LONG, "Length", metres(hand.size.x), part(hand.size.x, p.lo.x, p.hi.x), "U", "O");
         if (p.hi.y > p.lo.y) row(PK_HIGH, "Height", metres(hand.size.y), part(hand.size.y, p.lo.y, top), "K", "I");
         if (p.hi.z > p.lo.z) row(PK_WIDE, "Width", metres(hand.size.z), part(hand.size.z, p.lo.z, p.hi.z), "N", "M");
+      } else if (hand.kind == ED_SHAPE) {
+        const bool even = fabsf(hand.size.x - hand.size.z) < .001f;
+        auto size_ = [&](int which, const char *name, float v, int i, const char *less, const char *more) {
+          const float lo = ShapeTool::least(i), hi = ShapeTool::most(hand, i);
+          row(which, name, metres(v), sqrtf(part(v, lo, hi)), less, more);  // most are small: the bar moves faster there
+        };
+        size_(PK_LONG, even ? "Across" : "Length and width", hand.size.x, 0, "U", "O");
+        size_(PK_HIGH, "Height", hand.size.y, 1, "K", "I");
+        size_(PK_WIDE, "Width alone", hand.size.z, 2, "N", "M");
       } else if (hand.kind == ED_PICK) {
         row(PK_LONG, "Price", hand.price ? fmt("$%d", hand.price) : "Free", -1, "U", "O");
         row(PK_HIGH, "Back after", fmt("%d s", hand.back), -1, "K", "I");
@@ -1192,6 +1622,11 @@ struct Editor {
         row(PK_LONG, "Length", metres(hand.size.x), stays ? -1 : part(hand.size.x, 3, 300), stays ? nullptr : "U", stays ? nullptr : "O");
         row(-1, hand.size.y > 0 ? "Up" : "Down", metres(fabsf(hand.size.y)), -1, nullptr, nullptr);
       }
+      if (hand.kind == ED_STAND) {
+        if (!hand.of) o.title = objectFiles.all[(size_t)std::min(keptNow, (int)objectFiles.all.size() - 1)].name;
+        row(-1, "Shapes in it", fmt("%d", hand.things), -1, nullptr, nullptr);
+        row(-1, "Copies in this level", fmt("%d", hand.of ? copies(hand.of) : 0), -1, nullptr, nullptr);
+      }
       if (!stays) {
         const int turn = degrees(hand.yaw);
         if (hand.kind != ED_PICK && hand.kind != ED_TAPE) row(PK_TURN, "Direction", fmt("%d deg", turn), turn / 360.f, "J", "L");
@@ -1199,6 +1634,8 @@ struct Editor {
         row(-1, "Half metres", grid ? "On" : "Off", -1, nullptr, "V");
       }
       if (aims() && worry) o.worry = std::string(worryText(worry)) + ".", o.bad = worry & WO_TRACK;
+      if (pinned && hand.kind == ED_SHAPE) key("F", "Open its corners");
+      if (pinned && hand.kind == ED_STAND && hand.id) key("F", "Open the object");
       if (pinned)
         key("^ v < >", "Move"), key("SPACE", "Move with the mouse"), key("CLICK", "Done"), key("RMB", "Leave as it was");
       else {
@@ -1208,6 +1645,13 @@ struct Editor {
       if (cycles() && !pinned) key("Z C", "Another one");
       if (group == JOBS && cycles() && !pinned && newJobs()) key("4", ware[JOBS] < newJobs() ? "New jobs" : "Jobs of the city");
     } else {
+      if (const Edit *s = gLevel.find(inside)) {
+        o.title = nameOf(*s), o.about = "Open: only its shapes can be chosen";
+        row(-1, "Shapes in it", fmt("%d", s->things), -1, nullptr, nullptr);
+        row(-1, "Copies that change with it", fmt("%d", copies(s->of)), -1, nullptr, nullptr);
+        if (!under.on) key("F", "Take it apart"), key("SPACE", "Keep it for other levels");
+        key("RMB", "Close it");
+      }
       if (under.on && under.hidden)
         key("X", "Bring it back");
       else if (under.on && under.e.kind == ED_HOUSE)
@@ -1219,7 +1663,7 @@ struct Editor {
         if (!(under.city && job)) key("X", "Take it away");
       } else {
         key("W A S D", "Fly"), key("E Q", "Up, down");
-        if (group != HOUSES) take_ = "Take: " + chosenName(), key("RMB", take_.c_str());
+        if (group != HOUSES && !inside) take_ = "Take: " + chosenName(), key("RMB", take_.c_str());
       }
     }
     if (sayNo && sayT > 0 && !o.title.empty()) o.worry = say, o.bad = true;
@@ -1237,7 +1681,11 @@ struct Editor {
       add({{"CLICK", "Hold to shape or paint"}, {"U O", "Smaller, larger (or wheel)"}, {"K I", "Weaker, stronger"},
            {"SPACE", "Lock the height"}, {"G H", "Locked height"}, {"RMB", "Point back; select"}});
     if (group == ROADS) add({{"CLICK", "Set a point"}, {"F", "Build the road"}, {"RMB", "Point back; select"}, {"X", "Road away"}});
-    if (group == BLOCKS) add({{"CLICK", "Fill the block"}, {"J L", "Other houses"}, {"RMB", "Select"}, {"X", "Houses away"}});
+    if (group == BLOCKS && map.now().kind == MapTool::BLOCK) add({{"CLICK", "Fill the block"}, {"J L", "Other houses"}, {"RMB", "Select"}, {"X", "Houses away"}});
+    if (group == BLOCKS && map.now().kind == MapTool::CUT)
+      add({{"CLICK", "Cut it out"}, {"U O", "Smaller, larger"}, {"K I", "Lower, higher"}, {"N M", "Narrower, wider"}, {"G H", "Begin lower, higher"},
+           {"J L", "Turn (or wheel)"}, {"SPACE", "Keep it in its place"}, {"RMB", "Select"}});
+    if (group == BLOCKS && map.now().kind == MapTool::DYE) add({{"CLICK", "Paint blocks that touch"}, {"RMB", "Select"}, {"X", "Structure away"}});
     if (group == HOUSES && !mapping())
       add({{"CLICK", "Change; build"}, {"RMB", "Leave it"}, {"K I", "Fewer, more floors"}, {"U O", "Less, more deep"}, {"N M", "Narrower, wider"},
            {"G H", "Front back, forward"}, {"J L", "Colour (or wheel)"}, {"X", "Take away, bring back"}});
@@ -1248,7 +1696,7 @@ struct Editor {
     if (group < HOUSES) {
       add({{"CLICK", "Put down, or select"}, {"^ v < >", "Move what is selected"}, {"SPACE", "Move it with the mouse"}});
       add({{"RMB", "Put away; take again"}, {"J L", "Turn (or wheel)"}});
-      if (group == SKATE) add({{"U O", "Shorter, longer"}, {"K I", "Lower, higher"}, {"N M", "Narrower, wider"}});
+      if (group == SKATE) add({{"U O", "Shorter, longer; a shape: smaller, larger"}, {"K I", "Lower, higher"}, {"N M", "Narrower, wider"}, {"SHIFT CLICK", "Choose several shapes"}, {"F", "Open what is selected"}});
       if (group == FIND) add({{"U O", "Cheaper, dearer"}, {"K I", "Back sooner, later"}, {"N M", "Less, more cash"}});
       add({{"G H", "Sink, raise"}, {"V", "Half metres"}, {"F", group == JOBS ? "Sheet of a job" : "Copy"}, {"X", "Take away, bring back"}});
       if (group == JOBS) add({{"SPACE", "Try a new job from here"}});
@@ -1264,7 +1712,7 @@ struct Editor {
   void show() {
     decals.draw(aims() && hand.kind == ED_DECAL ? &hand : nullptr);
     if (hand.kind == ED_DECAL) return;
-    if (!full || (!aims() && hand.kind != ED_HOUSE) || (pinned && hand == was)) return;  // it stands there already
+    if (!full || (!aims() && hand.kind != ED_HOUSE) || resting()) return;  // it stands there already
     R.thin = 2;
     if (hand.kind == ED_HOUSE) houses.show(hand);
     if (hand.kind == ED_PROP) {
@@ -1274,10 +1722,14 @@ struct Editor {
     } else if (hand.kind == ED_TAPE || hand.kind == ED_PICK) {  // weapons show their outline only
       const GpuMesh &m = placesArt.mesh[hand.kind == ED_TAPE ? (int)PU_TAPE : hand.what];
       if (m.n) R.inst(&m, mTrans(hand.p + vec3{0, .85f, 0}) * mScale(1.3f));
-    } else if (hand.kind == ED_PIECE) {
-      if (!ready || !(cast == hand)) {
+    } else if (hand.kind == ED_PIECE || hand.kind == ED_SHAPE || hand.kind == ED_STAND) {
+      if (!ready || !(cast == hand) || (hand.kind == ED_STAND && (castAt != gLevel.version || castOf != keptNow))) {
         Kit k;
-        k.piece(hand);
+        if (hand.kind == ED_STAND) {
+          for (const Edit *q : partsOf(hand)) k.shape(Level::placed(hand, *q));
+          castAt = gLevel.version, castOf = keptNow;
+        } else
+          k.piece(hand);
         ghost.upload(k.mesh);
         cast = hand;
         ready = true;
@@ -1336,10 +1788,16 @@ struct Editor {
     if (e.kind == ED_DECAL) return ::DECALS[e.what].name + (e.text.empty() ? "" : ": " + e.text);
     if (e.jobs() || (e.made() && e.id)) return JobMarks::name(e);
     if (e.made()) return e.kind == ED_MADE ? "A new job" : e.kind == ED_STAGE ? STAGES[e.what].name : "Another place";
+    if (e.kind == ED_SHAPE) return ShapeTool::name(e);
+    if (e.kind == ED_STAND) {
+      const Edit *o = gLevel.find(e.of);
+      return o ? o->text : "Object";
+    }
     return e.kind == ED_PIECE ? PIECES[e.what].name : e.kind == ED_TAPE ? "Tape" : e.kind == ED_PICK ? Places::label(e.what) : PROPS[e.what].name;
   }
   static std::string sizes(const Edit &e) {
-    if (e.kind == ED_PIECE) return fmt(",  %.1f long, %.1f high, %.1f wide", e.size.x, e.size.y, e.size.z);
+    if (e.kind == ED_PIECE || e.kind == ED_SHAPE) return fmt(",  %.1f long, %.1f high, %.1f wide", e.size.x, e.size.y, e.size.z);
+    if (e.kind == ED_STAND) return fmt(",  %d shapes", e.things);
     if (e.kind == ED_JUMP) return fmt(",  %.1f m far, %.1f m %s", e.size.x, fabsf(e.size.y), e.size.y > 0 ? "up" : "down");
     if (e.kind == ED_DECAL) return fmt(",  %.1f by %.1f m", e.size.x, e.size.y);
     if (e.kind != ED_PICK) return "";
@@ -1381,9 +1839,15 @@ struct Editor {
       put(PK_HIGH, fmt("%.1f m", hand.size.y), {hand.p + r, hand.p - r}, hand.p);
       return;
     }
-    if (mapping() || !aims() || (hand.kind != ED_PIECE && hand.kind != ED_PROP && hand.kind != ED_JUMP)) return;
+    if (mapping() || lines.on || !aims() || (hand.kind != ED_PIECE && hand.kind != ED_SHAPE && hand.kind != ED_STAND && hand.kind != ED_PROP && hand.kind != ED_JUMP))
+      return;
     const Edit::Box b = hand.box();
     const vec3 f = yawDir(hand.yaw), a = f * b.hx, r = vec3{-f.z, 0, f.x} * b.hz, g{b.p.x, b.y0, b.p.z}, up{0, b.y1 - b.y0, 0}, mid = g + up * .5f;
+    if (hand.kind == ED_SHAPE) {
+      put(PK_LONG, fmt("%.1f m", hand.size.x), {g + r, g - r, g + r + up, g - r + up}, mid);
+      put(PK_HIGH, fmt("%.1f m", hand.size.y), {mid + a + r, mid + a - r, mid - a + r, mid - a - r}, mid);
+      put(PK_WIDE, fmt("%.1f m", hand.size.z), {g + a, g - a, g + a + up, g - a + up}, mid);
+    }
     if (hand.kind == ED_PIECE) {
       const PieceDef &p = PIECES[hand.what];
       if (p.hi.x > p.lo.x) put(PK_LONG, fmt("%.1f m", hand.size.x), {g + r, g - r, g + r + up, g - r + up}, mid);
@@ -1402,7 +1866,7 @@ struct Editor {
       if (e.hides())
         if (const Edit o = shown(e); len2(o.p - eye) < 60 * 60) frame(l, o, 1.2f, Ink::C(0xff5a4a, .55f));
     for (int i = 0; i < SEATS; i++)  // what the others have in hand
-      if (const Edit *e = i != gMen.me && building.held[i] ? gLevel.find(building.held[i]) : nullptr; e && !e->hides() && len(e->p - eye) < 150) {
+      if (const Edit *e = i != gMen.me && building.held[i] ? gLevel.find(building.held[i]) : nullptr; e && !e->hides() && e->placed() && len(e->p - eye) < 150) {
         e->kind == ED_HOUSE ? walls(*e, 2.4f, Ink::C(MAN_COL[i], .95f)) : frame(l, *e, 2.4f, Ink::C(MAN_COL[i], .95f));
         const vec3 top = e->p + vec3{0, e->box().y1 - e->p.y + .4f, 0};
         if (l.depth(top) > .5f) ink.text(FN_CAPS, 15, l.at(top).x, l.at(top).y, Ink::C(MAN_COL[i]), Building::nameOf(i), 0, Hud::ol(2));
@@ -1456,13 +1920,26 @@ struct Editor {
     if (aims() && !house) {
       if (hand.kind == ED_JUMP) flight(l, hand, 3, Ink::C(0x7dff9a, .95f));
       if (hand.id)
-        if (const Edit *q = gLevel.find(hand.id)) frame(l, *q, 1.2f, Ink::C(Ink::PAPER, .4f));
+        if (const Edit *q = self()) frame(l, *q, 1.2f, Ink::C(Ink::PAPER, .4f));
       bool none = false;
       const bool over = hand.kind == ED_DECAL && !decals.worry(none).empty();
-      frame(l, hand, 2, Ink::C(bad || none ? 0xff5a4a : worry || over ? 0xffa24a : 0x7dff9a, .95f));
+      if (!lines.on) frame(l, hand, 2, Ink::C(bad || none ? 0xff5a4a : worry || over ? 0xffa24a : 0x7dff9a, .95f));
       const vec3 f = yawDir(hand.yaw) * (hand.box().hx + .7f);  // which way it looks
       if (hand.kind != ED_DECAL) edge(l, hand.p, hand.p + f, 3, Ink::C(Ink::CAB, .9f));
     }
+    if (full && lines.on) {
+      lines.lines(hand, [&](vec3 a, vec3 b, bool mine) { edge(l, a, b, mine ? 3.2f : 1.4f, Ink::C(mine ? Ink::CAB : Ink::PAPER, mine ? 1 : .75f)); });
+      for (const ShapeLines::Part &p : lines.parts()) {
+        const vec3 q = lines.spot(hand, p);
+        if (l.depth(q) < .3f) continue;
+        const vec2 c = l.at(q);
+        const bool mine = p == lines.now, side = p.kind == ShapeLines::SIDE;
+        ink.disc(c.x, c.y, mine ? 8 : side ? 3.5f : 5, Ink::C(mine ? Ink::CAB : side ? Ink::DUST : Ink::PAPER), 1.4f, Ink::C(Ink::NIGHT));
+      }
+    }
+    for (int id : some)
+      if (const Edit *e = gLevel.find(id)) frame(l, *e, 2.4f, Ink::C(Ink::CAB, .95f));
+    if (const Edit *e = gLevel.find(inside)) frame(l, *e, 1.4f, Ink::C(0x6ac8ff, .8f));
     for (int i = 0; i < 2; i++) {
       const float t = i ? 2.f : 4.f;
       const vec4 c = i ? Ink::C(hit ? Ink::PAPER : Ink::DUST) : night;
@@ -1491,7 +1968,7 @@ struct Editor {
     panels.begin();
     const float top = panels.level(gLevel.name, workshop.dirty || mapRoom.dirty, wrong, swapKey()) + 12;
     tray.spots.all.clear(), tray.size = {ink.W, ink.H};
-    panels.rail(top, rail(), place(group), full || mapping() || group == SCENE, tray);
+    panels.rail(top, rail(), place(group), full || brush.on || mapping() || group == SCENE, tray);
     const char *first = group == HOUSES && !mapping() && !full ? "Click a building first, then choose what it becomes." : "";
     if (tray.open)
       panels.catalogue(top, rail()[(size_t)place(group)].name, goods(), first, group == JOBS, group, tray);
@@ -1504,6 +1981,15 @@ struct Editor {
     if (sayT > 0 && !(sayNo && there)) panels.say(say, sayC, sat(sayT * 2));
     if (!sheet.open) measure(l), panels.sizes(lit);
     if (sheet.open) sheet.paint();
+    if (naming.open) {
+      const float w = 460, x = (ink.W - w) * .5f, y = ink.H * .5f - 70;
+      ink.plate(x, y, w, 118, .93f);
+      ink.text(FN_STEN, 22, x + 20, y + 26, Ink::C(Ink::CAB), "A name for the object");
+      ink.box(x + 20, y + 44, w - 40, 30, 5, Ink::C(0x2a2730));
+      ink.fit(FN_BODY, 19, x + 30, y + 59, Ink::C(Ink::PAPER), naming.text + "|", w - 60);
+      ink.key(x + 20, y + 96, "ENTER", 12), ink.text(FN_BODY, 16, x + 28 + ink.keyW("ENTER", 12), y + 96.5f, Ink::C(Ink::PAPER), "Make one object");
+      ink.key(x + 240, y + 96, "ESC", 12), ink.text(FN_BODY, 16, x + 248 + ink.keyW("ESC", 12), y + 96.5f, Ink::C(Ink::PAPER), "Not now");
+    }
     if (gOnline && !tray.open && (!help || chat.open)) chat.draw(dt, EditorPanels::RIM + EditorPanels::RAIL + 22, 90);
     ink.flush();
   }

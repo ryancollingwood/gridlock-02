@@ -36,11 +36,20 @@ static const char *worryText(int w) {  // the worst of them
 static int worries(const Edit &e) {
   if (e.kind == ED_JUMP) return 0;  // somebody has made it: he was there
   if (e.kind == ED_DECAL) return 0;  // it is as thin as paint; what is wrong with it the tool for decals says
+  if (e.kind == ED_STAND) {  // what spans a street does not block it: each part counts for itself
+    int w = 0;
+    for (const Edit *q : gLevel.pieces(e.of)) {
+      Edit o = Level::placed(e, *q);
+      o.id = e.id;
+      w |= worries(o);
+    }
+    return w;
+  }
   if (!e.solid()) {
     bool in = false;
     W.near(e.p.x, e.p.z, .1f, [&](int, const Solid &s) {
       float u, v;
-      return in |= s.y0 < e.p.y + .9f && s.local(e.p.x, e.p.z, u, v) && s.top(u) > e.p.y + .3f;
+      return in |= s.y0 < e.p.y + .9f && s.local(e.p.x, e.p.z, u, v) && s.top(u, v, nullptr) > e.p.y + .3f;
     });
     return (in ? WO_WALL : 0) | (waterY(e.p.x, e.p.z) > e.p.y + .3f ? WO_WATER : 0);
   }
@@ -66,7 +75,7 @@ static int worries(const Edit &e) {
       vec3 at;
       float u, v;
       for (const Solid *s : walls)
-        if (s->local(p.x, p.z, u, v) && s->top(u) > b.y0 + .15f) w |= WO_WALL;
+        if (s->local(p.x, p.z, u, v) && s->top(u, v, nullptr) > b.y0 + .15f) w |= WO_WALL;
       for (int id : lanes)
         if (nearWay(gMap.lane[id].p, p, 1.7f, at) && inWay(at) && std::find(shut.begin(), shut.end(), id) == shut.end()) shut.push_back(id);
     }
@@ -87,11 +96,11 @@ static int worries(const Edit &e) {
         const float L = len(d);
         if (L > .01f && len(flat(m - b.p)) < R + L + 3 && inWay(m) && boxesMeet(b.p, f, hx, hz, m, d / L, L * .5f, TRACK)) w |= WO_TRACK;
       }
-  for (const Edit &q : gLevel.list)
-    if (q.id != e.id && q.solid()) {
-      const Edit::Box o = q.box();
-      if (o.y0 < b.y1 - .05f && o.y1 > b.y0 + .05f && boxesMeet(b.p, f, hx - .03f, hz - .03f, o.p, yawDir(q.yaw), o.hx - .03f, o.hz - .03f)) w |= WO_OTHER;
-    }
+  gLevel.bodies([&](const Edit &q) {
+    if (q.id == e.id || (q.kind == ED_SHAPE && e.kind == ED_SHAPE)) return;  // shapes in each other are how one builds
+    const Edit::Box o = q.box();
+    if (o.y0 < b.y1 - .05f && o.y1 > b.y0 + .05f && boxesMeet(b.p, f, hx - .03f, hz - .03f, o.p, yawDir(q.yaw), o.hx - .03f, o.hz - .03f)) w |= WO_OTHER;
+  });
   return w;
 }
 // ---- changing a level ---------------------------------------------------------
@@ -150,7 +159,11 @@ struct Workshop {
       gLevel.set(to.first);
     else if (had)
       gLevel.unset(id);
-    W.change(had ? &old : nullptr, to.second ? &to.first : nullptr);
+    const Edit *is = to.second ? gLevel.find(id) : nullptr;  // as the level has it: a copy knows its size only there
+    W.change(had ? &old : nullptr, is);
+    for (int of : {had && old.part() ? old.of : 0, is && is->part() && !(had && old.of == is->of) ? is->of : 0})
+      for (const Edit &q : gLevel.list)
+        if (of && q.kind == ED_STAND && q.of == of) W.change(&q, &q);  // all its copies look different now
   }
   void add(Step s) {
     if (group) {
@@ -172,6 +185,9 @@ struct Workshop {
     if (!e.id && gLevel.next >= Level::LAST) return why = "the level is full", 0;
     if (old && *old == e) return e.id;
     if (e.solid() && worries(e) & WO_TRACK) return why = worryText(WO_TRACK), 0;  // the one thing that is forbidden
+    if (e.part())  // nor may one of its copies come to stand there
+      for (const Edit &q : gLevel.list)
+        if (q.kind == ED_STAND && q.of == e.of && worries(Level::placed(q, e)) & WO_TRACK) return why = "one of its copies would stand on the tracks", 0;
     if (e.kind == ED_HOUSE && (why = Houses::no(e))) return 0;
     Step s;
     if (!e.id) e.id = gLevel.next++;
@@ -182,7 +198,11 @@ struct Workshop {
     return e.id;
   }
   bool take(int id) {
-    if (!gLevel.find(id)) return why = "it is gone", false;
+    const Edit *e = gLevel.find(id);
+    if (!e) return why = "it is gone", false;
+    if (e->part() && gLevel.pieces(e->of).size() < 2) return why = "an object needs a part", false;
+    if (e->kind == ED_OBJECT && std::any_of(gLevel.list.begin(), gLevel.list.end(), [&](const Edit &q) { return q.kind == ED_STAND && q.of == id; }))
+      return why = "copies of it still stand in this level", false;
     Step s;
     for (int k : gLevel.with(id)) {  // a job takes its stages along
       const Edit old = *gLevel.find(k);
@@ -212,6 +232,73 @@ struct Workshop {
   }
   // Something of the city is moved by hiding it and putting the same thing elsewhere. Returns the number of the second.
   int set(const Edit &a, const Edit &b) { return set(std::vector<Change>{{a, true}, {b, true}}); }
+  // Several shapes and copies become one object with that name, and a copy of it stands where they were. fresh: shapes that are not in the level yet, already
+  // counted from the middle of the object; then stand is where the copy is to be. One step. Returns the number of the copy, or 0 and why.
+  int gather(const std::string &name, const std::vector<int> &ids, const std::vector<Edit> &fresh, Edit stand) {
+    Step s;
+    group = &s;
+    why = nullptr;
+    auto all = [&]() -> int {
+      std::vector<std::pair<Edit, int>> part;  // as they stand in the city, and the number of the shape that it was, or 0
+      std::vector<int> away;
+      for (int id : ids) {
+        const Edit *q = gLevel.find(id);
+        if (!q || !(q->kind == ED_STAND || (q->kind == ED_SHAPE && !q->of))) return why = "only shapes can become an object", 0;
+        if (q->kind == ED_SHAPE)
+          part.push_back({*q, id});
+        else {
+          for (const Edit *k : gLevel.pieces(q->of)) part.push_back({Level::placed(*q, *k), 0});
+          away.push_back(id);
+        }
+      }
+      if (part.size() + fresh.size() > (size_t)Level::PARTS) return why = "an object has 30 parts at most", 0;
+      if (part.empty() && fresh.empty()) return why = "there is nothing in it", 0;
+      if (!part.empty()) {  // its middle: on the ground below the middle of all
+        vec3 lo{1e9f, 1e9f, 1e9f}, hi = -lo;
+        for (const auto &q : part) {
+          const Edit::Box b = q.first.box();
+          const float c = fabsf(cosf(q.first.yaw)), k = fabsf(sinf(q.first.yaw)), x = b.hx * c + b.hz * k, z = b.hx * k + b.hz * c;
+          lo = {std::min(lo.x, b.p.x - x), std::min(lo.y, b.y0), std::min(lo.z, b.p.z - z)}, hi = {std::max(hi.x, b.p.x + x), 0, std::max(hi.z, b.p.z + z)};
+        }
+        stand = Edit();
+        stand.p = Level::neat(vec3{(lo.x + hi.x) * .5f, lo.y, (lo.z + hi.z) * .5f});
+      }
+      stand.kind = ED_STAND, stand.id = 0;
+      Edit o;
+      o.kind = ED_OBJECT, o.text = name;
+      if (!(stand.of = set(o))) return 0;
+      for (int id : away)
+        if (!take(id)) return 0;
+      for (const auto &q : part) {
+        Edit k = Level::inside(stand, q.first);
+        k.id = q.second;
+        if (!set(k)) return 0;
+      }
+      for (Edit k : fresh) {
+        k.id = 0, k.of = stand.of;
+        if (!set(k)) return 0;
+      }
+      return set(stand);
+    };
+    const int id = all();
+    group = nullptr;
+    if (!id)
+      restore(s.was);
+    else
+      add(std::move(s));
+    return id;
+  }
+  // A copy becomes the shapes that it is made of. The object stays, for others. Returns the number of the last one.
+  int scatter(int id) {
+    const Edit *q = gLevel.find(id);
+    if (!q || q->kind != ED_STAND) return why = "it is gone", 0;
+    std::vector<Change> c{{*q, false}};
+    for (const Edit *k : gLevel.pieces(q->of)) {
+      c.push_back({Level::placed(*q, *k), true});
+      c.back().e.id = 0;
+    }
+    return set(c);
+  }
   bool undo() { return back(done, undone, false); }
   bool redo() { return back(undone, done, true); }
   void restore(const std::vector<std::pair<Edit, bool>> &was) {

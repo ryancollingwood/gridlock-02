@@ -20,6 +20,9 @@ enum EditKind {
   ED_HOUSE,
   ED_JUMP,
   ED_DECAL,
+  ED_SHAPE,
+  ED_OBJECT,
+  ED_STAND,
   ED_KINDS
 };
 // ED_GIVER to ED_CALL change jobs that the city has: where somebody stands who gives one, where it leads, its terms, and what he says when he calls. ED_MADE to
@@ -27,6 +30,8 @@ enum EditKind {
 // ED_HOUSE changes a building that the city has, or takes it away: 06b_houses.inc.
 // ED_JUMP is a stunt jump: p and yaw say where and which way one takes off, size.x how far it goes, size.y how much higher it ends, text its name.
 // ED_DECAL sticks to a surface: p is its middle there, out where that faces, yaw its turn on it, size.x and size.y width and height: 05i_decals.inc.
+// ED_SHAPE is a body out of an outline and a profile: 05f_shapes.inc. ED_OBJECT is a name for several of them: those with its number as `of` are its parts, stand
+// nowhere themselves, and count their place from its middle. ED_STAND is a copy of it (of) that stands somewhere, as often as somebody likes.
 enum PieceKind { PC_KICKER, PC_QUARTER, PC_BLOCK, PC_RAIL, PC_WALL, PC_DECK, PC_BARRIER, PC_N };
 // What can be built, for +x at yaw 0 like all street furniture. size: length along x, height, width along z, each with its smallest and largest value.
 struct PieceDef {
@@ -83,17 +88,27 @@ struct Edit {
   // ED_DECAL, with text for letters of his own. ink: colour, -1: it has its own. wear, fade: 0 to 100; 100 is all there. edge: as in EDGE_KEY
   vec3 out{};
   int ink = -1, wear = 0, fade = 100, edge = 0;
+  // ED_SHAPE. reach and solids are worked out by Level::check, and say nothing of their own: half its length and width where it is widest, and how many pieces
+  // it is made of.
+  Shape shape;
+  vec2 reach;
+  int solids = 0;
+  // ED_STAND: worked out from its parts by Level::fit, reach and solids too. low, high: how far below and above p it reaches; things: how many parts there are.
+  float low = 0, high = 0;
+  int things = 1;
+  bool part() const { return kind == ED_SHAPE && of; }  // of an object
+  bool placed() const { return kind != ED_OBJECT && !part(); }  // it has a place of its own in the city
   bool hides() const { return kind >= ED_HIDE && kind <= ED_HIDE_TAPE; }
   bool jobs() const { return kind >= ED_GIVER && kind <= ED_CALL; }
   bool ofCity() const;  // the same, but not the call for a new job
   bool made() const { return kind >= ED_MADE && kind <= ED_STOP; }
-  bool solid() const { return kind == ED_PIECE || kind == ED_PROP; }
+  bool solid() const { return kind == ED_PIECE || kind == ED_PROP || (kind == ED_SHAPE && !of) || kind == ED_STAND; }
   bool operator==(const Edit &o) const {
     auto same = [](vec3 a, vec3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
     return id == o.id && kind == o.kind && what == o.what && same(p, o.p) && yaw == o.yaw && same(size, o.size) && price == o.price && back == o.back &&
            sum == o.sum && pay == o.pay && needs == o.needs && closed == o.closed && text == o.text && std::equal(after, after + AFTER, o.after) &&
            of == o.of && order == o.order && car == o.car && who == o.who && time == o.time && amount == o.amount && radius == o.radius &&
-           use == o.use && floors == o.floors && wall == o.wall && std::equal(in, in + 4, o.in) &&
+           use == o.use && floors == o.floors && wall == o.wall && std::equal(in, in + 4, o.in) && shape == o.shape &&
            same(out, o.out) && ink == o.ink && wear == o.wear && fade == o.fade && edge == o.edge;
   }
   // Its box: middle on the ground, half length and width, from where to where it reaches. Leaning parts of a prop do not count.
@@ -104,6 +119,8 @@ struct Edit {
   Box box() const {
     if (kind == ED_PICK || kind == ED_TAPE) return {p, .4f, .4f, p.y, p.y + 1.3f};  // it floats there
     if (kind == ED_GIVER || kind == ED_MADE) return {p, .4f, .4f, p.y, p.y + 1.9f};
+    if (kind == ED_SHAPE) return {p, reach.x, reach.y, p.y, p.y + size.y};
+    if (kind == ED_STAND) return {p, reach.x, reach.y, p.y + low, p.y + high};
     if (jobs() || made() || kind == ED_JUMP) return {p, 1, 1, p.y, p.y + 1.6f};
     if (kind == ED_DECAL) {
       const vec3 r = DecalFrame(p, out, yaw).reach(size.x, size.y);
@@ -125,6 +142,9 @@ struct Level {
                                                                                        // at OWN, because lower ones are the city's
   static const int JUMPS_MOST = 60;
   static const int DECALS_MOST = 600, DECALS_CELL = 120;  // in all, and in one tile
+  static const int SHAPES = 1500, SOLIDS = 2000;  // shapes in all, and the pieces of those in one tile: whoever walks there asks each of those nearby
+  static const int PARTS = 30;      // of one object
+  static constexpr float FAR_ = 40;  // so far from its middle a part may be
   static constexpr float TILE = 64;
   bool on = false;
   uint64_t id = 0;  // drawn once: finds are saved under it
@@ -145,11 +165,87 @@ struct Level {
       *i = e;
     else
       list.insert(i, e);
+    refit(e);
     version++;
   }
   void unset(int id) {
+    const Edit *q = find(id);
+    const Edit old = q ? *q : Edit();
     list.erase(std::remove_if(list.begin(), list.end(), [&](const Edit &e) { return e.id == id; }), list.end());
+    refit(old);
     version++;
+  }
+
+  // ---- objects ----
+  std::vector<const Edit *> pieces(int object) const {  // the parts of it
+    std::vector<const Edit *> o;
+    for (const Edit &q : list)
+      if (q.part() && q.of == object) o.push_back(&q);
+    return o;
+  }
+  // A part as it stands with that copy, and back.
+  static Edit placed(const Edit &stand, const Edit &part) {
+    Edit o = part;
+    const vec3 f = yawDir(stand.yaw), r{-f.z, 0, f.x};
+    o.p = stand.p + f * part.p.x + r * part.p.z + vec3{0, part.p.y, 0};
+    o.yaw = stand.yaw + part.yaw;
+    o.of = 0;
+    return o;
+  }
+  static Edit inside(const Edit &stand, const Edit &shape) {
+    Edit o = shape;
+    const vec3 f = yawDir(stand.yaw), r{-f.z, 0, f.x}, d = shape.p - stand.p;
+    o.p = {dot(d, f), d.y, dot(d, r)};
+    o.yaw = shape.yaw - stand.yaw;
+    o.of = stand.of;
+    return o;
+  }
+  // How large a copy is, and what it counts for.
+  void fit(Edit &e) const {
+    if (e.kind == ED_STAND) fit(e, pieces(e.of));
+  }
+  static void fit(Edit &e, const std::vector<const Edit *> &all) {
+    e.reach = {0, 0}, e.low = e.high = 0, e.solids = 0, e.things = (int)all.size();
+    for (const Edit *q : all) {
+      const float c = fabsf(cosf(q->yaw)), s = fabsf(sinf(q->yaw));
+      e.reach.x = std::max(e.reach.x, fabsf(q->p.x) + q->reach.x * c + q->reach.y * s);
+      e.reach.y = std::max(e.reach.y, fabsf(q->p.z) + q->reach.x * s + q->reach.y * c);
+      e.low = q == all[0] ? q->p.y : std::min(e.low, q->p.y), e.high = std::max(e.high, q->p.y + q->size.y);
+      e.solids += q->solids;
+    }
+  }
+  void refit(const Edit &now) {  // that has come, gone or changed
+    const int id = now.kind == ED_OBJECT ? now.id : now.part() || now.kind == ED_STAND ? now.of : 0;
+    if (!id) return;
+    const auto all = pieces(id);
+    for (Edit &q : list)
+      if (q.kind == ED_STAND && q.of == id) fit(q, all);
+  }
+  // Every body that stands in the city, a copy of an object as its parts, each with the number of the copy.
+  template <class F>
+  void bodies(F f) const {
+    std::unordered_map<int, std::vector<const Edit *>> part;
+    for (const Edit &q : list)
+      if (q.part()) part[q.of].push_back(&q);
+    for (const Edit &q : list)
+      if (q.kind == ED_STAND)
+        for (const Edit *k : part[q.of]) {
+          Edit o = placed(q, *k);
+          o.id = q.id;
+          f(o);
+        }
+      else if (q.solid())
+        f(q);
+  }
+  // What a tile is to be built from: whoever builds it must not ask the level any more.
+  std::vector<Edit> unfolded(const std::vector<Edit> &v) const {
+    std::vector<Edit> o;
+    for (const Edit &e : v)
+      if (e.kind == ED_STAND)
+        for (const Edit *k : pieces(e.of)) o.push_back(placed(e, *k));
+      else
+        o.push_back(e);
+    return o;
   }
   static int cell(vec3 p) { return (int)floorf((p.z + 1480) / TILE) * 64 + (int)floorf((p.x + 2060) / TILE); }
 
@@ -164,7 +260,10 @@ struct Level {
     e.p = neat(e.p);
     e.yaw = clampf(neat(e.yaw - TAU * roundf(e.yaw / TAU)), -3.141f, 3.141f);  // half a turn, rounded up, would come back as another number
     e.size = neat(e.size);
-    const bool place = e.kind != ED_HIDE_PICK && e.kind != ED_HIDE_TAPE && e.kind != ED_JOB && e.kind != ED_CALL;
+    const bool place = e.kind != ED_HIDE_PICK && e.kind != ED_HIDE_TAPE && e.kind != ED_JOB && e.kind != ED_CALL && e.kind != ED_OBJECT;
+    if ((e.kind == ED_SHAPE && e.of) || e.kind == ED_STAND)
+      if (e.of < OWN || e.of >= LAST || e.of == e.id) return "it belongs to nothing";
+    if (e.part() && !(fabsf(e.p.x) <= FAR_ && fabsf(e.p.z) <= FAR_ && fabsf(e.p.y) <= FAR_)) return "it is too far from the rest of it";
     if (place && !(e.p.x > -2040 && e.p.x < 2016 && e.p.z > -1460 && e.p.z < 1220 && e.p.y > -30 && e.p.y < 400)) return "it is outside the city";
     if (e.kind == ED_PIECE) {
       if (e.what < 0 || e.what >= PC_N) return "there is no such piece";
@@ -177,7 +276,7 @@ struct Level {
       e.size.z = 0;
     } else if (e.kind == ED_DECAL) {
       e.size.z = 0;  // the rest: checkDecal
-    } else
+    } else if (e.kind != ED_SHAPE)
       e.size = {};
     if ((e.kind == ED_PROP || e.kind == ED_HIDE) && (e.what < 0 || e.what >= PR_COUNT || !*PROP_KEY[e.what])) return "there is no such thing";
     if (e.kind == ED_PICK) {
@@ -205,19 +304,22 @@ struct Level {
       if (e.text.empty()) return "it has no name";
     } else {
       e.pay = e.needs = -1, e.closed = false;
-      e.text = e.kind == ED_CALL || e.kind == ED_STAGE ? spoken(e.text) : e.kind == ED_JUMP ? plain(e.text) : e.kind == ED_DECAL ? e.text : "";
-      if (e.kind == ED_JUMP && e.text.empty()) return "it has no name";
+      e.text = e.kind == ED_CALL || e.kind == ED_STAGE ? spoken(e.text) : e.kind == ED_JUMP || e.kind == ED_OBJECT ? plain(e.text) :
+               e.kind == ED_DECAL ? e.text : "";
+      if ((e.kind == ED_JUMP || e.kind == ED_OBJECT) && e.text.empty()) return "it has no name";
       if (e.kind == ED_CALL && e.text.empty()) return "nothing is said";
     }
     if (const char *no = checkStage(e)) return no;
     if (const char *no = checkHouse(e)) return no;
     if (const char *no = checkDecal(e)) return no;
+    if (const char *no = checkShape(e)) return no;
     if (!place) {
       if (!e.jobs() && (e.what < 0 || e.what >= 64)) return "there is no such find";
       e.p = {};
-    } else if (e.kind == ED_TAPE || e.kind == ED_JUMP)
+    } else if (e.kind == ED_TAPE || e.kind == ED_JUMP || e.kind == ED_SHAPE || e.kind == ED_STAND)
       e.what = 0;
-    if (!e.solid() && e.kind != ED_PICK && e.kind != ED_GIVER && e.kind != ED_MADE && e.kind != ED_STAGE && e.kind != ED_JUMP && e.kind != ED_DECAL)
+    if (e.kind == ED_OBJECT) e.what = 0;
+    if (!e.solid() && !e.part() && e.kind != ED_PICK && e.kind != ED_GIVER && e.kind != ED_MADE && e.kind != ED_STAGE && e.kind != ED_JUMP && e.kind != ED_DECAL)
       e.yaw = 0;
     return nullptr;
   }
@@ -225,7 +327,9 @@ struct Level {
   static const char *checkStage(Edit &e) {
     if (e.kind != ED_MADE) std::fill(e.after, e.after + AFTER, 0);
     const Edit n;
-    if (e.kind != ED_STAGE && e.kind != ED_STOP)
+    if (e.kind == ED_SHAPE || e.kind == ED_STAND)
+      e.order = 0;
+    else if (e.kind != ED_STAGE && e.kind != ED_STOP)
       e.of = e.order = 0;
     else if (e.of < OWN || e.of >= LAST || e.order < 1 || e.order > 1000000)
       return "it belongs to nothing";
@@ -297,6 +401,25 @@ struct Level {
     if (e.text.empty()) return "nothing is written";
     return e.text == Decals::letters(e.text) ? nullptr : "nobody can write that";
   }
+  static const char *checkShape(Edit &e) {
+    if (e.kind != ED_STAND) e.reach = {}, e.solids = 0, e.low = e.high = 0, e.things = 1;  // of a copy only the level knows them: fit
+    if (e.kind != ED_SHAPE) {
+      e.shape = Shape();
+      return nullptr;
+    }
+    Shape &s = e.shape;
+    if (s.look < 0 || s.look >= SHAPE_LOOK_N || s.colour < 0 || s.colour > 0xffffff) return "there is no such look";
+    ShapeBody b;
+    if (const char *no = b.make(s, e.size)) return no;
+    s.tidy();
+    if (plan(s).size() > PLAN) return "it has too many curved corners";  // for a line
+    std::vector<Solid> o;
+    b.solids({0, 0, 0}, 0, 0, o);
+    if (o.size() > ShapeBody::SOLIDS) return "it has too many curved corners";
+    e.reach = {neat((float)b.hx), neat((float)b.hz)};
+    e.solids = (int)o.size();
+    return nullptr;
+  }
   // Whether nobody could say which of two jumps he has made.
   static bool alike(const Edit &a, const Edit &b) {
     return a.kind == ED_JUMP && b.kind == ED_JUMP && len(a.p - b.p) < 3 && dot(yawDir(a.yaw), yawDir(b.yaw)) > .72f;
@@ -316,14 +439,21 @@ struct Level {
       if (std::count_if(list.begin(), list.end(), [&](const Edit &q) { return q.kind == e.kind && q.of == e.of && q.id != e.id; }) >= most)
         return most ? "there are too many of these" : "that stage has one place only";
     }
+    if (e.part() || e.kind == ED_STAND) {
+      const Edit *j = find(e.of);
+      if (!j || j->kind != ED_OBJECT) return "it belongs to nothing";
+      const int n = (int)std::count_if(list.begin(), list.end(), [&](const Edit &q) { return q.part() && q.of == e.of && q.id != e.id; });
+      if (e.part() && n >= PARTS) return "an object has 30 parts at most";
+      if (e.kind == ED_STAND && !n) return "there is nothing in it";
+    }
     return nullptr;
   }
-  // What goes with e when it goes: the call and the stages of a job, the stops of a stage.
+  // What goes with e when it goes: the call and the stages of a job, the stops of a stage, the parts and the copies of an object.
   std::vector<int> with(int id) const {
     std::vector<int> o = {id};
     for (size_t i = 0; i < o.size(); i++)
       for (const Edit &q : list)
-        if (((q.kind == ED_STAGE || q.kind == ED_STOP) && q.of == o[i]) || (q.kind == ED_CALL && q.what == o[i])) o.push_back(q.id);
+        if (((q.kind == ED_STAGE || q.kind == ED_STOP || q.kind == ED_STAND || q.part()) && q.of == o[i]) || (q.kind == ED_CALL && q.what == o[i])) o.push_back(q.id);
     return o;
   }
   // The stages of a job, or the stops of a stage, in their order.
@@ -335,24 +465,42 @@ struct Level {
     return o;
   }
   // Whether e fits in beside the others, one of which it may replace.
-  const char *room(const Edit &e) const {
+  const char *room(const Edit &e_) const {
+    Edit e = e_;
+    fit(e);
     if (const char *no = foreign(e)) return no;
     if (const char *no = belongs(e)) return no;
     if (const Edit *old = find(e.id); old && (old->kind != e.kind || (e.made() && old->of != e.of) || (e.kind == ED_STAGE && old->what != e.what)))
       return "it is something else";
     if (e.kind == ED_MADE && e.needs >> cityJobs()) return "it needs a job that does not exist";
-    int all = 0, near = 0, same = 0, stuck = 0;
+    int all = 0, near = 0, same = 0, stuck = 0, solids = e.solids;
     for (const Edit &q : list) {
       if (q.id == e.id) continue;
       if ((e.jobs() || e.kind == ED_HOUSE) && q.kind == e.kind && q.what == e.what) return "the level changes that already";
       if (alike(e, q)) return "there is a jump here already";
       all++;
       same += q.kind == e.kind;
-      near += q.solid() && e.solid() && cell(q.p) == cell(e.p);
+      if (q.solid() && e.solid() && cell(q.p) == cell(e.p)) near += q.things, solids += q.solids;
       stuck += q.kind == ED_DECAL && e.kind == ED_DECAL && cell(q.p) == cell(e.p);
     }
     if (all >= MOST) return "the level is full";
-    if (near >= CELL) return "too much stands here already";
+    if (near + e.things > CELL || (e.solids && solids > SOLIDS)) return "too much stands here already";
+    if (e.part()) {  // it counts wherever a copy stands
+      const Edit *old = find(e.id);
+      const bool had = old && old->part() && old->of == e.of;
+      std::unordered_map<int, std::array<int, 3>> in;  // copies, things and solids of a tile
+      for (const Edit &q : list)
+        if (q.solid() && q.id != e.id) {
+          auto &c = in[cell(q.p)];
+          c[0] += q.kind == ED_STAND && q.of == e.of, c[1] += q.things, c[2] += q.solids;
+        }
+      for (const auto &c : in)
+        if (c.second[0] && (c.second[1] + c.second[0] * !had > CELL || c.second[2] + c.second[0] * (e.solids - (had ? old->solids : 0)) > SOLIDS))
+          return "too much stands at one of its copies already";
+    }
+    if (e.kind == ED_OBJECT && std::any_of(list.begin(), list.end(), [&](const Edit &q) { return q.kind == ED_OBJECT && q.id != e.id && q.text == e.text; }))
+      return "there is an object of that name already";
+    if (e.kind == ED_SHAPE && same >= SHAPES) return "there are too many of these";
     if ((e.kind == ED_PICK || e.kind == ED_TAPE) && same >= FINDS) return "there are too many of these";
     if (e.kind == ED_JUMP && same >= JUMPS_MOST) return "there are too many of these";
     if (e.kind == ED_DECAL && same >= DECALS_MOST) return "there are too many of these";
@@ -376,6 +524,21 @@ struct Level {
   }
 
   // ---- the file ----
+  static const int PLAN = 270;  // letters for the outline and the profile of a shape: that leaves room for the longest numbers of the rest
+  static std::string plan(const Shape &s) {
+    std::string o = " plan";
+    if (!s.corners) o += " round";
+    for (int i = 0; i < s.corners; i++) {
+      const Shape::Corner &c = s.corner[i];
+      o += c.b ? fmt(" %d,%d,%d", c.x, c.z, c.b) : fmt(" %d,%d", c.x, c.z);
+    }
+    if (s.rises) o += " rise";
+    for (int i = 0; i < s.rises; i++) {
+      const Shape::Rise &r = s.rise[i];
+      o += r.b ? fmt(" %d,%d,%d", r.w, r.h, r.b) : fmt(" %d,%d", r.w, r.h);
+    }
+    return s.across ? o + " across" : o;
+  }
   std::string cityKey() const { return city == OWN_MAP ? fmt("%016llx", (unsigned long long)map) : city == MELBOURNE ? "melbourne" : "newyork"; }
   static std::string line(const Edit &e) {
     const std::string at = fmt(" %.3f %.3f %.3f", e.p.x, e.p.y, e.p.z);
@@ -449,6 +612,13 @@ struct Level {
         if (e.edge) o += std::string(" edge ") + EDGE_KEY[e.edge];
         return e.text.empty() ? o : o + " text " + e.text;
       }
+      case ED_SHAPE:
+        return (e.of ? fmt("shape %d of %d", e.id, e.of) : fmt("shape %d", e.id)) + at + fmt(" yaw %.3f size %.3f %.3f %.3f look %s %06x", e.yaw, e.size.x, e.size.y, e.size.z, SHAPE_LOOKS[e.shape.look].key, e.shape.colour) +
+               plan(e.shape);
+      case ED_OBJECT:
+        return fmt("object %d ", e.id) + e.text;
+      case ED_STAND:
+        return fmt("stand %d %d", e.id, e.of) + at + fmt(" yaw %.3f", e.yaw);
       default:
         break;
     }
@@ -504,7 +674,8 @@ struct Level {
     return -1;
   }
   static bool verb(const std::string &k) {  // whether a line that begins like this is an edit
-    static const char *const V[] = {"put", "pick", "tape", "hide", "giver", "place", "change", "call", "job", "stage", "stop", "house", "jump", "decal"};
+    static const char *const V[] = {"put", "pick", "tape", "hide", "giver", "place", "change", "call", "job", "stage", "stop", "house", "jump", "decal", "shape",
+                                    "object", "stand"};
     return std::any_of(std::begin(V), std::end(V), [&](const char *v) { return k == v; });
   }
   // One line alone, as other players send it. Whether it fits into the level is another question: see room.
@@ -517,8 +688,79 @@ struct Level {
     if (e.id < OWN || e.id >= LAST) return why = "its number makes no sense", false;
     return true;
   }
+  // The numbers of a corner or of a point of the profile: two, and a third one if it is curved.
+  static bool triple(const std::string &s, int16_t &a, int16_t &b, int16_t &c) {
+    int v[3] = {}, n = 0;
+    for (size_t i = 0; i <= s.size(); n++) {
+      const size_t e = std::min(s.size(), s.find(',', i));
+      Words one(s.substr(i, e - i));
+      if (n > 2) return false;
+      v[n] = one.whole();
+      if (!one.ok || one.more() || abs(v[n]) > Shape::WIDE) return false;
+      i = e + 1;
+    }
+    a = (int16_t)v[0], b = (int16_t)v[1], c = (int16_t)v[2];
+    return n >= 2;
+  }
+  static bool colour(const std::string &h, int &to) {
+    if (h.size() != 6 || h.find_first_not_of("0123456789abcdef") != std::string::npos) return false;
+    to = (int)strtoul(h.c_str(), nullptr, 16);
+    return true;
+  }
+  static bool readShape(Words &w, Edit &e) {  // all of it, in this order
+    e.kind = ED_SHAPE;
+    if (w.more() && w.w[w.at] == "of") {
+      w.word();
+      if ((e.of = w.whole()) < OWN) return false;
+    }
+    e.p = w.place();
+    if (w.word() != "yaw") return false;
+    e.yaw = (float)w.number();
+    if (w.word() != "size") return false;
+    e.size = w.place();
+    if (w.word() != "look") return false;
+    const std::string look = w.word();
+    Shape &s = e.shape;
+    s.look = -1;
+    for (int i = 0; i < SHAPE_LOOK_N; i++)
+      if (look == SHAPE_LOOKS[i].key) s.look = i;
+    if (s.look < 0 || !colour(w.word(), s.colour) || w.word() != "plan") return false;
+    std::string f = w.word();
+    if (f == "round")
+      f = w.more() ? w.word() : "";
+    else {
+      for (; w.ok && isdigit((unsigned char)f[f.size() > 1 && f[0] == '-']); f = w.more() ? w.word() : "") {
+        if (s.corners == Shape::CORNERS || !triple(f, s.corner[s.corners].x, s.corner[s.corners].z, s.corner[s.corners].b)) return false;
+        s.corners++;
+      }
+      if (s.corners < 3) return false;
+    }
+    if (f == "rise") {
+      for (f = w.word(); w.ok && isdigit((unsigned char)f[0]); f = w.more() ? w.word() : "") {
+        if (s.rises == Shape::RISES || !triple(f, s.rise[s.rises].w, s.rise[s.rises].h, s.rise[s.rises].b)) return false;
+        s.rises++;
+      }
+      if (!s.rises) return false;
+      if (f == "across") s.across = true, f = "";
+    }
+    return w.ok && f.empty() && !w.more();
+  }
   static bool read(Words &w, const std::string &verb, Edit &e) {
     e.id = w.whole();
+    if (verb == "shape") return readShape(w, e);
+    if (verb == "object") {
+      e.kind = ED_OBJECT;
+      e.text = w.rest();
+      return w.ok;
+    }
+    if (verb == "stand") {
+      e.kind = ED_STAND;
+      e.of = w.whole();
+      e.p = w.place();
+      if (w.word() != "yaw") return false;
+      e.yaw = (float)w.number();
+      return w.ok && !w.more();
+    }
     if (verb == "tape") {
       e.kind = ED_TAPE;
       e.p = w.place();
@@ -779,8 +1021,9 @@ struct Level {
       return false;
     };
     if (s.size() > 1 << 20) return why = "the file is too large", false;
-    std::unordered_map<int, int> cells, stuck;
-    int finds[2] = {}, jumps = 0, decals = 0;
+    std::unordered_map<int, int> cells, solids, stuck;
+    std::unordered_set<int> ids;
+    int finds[2] = {}, jumps = 0, shapes = 0, decals = 0;
     for (size_t i = 0; i < s.size() && !end;) {
       const size_t e = std::min(s.size(), s.find('\n', i));
       std::string q = s.substr(i, e - i);
@@ -821,9 +1064,13 @@ struct Level {
         Edit d;
         if (!read(w, k, d)) return bad("it makes no sense");
         if (const char *no = check(d)) return bad(no);
-        if (d.id < OWN || d.id >= LAST || (!l.list.empty() && d.id <= l.list.back().id)) return bad("its number is out of order");
+        // An older version of the game writes the lines that it does not know after its own, so they need not come in order.
+        if (d.id < OWN || d.id >= LAST) return bad("its number makes no sense");
+        if (!ids.insert(d.id).second) return bad("its number is there twice");
         if (l.list.size() >= (size_t)MOST) return bad("the level is full");
-        if (d.solid() && ++cells[cell(d.p)] > CELL) return bad("too much stands here already");
+        if (d.solid() && d.kind != ED_STAND && ++cells[cell(d.p)] > CELL) return bad("too much stands here already");
+        if (d.solids && (solids[cell(d.p)] += d.solids) > SOLIDS) return bad("too much stands here already");
+        if (d.kind == ED_SHAPE && ++shapes > SHAPES) return bad("there are too many of these");
         if ((d.kind == ED_PICK || d.kind == ED_TAPE) && ++finds[d.kind == ED_TAPE] > FINDS) return bad("there are too many of these");
         if (d.kind == ED_JUMP) {
           // Two that were apart can end up on each other when the land under them is shaped. Only the first one counts; the rest is as good as ever.
@@ -840,6 +1087,7 @@ struct Level {
     }
     if (!head) return why = "this is no level", false;
     if (!end) return why = "its end is missing", false;
+    std::stable_sort(l.list.begin(), l.list.end(), [](const Edit &a, const Edit &b) { return a.id < b.id; });
     if (!l.id || !named || !placed || !numbered) return why = "its id, name, city or next number is missing", false;
     std::vector<std::pair<int, int>> changed;
     for (const Edit &e : l.list) {
@@ -855,6 +1103,13 @@ struct Level {
         if (++jobs > JOBS_MOST) no = "there are too many new jobs";
       }
       const Edit *j = e.kind == ED_STAGE || e.kind == ED_STOP ? l.find(e.of) : e.kind == ED_CALL && e.what >= OWN ? l.find(e.what) : &e;
+      if (e.part() || e.kind == ED_STAND) {
+        const Edit *o = l.find(e.of);
+        if (!o || o->kind != ED_OBJECT)
+          no = "it belongs to nothing";
+        else if (e.part() && ++parts[e.of] > PARTS)
+          no = "there are too many of these";
+      }
       if (j != &e) {
         if (!j || j->kind != (e.kind == ED_STOP ? ED_STAGE : ED_MADE))
           no = "it belongs to nothing";
@@ -862,6 +1117,18 @@ struct Level {
           no = "there are too many of these";
       }
       if (no) return why = fmt("%d: %s", e.id, no), false;
+    }
+    {  // copies count for all that is in them
+      std::unordered_map<int, std::vector<const Edit *>> in;
+      for (const Edit &e : l.list)
+        if (e.part()) in[e.of].push_back(&e);
+      for (Edit &e : l.list) {
+        if (e.kind != ED_STAND) continue;
+        fit(e, in[e.of]);
+        const char *no = !e.things ? "there is nothing in it" : nullptr;
+        if ((cells[cell(e.p)] += e.things) > CELL || (solids[cell(e.p)] += e.solids) > SOLIDS) no = "too much stands here already";
+        if (no) return why = fmt("%d: %s", e.id, no), false;
+      }
     }
     std::sort(changed.begin(), changed.end());
     if (std::adjacent_find(changed.begin(), changed.end()) != changed.end()) return why = "it changes the same thing twice", false;

@@ -64,6 +64,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 22d | Changing a building | [`22d_house_tool.inc`](../src/22d_house_tool.inc) |  | `HouseTool`: what the keys of the editor make of a building of the city |
 | 22f | Panels of the editor | [`22f_editor_panels.inc`](../src/22f_editor_panels.inc) |  | `EditorPanels`: draws the rail, the inspector, the strip of keys, the sizes at the thing and the catalogue. What they show is a `Panel`, which `Editor::panel` works out. `Tray` is the catalogue: what can be clicked while TAB is held |
 | 22g | Scene while building | [`22g_scene.inc`](../src/22g_scene.inc) |  | `Setting`: the time of day, the sky and what is left out in the picture of the editor. `Game::draw` puts it on for one picture and takes it off again: the game never sees it |
+| 22h | Shapes in the editor | [`22h_shape_tool.inc`](../src/22h_shape_tool.inc) |  | `ShapeTool`, `ShapeLines` (a shape that is open: corners, sides, profile), `Brush`, and `ObjectFiles`: the objects that are kept in `objects/`, beside the levels |
 | 22j | Decals in the editor | [`22j_decal_tool.inc`](../src/22j_decal_tool.inc) |  | `DecalTool`: what exactly the cross points to, how a decal follows its surface, its keys, and the warning when it hangs over an edge |
 | 23a | Editor | [`23a_editor.inc`](../src/23a_editor.inc) |  | `Editor editor`: building a level. It changes nothing itself: it asks `building`, which decides at once or asks the host |
 | 23b | Touch | [`23b_touch.inc`](../src/23b_touch.inc) |  | `Touch touch`: a stick and buttons on the glass, which press the keys of a keyboard, and say how far to lean on the board. Included by 24 |
@@ -253,6 +254,8 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 - Normally one tile is committed per frame, plus any within 12 m. With `block = true`, or if the tile under the player is missing, the main thread waits.
 - `hold` stops tiles being dropped during a replay.
 - What a level adds is in tiles of its own, `TK_EDIT`, over those of the city. What it hides is left out when the city's tile is built. After a change the new tile is built aside (`Tile::next`) and exchanged in one step, and `letGo` in `15b_letting_go.inc` takes players off what goes.
+- A shape is an outline and a profile (`Shape`, `city/05f_shapes.inc`). `ShapeBody` makes of it the solids that one walks on and drives into, and `Kit::shape` the picture, from the same points. The solids have the type `SOL_ROOF`: a triangle or a box with a sloping plane on top. Everything under that plane is solid, so the underside of something that leans outwards is only as exact as its lowest edge.
+- An object (`ED_OBJECT`) is a name, its parts are shapes that name it (`of`), and each copy is an `ED_STAND`. Parts are counted from the middle of the copy: `Level::placed` puts one into the city, `Level::inside` goes the other way. Tiles never see copies: `Level::unfolded` hands them the shapes. Changing a part builds the tiles of all copies again.
 - A level changes a building by its name in `Houses` (`city/06b_houses.inc`), which is its place in the plan of the city without any level: so changing one building never changes another. The tile of the city is then built again, near and far. A worker finds the changes in `Tile::made`, never in `gLevel`. What must stay as it is says `neededHouse` in `18_missions/06d_needed_houses.inc`.
 
 ## Threads
@@ -303,6 +306,8 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 | Stunt jumps of a level | `Finds::leap`, `Places::note` and `Places::flying` in `17_places.inc`, and `Editor::flown` |
 | What can be put into a level | `PIECES` and `PROP_KEY`, `PICK_KEY` in `city/06a_level.inc`, `Kit` in `05_world/46f_level_pieces.inc`, and `Editor::shelf` in `23a_editor.inc` |
 | Decals of a level | `DECALS` in `city/05i_decals.inc` (names, sizes), `Kit::decals_` in `05_world/46i_decals.inc` (pictures, by the same names), and the part `P_DECAL` of `02_render/02_scene_shaders.inc` (how they age) |
+| Shapes that are ready in the catalogue, and what they can be made of | `READY` and `SHAPE_LOOKS` in `city/05f_shapes.inc`; `Kit::shape` in `05_world/46f_level_pieces.inc` draws them; `PAINTS` in `22h_shape_tool.inc` |
+| Cutting and painting what came with a map out of blocks | `Blocks` in `city/05e_structures.inc`, the steps `CUT` and `DYE` of `MapStep` |
 | Radio stations | `ST_NAME` and `Band` in `08_audio/08_station_tunes.inc` |
 
 ## Running it without a window

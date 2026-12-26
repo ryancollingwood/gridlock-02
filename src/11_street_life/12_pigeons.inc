@@ -2,7 +2,7 @@
   static bool openGround(vec3 p) {
     return !solidNear(p, .4f, [&](const Solid &s) {
       float u, v;
-      return !(s.thin && s.yb > p.y + 40) && s.local(p.x, p.z, u, v, .16f) && s.y0 < p.y + .3f && s.top(clampf(u, -s.hx, s.hx)) > p.y + .05f;
+      return !(s.thin && s.yb > p.y + 40) && s.local(p.x, p.z, u, v, .16f) && s.y0 < p.y + .3f && s.over(u, v) > p.y + .05f;
     });
   }
   vec3 roost(vec3 c) {

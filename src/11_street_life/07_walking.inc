@@ -148,7 +148,7 @@
         bool hit = false;
         for (int k = 0; k < ns && !hit; k++) {
           float u, v;
-          hit = sol[k]->local(q.x, q.z, u, v, pad) && sol[k]->top(clampf(u, -sol[k]->hx, sol[k]->hx)) > y + .36f;
+          hit = sol[k]->local(q.x, q.z, u, v, pad) && sol[k]->over(u, v) > y + .36f;
         }
         for (int k = 0; k < nc && !hit; k++) {
           vec3 w = car[k]->local(q);

@@ -142,12 +142,12 @@ struct World {
       const Solid &s = sol[i];
       float u, v;
       if (!s.local(x, z, u, v)) continue;
-      float sl, y = s.top(u, &sl);
+      float sl, y = s.top(u, v, &sl);
       if (y <= yMax && y > g.y && !cone(s)) {
         g.y = y;
         g.surf = s.surf;
         g.id = i;
-        g.n = sl != 0 ? norm(vec3{-sl * s.cs, 1, -sl * s.sn}) : vec3{0, 1, 0};
+        g.n = s.normal(sl);
       }
     }
     return g;
@@ -170,11 +170,11 @@ struct World {
     for (int i : cell[cz(z) * GX + cx(x)]) {
       const Solid &s = sol[i];
       float u, v, sl, y;
-      if (!s.local(x, z, u, v) || (y = s.top(u, &sl)) > yMax || y <= g.y || cone(s)) continue;
+      if (!s.local(x, z, u, v) || (y = s.top(u, v, &sl)) > yMax || y <= g.y || cone(s)) continue;
       g.y = y;
       g.surf = s.surf;
       g.id = i;
-      g.n = sl != 0 ? norm(vec3{-sl * s.cs, 1, -sl * s.sn}) : vec3{0, 1, 0};
+      g.n = s.normal(sl);
     }
     return g;
   }
@@ -195,9 +195,9 @@ struct World {
       const Solid &s = sol[i];
       if (i == ignore || s.y0 > p.y + height || cone(s)) continue;
       float u, v;
-      if (!s.local(p.x, p.z, u, v, r) || s.top(clampf(u, -s.hx, s.hx)) <= p.y + step) continue;
+      if (!s.local(p.x, p.z, u, v, r) || s.over(u, v) <= p.y + step) continue;
       vec2 w;
-      if (!s.push(p.x, p.z, r, w)) continue;
+      if (!(s.t == SOL_ROOF ? s.out(p, r, w) : s.push(p.x, p.z, r, w))) continue;
       vec3 q{w.x, 0, w.y};
       p += q;
       nOut += q;

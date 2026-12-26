@@ -7,8 +7,92 @@
     if (e.size.z >= 1)
       for (float s : {-1.f, 1.f}) rail({c + a * s - b, c + a * s + b}, surf, name);
   }
+  static Finish shapeFinish(const Shape &s) {
+    static const Finish f[] = {S(0, M_STONE, .85f, 0, .4f), S(0, M_BRICK, .9f),          S(0, M_STONE, .8f, 0, .9f), S(0, M_METAL, .45f, 0, .6f), S(0, M_METAL, .62f, 0, .25f),
+                               S(0, M_WOOD, .8f),           S(0, M_ROOF, .9f),           S(0, M_CURTAIN, .1f),      S(0, M_PLAIN, .6f)};
+    static_assert(sizeof f / sizeof *f == SHAPE_LOOK_N, "every look needs a finish");
+    Finish o = f[s.look];
+    o.col = rgb((unsigned)s.colour);
+    return o;
+  }
+  // A shape, out of the same rings of points as its solids. far: with fewer of them, and nothing to stand on.
+  void shape(const Edit &e, bool far = false) {
+    ShapeBody b;
+    if (b.make(e.shape, e.size, far ? ShapeBody::FAR : ShapeBody::FINE)) return;
+    MB m = mb();
+    m.X = mAt(e.p, e.yaw);
+    m.st = shapeFinish(e.shape);
+    const int n = b.sides(), top = b.rings() - 1;
+    // Which way each piece faces. Where a curve goes on, or two meet so flatly that one would hardly see it, the light goes round them without an edge.
+    std::vector<vec3> face((size_t)(n * top));
+    auto at = [&](int j, int k) -> vec3 & { return face[(size_t)(k * n + (j + n) % n)]; };
+    for (int k = 0; k < top; k++)
+      for (int j = 0; j < n; j++) {
+        const vec3 u = b.at(j + 1, k + 1) - b.at(j, k), v = b.at(j, k + 1) - b.at(j + 1, k), q = cross(v, u);
+        at(j, k) = len(q) > 1e-7f ? norm(q) : vec3{0, 0, 0};
+      }
+    std::vector<float> round_((size_t)n + 1, 0.f), high((size_t)top + 1, 0.f);  // metres round it and up it, for what is printed on it
+    for (int j = 0; j < n; j++) round_[(size_t)j + 1] = round_[(size_t)j] + len(b.at(j + 1, 0) - b.at(j, 0));
+    for (int k = 0; k < top; k++) high[(size_t)k + 1] = high[(size_t)k] + len(b.at(0, k + 1) - b.at(0, k));
+    auto normal = [&](int j, int k, int dj, int dk) {  // of the corner of piece j, k that lies towards dj, dk
+      const vec3 own = at(j, k);
+      vec3 sum = own;
+      const bool bent = b.out[(size_t)((dj > 0 ? j + 1 : j) % n)].soft;
+      const int k1 = k + dk;
+      const bool up = k1 >= 0 && k1 < top, curved = up && b.up[(size_t)(dk > 0 ? k + 1 : k)].soft;
+      auto join = [&](vec3 o, bool soft) {
+        if (dot(o, o) > 0 && (soft ? dot(o, own) > .2f : dot(o, own) > .88f)) sum += o;
+      };
+      join(at(j + dj, k), bent);
+      if (up) join(at(j, k1), curved), join(at(j + dj, k1), bent && curved);
+      return norm(sum);
+    };
+    for (int k = 0; k < top; k++)
+      for (int j = 0; j < n; j++) {
+        const vec3 own = at(j, k);
+        if (dot(own, own) == 0) continue;
+        const bool curve = b.out[(size_t)j].soft || b.out[(size_t)((j + 1) % n)].soft;
+        vec3 t, w;
+        if (fabsf(own.y) > .75f) {  // as MB::quad does it
+          t = norm(vec3{1, 0, 0} - own * own.x);
+          w = cross(t, own);
+        } else {
+          t = norm(cross(vec3{0, 1, 0}, own));
+          w = cross(own, t);
+        }
+        auto put = [&](int dj, int dk) {
+          const vec3 p = b.at(j + dj, k + dk);
+          return m.vert(p, normal(j, k, dj ? 1 : -1, dk ? 1 : -1), curve ? vec2{-round_[(size_t)(j + dj)], high[(size_t)(k + dk)]} : vec2{dot(p, t), dot(p, w)});
+        };
+        const uint32_t a = put(0, 0), d = put(0, 1), c = put(1, 1), q = put(1, 0);
+        if (b.across || b.up[(size_t)k + 1].w > 1e-6) m.tri(a, d, c);  // a gable ends in a line, all others in a point
+        if (b.across || b.up[(size_t)k].w > 1e-6) m.tri(a, c, q);
+      }
+    for (int side = 0; side < 2; side++) {  // the top, if it does not end in a point, and the underside, which can be seen when it hangs in the air
+      const int k = side ? 0 : top;
+      if (b.up[(size_t)k].w < 1e-6 || (far && side)) continue;
+      for (const ShapeBody::Piece &q : ShapeBody::pieces(b.ring(b.up[(size_t)k].w))) {
+        std::vector<uint32_t> v;
+        for (int j : q) {
+          const vec3 p = b.at(j, k);
+          v.push_back(m.vert(p, {0, side ? -1.f : 1.f, 0}, {p.x, p.z}));
+        }
+        for (size_t i = 1; i + 1 < v.size(); i++) side ? m.tri(v[0], v[i], v[i + 1]) : m.tri(v[0], v[i + 1], v[i]);
+      }
+    }
+    if (far) return;
+    const int surf = SHAPE_LOOKS[e.shape.look].surf;
+    b.solids(e.p, e.yaw, surf, sol);
+    const vec3 f = yawDir(e.yaw), r{-f.z, 0, f.x};
+    for (const ShapeBody::Rim &q : b.rims()) {
+      std::vector<vec3> p;
+      for (vec3 o : q.p) p.push_back(e.p + f * o.x + r * o.z + vec3{0, o.y, 0});
+      rail(p, surf, surf == SF_METAL ? "Metal edge" : surf == SF_WOOD ? "Wooden edge" : "Ledge", q.closed);
+    }
+  }
   void piece(const Edit &e) {
     if (e.kind == ED_PROP) return prop(e.what, e.p, e.yaw);
+    if (e.kind == ED_SHAPE) return shape(e);
     if (e.kind != ED_PIECE) return;
     const vec3 h = e.size * .5f, mid{0, h.y, 0};
     const float y = e.p.y;

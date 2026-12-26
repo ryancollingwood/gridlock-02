@@ -608,6 +608,23 @@ The host's order holds, as in step 8. A stroke of the brush is sent as a stroke,
 - A map of more than 6 MB cannot be opened to others.
 - A guest can save a copy: the level, with the map as it is then.
 
+### 17. Shapes
+
+Building what no ready-made piece can be: a dome, a stand with a curved front, a roof.
+
+**Done when** a dome like the one of Flinders Street Station has been built with the keys of a player, is one object that can be put down again, and can be walked over and skated down.
+
+**Built.** `harness dome` does exactly that. The model is in `src/city/05f_shapes.inc`, the keys in `src/22h_shape_tool.inc`.
+
+- **A shape is one line of the file:** an outline of up to 16 corners, whose sides can be curved, or a circle; and a profile of up to 6 points that says how wide it is at which height. A material and a colour.
+- **Extruding** is pulling a side or the top. A step on the top is a profile with two more points.
+- **Merging** makes one object out of several shapes. It does not melt them together: every part can still be changed.
+- **An object is stored once,** however many copies there are. It is also kept as a small file in `objects`, beside `levels`. Taking one of those copies it into the level, so a level that is passed on needs no other file.
+- **Limits:** 2000 solids in a tile of 64 m, 1500 shapes in a level, 30 parts in an object.
+- **Blocks of a map** can be cut and painted (tool 7). Those are steps of the map, like a stroke of the brush.
+
+What it cannot do: holes in a shape, something hollow, and an underside that leans, which is solid down to its lowest edge.
+
 ## Risks
 
 | Risk | Answer |

@@ -113,7 +113,7 @@
     if (ground && len(want) > .08f && (poleT > 0 || len(flat(p - p0)) < .3f * len(want) * dt))
       for (int i : W.list(p, .6f)) {  // held up by a pole: round it on the side with room
         const Solid &o = W.sol[i];
-        if (std::max(o.hx, o.hz) > .3f || o.top(0) < p.y + step) continue;
+        if (std::max(o.hx, o.hz) > .3f || o.over(0, 0) < p.y + step) continue;
         vec3 c{o.cx, p.y, o.cz}, w = norm(want), t{-w.z, 0, w.x}, z;
         if (poleT > 0 && dot(c - p, w) < 0) continue;
         if (poleS)
