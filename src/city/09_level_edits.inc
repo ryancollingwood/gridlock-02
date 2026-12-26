@@ -192,6 +192,15 @@ struct Workshop {
     if (e.id && !old) return why = "it is gone", 0;
     if (!e.id && gLevel.next >= Level::LAST) return why = "the level is full", 0;
     if (old && *old == e) return e.id;
+    if (old ? old->locked != e.locked : e.locked) {  // a lock is put on or taken off alone. That works anywhere: what else is wrong with the thing was so before
+      if (!old || !Level::alone(e, *old)) return why = old && old->locked ? "it is locked" : "it has to stand there before it can be locked", 0;
+      Step s;
+      s.was.push_back({*old, true}), s.now.push_back({e, true});
+      now(e.id, s.now[0]);
+      add(std::move(s));
+      return e.id;
+    }
+    if ((old && (why = gLevel.shut(*old))) || (why = gLevel.shut(e))) return 0;
     if (e.solid() && worries(e) & WO_TRACK) return why = worryText(WO_TRACK), 0;  // the one thing that is forbidden
     if (e.part())  // nor may one of its copies come to stand there
       for (const Edit &q : gLevel.list)
@@ -208,6 +217,7 @@ struct Workshop {
   bool take(int id) {
     const Edit *e = gLevel.find(id);
     if (!e) return why = "it is gone", false;
+    if ((why = gLevel.shut(*e))) return false;
     if (e->part() && gLevel.pieces(e->of).size() < 2) return why = "an object needs a part", false;
     if (e->kind == ED_OBJECT && std::any_of(gLevel.list.begin(), gLevel.list.end(), [&](const Edit &q) { return q.kind == ED_STAND && q.of == id; }))
       return why = "copies of it still stand in this level", false;
@@ -312,7 +322,24 @@ struct Workshop {
   void restore(const std::vector<std::pair<Edit, bool>> &was) {
     for (size_t i = was.size(); i-- > 0;) now(was[i].first.id, was[i]);
   }
-  // Takes back the last step, or does it again. Somebody else may have changed the same things meanwhile, or built on them: then the step is forgotten.
+  // Whether taking back or repeating that step would change something that is locked now. The lock itself may go and come: that is a step like any other.
+  const char *shut(const std::unordered_map<int, const std::pair<Edit, bool> *> &left, const Step &s, bool again) const {
+    std::unordered_map<int, const std::pair<Edit, bool> *> to;  // as each would be then
+    if (again)
+      for (const auto &q : s.now) to[q.first.id] = &q;
+    else
+      for (size_t i = s.was.size(); i-- > 0;) to[s.was[i].first.id] = &s.was[i];
+    for (const auto &q : left) {
+      const std::pair<Edit, bool> &is = *q.second, &will = *to.at(q.first);
+      if (is.second == will.second && (!is.second || Level::alone(is.first, will.first))) continue;
+      const char *no = is.second ? gLevel.shut(is.first) : nullptr;
+      if (!no && will.second && will.first.part()) no = gLevel.shut(will.first);
+      if (no) return no;
+    }
+    return nullptr;
+  }
+  // Takes back the last step, or does it again. Somebody else may have changed the same things meanwhile, built on them or locked them: then the step is
+  // forgotten, or it would stand in the way of all that he did before.
   bool back(std::vector<Step> &from, std::vector<Step> &to, bool again) {
     why = nullptr;
     if (from.empty()) return false;
@@ -327,6 +354,7 @@ struct Workshop {
       const Edit *e = gLevel.find(q.first);
       if ((e != nullptr) != q.second->second || (e && !(*e == q.second->first))) return why = "somebody has changed it since", false;
     }
+    if ((why = shut(left, s, again))) return false;
     if (again)
       for (auto &q : s.now) now(q.first.id, q);
     else

@@ -2,7 +2,7 @@
 
 Shapes can already be combined into objects. What they lack to pass for a building of the city: textures that fit, and shop fronts, windows and doors. A bridge out of shapes lacks a road that traffic uses. And a finished shape needs a lock.
 
-**Built so far: nothing of this page.**
+**Built so far:** the lock (step 1), scene `harness lock`; the texture (step 2), scene `harness texture`; shop fronts and doors (step 3), scene `harness fronts`.
 
 Asked for on 2026-12-27. Where this page says *suggested*, whoever builds it may choose otherwise and says so here.
 
@@ -38,6 +38,13 @@ This was read out of the code. Nothing of it has been tried yet.
 - Works on a selection. The inspector shows it, and the thing itself has a mark while it is under the cross.
 - Decals on a locked shape stay free: they are things of their own.
 
+**Built.** The key is `;`. What was decided while building:
+
+- The lock goes on and off alone. A change that also moves or paints the thing is refused, so nobody changes something locked by taking the lock off in the same breath.
+- An undo or redo that would change something locked is refused, and that step is forgotten, as with things that somebody else has changed since. Kept, it would stand in the way of everything done before it.
+- Shaping the land still lifts and lowers what stands on it, also what is locked. Otherwise it would hang in the air.
+- Whoever has a thing in hand keeps it: nobody else can lock it meanwhile.
+
 ## Step 2: size, place and direction of a texture
 
 - Size (suggested 0.1 to 10 times), shift along and up, and a turn. For the whole shape, or for one side.
@@ -45,6 +52,13 @@ This was read out of the code. Nothing of it has been tried yet.
 - `Kit::shape` in `05_world/46f_level_pieces.inc` works out where the pattern lies. Near and far version have to agree, and where a curve goes on there must be no seam that was not there before.
 - Find out which finishes take their pattern from these coordinates and which from the place in the world, or from a grid of the shader. Those that cannot be moved this way need a way of their own, or the inspector says that it does nothing there.
 - Seen at once while the keys are held. A key puts it back to normal.
+
+**Built.** With a shape open: `[` `]` size, `,` `.` turn (15°, with Shift 1°), arrows move it 2 cm (with Shift 20 cm), SPACE puts it back. Z and C reach the underside and "All sides" too. What came out:
+
+- Nearly all finishes take their pattern from the coordinates of the wall, so one way is enough. Paint has no pattern. Glass has none on tops and undersides: its grid is drawn there by the place in the world. The inspector says so in both cases.
+- A side with values of its own does not follow "All sides" any more until SPACE puts it back.
+- It is kept in lines of its own (`skin of 1000 all size 0.500 turn 45`), because the line of a shape with 16 corners is full. The host sorts them and leaves out what says nothing.
+- A new wall, which comes up when a side is pulled out, begins with the texture of all sides. A side that is cut keeps its values on every piece, a round shape that gets corners on all of them.
 
 ## Step 3: shop fronts and doors on a side
 
@@ -56,6 +70,17 @@ This was read out of the code. Nothing of it has been tried yet.
 - **Solid things** (steps, counters, crates) have to be in `solids`, or be left out.
 - **Limits** for a tile and for the level, from measurements: triangles and time to build a tile, against a block of the city.
 - **Far away** a front becomes a flat picture or a colour, as houses do.
+
+**Built.** The fronts are in the catalogue below the paints. What came out:
+
+- **Kinds:** shop, house door, door with steps, lobby, door with a canopy, hotel, loading dock, theatre, garage, bank, gate, firehouse, barred windows. The shops of the old street, which were modelled one by one, are not among them.
+- **The wall is cut open** where a front is, as wide and as high as its ground floor. How thick the shape has to be behind it: 0.85 m for a shop, 5.7 m for a lobby, a hotel and a door with a canopy, which have a room behind the glass, and 0.1 to 0.6 m for the others. Two lobbies on neighbouring sides may still show through each other near the corner: only the outline is looked at, not the other front.
+- **A gate** always has its shutter down. The open one shows a yard of 5 m.
+- **Tall signs** over the pavement (hotel, theatre, garage) are left out where the shape is too low for them.
+- **Solid things** before a front are solid, as in the city, and are counted into the 2000 of a tile. One cannot walk into a recess: the shape stays solid behind its wall.
+- **When the shape changes** a front stays where it is in the city, also when its side is cut into several. If it does not fit any more, the change is refused, and the editor says which front it is. Nothing is shortened by itself.
+- **From afar** a front is a flat picture, as at houses.
+- **Limits:** 24 fronts on a shape and 96 in a tile of 64 m. Measured (Apple silicon, `TIME=1 harness fronts 1`): 96 shops of 6 m are about 23,000 triangles and take 1.0 ms; the largest single front has 1,300. A block of New York has 20,000 to 66,000 triangles and takes 0.8 to 2.6 ms. So a full tile costs about as much as one more block.
 
 ## Step 4: what is above the shop
 

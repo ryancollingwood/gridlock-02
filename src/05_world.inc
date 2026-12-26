@@ -53,6 +53,7 @@
 #include "05_world/46d_melbourne_towers.inc"  // inside struct Kit: podiums, fins, panels, sunshades, frames and balconies of its towers
 #include "05_world/46e_melbourne_ironwork.inc"  // inside struct Kit: verandahs with iron lace, towers on street corners
 #include "05_world/46f_level_pieces.inc"  // inside struct Kit: ramps, ledges and rails that a level adds
+#include "05_world/46j_shape_fronts.inc"  // inside struct Kit: shops, doors and lobbies of the city on the sides of shapes
 #include "05_world/46g_melbourne_waters.inc"  // inside struct Kit: lakes and falls that somebody has made in the editor
 #include "05_world/46i_decals.inc"  // inside struct Kit: what can be stuck to a surface: pictures, letters, and cutting it out of a mesh
 #include "05_world/47_jersey_and_river_art.inc"  // inside struct Kit: painted road signs and names; far water; Kit ends

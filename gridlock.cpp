@@ -195,6 +195,7 @@ using std::min;
 #include "src/22f_editor_panels.inc"
 #include "src/22g_scene.inc"
 #include "src/22h_shape_tool.inc"
+#include "src/22p_front_tool.inc"
 #include "src/22i_ambient_tool.inc"
 #include "src/22j_decal_tool.inc"
 #include "src/22l_tree_tool.inc"
