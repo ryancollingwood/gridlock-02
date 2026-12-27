@@ -485,6 +485,7 @@ inline void World::refar(Tile &t) {
 inline void World::init(const std::function<void(float)> &show) {
   gMap.build();
   layTramLines();
+  PictureCache::load(gAtlas);
   gAtlas.begin();
   {
     Kit k;
@@ -500,6 +501,7 @@ inline void World::init(const std::function<void(float)> &show) {
   paintBikes();
   paintPlaces();
   Kit().paintDecals();  // the last, so that nothing else changes its place
+  PictureCache::save(gAtlas);
   gAtlas.finish();
   show(.56f);
   cell.resize(GX * GZ);

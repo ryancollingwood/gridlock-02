@@ -193,6 +193,8 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true) {
   o.i.reserve(nt * 6);
   auto near_ = [&](uint32_t a, uint32_t b) {  // two house fronts share a corner but not their windows: there the texture coordinates have to agree too
     const uint8_t k = m.v[a].m[0];
+    if (m.v[a].c[3] == OWN_PATTERN || m.v[b].c[3] == OWN_PATTERN)
+      if (const vec2 d = m.v[a].uv - m.v[b].uv; fabsf(d.x) > .8f || fabsf(d.y) > .8f) return false;
     if (k != M_FACADE && k != M_CURTAIN && k != M_WINDOW && k != M_SHOPWIN && k != M_SCREEN) return true;
     vec2 d = m.v[a].uv - m.v[b].uv;
     const float t = k == M_SCREEN ? .01f : .8f;

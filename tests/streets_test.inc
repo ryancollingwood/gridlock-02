@@ -65,6 +65,26 @@ Drive watch(int id, float seconds) {
   for (const auto &q : traffic.spot) o.parked += len(flat(q.p - p)) < 60;
   return o;
 }
+// St Kilda Road and Alexandra Avenue cross without a junction, one over the other, and lamps stand on their footways. A street can lead into them all the same.
+void joined() {
+  if (game.mode != Game::PLAY) T.swap();
+  const std::vector<uint8_t> cells = m().pack();
+  const size_t roads = m().road.size();
+  int steps = 1;
+  const std::vector<vec2> way = {{0, 800}, {60, 801}, {60, 852}, {0, 852}};
+  for (size_t n = 1; n < way.size(); n++) {
+    const vec2 e = way[n] - way[n - 1];
+    Blocks::Region q;
+    q.at = (way[n] + way[n - 1]) * .5f, q.half = {len(e) * .5f + 7, 7}, q.yaw = atan2f(e.y, e.x), q.hi = CellMap::HIGHEST;
+    steps += now(MapStep::cut(q));
+  }
+  MapStep s;
+  s.what = MapStep::ROAD, s.type = 0, s.p = way;
+  check(now(s), "a street leads into one that came with the map, and that has always crossed another: " + why);
+  check(m().road.size() == roads + 3, "which is in three parts now");
+  for (; steps > 0; steps--) check(now(undo), "it is taken back: " + why);
+  check(m().pack() == cells && m().road.size() == roads, "and nothing is left of it");
+}
 static MapStep adopt(int id) {
   MapStep s;
   s.what = MapStep::ADOPT, s.id = id;
@@ -338,7 +358,7 @@ void streetKeys() {
 static void streets(int seed) {
   TouchTest B(seed);
   if (!B.begin(seed, "STREETS")) return;
-  B.streetTraffic();
+  B.joined(), B.streetTraffic();
   B.everyStreet();
   B.deckRules();
   B.deckFeet();

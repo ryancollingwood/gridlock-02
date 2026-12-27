@@ -97,7 +97,8 @@ struct Homes {
     Place o;
     if (!(wide >= NARROW && wide <= WIDE && deep >= SHORT && deep <= DEEP)) return o.no = "a house cannot have that size", o;
     const Shaping k(const_cast<CellMap &>(m));
-    const Shaping::On on = k.nearest(p, 45);
+    const float y = m.land(p.x, p.y);
+    const Shaping::On on = k.nearest(p, 45, &y);
     if (on.road < 0) return o.no = "it needs a street beside it", o;
     const MapRoad &q = m.road[(size_t)on.road];
     const float edge = q.hw + Shaping::walkOf(q);

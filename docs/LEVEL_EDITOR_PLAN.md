@@ -602,6 +602,8 @@ Level roads first, then slopes, then bridges.
 
 **Built,** in the same files. There are four kinds of road and a footpath. A line is drawn click by click; roads that cross get a junction, and those that end get a turning circle. A road that is too steep, too tight or too close to another is refused with the reason. More than 3 m of air under it, or water, makes a bridge. The scene is `harness networks`: in 50 networks, a minute each, cars drove 1027 km, ten pairs of cars met, and nobody stood for good. Melbourne, measured in the same way, had 11 pairs in 1889 km.
 
+Since then a road can have heights of its own, and pass over or under another one: steps 5 and 6 of [the plan for shapes](SHAPE_BUILDINGS_PLAN.md#step-5-one-road-over-another-a-trial).
+
 ### 15. Filling blocks
 
 **Done when** the blocks of 50 random networks are filled, with no house on a road or in another house, a door on a street for each, and the same result from the same seed.
@@ -637,6 +639,11 @@ Building what no ready-made piece can be: a dome, a stand with a curved front, a
 - **An object is stored once,** however many copies there are. It is also kept as a small file in `objects`, beside `levels`. Taking one of those copies it into the level, so a level that is passed on needs no other file.
 - **Limits:** 2000 solids in a tile of 64 m, 1500 shapes in a level, 30 parts in an object.
 - **Blocks of a map** can be cut and painted (tool 7). Those are steps of the map, like a stroke of the brush.
+
+- **A lock** (`;`) is the word `locked` at the end of the line of a shape that stands alone, or of a copy. A version of the game from before the lock refuses a level that has one. The host refuses every change of what is locked, also a part of its object. The rule is `Level::shut`, and `Workshop` asks it. Putting a lock on or taking it off is a change alone: together with another one it is refused. Undo and redo do not touch what is locked now: such a step is forgotten, like one of something that somebody else has changed since. Only shaping the land under it still lifts and lowers what is locked. The scene is `harness lock`.
+- **The texture** of a shape has a size (0.1 to 10 times), a shift (up to 40 m) and a turn in degrees, for all sides or for one. They are lines of their own after the shape: `skin of 1000 all size 0.500 shift 0.250 -1.000 turn 45`, or `0`, `1`, … `top` and `under` instead of `all`. A shape without any is written as before. A version of the game from before them shows the shape with the usual texture and keeps the lines when it saves. 2500 such lines in a level at most. The scene is `harness texture`.
+- **Fronts of the city** stand on flat upright sides of a shape, a line for each: `front of 1000 0 shop at 1.000 wide 6.000 high 4.300 sign 17 form timber look 5 trim c8bba0`. `at` is counted from the left end of the side, seen from outside. Which name `sign` stands for depends on the city. 24 on a shape, 96 in a tile of 64 m, and with the textures 2500 lines in a level. A version of the game from before them shows a bare wall and keeps the lines when it saves. The scene is `harness fronts`.
+- **Rows of windows and the edge of the roof** belong to a flat upright side as well, one line for a side: `above of 1000 0 tenement from 4.300 floor 3.400 windows arched roof brackets look 3 wall 9c5b45 trim c8b8a0`. Below `from` the wall of the shape is seen, or its fronts. Each such side counts as one front among the 96 of a tile. A shape that was dressed like a building is nothing but such lines; that it was done in one go is not kept. A version from before them shows the bare shape and keeps the lines. The scene is `harness walls`.
 
 What it cannot do: holes in a shape, something hollow, and an underside that leans, which is solid down to its lowest edge.
 

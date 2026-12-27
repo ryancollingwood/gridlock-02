@@ -17,7 +17,10 @@ static void pass(IO &io, ChangeS &c) {
   io.whole(c.id, 4, 0, Level::LAST);
   io.flag(c.there);
   io.whole(c.saw, 4);
-  io.text(c.line, Level::LINE);
+  io.raw(c.line, Level::BLOCK);
+  if (IO::READS)
+    for (char &k : c.line)
+      if (((uint8_t)k < 32 && k != '\n') || (uint8_t)k > 126) k = '?';
 }
 // What somebody wants. HOLD: nobody else may change that thing until he lets go. ARRIVE: he has done with building and wants to stand there. TRY: a new job.
 // MAP: land, roads or houses. OBJECT: the first change has the name of a new object, as its line; the others are the shapes and copies that become it, by
@@ -42,6 +45,7 @@ static void pass(IO &io, Stroke &s) {
   io.real(s.till);
   io.real(s.depth);
   io.whole(s.fixed, 1, 0, 1);
+  io.flag(s.walks);
 }
 template <class IO>
 static void pass(IO &io, vec2 &p) {
@@ -60,7 +64,7 @@ static void pass(IO &io, MapStep &s) {
   io.whole(s.what, 1, 0, MapStep::WHATS - 1);
   io.whole(s.id, 4, 0, 1 << 30);
   io.whole(s.type, 1, 0, 31);
-  list(io, s.dab, MapStep::DABS, 32);
+  list(io, s.dab, MapStep::DABS, 38);
   list(io, s.p, MapStep::POINTS, 8);
   list(io, s.spot, MapStep::SPOTS, 6);
   if (s.what == MapStep::GIVE) io.raw(s.bytes, MapStep::BYTES);
@@ -198,7 +202,7 @@ struct Building {
     }
     if (s.what == MapStep::TREE)
       return s.p.size() == 3 ? s.id && !s.type ? o.add(s.p[0], 2), o.add(s.p[1], 2) : o.add(s.p[1], 2), o : o;
-    for (vec2 q : s.p) o.add(q, 12);
+    for (size_t i = 0; i < (s.what == MapStep::HIGH_ROAD ? s.p.size() / 2 : s.p.size()); i++) o.add(s.p[i], 12);  // what follows there are heights
     if (s.what == MapStep::DRAIN || s.what == MapStep::SURFACE)  // all of the pond
       if (const CellRect r = MapRoom::reach(cellMap(), s); !r.none())
         for (vec2 q : {vec2{(float)r.i0, (float)r.j0}, vec2{r.i1 + 1.f, r.j1 + 1.f}}) o.add({cellMap().X0 + q.x, cellMap().Z0 + q.y}, 1);
@@ -264,7 +268,9 @@ struct Building {
     const double now = netNow();
     switch (q.what) {
       case WANT_HOLD: {
-        if (!gLevel.find(q.id)) return no_("it is gone");
+        const Edit *e = gLevel.find(q.id);
+        if (!e) return no_("it is gone");
+        if (e->locked) return no_("it is locked");
         if (const std::string w = free(q.id, seat, false); !w.empty()) return no_(w);
         held[seat] = q.id, since[seat] = now;
         a.id = q.id;
@@ -439,6 +445,7 @@ struct Building {
   // The things with these numbers as they are now, in parts that fit into a message.
   // What is gone comes first, then whatever others belong to: they may not arrive in the same message.
   static int rank(const Edit &e) { return e.kind == ED_MADE || e.kind == ED_OBJECT ? 0 : e.kind == ED_STAGE || e.kind == ED_SHAPE ? 1 : 2; }
+  static const size_t FILLED = 48000;  // letters in one message, which can take 65536 bytes (Tcp::LONGEST)
   static std::vector<EditedS> told(std::vector<int> ids, int seat) {
     auto of = [](int id) {
       const Edit *e = gLevel.find(id);
@@ -446,10 +453,13 @@ struct Building {
     };
     std::stable_sort(ids.begin(), ids.end(), [&](int a, int b) { return of(a) < of(b); });
     std::vector<EditedS> o(1);
+    size_t bytes = 0;
     for (int id : ids) {
-      if (o.back().change.size() >= (size_t)EditedS::MOST) o.emplace_back();
       const Edit *e = gLevel.find(id);
-      o.back().change.push_back({id, e != nullptr, 0, e ? Level::line(*e) : ""});
+      const std::string s = e ? Level::line(*e) : "";
+      if (o.back().change.size() >= (size_t)EditedS::MOST || bytes + s.size() > FILLED) o.emplace_back(), bytes = 0;
+      bytes += s.size() + 16;
+      o.back().change.push_back({id, e != nullptr, 0, s});
     }
     for (EditedS &q : o) q.seat = seat, q.next = gLevel.next;
     return o;
@@ -467,6 +477,9 @@ struct Building {
     return waits != 0;
   }
   void ask(AskS q, Then t = nullptr) {
+    size_t bytes = 0;
+    for (const ChangeS &c : q.change) bytes += c.line.size() + 16;
+    if (bytes > FILLED) return t ? t(0, "that is too much at once") : void();
     if (!gGuest) {
       const AnswerS a = decide(0, q, t);
       if (t && !a.later) t(a.id, a.why);

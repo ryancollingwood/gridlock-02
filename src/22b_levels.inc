@@ -125,7 +125,15 @@ struct LevelFiles {
     if (!open(f, why)) return false;
     if (gLevel.city != OWN_MAP) return gCity = (City)gLevel.city, true;
     auto m = std::make_unique<CellMap>();
-    if (!MapFiles::open(maps, gLevel.map, *m, why)) return *this = LevelFiles(), gLevel = Level(), false;
+    // The player's own copy of the map comes first. A level from somewhere else, an example for instance, may bring its map in its own folder.
+    const size_t i = f.rfind('/');
+    std::string there;
+    bool plain;
+    long long size;
+    const bool own = disk::find(maps + "/" + MapFiles::name(gLevel.map), plain, size);  // if that one is damaged he is told, and gets no other
+    if (!MapFiles::open(maps, gLevel.map, *m, why) &&
+        (own || !MapFiles::open(i == std::string::npos ? "." : f.substr(0, i), gLevel.map, *m, there)))
+      return *this = LevelFiles(), gLevel = Level(), false;
     useMap(OWN_MAP, std::move(m));
     return true;
   }

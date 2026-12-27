@@ -112,7 +112,7 @@ struct Brush {
 // A shape that is open: its corners, its sides and the points of its profile, one of which has been chosen. While it is open they are kept in metres, so that
 // nothing creeps from being rounded again and again. Whatever cannot be built is refused, and all stays as it was.
 struct ShapeLines {
-  enum Kind { CORNER, SIDE, POINT, TOP };
+  enum Kind { CORNER, SIDE, POINT, TOP, UNDER, ALL };  // UNDER, ALL: only for the texture
   struct Part {
     Kind kind = TOP;
     int i = 0;
@@ -121,6 +121,7 @@ struct ShapeLines {
   struct Bend {
     double x, z;
     int b;  // of the side that begins here
+    int from = -1;  // which side of the shape as it is now that is, or -1: a new one
   };
   struct Rise {
     double w, h;  // of the outline; metres
@@ -130,6 +131,7 @@ struct ShapeLines {
   Part now;
   std::vector<Bend> c;  // counted from home along and across the shape; none: it is round
   std::vector<Rise> r;  // the last one is the top; none: straight up
+  std::vector<Bend> old;  // the corners as the shape in his hand has them
   double H = 1, rx = 1, rz = 1;
   vec3 home;
   float yaw = 0;
@@ -137,8 +139,9 @@ struct ShapeLines {
   void open(const Edit &e) {
     *this = ShapeLines();
     on = true, home = e.p, yaw = e.yaw, H = e.size.y, rx = e.size.x / 2., rz = e.size.z / 2.;
-    for (int i = 0; i < e.shape.corners; i++) c.push_back({e.shape.corner[i].x / 1000. * rx, e.shape.corner[i].z / 1000. * rz, e.shape.corner[i].b});
+    for (int i = 0; i < e.shape.corners; i++) c.push_back({e.shape.corner[i].x / 1000. * rx, e.shape.corner[i].z / 1000. * rz, e.shape.corner[i].b, i});
     for (int i = 0; i < e.shape.rises; i++) r.push_back({e.shape.rise[i].w / 1000., e.shape.rise[i].h / 1000. * H, e.shape.rise[i].b});
+    old = c;
   }
   int n() const { return (int)c.size(); }
   std::vector<Part> parts() const {
@@ -146,7 +149,7 @@ struct ShapeLines {
     for (int i = 0; i < n(); i++) o.push_back({CORNER, i}), o.push_back({SIDE, i});
     if (c.empty()) o.push_back({SIDE, 0});
     for (int i = 0; i + 1 < (int)r.size(); i++) o.push_back({POINT, i});
-    o.push_back({TOP, 0});
+    o.push_back({TOP, 0}), o.push_back({UNDER, 0}), o.push_back({ALL, 0});
     return o;
   }
   void choose(int d) {
@@ -159,11 +162,42 @@ struct ShapeLines {
       case CORNER: return fmt("Corner %d of %d", now.i + 1, n());
       case SIDE: return c.empty() ? "Its round side" : fmt("Side %d of %d", now.i + 1, n());
       case POINT: return fmt("Profile %d of %d", now.i + 1, (int)r.size());
+      case UNDER: return "Underside";
+      case ALL: return "All sides";
       default: return "Top";
     }
   }
 
   // ---- back into a shape ----
+  // The fronts stay where they are in the city when the corners of their side move, or it is cut into several. One that does not fit any more goes with its
+  // side all the same: then the check refuses the change, and says which one it is.
+  void follow(Shape &s) const {
+    std::vector<WallAbove> up;
+    for (int i = 0; i < n(); i++)
+      if (const WallAbove *q = c[(size_t)i].from < 0 ? nullptr : s.aboveOf(c[(size_t)i].from)) up.push_back(*q), up.back().side = i;
+    s.above = up;
+    std::vector<WallFront> on;
+    for (const WallFront &q : s.fronts) {
+      if (q.side + 1 > (int)old.size()) continue;
+      const Bend &a = old[(size_t)((q.side + 1) % (int)old.size())], &b = old[(size_t)q.side];  // from left to right, as WallFront::x
+      const double L = hypot(b.x - a.x, b.z - a.z), ux = (b.x - a.x) / L, uz = (b.z - a.z) / L, X = q.x / 1000., W_ = q.w / 1000.;
+      WallFront best = q;
+      double off = 1e9;
+      best.side = -1;
+      for (int i = 0; i < n(); i++) {
+        if (c[(size_t)i].from != q.side) continue;
+        const Bend &p = at(i + 1), &r_ = at(i);
+        const double M = hypot(r_.x - p.x, r_.z - p.z);
+        if (M < 1e-6) continue;
+        const double x = ((a.x + ux * X - p.x) * (r_.x - p.x) + (a.z + uz * X - p.z) * (r_.z - p.z)) / M, to = std::min(std::max(0., x), std::max(0., M - W_));
+        if (fabs(x - to) >= off) continue;
+        off = fabs(x - to), best.side = i, best.x = (int)lround(to * 1000);
+      }
+      if (best.side < 0) best.side = Shape::CORNERS;  // its side has gone, and nothing may go with it unseen
+      on.push_back(best);
+    }
+    s.fronts = on;
+  }
   void fill(Edit &e, double ox, double oz, double hx, double hz) const {
     Shape &s = e.shape;
     s.corners = n(), s.rises = (int)r.size();
@@ -172,6 +206,16 @@ struct ShapeLines {
       s.corner[i] = {(int16_t)lround((c[(size_t)i].x - ox) / hx * 1000), (int16_t)lround((c[(size_t)i].z - oz) / hz * 1000), (int16_t)c[(size_t)i].b};
     for (int i = 0; i < s.rises; i++) s.rise[i] = {(int16_t)lround(r[(size_t)i].w * 1000), (int16_t)lround(r[(size_t)i].h / H * 1000), (int16_t)r[(size_t)i].b};
     s.tidy();
+    if (n()) {  // what is on a side goes with it, whatever its number is now
+      std::vector<TexFit> on;
+      for (const TexFit &q : s.skin)
+        if (q.side < 0 || q.side >= SIDE_TOP) on.push_back(q);
+      for (int i = 0; i < n(); i++)
+        for (TexFit q : s.skin)
+          if (q.side >= 0 && q.side < SIDE_TOP && q.side == c[(size_t)i].from) q.side = i, on.push_back(q);
+      s.skin = on;
+      follow(s);
+    }
     const vec3 f = yawDir(yaw), q{-f.z, 0, f.x};
     const float y = e.p.y;
     e.p = home + f * (float)ox + q * (float)oz, e.p.y = y;
@@ -233,7 +277,12 @@ struct ShapeLines {
     ShapeLines was = *this;
     const char *no = f();
     if (!no) no = write(hand);
-    if (no) *this = std::move(was);
+    if (no)
+      *this = std::move(was);
+    else {
+      for (int i = 0; i < n(); i++) c[(size_t)i].from = i;
+      old = c;
+    }
     return no;
   }
 
@@ -245,8 +294,10 @@ struct ShapeLines {
   Bend &at(int i) { return c[(size_t)((i % n() + n()) % n())]; }
   const Bend &at(int i) const { return c[(size_t)((i % n() + n()) % n())]; }
   // A side goes outwards by d metres, the top up. Where a side goes on straight beside it a wall comes between them.
+  static constexpr const char *FLAT = "choose a side, a corner or the top for that";
   const char *pull(Edit &hand, double d) {
     if (now.kind == CORNER) return "the arrows move a corner";
+    if (now.kind >= UNDER) return FLAT;
     return change(hand, [&]() -> const char * {
       if (now.kind == TOP) {
         const double least = r.size() > 1 ? r[r.size() - 2].h : 0;
@@ -267,7 +318,7 @@ struct ShapeLines {
         return !p.b && !a.b && fabs(ux * vz - uz * vx) < .02 && ux * vx + uz * vz > 0;
       };
       if (on_(b, at(now.i + 2))) c.insert(c.begin() + now.i + 1, {b.x, b.z, 0});
-      if (on_(at(now.i - 1), a)) c.insert(c.begin() + now.i + 1, {a.x, a.z, a.b}), c[(size_t)now.i].b = 0, now.i++;
+      if (on_(at(now.i - 1), a)) c.insert(c.begin() + now.i + 1, {a.x, a.z, a.b, a.from}), c[(size_t)now.i].b = 0, c[(size_t)now.i].from = -1, now.i++;
       for (int k = 0; k < 2; k++) at(now.i + k).x += uz * d, at(now.i + k).z -= ux * d;
       auto same = [&](int i) { return hypot(at(i).x - at(i + 1).x, at(i).z - at(i + 1).z) < .005; };
       if (n() > 3 && same(now.i + 1)) {  // back where it came from: the wall between them is gone
@@ -285,6 +336,7 @@ struct ShapeLines {
   }
   const char *widen(Edit &hand, double d) {  // a point of the profile, d metres; a side is curved
     if (now.kind == CORNER) return "the arrows move a corner";
+    if (now.kind >= UNDER) return FLAT;
     if (now.kind == SIDE) return bend(hand, d > 0 ? 50 : -50);
     const double wide = hand.shape.across ? hand.size.z : std::max(hand.size.x, hand.size.z);
     return change(hand, [&]() -> const char * {
@@ -295,6 +347,7 @@ struct ShapeLines {
     });
   }
   const char *bend(Edit &hand, int d) {
+    if (now.kind >= UNDER) return FLAT;
     if (now.kind == CORNER || (now.kind == SIDE && c.empty())) return now.kind == CORNER ? "the arrows move a corner" : "it is round already";
     return change(hand, [&]() -> const char * {
       if (now.kind != SIDE && r.empty()) r.push_back({1, H, 0});
@@ -305,7 +358,7 @@ struct ShapeLines {
   }
   // A new part: two more corners in a side, a step on the top, a point between two of the profile.
   const char *split(Edit &hand) {
-    if (now.kind == CORNER) return "choose a side, or the top";
+    if (now.kind == CORNER || now.kind >= UNDER) return "choose a side, or the top";
     return change(hand, [&]() -> const char * {
       if (now.kind == POINT) {
         const Rise a = r[(size_t)now.i], b = r[(size_t)now.i + 1];
@@ -318,7 +371,7 @@ struct ShapeLines {
         if (w < .02) return "it ends in a point";
         r.push_back({w, H, 0}), H += 1, r.push_back({w, H, 0});
       } else if (c.empty()) {  // round: eight corners, as many as it takes to change its form anywhere
-        for (int i = 0; i < 8; i++) c.push_back({cos(TAU * i / 8) * rx, sin(TAU * i / 8) * rz, 199});
+        for (int i = 0; i < 8; i++) c.push_back({cos(TAU * i / 8) * rx, sin(TAU * i / 8) * rz, 199, 0});
       } else {
         const Bend a = at(now.i), b = at(now.i + 1);
         const double t = a.b / 1000., third = tan(atan(t) / 3);
@@ -330,7 +383,7 @@ struct ShapeLines {
                          cz = (a.z + b.z) / 2 - ex / L * h, q = 4 * atan(t) * k / 3, u = a.x - cx, v = a.z - cz;
             x = cx + u * cos(q) - v * sin(q), z = cz + u * sin(q) + v * cos(q);
           }
-          in.push_back({x, z, (int)lround(third * 1000)});
+          in.push_back({x, z, (int)lround(third * 1000), a.from});
         }
         c[(size_t)now.i].b = (int)lround(third * 1000);
         c.insert(c.begin() + now.i + 1, in.begin(), in.end());
@@ -340,6 +393,7 @@ struct ShapeLines {
     });
   }
   const char *drop(Edit &hand) {
+    if (now.kind >= UNDER) return "choose a corner or a point";
     return change(hand, [&]() -> const char * {
       if (now.kind == CORNER) {
         if (n() <= 3) return "an outline has three corners at least";
@@ -361,6 +415,50 @@ struct ShapeLines {
     });
   }
 
+  // ---- how the texture lies on the part that is chosen ----
+  int face() const { return now.kind == SIDE ? now.i : now.kind == TOP ? (int)SIDE_TOP : now.kind == UNDER ? (int)SIDE_UNDER : now.kind == ALL ? (int)SIDE_ALL : 99; }  // 99: none
+  TexFit skin(const Edit &hand) const {
+    const TexFit *s = hand.shape.skinOf(face());
+    return s ? *s : TexFit();
+  }
+  // f changes it. A side that had none of its own begins with that of the whole shape.
+  template <class F>
+  const char *skin(Edit &hand, F &&f) const {
+    if (face() == 99) return "choose a side, the top or all sides for the texture";
+    if (!hand.shape.patterned(face())) return "this material has no pattern there";
+    Edit e = hand;
+    TexFit s = skin(hand);
+    s.side = face();
+    f(s);
+    if (!s.sane()) return "it cannot go any further";
+    auto &all = e.shape.skin;
+    all.erase(std::remove_if(all.begin(), all.end(), [&](const TexFit &q) { return q.side == s.side; }), all.end());
+    all.push_back(s);
+    const char *no = Level::check(e);
+    if (!no) hand = e;
+    return no;
+  }
+  const char *grow(Edit &hand, int d) const {  // by a twentieth below 1, a tenth up to 3, and a half above that
+    return skin(hand, [&](TexFit &s) {
+      const int by = s.size + (d < 0 ? -1 : 0) < 1000 ? 50 : s.size + (d < 0 ? -1 : 0) < 3000 ? 100 : 500;
+      s.size = std::max((int)TexFit::LEAST, std::min((int)TexFit::MOST, d > 0 ? (s.size / by + 1) * by : ((s.size + by - 1) / by - 1) * by));
+    });
+  }
+  const char *spin(Edit &hand, int d) const {
+    return skin(hand, [&](TexFit &s) { s.turn = ((s.turn + d) % 360 + 360) % 360; });
+  }
+  const char *slide(Edit &hand, int x, int y) const {  // millimetres
+    return skin(hand, [&](TexFit &s) { s.x += x, s.y += y; });
+  }
+  // As it was by itself. A side gets that of the whole shape; for the whole shape everything goes, also what its sides have of their own.
+  const char *plain(Edit &hand) const {
+    if (face() == 99) return "choose a side, the top or all sides for the texture";
+    auto &all = hand.shape.skin;
+    if (now.kind == ALL) return all.clear(), nullptr;
+    all.erase(std::remove_if(all.begin(), all.end(), [&](const TexFit &q) { return q.side == face(); }), all.end());
+    return nullptr;
+  }
+
   // ---- where its parts are in the city ----
   vec3 world(const Edit &hand, double x, double y, double z) const {
     const vec3 f = yawDir(yaw), q{-f.z, 0, f.x};
@@ -374,6 +472,8 @@ struct ShapeLines {
   }
   vec3 spot(const Edit &hand, const Part &p) const {
     if (p.kind == TOP) return hand.p + vec3{0, (float)H, 0};
+    if (p.kind == UNDER) return hand.p;
+    if (p.kind == ALL) return hand.p + vec3{0, (float)H + .7f, 0};  // a dot of its own above it
     if (p.kind == POINT) return rim(hand, r[(size_t)p.i].w, r[(size_t)p.i].h);
     if (c.empty()) return rim(hand, 1, 0);
     const Bend &a = at(p.i), &b = at(p.i + 1);
@@ -390,8 +490,8 @@ struct ShapeLines {
     auto P = [&](vec3 q) { return hand.p + x * q.x + z * q.z + vec3{0, q.y, 0}; };
     const int m = b.rings() - 1;
     for (int j = 0; j < b.sides(); j++) {
-      f(P(b.at(j, 0)), P(b.at(j + 1, 0)), now.kind == SIDE && (c.empty() || b.out[(size_t)j].from == now.i));
-      if (b.up[(size_t)m].w > .001) f(P(b.at(j, m)), P(b.at(j + 1, m)), now.kind == TOP);
+      f(P(b.at(j, 0)), P(b.at(j + 1, 0)), now.kind >= UNDER || (now.kind == SIDE && (c.empty() || b.out[(size_t)j].from == now.i)));
+      if (b.up[(size_t)m].w > .001) f(P(b.at(j, m)), P(b.at(j + 1, m)), now.kind == TOP || now.kind == ALL);
     }
     for (int k = 0; k < m; k++) f(rim(hand, b.up[(size_t)k].w, b.up[(size_t)k].h * H), rim(hand, b.up[(size_t)k + 1].w, b.up[(size_t)k + 1].h * H), false);
   }
@@ -424,6 +524,7 @@ struct ObjectFiles {
     std::string name;
     std::vector<Edit> part;  // counted from its middle, all of object 1000
   };
+  static const int LARGEST = 1 << 18;  // of one file: 30 parts with all that can be on their sides
   std::vector<Kept> all;
   int version = 0, bad = 0;  // bad: files that are damaged
   static std::string folder() { return saves.dir.empty() ? "" : saves.dir + "/objects"; }
@@ -455,6 +556,10 @@ struct ObjectFiles {
         if (q != "gridlock-object 1") return why = "this is no object", false;
       } else if (q == "end")
         end = true;
+      else if (Level::Words w(q); w.more() && Level::extra(w.w[0])) {  // about the sides of the part before it
+        const std::string v = w.word();
+        if (k.part.empty() || q.size() > Level::LINE || !Level::readExtra(w, v, k.part.back())) return why = "it makes no sense", false;
+      }
       else if (!Level::one(q, d, why))
         return false;
       else if (n == 1) {
@@ -468,6 +573,8 @@ struct ObjectFiles {
         k.part.push_back(d);
     }
     if (!end || k.part.empty()) return why = "its end is missing", false;
+    for (Edit &e : k.part)
+      if (const char *no = Level::check(e)) return why = no, false;
     to = std::move(k);
     return true;
   }
@@ -478,7 +585,7 @@ struct ObjectFiles {
       if (f.size() < 5 || f.compare(f.size() - 4, 4, ".txt") || f[0] == '.' || all.size() >= 200) continue;
       std::string s, why;
       Kept k;
-      if (readFile(folder() + "/" + f, 1 << 16, s) && read(s, k, why))
+      if (readFile(folder() + "/" + f, LARGEST, s) && read(s, k, why))
         all.push_back(std::move(k));
       else
         bad++;
@@ -490,7 +597,7 @@ struct ObjectFiles {
     if (folder().empty() || part.empty()) return false;
     const std::string f = file(name);
     std::string s, why;
-    if (readFile(folder() + "/" + f, 1 << 16, s)) {
+    if (readFile(folder() + "/" + f, LARGEST, s)) {
       Kept k;
       if (!again || (read(s, k, why) && k.name != name)) return false;
     }

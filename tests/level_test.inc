@@ -772,7 +772,7 @@ static void testCatalogue(EditTest &T) {
   check(gLevel.list.size() == things && editor.full, "and nothing is put down");
   check(tabKey(true, true) && editor.tray.open, "holding it changes nothing");
   T.photo("tab-skate");
-  check(testGoods(T) == PC_N + RS_N + SHAPE_LOOK_N, "every piece, shape and material can be taken");
+  check(testGoods(T) == PC_N + RS_N + SHAPE_LOOK_N + FRONT_N + ABOVE_N + WallTool::dresses(), "every piece, shape, material, front and wall can be taken");
   check(clickOn(T, Tray::TOOL + Editor::PROP) && editor.group == Editor::PROP && editor.tray.open, "a click on the rail takes another tool");
   T.frames(1), game.draw(T.v, 1 / 60.f, T.fb, PW, PH, 1);
   T.photo("tab-props");

@@ -79,7 +79,7 @@ TAB has the same as a list to click. What is hidden is still there: a car that c
 
 **Built.** On a map of one's own, with land, roads or blocks as the tool, whatever the cross points to is outlined in orange if it came with the map: a structure out of blocks, or a building of the model. Its size stands below the cross, and **X** takes it away. T brings it back, as long as nobody has changed roads or buildings since. A structure comes before a road or a block; pointing at the ground still means the road or the block.
 
-A pull with a brush that begins on a structure, or on a street that came with the map, says that it changes nothing there.
+A pull with a brush that begins on a structure, or on a street that came with the map, says that it changes nothing there. Footways can be unlocked: see below.
 
 ### A height for the land
 
@@ -107,6 +107,12 @@ A locked height stays the same wherever the mouse goes and with all three brushe
 Raise, Dig, Level and Smooth work on the bed of the water: the surface stays where it is. If two waters of different height touch, or water stands above the land beside it, water falls there. The inspector warns of the second.
 
 Puddle paints with the left mouse button, and wipes away with X held. It works on streets that came with the map too, and changes no height.
+
+### Footways
+
+**Built.** The land tools leave the roads, tram tracks and footways of a copied city as they are. **V** unlocks its footways for the brushes, the slope and the paint, and locks them again; the inspector shows which it is. They are locked when the game starts. Roads and tram tracks stay as they are either way, so beside an unlocked footway the kerb becomes a step where the land is raised.
+
+This is also the way to level bits of footway that are left over where a structure was taken away. On a map that was begun in the editor there is no such key: its footways follow their roads.
 
 ### What has been clicked stays in place
 

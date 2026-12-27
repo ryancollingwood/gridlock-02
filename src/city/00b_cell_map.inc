@@ -22,6 +22,7 @@ struct MapRoad {
   float hw;  // half its width between the kerbs
   std::vector<vec3> p;
   bool made = false;  // drawn in the editor: the ground follows it, see 05d_shaping.inc
+  bool high = false;  // and with heights of its own: where it is far enough above or below another road they pass each other, without a junction
 };
 struct MapCorner {
   float x, z;

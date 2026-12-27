@@ -291,6 +291,46 @@ static void testTaking(int seed) {
     while (ReshapeTest::now(back)) {}
   }
   check(seen_ > 0, fmt("%d of them were taken away with a key", seen_));
+
+  // Footways: V unlocks them, and locks them again.
+  auto shown = [&] {
+    for (const PanelRow &q : editor.panel().row)
+      if (q.name == "Footways") return q.value;
+    return std::string();
+  };
+  vec3 foot{1e9f, 0, 0};
+  for (int j = 20; j < m.GZ - 20 && foot.x > 1e8f; j++)
+    for (int i = 20; i < m.GX - 20 && foot.x > 1e8f; i++) {
+      bool ok = true;
+      for (int b = -6; b <= 6 && ok; b++)
+        for (int a = -6; a <= 6 && ok; a++)
+          ok = Shaping(const_cast<CellMap &>(m)).bare(i + a, j + b) && !m.deckAt(i + a, j + b) && (abs(a) > 1 || abs(b) > 1 || m.coverAt(i + a, j + b) == MC_WALK);
+      if (ok) foot = {m.X0 + i + .5f, m.y[(size_t)j * m.GX + i], m.Z0 + j + .5f};
+    }
+  check(foot.x < 1e8f, "there is an open footway");
+  editor.eye = foot + vec3{-4, 9, 0};
+  wait(foot);
+  T.aim(foot, {-4, 9, 0});
+  const uint32_t sumF = MapRoom::sum();
+  const float y = m.land(foot.x, foot.z);
+  check(shown() == "Locked", "the inspector says that footways are locked: " + shown());
+  T.hold(K_FIRE, 40), T.frames(3), mapRoom.flush();  // the last dabs leave after the button is up
+  check(m.land(foot.x, foot.z) == y && editor.say.find("The brush leaves footways") == 0, "it stays as it is, and he is told why: " + editor.say);
+  while (ReshapeTest::now(back)) {}
+  T.tap(K_V);
+  check(shown() == "Unlocked", "V unlocks them: " + shown());
+  T.look("footway-unlocked");
+  T.hold(K_FIRE, 40), T.frames(3), mapRoom.flush();  // the last dabs leave after the button is up
+  check(m.land(foot.x, foot.z) > y + .5f, fmt("now it rises: %.2f, it was %.2f", m.land(foot.x, foot.z), y));
+  wait(foot);
+  const vec3 top{foot.x, m.land(foot.x, foot.z), foot.z};
+  T.aim(top, {-7, 5, 0});
+  check(fabsf(W.sight(editor.eye, norm(top - editor.eye), 60, true) - len(top - editor.eye)) < .6f, "and what the cross meets rises with it");  // sight goes by half metres
+  T.look("footway-raised");
+  T.tap(K_T), mapRoom.flush();
+  check(MapRoom::sum() == sumF, "T takes it back: " + editor.say);
+  T.tap(K_V);
+  check(shown() == "Locked" && !editor.map.walks, "V locks them again");
   check(glGetError() == GL_NO_ERROR, "no OpenGL error");
   W.shut();
   for (const char *d : {"/levels", "/maps", ""}) {

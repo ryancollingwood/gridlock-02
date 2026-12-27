@@ -27,6 +27,7 @@ struct ShapingTest {
     static const int C[] = {MC_GRASS, MC_DIRT, MC_WET, MC_PLAZA, MC_STONE};
     s.cover = C[r.i(5)];
     if (s.tool == Stroke::RAISE && s.R < 9) s.till = s.p.y + s.amount * 2;  // no number of its own: every scene goes on as it was
+    s.walks = s.R > 16;                                                    // nor here
     return s;
   }
   static std::vector<vec2> anyLine(Rng &r, const CellMap &m) {
@@ -97,9 +98,68 @@ static void testPond() {
   check(s.stroke(k), "a pond reaches from a hill across a street");
   check(!T::buried(m), fmt("the street is not below the pond: %d cells", T::buried(m)));
 }
+#ifdef GRIDLOCK_CITIES
+// Footways of a copied city: every tool leaves them alone unless they are unlocked, and roads and tracks even then. A puddle
+// lies on all of them, and changes nothing else.
+static void testFootways() {
+  const CellMap city = copyOfMelbourne();
+  // The middle of the brush: a footway, with a road and other land near it.
+  int at = -1;
+  auto count = [&](int c, int what) {
+    int n = 0;
+    for (int b = -5; b <= 5; b++)
+      for (int a = -5; a <= 5; a++) n += city.coverAt(c % city.GX + a, c / city.GX + b) == what;
+    return n;
+  };
+  const Shaping look(const_cast<CellMap &>(city));
+  for (int c = 0; c < city.GX * city.GZ && at < 0; c++)
+    if ((city.flag[c] & 15) == MC_WALK && look.bare(c % city.GX, c / city.GX) && count(c, MC_ROAD) > 9 && count(c, MC_WALK) > 20 &&
+        count(c, MC_PLAZA) + count(c, MC_NONE) > 9)
+      at = c;
+  if (at < 0) return check(false, "there is a footway beside a road");
+  for (int tool = 0; tool < Stroke::TOOLS; tool++)
+    for (bool walks : {false, true}) {
+      CellMap m = city;
+      Shaping s(m);
+      Stroke q;
+      const float x = look.mid(at % city.GX), z = look.mid(at / city.GX, true);
+      q.tool = tool, q.p = q.q = {x, city.y[at], z}, q.R = 8, q.amount = 1, q.cover = MC_GRASS, q.walks = walks;
+      if (tool == Stroke::LEVEL || tool == Stroke::RAMP) q.p.y += 2, q.q.y += 2;
+      if (tool == Stroke::RAMP) q.q.x += 6;
+      check(s.stroke(q), "the stroke works: " + s.why);
+      int walk = 0, road = 0, wet = 0;
+      for (int c = 0; c < city.GX * city.GZ; c++) {
+        const int was = city.flag[c] & 15;
+        wet += was == MC_ROAD && (m.flag[c] & CellMap::PUDDLE) && !(city.flag[c] & CellMap::PUDDLE);
+        if (m.y[c] == city.y[c] && !((m.flag[c] ^ city.flag[c]) & ~CellMap::PUDDLE)) continue;
+        walk += was == MC_WALK, road += was == MC_ROAD || was == MC_TRACK;
+      }
+      check(!road, fmt("tool %d changes %d cells of a road", tool, road));
+      if (tool == Stroke::PUDDLE)
+        check(wet > 0 && !walk, fmt("puddles lie on %d cells of a road, and %d of a footway are something else now", wet, walk));
+      else
+        check(walks ? walk > 0 : !walk, fmt("tool %d changes %d cells of a footway that is %s", tool, walk, walks ? "unlocked" : "locked"));
+    }
+  // A bit of footway that is left over in land that has been raised: the pit goes once it is unlocked.
+  CellMap m = city;
+  Shaping s(m);
+  const float want = city.y[at] + 2;
+  auto level = [&](bool walks) {
+    Stroke q;
+    q.tool = Stroke::LEVEL, q.p = q.q = {look.mid(at % city.GX), want, look.mid(at / city.GX, true)}, q.R = 5, q.amount = 1, q.walks = walks;
+    for (int i = 0; i < 80; i++) s.stroke(q);
+    return m.y[at];
+  };
+  check(level(false) == city.y[at], "a locked footway stays a pit");
+  check(fabsf(level(true) - want) < .05f, fmt("an unlocked one is levelled: %.2f of %.2f", m.y[at], want));
+}
+#endif
 static void testShaping(int seed) {
   typedef ShapingTest T;
   testPond();
+#ifdef GRIDLOCK_CITIES
+  testFootways();
+#endif
   std::map<std::string, int> refused;
   int drawn = 0, asked = 0, built = 0, bridges = 0, gone = 0;
   double slow = 0, fill = 0;
