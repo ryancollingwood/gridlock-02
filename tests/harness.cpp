@@ -71,7 +71,10 @@
 // After everything else, --draw-every=600 draws a picture only every 600 ticks while a scene is played, not every 30, and --draw-size=quarter
 // draws those pictures with a quarter of the width and height. So do the scenes that build with
 // the editor. Every tick is still played, and pictures that a scene looks at are drawn in full.
-// Both are for computers without a graphics chip, where a picture takes seconds. The game itself knows nothing of this.
+// These two are for computers without a graphics chip, where a picture takes seconds. The game itself knows nothing of this.
+//
+// With --steady a scene that is played goes the same way every time: the city is loaded in a fixed order, not as the threads happen to finish. For CI, where a
+// failure has to be one that can be repeated. Without it every run is a little different, and that finds more. A race is always steady.
 //
 // With MAP=1, Melbourne is written to a map file and read again before the scene begins. Everything has to be the same as without.
 #include <map>
@@ -91,6 +94,7 @@
 
 static int drawEvery = 30;  // ticks from one picture to the next while a scene is played: --draw-every
 static float drawSize = 1;  // of such a picture: --draw-size
+static bool steadily = false;  // the city is loaded in a fixed order: --steady
 static int failures = 0;
 static void check(bool ok, const std::string &what) {
   if (ok) return;
@@ -1276,7 +1280,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
   const int draws = trace ? 30 : drawEvery;  // a trace needs all of them, and in full
   const float size = trace ? 1 : drawSize;
   const bool racing = mode == "race";
-  const bool steady = trace || racing;  // the same again every time: a comparison needs it, and a race that has failed can be looked at
+  const bool steady = trace || racing || steadily;  // the same again every time: a comparison needs it, and a race that has failed can be looked at
   if (steady) {  // tiles join the world in the order in which they are finished, and sounds and pictures follow that order: with one loading thread it is fixed
     W.shut();
     for (auto &t : W.tile)
@@ -1680,6 +1684,8 @@ int main(int c, char **v) {
       drawEvery = atoi(o.c_str() + 13);
     else if (o == "--draw-size=quarter")
       drawSize = .25f;
+    else if (o == "--steady")
+      steadily = true;
     else
       return fprintf(stderr, "what is %s?\n", o.c_str()), 2;
   }

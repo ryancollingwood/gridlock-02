@@ -6,6 +6,7 @@
 #   tests/run.sh release --draw-every=600   a picture only every 600 ticks, not every 30: for computers without a graphics chip, such as those of CI
 #   tests/run.sh release --draw-size=quarter  these pictures with a quarter of the width and height; goes together with --draw-every
 #   MOST=8 tests/run.sh     no more than eight scenes at a time (at least 1)
+#   tests/run.sh release --steady   scenes go the same way every time, so that a failure can be repeated: for CI
 #   PART=2/6 tests/run.sh   only the second sixth of the scenes, to share them among six computers
 #   NO_NET=1 tests/run.sh   without the network tests, which need about eight cores
 cd "$(dirname "$0")" || exit 1
@@ -15,11 +16,11 @@ case $kind in
   release) flags=(-O2) ;;
   asan) flags=(-O1 -gline-tables-only -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all) ;;
   tsan) flags=(-O1 -gline-tables-only -fsanitize=thread) ;;
-  *) echo "usage: tests/run.sh [release|asan|tsan] [--draw-every=ticks] [--draw-size=quarter]" >&2; exit 2 ;;
+  *) echo "usage: tests/run.sh [release|asan|tsan] [--draw-every=ticks] [--draw-size=quarter] [--steady]" >&2; exit 2 ;;
 esac
-draw=${*:2}  # nothing: as many pictures as usual, in full
-for o in $draw; do
-  case $o in --draw-every=[1-9]* | --draw-size=quarter) ;; *) echo "tests/run.sh: what is $o?" >&2; exit 2 ;; esac
+options=${*:2}  # nothing: as many pictures as usual, in full, and every run a little different
+for o in $options; do
+  case $o in --draw-every=[1-9]* | --draw-size=quarter | --steady) ;; *) echo "tests/run.sh: what is $o?" >&2; exit 2 ;; esac
 done
 if [ "$kind" = tsan ] && [ "$windows" = 1 ]; then
   echo "tests/run.sh: tsan is not supported on Windows" >&2
@@ -70,7 +71,7 @@ pids=()
 for i in "${!runs[@]}"; do
   while [ "$(jobs -rp | wc -l)" -ge "$most" ]; do wait -n 2>/dev/null || sleep .2; done  # the bash of macOS does not know wait -n
   # shellcheck disable=SC2086  # the words of a run are separate arguments
-  "./$bin" ${runs[$i]} $draw >"build/$kind-$i.log" 2>&1 &
+  "./$bin" ${runs[$i]} $options >"build/$kind-$i.log" 2>&1 &
   pids+=($!)
 done
 failed=0

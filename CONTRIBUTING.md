@@ -178,9 +178,10 @@ Only one of `tests/run.sh`, `tests/net.sh` and `tests/compare.sh` runs at a time
 | --- | --- |
 | Layers and units | `ownership.py`, `layers.py`, `headers.sh`, `join.py`, `units.sh asan` |
 | The playable game compiles | `gridlock.cpp` with SDL 3, as somebody on Linux would build it |
-| Scenes 1 to 6 | A sixth each of the scenes of `tests/run.sh release --draw-every=1500 --draw-size=quarter`, chosen with `PART=1/6`, which spreads the long ones evenly |
+| Scenes 1 to 6 | A sixth each of the scenes of `tests/run.sh release --draw-every=1500 --draw-size=quarter --steady`, chosen with `PART=1/6`, which spreads the long ones evenly |
 
 - When a job fails, its logs are at the bottom of the page of that run, under *Artifacts*.
+- `--steady` loads the city in a fixed order, so a scene goes the same way every time and a failure there can be repeated: run the same scene with the same options. Without it, as in a run of your own, every run is a little different; that finds more, but a bot can get stuck by chance.
 - `NO_NET=1` leaves out the network tests there: they run in real time and need about eight cores. **Run them yourself** after changing the network or what other players see.
 - Nothing there runs on a Mac: neither Cocoa, Core Audio and Core Text, nor the graphics driver of Apple. `tests/compare.sh`, `asan` and `tsan` for the whole game, Windows and Android are not run there either.
 
