@@ -96,6 +96,6 @@ The map was converted from the Minecraft world *Mini-Melbourne 2.0 (Education)*.
 
 ## Working on the code
 
-Start with [CONTRIBUTING.md](CONTRIBUTING.md). To get the whole game as a single file, run `tools/join.py -o build/gridlock.cpp`.
+Start with [CONTRIBUTING.md](CONTRIBUTING.md). To get the whole game as a single file, run `tools/join.py -o build/gridlock.cpp`. To check or change maps from a script, without the game, see [docs/MAP_STEPS.md](docs/MAP_STEPS.md).
 
 [docs/CONTRIBUTORS.md](docs/CONTRIBUTORS.md) says who contributed what.

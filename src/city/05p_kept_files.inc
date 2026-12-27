@@ -3,6 +3,7 @@
 //      How a part of a map is kept for other maps: a line that says what it is
 //      and has a sum of the rest, a line with its name, and its bytes. The game
 //      looks after the folder, see KeptFolder in 22k_block_parts.inc;
+//      tools/mapedit.cpp reads and writes the same files without one.
 //
 //      Anybody may have written it: it is read as strictly as a map, and
 //      refused as a whole.

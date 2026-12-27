@@ -53,6 +53,7 @@
 #include "city/05i_decals.inc"  // DECALS: what is flat and can be stuck to something; which way up it is there
 #include "city/05g_ambient.inc"  // AMBIENTS: the effects, animals, people and sounds that a level can add
 #include "city/06a_level.inc"  // struct Level gLevel: what somebody has added to the city, its limits and its file
+#include "city/06e_step_lines.inc"  // StepLines: a MapStep as a line of text; MapScript: a list of them, carried out on a map
 #include "city/06b_houses.inc"  // struct Houses: the buildings that a level can change, what an edit makes of one
 #include "city/06c_level_ambient.inc"  // what an ambient edit leaves in the city, and which effect of the city another one hides
 #include "city/06d_dress_up.inc"  // DressUp: a shape dressed like a building, in one go

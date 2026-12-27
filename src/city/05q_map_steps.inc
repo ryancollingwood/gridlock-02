@@ -4,7 +4,7 @@
 //      travels between players, and what a script can write down. MapEdit does
 //      it, and keeps what is needed to take it back. Neither knows the game:
 //      what that has to do about a change, such as to lift whoever stands
-//      there, is in 21b_map_room.inc.
+//      there, is in 21b_map_room.inc. tools/mapedit.cpp uses it without a game.
 //
 //      The same steps in the same order give the same map on every computer.
 // ============================================================================

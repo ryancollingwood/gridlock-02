@@ -1772,7 +1772,7 @@ int main(int c, char **v) {
     TouchTest::homes(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "trees")
     TouchTest::trees(c > 2 ? atoi(v[2]) : 1);
-  else if (mode == "land")  // land that is copied, turned, kept and put down
+  else if (mode == "land")  // land that is copied, and steps as text
     testLand(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "own")
     testOwn(c > 2 ? atoi(v[2]) : 1);

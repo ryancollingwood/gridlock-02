@@ -1,4 +1,4 @@
-// ---- land: copied, turned, kept, put down ----------------------------------------------------------
+// ---- land: copied, turned, kept, put down; and steps as text ----------------------------------------------------------
 #ifdef GRIDLOCK_LEVEL_MAPS
 // On a copy of Melbourne. LOOK=<folder>: pictures.
 struct LandTest : TouchTest {
@@ -261,7 +261,7 @@ struct LandTest : TouchTest {
     mapRoom.forget();
   }
 
-  // ---- a second computer ----
+  // ---- a second computer, and a list of the same steps as text ----
   MapStep any(int n, int kind = -1) {  // rounded, as Building::decide does it
     Writer w;
     MapStep s = chance(n, kind), q;
@@ -319,6 +319,7 @@ struct LandTest : TouchTest {
         const int i = r.i(m().GX - 60), j = r.i(m().GZ - 60);
         if (LandPart::take(m(), {i, j, i + 5 + r.i(50), j + 5 + r.i(50)}, l, at)) return s.what = MapStep::DRAIN, s;
         for (const MapStep &g : MapStep::give(l.zip(), true)) check(now(g, 1), "given: " + why);
+        land_ = KeptFile::write("ANY", l);
         Put t;
         t.x = m().cx(p.x), t.z = m().cz(p.y), t.y = LandPart::fine(m().Y0 + h * .5f + r.r(-1, 1)), t.soft = r.i(20), t.turn = r.i(4), t.mirror = r.chance(.5f), t.cover = r.chance(.5f);
         return MapStep::lay(l.sum(), t);
@@ -326,6 +327,7 @@ struct LandTest : TouchTest {
       default: return ReshapeTest::anyBlocks(r, n);
     }
   }
+  std::string land_;  // the last land that was given, as a file
   void together() {
     const CellMap start = m();
     record();
@@ -340,6 +342,77 @@ struct LandTest : TouchTest {
     repeat(start);
     mapRoom.replace(start), mapRoom.forget();
   }
+  // One builder, and MapScript with the text of his steps on a map of its own, without the game: tools/mapedit.cpp runs the same.
+  void text() {
+    CellMap other = m();
+    const CellMap start = m();
+    MapScript script;
+    std::map<int, int> done;
+    int no = 0;
+    auto open = [&](const std::string &, std::string &s, std::string &) { return s = land_, true; };
+    auto both = [&](const MapStep &s) {
+      if (s.what == MapStep::GIVE || s.what == MapStep::PUT) return false;
+      if (s.what == MapStep::LAY) {
+        for (const MapStep &g : MapStep::give(landOf().zip(), true)) check(now(g), "given: " + why);
+        check(script.one(other, "hold any.land", open, why), "held: " + why);
+      }
+      const std::string t = StepLines::text(m(), s);
+      check(!t.empty(), fmt("step %d has a text", s.what));
+      const bool ok = now(s);
+      std::string also;
+      check(script.run(other, t, open, also) == ok, "both do it or neither: " + t + why + " / " + also);
+      if (!ok) no++;
+      else done[s.what]++;
+      return ok;
+    };
+    for (int n = 0; n < 500; n++) {
+      both(r.chance(.12f) ? r.chance(.7f) ? undo : redo : any(n));
+      if (n % 40 == 39)  // most places have no room for a road, or no water, so it takes many
+        for (int kind : {3, 4, 6, 13})
+          for (int k = 0; k < 150 && !both(any(n, kind)); k++) {}
+      if (n % 100 == 99) check(MapFile::write(m()) == MapFile::write(other), fmt("the same file after %d steps", n + 1));
+    }
+    std::string kinds;
+    for (const auto &k : done) kinds += fmt(" %d:%d", k.first, k.second);
+    printf("as text: %d kinds of steps done, %d refused;%s\n", (int)done.size(), no, kinds.c_str());
+    check(done.size() >= 12, "of many kinds");
+    check(MapFile::write(m()) == MapFile::write(other), "the same steps as text give the same file as in the game");
+    check(script.done > 100, "and it counts them");
+    // Anything as a line: it only has to end, and what is taken has to have a text that says the same.
+    std::vector<std::string> good;
+    for (int n = 0; n < 200; n++)
+      if (const std::string t = StepLines::text(m(), any(n)); !t.empty()) good.push_back(t.substr(0, t.find('\n')));
+    static const char *const W[] = {"stroke", "raise", "ramp", "road", "street", "high-road", "set", "land", "fill", "old-town", "add", "brick", "box", "round", "wide", "from", "to", "at", "whole",
+                                    "half", "pull", "copy", "put", "lay", "soft", "turn", "tree", "house", "high", "deck", "swap", "1", "2", "-3", "0.5", "7", "4000", "1e9", "nan", "", "#", "sum"};
+    int took = 0;
+    for (int n = 0; n < 40000; n++) {
+      Level::Words w(good[(size_t)r.i((int)good.size())], StepLines::WORDS);
+      for (int k = r.i(4); k > 0; k--) {
+        const size_t at = (size_t)r.i((int)w.w.size());
+        if (r.chance(.6f)) w.w[at] = W[r.i(42)];
+        else if (r.chance(.5f)) w.w.insert(w.w.begin() + (long)at, W[r.i(42)]);
+        else if (w.w.size() > 1) w.w.erase(w.w.begin() + (long)at);
+      }
+      const std::string l = w.rest();
+      MapStep s, u;
+      int sum = 0;
+      if (!StepLines::read(m(), l, s, sum, why)) continue;
+      took++;
+      std::string t = StepLines::text(m(), s);
+      check(!t.empty() && t.back() == '\n', "it has a text"), t.pop_back();
+      check(StepLines::read(m(), t, u, sum, why) && StepLines::text(m(), u) == t + "\n", "a line that is written again says the same: " + l + " / " + t);
+    }
+    printf("%d of 40000 lines of rubbish make sense\n", took);
+    check(took > 1000 && took < 39000, "some of them are steps");
+    mapRoom.replace(start), mapRoom.forget();
+  }
+  LandPart landOf() {
+    std::string name, no;
+    LandPart l;
+    check(KeptFile::read(land_, name, l, no), "the file can be read: " + no);
+    return l;
+  }
+
   void times() {
     LandPart l = hill(200, 200, 30);
     double worst = 0;
@@ -450,6 +523,7 @@ static void testLand(int seed) {
   B.street(), end("a street");
   B.rubbish(p), end("rubbish");
   B.together(), end("several people");
+  B.text(), end("steps as text");
   B.times(), end("a large one");
   B.keys(p);
   B.end();

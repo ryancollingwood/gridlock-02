@@ -2,7 +2,27 @@
 
 The editor can shape land and build with blocks, but only inside the running game and only on a map of one's own. This page says what of that can be used elsewhere already, what is in the way, and in which order to change it.
 
-**Nothing of this is built.** It was worked out on 2026-12-27 by reading the code and by two small trial programs, which are described at the end.
+**Built: all four steps,** on 2026-12-27. What came out differently is below. The rest of the page is the plan as it was before, so "now" and "today" in it mean the time before that.
+
+## What was built
+
+| Step | Where |
+| --- | --- |
+| 1. Steps and undo in `city` | `MapStep` and `MapEdit` in `city/05q_map_steps.inc`. `MapRoom` is a `MapEdit` that also looks after the game |
+| 2. A tool for scripts | `tools/mapedit.cpp`; `StepLines` and `MapScript` in `city/06e_step_lines.inc`; the format in [MAP_STEPS.md](MAP_STEPS.md). `KeptFile` in `city/05p_kept_files.inc` reads and writes the files of parts |
+| 3. Parts made of land | `LandPart` in `city/05r_land_parts.inc`, the step `LAY`, `NET_VERSION` 20. In the editor *Copy land* and *Kept land* under **5**: `LandHand` and `LandFiles` in `22q_land_parts.inc`, files in `land` |
+| 4. One copy of each | `Blocks::without`, `KeptFolder` in `22k_block_parts.inc`, and `Shaping::needed` with a distance |
+
+- **Heights of a land part are counted from its edge,** from the mean along it, not from its middle. Counted from the middle, a hill put on flat ground would be a flat top in a ditch.
+- **The edge fades** over as many metres as somebody chooses, 0 to 60, and 8 to begin with.
+- **Water is left out on both sides.** Water in the part leaves the ground there as it is, and water on the map stays.
+- **`MapEdit` asks and `MapRoom` answers:** `inTheWay` is virtual and says no by itself. `change` and `back` report in a `MapEdit::Done` what the game then has to do: tiles, puddles, people, and a `DROP` for the others.
+- **A step is one line of text,** also when it has many strokes: otherwise taking it back would take back only the last of them. The test found that.
+- **`mapedit` also has `land`,** which takes a rectangle of land out of a map.
+- **Land and building together** is still two files.
+- **The converter does not call `mapedit check` by itself.** It would need a compiler. Do it by hand after `convert.py`.
+
+**Not checked:** how it feels in the real window with keyboard and mouse, and Melbourne on one kind of computer against another. All tests ran on Linux without a window, with a harness for Linux that is not on this branch. `tests/compare.sh` needs a Mac.
 
 ## The answer
 
