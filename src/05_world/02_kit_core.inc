@@ -295,6 +295,7 @@ struct Kit : CityPlan {
   struct Sheet {
     struct Item {
       int w, h, page, x, y;
+      bool named;
     };
     static const int W = 2040;
     std::vector<Item> it;
@@ -303,9 +304,11 @@ struct Kit : CityPlan {
     size_t k = 0;
     int pass = -1;
     Paint *to = nullptr;
-    vec4 add(int w, int h, const std::function<void(Paint &)> &fn) {
+    bool again = false;  // the sheet is there from an earlier start, and only the named ones are to be painted
+    // named: the name of the city is in it. Maps with other names share what is kept, so it is painted at every start.
+    vec4 add(int w, int h, const std::function<void(Paint &)> &fn, bool named = false) {
       if (pass < 0) {
-        it.push_back({w, h, 0, 0, 0});
+        it.push_back({w, h, 0, 0, 0, named});
         return {};
       }
       const Item &i = it[k++];
@@ -314,7 +317,8 @@ struct Kit : CityPlan {
         vec4 u = uv[i.page];
         return {u.x + i.x * n, u.y - i.y * n, u.x + (i.x + w - 1) * n, u.y - (i.y + h - 1) * n};
       }
-      if (i.page == pass) {
+      if (i.page == pass && (named || !again)) {
+        if (again) gAtlas.wipe(gAtlas.spot.back().x + i.x, gAtlas.spot.back().y + i.y, w, h);
         CGContextSaveGState(to->g);
         CGContextTranslateCTM(to->g, i.x, i.y);
         CGContextClipToRect(to->g, CGRectMake(0, 0, w, h));

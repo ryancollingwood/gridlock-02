@@ -94,6 +94,31 @@ static void testPictures(int seed) {
     PictureTest::drop(a);
     T.start(fmt("%d pictures", n), s, want, std::max(0, n - PictureTest::MANY), n);
   }
+  // The name of the city is in some pictures: another map finds the same file, and everything but the name comes from it.
+  auto named = [&](const char *name) {
+    a.begin();
+    for (int i = 0; i < PictureTest::MANY; i++) {
+      auto fn = [&](Paint &p) {
+        p.disc(0x3070c0, 250, 110, 90), p.text(i % 20 == 7 ? name : "PICKLES", F_IMPACT, 80, 250, 110, 0xffffff, 480, .1f);
+      };
+      std::function<void(Paint &)> again;
+      if (i % 20 == 7) again = [&](Paint &p) { a.wipe(a.cx, a.cy, 503, 229), fn(p); };
+      a.add(503, 229, fn, again);
+    }
+  };
+  std::vector<uint32_t> want[2];
+  const char *const name[2] = {"MELBOURNE", "MY MAP"};
+  for (int i = 0; i < 2; i++) named(name[i]), want[i] = PictureTest::sums(a), PictureTest::drop(a);
+  check(want[0] != want[1], "the name can be seen");
+  int start = 0;
+  for (int i : {0, 1, 0, 1, 1}) {
+    PictureCache::load(a);
+    named(name[i]);
+    check(PictureTest::sums(a) == want[i], fmt("%s: it has its own name", name[i]));
+    check(a.painted == (start++ ? 0 : PictureTest::MANY), fmt("%s: %d are painted", name[i], a.painted));
+    PictureCache::save(a);
+    PictureTest::drop(a);
+  }
   PictureCache::dir = "/dev/null/nowhere";
   PictureCache::load(a);
   PictureTest::paint(a, 5);

@@ -401,7 +401,8 @@
                              {"KAGE", "KNOCKOFFS WON'T LAST", "watches"}};
     const unsigned bc[6][3] = {{0xc21d1d, 0xffffff, 0xffe04a}, {0x2f8fd0, 0xffffff, 0x14284a}, {0x14141a, 0xd8dce4, 0xf28a30},
                                {0x101a4a, 0xffe04a, 0xffffff}, {0xf5e04a, 0x1a7a3c, 0xffffff}, {0xe8e4dc, 0x141414, 0xc21d1d}};
-    for (int k = 0; k < 6; k++)
+    for (int k = 0; k < 6; k++) {
+      const bool named = k == 0 || k == 3;
       tBoards[k] = A.add(503, 229, [&](Paint &p) {
         CGContextScaleCTM(p.g, 503 / 660.f, 503 / 660.f);
         p.w = 660;
@@ -467,5 +468,6 @@
         p.text(big[k][0], k == 5 ? F_COPPER : k == 4 ? F_BRUSH : F_IMPACT, k == 4 ? 150 : 96, tx, k == 2 ? 236 : 200, a, k == 2 ? 600 : 380);
         p.text(big[k][1], F_COND, 34, k == 2 ? 130 : 210, k == 2 ? 178 : 116, k == 4 ? a : b, k == 2 ? 230 : 380);
         p.text(big[k][2], F_MARK, 26, k == 2 ? 160 : 210, k == 2 ? 28 : 74, a, 360);
-      });
+      }, named);
+    }
   }

@@ -8,11 +8,16 @@
       s.k = 0;
       if (i == s.high.size())
         (this->*paint)(s);
-      else if (s.high[i])
-        s.uv[i] = gAtlas.add(Sheet::W, s.high[i] - 8, [&](Paint &p) {
+      else if (s.high[i]) {
+        const auto fn = [&](Paint &p) {
           s.to = &p;
           (this->*paint)(s);
-        });
+        };
+        std::function<void(Paint &)> again;
+        if (std::any_of(s.it.begin(), s.it.end(), [&](const Sheet::Item &q) { return q.named && q.page == (int)i; }))
+          again = [&](Paint &p) { s.again = true, fn(p), s.again = false; };
+        s.uv[i] = gAtlas.add(Sheet::W, s.high[i] - 8, fn, again);
+      }
     }
   }
   void paintProps() { pack(&Kit::props_); }
