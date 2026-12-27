@@ -714,6 +714,8 @@ struct Shaping {
   }
   static float least(float hw) { return 2 * (hw + 6) + 14; }  // so long a road has to be, or cars find no place between its junctions
   // Everything that a road needs, as the network stands now.
+  // A street that came with the map is asked again when a drawn one divides it. Its ground stays as it is, so what has always stood beside it, or gone
+  // over and under it, is no reason against that.
   bool allowed(const MapRoad &r) {
     for (int e = 0; e < 2; e++) {
       const int id = e ? r.b : r.a;
@@ -740,10 +742,10 @@ struct Shaping {
       if (k) s += len(flat(p - r.p[k - 1]));
       if (p.x < m.X0 + EDGE || p.z < m.Z0 + EDGE || p.x > m.X0 + m.GX - EDGE || p.z > m.Z0 + m.GZ - EDGE) return no("that is too close to the edge of the map");
       const vec3 f = norm(flat(r.p[std::min(k + 1, r.p.size() - 1)] - r.p[k ? k - 1 : 0])), side_{-f.z, 0, f.x};
-      for (float o = -edge; o <= edge; o += 1)
+      for (float o = -edge; r.made && o <= edge; o += 1)
         if (!bare(m.cx(p.x + side_.x * o), m.cz(p.z + side_.z * o))) return no("something is in the way");
       for (const MapRoad &q : m.road) {
-        if (q.id == r.id || q.high || r.high) continue;
+        if (q.id == r.id || q.high || r.high || (!q.made && !r.made)) continue;
         const bool a = q.a == r.a || q.b == r.a, b = q.a == r.b || q.b == r.b;
         const float apart = edge + q.hw + walkOf(q) + 2;
         if ((a && s < apart * 1.6f) || (b && L - s < apart * 1.6f)) continue;
