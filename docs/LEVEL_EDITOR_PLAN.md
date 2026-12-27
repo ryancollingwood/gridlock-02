@@ -321,7 +321,7 @@ The game cannot run without some things. A new map therefore begins with a small
 
 `tools/minecraft/convert.py` writes C++ today. `pack.py` can write a map file instead, and the program need not be built again. Roads can then be drawn in the editor rather than traced in `city.toml`.
 
-What the editor still lacks for touching up such a map, and in which order it is to be built, is in [MAP_TOUCH_UP_PLAN.md](MAP_TOUCH_UP_PLAN.md).
+What the editor still lacks for touching up such a map, and in which order it is to be built, is in [MAP_TOUCH_UP_PLAN.md](MAP_TOUCH_UP_PLAN.md). How its tools for land and blocks can be used outside the editor, and land be carried to other maps, is in [SHARED_TOOLS_PLAN.md](SHARED_TOOLS_PLAN.md).
 
 ## Steps
 
