@@ -1,0 +1,63 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quick:
+    name: Layers and units (Linux)
+    # A branch of this repository has been tested by its push already; only pull requests from forks need this event.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 tests/ownership.py
+      - run: python3 tests/layers.py
+      - run: tests/headers.sh
+      - name: Every part of the source is there
+        run: python3 tools/join.py -o build/joined.cpp
+      - run: tests/units.sh asan
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: logs-units
+          path: tests/build/*.log
+          if-no-files-found: ignore
+
+  game:
+    name: Game, ${{ matrix.kind }} (macOS)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: macos-15
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [release, asan]
+    env:
+      MOST: 3
+      NO_NET: 1
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the game as players do
+        if: matrix.kind == 'release'
+        run: |
+          clang++ -std=c++17 -O2 gridlock.cpp -o gridlock \
+            -framework Cocoa -framework OpenGL -framework CoreText \
+            -framework CoreGraphics -framework AudioToolbox
+      - run: tests/run.sh ${{ matrix.kind }}
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: logs-${{ matrix.kind }}
+          path: tests/build/*.log
+          if-no-files-found: ignore

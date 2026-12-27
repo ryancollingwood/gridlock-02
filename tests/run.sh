@@ -4,6 +4,7 @@
 #   tests/run.sh asan       address and undefined-behaviour sanitizers
 #   tests/run.sh tsan       thread sanitizer
 #   MOST=8 tests/run.sh     no more than eight scenes at a time (at least 1)
+#   NO_NET=1 tests/run.sh   without the network tests, which need about eight cores: for the small computers of CI
 cd "$(dirname "$0")" || exit 1
 . ./system.sh
 kind=${1:-release}
@@ -62,5 +63,9 @@ for i in "${!runs[@]}"; do
     tail -n 30 "build/$kind-$i.log"
   fi
 done
-./net.sh "$kind" || failed=1  # in real time, so not beside the others
+if [ -n "$NO_NET" ]; then
+  echo "skip  net (NO_NET is set)"
+else
+  ./net.sh "$kind" || failed=1  # in real time, so not beside the others
+fi
 exit $failed
