@@ -187,6 +187,12 @@
   void water() {
     float wy = waterY(c.p.x, c.p.z);
     if (c.p.y > wy - .15f) return;
+    if (fordAt(c.p)) {  // he stays on
+      const float v = len(flat(c.v));
+      c.v -= flat(c.v) * std::min(.5f, (.6f + .1f * v) * dt);
+      if (v > 2 && debris.r.chance(.3f)) fx.wake({c.p.x, wy, c.p.z}, flat(c.v), .3f);
+      return;
+    }
     if (c.driver >= 0) {
       fx.splash({c.p.x, wy, c.p.z}, 3);
       bikeSfx(c, SX_SPLASH, .8f);

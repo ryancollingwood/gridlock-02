@@ -196,6 +196,7 @@ struct Traffic {
 
  private:
   friend struct TrafficTest;
+  friend struct AmbientTest;
   void reset();
   void settle(const Seat &s);
   static float ahead(vec3 p, float t);

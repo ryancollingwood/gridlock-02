@@ -87,6 +87,13 @@
       n.act = AC_VEND;
       return;
     }
+    if (n.edit) {
+      vec3 p;
+      if (const Edit *e = groupOf(n)) part(*e, n.nth, p, n.face, n.act);
+      n.mode = M_STAND;
+      n.b = (float)(n.nth % 3);
+      return;
+    }
     if (n.post >= 0) {
       n.mode = M_STAND;
       n.act = posts()[n.post].act;

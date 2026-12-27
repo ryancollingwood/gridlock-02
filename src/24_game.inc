@@ -70,7 +70,7 @@ struct Game {
     View v;
     v.eye = {at.x - 5, 1.6f, at.z};
     v.at = {at.x, 1.4f, at.z};
-    static const Mat mat[FM_N] = {M_METAL, M_ASPHALT, M_BRICK, M_SHOPWIN, M_SIGN, M_PANE};
+    static const Mat mat[FM_N] = {M_METAL, M_ASPHALT, M_BRICK, M_SHOPWIN, M_SIGN, M_PANE, M_DECAL};
     GpuMesh one[FM_N];
     for (int k = 0; k < 2 * FM_N; k++) {
       const int f = k % FM_N;
@@ -86,7 +86,7 @@ struct Game {
       R.insts.clear();
       R.lights.clear();
       R.statics.assign(1, &one[f]);
-      R.glassy = R.statics;
+      R.glassy = R.stuck = R.statics;
       R.fades.assign(1, {&one[f], .25f + k % 4 * .25f, false});
       R.fades.push_back({&one[f], k % 4 * .25f, true});
       R.inst(&one[f], mat4());
@@ -106,6 +106,7 @@ struct Game {
     for (auto &q : one) q.free();
     R.statics.clear();
     R.glassy.clear();
+    R.stuck.clear();
     R.fades.clear();
     R.insts.clear();
     R.parts.clear();
@@ -173,6 +174,7 @@ struct Game {
       for (auto &j : missions.jobs)
         for (auto &q : j.car) is(q.i, q.gen);
       for (auto &q : lots.held) is(q.car, q.gen);
+      for (auto &q : placedCars.held) is(q.car, q.gen);
       if (own) {
         had[c.id] = c.gen;
         continue;
@@ -275,6 +277,7 @@ struct Game {
     traffic.step(DT);
     trams.step(DT);
     lots.step();
+    placedCars.step();
     police.step(DT);
     cars.step(DT);
     for (const Seat &s : seats()) life.fell[s.no()] = s.hero.mode == PM_BOARD && s.sk8->st == SK_BAIL;
@@ -422,6 +425,11 @@ struct Game {
       } else if (mode == PLAY)
         build();
     }
+    if (mode == EDIT && !building.lets(gMen.me)) {  // the host has changed his mind
+      editor.leave();
+      mode = PLAY;
+      gSeat->dash.hint(Editor::no() ? Editor::no() : "", 4);
+    }
     if (mode == EDIT) {
       const float g = Front::gainOf(front.gain);
       const Editor::Act a = editor.step(gSeat->in, dt, gSeat->in.mx * g, gSeat->in.my * (front.invert ? -g : g));
@@ -493,6 +501,7 @@ struct Game {
     View v;
     bool was = mode == REPLAY;
     menu(dt);
+    fx.flies = mode == EDIT || (mode == PAUSE && back == EDIT), fx.from = editor.eye;
     if (mode == TITLE) knock();
     if (gGuest) return lookOn(dt);
     host.hear(mode == PLAY || mode == PAUSE || mode == EDIT);
@@ -681,19 +690,27 @@ struct Game {
     fx.step(shown, dt);
     return v;
   }
+  View seen;  // the last picture
+  const char *doing() const { return mode == EDIT ? "building" : mode == PLAY ? "playing" : mode == REPLAY ? "watching a replay" : "in the menu"; }
   void frame(float dt, GLuint fb, int pw, int ph, float scale) {
     dt = std::min(dt, .05f);
-    View v = advance(dt);
+    const View v = seen = advance(dt);
     mix();
     draw(v, dt, fb, pw, ph, scale);
   }
+  bool builds() const { return mode == EDIT || (mode == PAUSE && back == EDIT); }
   void draw(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {
+    const bool own = builds();  // the picture of the editor, with a scene of its own
+    const Setting::Sky sky(editor.scene, own);
+    auto here = [&](int part) { return !own || !editor.scene.gone[part]; };
     R.resize(std::max(64, (int)(pw * scale)), std::max(64, (int)(ph * scale)));
     R.insts.clear();
     R.lights.clear();
     tellViewer();
+    editor.ambience(own);
     drawCity(v.eye, norm(v.at - v.eye));
     lanternLights(v.eye);
+    levelLights(v.eye);
     static Mesh m;
     m.clear();
     MB b(&m);
@@ -703,26 +720,25 @@ struct Game {
     if (!gSeat->viewer.replaying) drawMen(b, v);
     if ((s.flags & SNF_BOARD) && (s.mode == PM_BOARD || (len(s.boardP - v.eye) > .62f && len(v.eye - s.sk.j[J_HEAD]) > .42f)))
       R.inst(&gBoardMesh, mTrans(s.boardP) * mQuat(s.boardQ));
-    drawCrowd(b, s, v);
-    drawPolice(b, s, v);
-    drawRiders(b, s, v);
-    drawVehicles(s, v);
+    drawCrowd(b, s, v, here(Setting::PEOPLE), here(Setting::SMALL));
+    if (here(Setting::PEOPLE)) drawPolice(b, s, v);
+    if (here(Setting::TRAFFIC)) drawRiders(b, s, v), drawVehicles(s, v);
     drawSignals(b, v.eye);
     if (!cellLand())
-      harbor.draw(b, v);
-    else
+      harbor.draw(b, v, here(Setting::SMALL));
+    else if (here(Setting::TRAFFIC))
       tramArt.draw(b, s, v);
     drawMissions(b, s, v);
     if (mode == EDIT) editor.show();
+    else R.gone = {};
     R.dyn.upload(m, true);
-    fxArt.emitQuads(v);
+    fxArt.emitQuads(v, here(Setting::SMALL));
     std::copy(fx.rip, fx.rip + 8, R.rip);
-    const bool fly = mode == EDIT || (mode == PAUSE && back == EDIT);
-    R.render(v, fly ? editor.eye + editor.dir() * 12.f : s.pos + vec3{0, .8f, 0}, fb, pw, ph);
+    R.render(v, own ? editor.eye + editor.dir() * 12.f : s.pos + vec3{0, .8f, 0}, fb, pw, ph);
     if (mode == EDIT)
       editor.paint(v, dt, fb, pw, ph);
     else
-      front.paint(mode == PLAY, mode == REPLAY, s, v, dt, fb, pw, ph);
+      hud.build = Editor::offered() ? Editor::swapKey() : nullptr, front.paint(mode == PLAY, mode == REPLAY, s, v, dt, fb, pw, ph);
   }
 };
 static Game game;
@@ -731,6 +747,7 @@ static Game game;
 // Everything that can be held down: the places of keys 0-127 as in DeskEvent, then shift, control and the two mouse buttons.
 enum { SRC_SHIFT = 128, SRC_CTRL, SRC_LEFT, SRC_RIGHT, SRC_N };
 static const int BUILD_KEY = 29;  // 0
+static const int CARD_KEY = 111;  // F12: see Postcard
 static int mapKey(int code) {  // 16, Y, is Chat::KEY
   static const std::pair<int, int> k[] = {
       {13, K_UP},         {126, K_UP},        {1, K_DOWN},       {125, K_DOWN}, {0, K_LEFT},   {123, K_LEFT}, {2, K_RIGHT},  {124, K_RIGHT},
@@ -768,7 +785,7 @@ struct Held {
 static bool talk(const DeskEvent &e, Held &held, Input &in) {
   const bool was = chat.open;
   const Chat::Took q = chat.event(e);
-  if (chat.open && !was) held.none(in), game.mouseSteer = Game::MouseSteer();
+  if (chat.open && !was) held.none(in), editor.calm(), game.mouseSteer = Game::MouseSteer();
   if (q == Chat::ENTER) speak(chat.draft) ? chat.shut() : void(chat.hurry = 2);
   return q != Chat::NOT_MINE;
 }
@@ -870,7 +887,8 @@ struct Window final : DeskOwner {
   Desk desk;
   Held held;
   Pacer pace;
-  bool quit = false, ready = false, fresh = true, grabbed = false, busy = false, menus = true, turning = false;
+  bool quit = false, ready = false, fresh = true, grabbed = false, busy = false, menus = true, loose = true, turning = false;
+  bool card = false;  // a Postcard is wanted of the picture that comes next
   int pw = 1, ph = 1;
   float scale = 1;
   double hidden = 0, touched = 0;  // fresh: the picture's place on the screen has changed; busy: a picture is being made; turning: on the way to or from full
@@ -881,6 +899,7 @@ struct Window final : DeskOwner {
     grabbed = on;
     desk.grab(on);
   }
+  bool browsing() const { return game.mode == Game::EDIT && editor.tray.open; }  // the pointer belongs to the catalogue
   bool inside(float x, float y, float edge) const {  // the upper rim is the title bar's
     float w, h;
     desk.points(w, h);
@@ -889,6 +908,7 @@ struct Window final : DeskOwner {
   // The player has gone elsewhere: nothing stays pressed, the pointer is free and the street waits.
   void away() override {
     held.none(gSeat->in);
+    editor.calm();
     touch.none();
     front.press = false;
     if (turning) return;
@@ -967,6 +987,7 @@ struct Window final : DeskOwner {
     typedef DeskEvent E;
     touched = now();
     if (!ready) return e.kind == E::KEY_DOWN && !e.cmd;
+    if (e.kind == E::KEY_DOWN && e.code == CARD_KEY) return card |= !e.again, true;  // everywhere, also while he writes
     Input &in = gSeat->in;
     const bool menu = game.mode == Game::TITLE || game.mode == Game::PAUSE;
     const int c = e.code;
@@ -998,8 +1019,12 @@ struct Window final : DeskOwner {
       if (c == 51 || c == 117) return front.type("", true), true;
       if (c != 36 && c != 76 && c != 53 && c != 125 && c != 126) return front.type(e.text ? e.text : "", false), true;
     }
-    if (game.mode == Game::EDIT && editor.sheet.event(e)) return true;
+    if (game.mode == Game::EDIT && (editor.sheet.event(e) || editor.naming.event(e))) return true;
     if (gOnline && (game.mode == Game::PLAY || game.mode == Game::EDIT) && talk(e, held, in)) return e.kind != E::SHIFTS;
+    if (game.mode == Game::EDIT && editor.event(e)) {
+      if (browsing()) held.set(SRC_LEFT, false, in), held.set(SRC_RIGHT, false, in);  // whoever let go of a button meanwhile would paint on
+      return true;
+    }
     if (e.kind == E::TEXT) {
       if (menu && !e.cmd) front.type(e.text ? e.text : "", false);
       return true;
@@ -1030,6 +1055,16 @@ struct Window final : DeskOwner {
       return false;
     }
     if (!e.ours) return false;  // a click that only brings the window back does nothing else
+    if (browsing()) {
+      float w, h;
+      desk.points(w, h);
+      if (e.kind == E::WHEEL)
+        editor.tray.wheel += e.dy;
+      else
+        editor.tray.point(e.x / w, e.y / h);
+      if (e.kind == E::LEFT_DOWN && inside(e.x, e.y, 0)) editor.tray.press();
+      return false;
+    }
     if (menu) {
       float w, h;
       desk.points(w, h);
@@ -1082,6 +1117,19 @@ struct Window final : DeskOwner {
     desk.flip();
     pace.shown(t, now());
   }  // the graphics chip gets its work before the wait, so that the picture is finished when its turn comes
+  void postcard() {  // of the picture that is finished and not shown yet
+    card = false;
+    std::vector<uint8_t> px((size_t)pw * ph * 4);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glReadPixels(0, 0, pw, ph, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+    std::string path;
+    const bool copied = desk.copy(Postcard::make(game.seen, game.doing(), px, pw, ph, path));
+    const char *s = !copied ? "The clipboard cannot be used." : path.empty() ? "Copied, but the picture cannot be written." : "Snapshot: copied, ready to paste.";
+    if (game.mode == Game::EDIT)
+      editor.tell(s, copied && !path.empty() ? 0x7dff9a : Ink::CAB);
+    else
+      gSeat->dash.hint(s, 4);
+  }
   void picture() {
     if (busy) return;
     busy = true;
@@ -1100,6 +1148,7 @@ struct Window final : DeskOwner {
       ink.inL = ink.inR = 0;
     game.frame(dt, 0, pw, ph, scale * R.scale);
     touch.paint(0, pw, ph);
+    if (card) postcard();
 #ifdef GRIDLOCK_GL_TALK
     static double from = now();
     static int many = 0;
@@ -1148,6 +1197,7 @@ struct Window final : DeskOwner {
     game.warm(0, pw, ph, scale, [this](float k) { loading(.95f + .05f * k); });
     gSeat->in = Input();
     held.none(gSeat->in);
+    editor.calm();
     ready = true;
     if (!front.toHost.empty()) {  // started again to get here
       Addr a;
@@ -1170,13 +1220,14 @@ struct Window final : DeskOwner {
     desk.live(true);
     while (!quit && !front.quit) {
       Desk::Pool pool;
-      desk.typing((game.mode == Game::TITLE || game.mode == Game::PAUSE) ? front.typing() : chat.open || (game.mode == Game::EDIT && editor.sheet.open));
+      desk.typing((game.mode == Game::TITLE || game.mode == Game::PAUSE) ? front.typing() : chat.open || (game.mode == Game::EDIT && (editor.sheet.open || editor.naming.open)));
       desk.pump();
-      const bool m0 = menus;
+      const bool m0 = menus, free0 = loose;
       menus = game.mode == Game::TITLE || game.mode == Game::PAUSE;
-      if (menus)
+      loose = menus || browsing();
+      if (loose)
         grab(false);
-      else if (m0) {
+      else if (free0) {
         front.press = false;
         float x, y;
         desk.pointer(x, y);
@@ -1240,6 +1291,7 @@ int main(int n, char *arg[]) {
   }
 #endif
   Saves::city(n, arg);
+  PictureCache::dir = disk::cache();
   for (int i = 1; i + 1 < n; i++) {
     if (!strcmp(arg[i], "--join")) front.toHost = arg[i + 1];
     if (!strcmp(arg[i], "--note")) front.notice = std::string(arg[i + 1]).substr(0, 100);

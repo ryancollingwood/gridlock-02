@@ -51,6 +51,14 @@ enum Icon {
   IC_CHEV,
   IC_SWIM,
   IC_MAP,
+  IC_SELECT,
+  IC_CONE,
+  IC_HOUSE,
+  IC_LAND,
+  IC_ROAD,
+  IC_BLOCK,
+  IC_AMBIENT,
+  IC_SCENE,
   IC_KEY,
   IC_N
 };
@@ -59,10 +67,10 @@ static const char *VS_INK = R"GLSL(
 layout(location=0) in vec2 aP; layout(location=1) in vec2 aU; layout(location=2) in vec4 aK; layout(location=3) in vec2 aM; layout(location=4) in vec4 aC; layout(location=5) in vec4 aD; uniform vec2 uScr;
 out vec2 vU; flat out vec4 vK; flat out vec2 vM; out vec4 vC; flat out vec4 vD; void main(){ vU=aU; vK=aK; vM=aM; vC=aC; vD=aD; gl_Position=vec4(aP.x/uScr.x*2.-1.,1.-aP.y/uScr.y*2.,0.,1.); }
 )GLSL";
-// vK.x says what: 0 plain with alpha from vU.x, 1 glyph, 2 rounded box, 3 arc, 4 stripes, 5 checks, 6 brush stroke, 7 spray. Lengths are in canvas units, uPx
-// is the size of a pixel.
+// vK.x says what: 0 plain with alpha from vU.x, 1 glyph, 2 rounded box, 3 arc, 4 stripes, 5 checks, 6 brush stroke, 7 spray, 8 a picture of the
+// atlas. Lengths are in canvas units, uPx is the size of a pixel.
 static const char *FS_INK = R"GLSL(
-in vec2 vU; flat in vec4 vK; flat in vec2 vM; in vec4 vC; flat in vec4 vD; out vec4 o; uniform sampler2D uFont,uNoise; uniform float uPx;
+in vec2 vU; flat in vec4 vK; flat in vec2 vM; in vec4 vC; flat in vec4 vD; out vec4 o; uniform sampler2D uFont,uNoise; uniform sampler2DArray uAtlas; uniform float uPx;
 float cov(float d){ return clamp(d/uPx+.5,0.,1.); }
 float box(vec2 p,vec2 h,float r){ vec2 q=abs(p)-h+r; return r-length(max(q,0.))-min(max(q.x,q.y),0.); }
 void main(){
@@ -73,6 +81,7 @@ void main(){
   else if(k==3){ float r=length(vU),d=vK.z-abs(r-vK.y),s=vM.y-vM.x; if(s<6.28){ float q=mod(atan(vU.y,vU.x)-vM.x,6.2831853),e=q<s?min(q,s-q):-min(q-s,6.2831853-q); d=min(d,e*r); } a=cov(d); }
   else if(k<6){ a=cov(box(vU,vK.yz,vK.w)); float z=abs(vM.x),m; if(k==4){ m=cov((abs(fract((vU.x+vU.y)/z+vM.y)-.5)-.25)*z*.7); } else { vec2 q=(abs(fract((vU+vK.yz)/z*.5)-.5)-.25)*z*2.; vec2 s=vec2(cov(q.x),cov(q.y)); m=s.x*s.y+(1.-s.x)*(1.-s.y); } c=mix(vec4(vD.rgb,vD.a*vC.a),vC,m); }
   else if(k==6){ vec2 h=vK.yz; float n=texture(uNoise,vec2(vU.x*.0009,vU.y*.016)+vM.y).r,e=texture(uNoise,vec2(vU.x*.004+vM.y,vU.y*.011)).g,g=texture(uNoise,vU*.013+vM.y).b,x=vU.x/h.x*.5+.5; float d=min(h.x-abs(vU.x)-h.y*(.15+1.1*smoothstep(.35,.7,n)),h.y-abs(vU.y)-h.y*.24*smoothstep(.40,.66,e)); a=smoothstep(-.7,.9,d)*(1.-.96*smoothstep(.0,.09,x*1.02-.70-(1.-n)*.52-g*.06))*clamp((vM.x-x)*24.,0.,1.); }
+  else if(k==8){ vec4 t=texture(uAtlas,vec3(fract(vU.x),vU.y,floor(vU.x))); a=t.a; vec3 q=pow(t.rgb,vec3(.4545)); if(vK.y>.5) a*=q.r; else if(vK.z<.5) c.rgb*=q; }
   else { float r=length(vU)/vK.y,g=texture(uNoise,vU*.0065+vM.y).b,f=texture(uNoise,vU*.0026+vM.y).r; a=smoothstep(1.,.05,r+(f-.5)*.5); a=clamp(a*1.25,0.,1.)*mix(smoothstep(1.02-a,1.32-a,g+.32),1.,smoothstep(.55,.95,a)); }
   o=vec4(c.rgb,c.a*a);
 }
@@ -566,6 +575,43 @@ struct Ink {
         p.poly(W_, {{36, 6}, {60, 16}, {60, 90}, {36, 80}});
         p.poly(W_, {{64, 16}, {92, 6}, {92, 80}, {64, 90}});
         break;
+      case IC_SELECT:
+        p.poly(W_, {{22, 92}, {22, 16}, {40, 33}, {51, 6}, {66, 12}, {55, 39}, {80, 40}});
+        break;
+      case IC_CONE:
+        p.poly(W_, {{40, 90}, {56, 90}, {76, 20}, {20, 20}});
+        p.fill(W_, 6, 6, 84, 13);
+        p.poly(K, {{34, 62}, {62, 62}, {67, 45}, {29, 45}});
+        break;
+      case IC_HOUSE:
+        p.fill(W_, 18, 6, 60, 84);
+        for (int k = 0; k < 4; k++) p.fill(K, k % 2 ? 54 : 30, k / 2 ? 66 : 42, 12, 13);
+        p.fill(K, 40, 6, 16, 22);
+        break;
+      case IC_LAND:
+        p.poly(W_, {{2, 14}, {36, 82}, {54, 48}, {66, 66}, {94, 14}});
+        break;
+      case IC_ROAD:
+        p.poly(W_, {{4, 6}, {36, 90}, {60, 90}, {92, 6}});
+        p.fill(K, 43, 8, 10, 20);
+        p.fill(K, 44, 40, 8, 16);
+        p.fill(K, 45, 68, 6, 13);
+        break;
+      case IC_BLOCK:
+        for (int k = 0; k < 4; k++) p.fill(W_, k % 2 ? 53 : 7, k / 2 ? 53 : 7, 36, 36);
+        break;
+      case IC_AMBIENT:  // a bird above two puffs of steam
+        p.poly(W_, {{14, 78}, {30, 92}, {46, 80}, {46, 70}, {30, 80}}), p.poly(W_, {{46, 80}, {64, 92}, {82, 78}, {62, 80}, {46, 70}});
+        for (float x : {30.f, 60.f}) bar(x, 6, x + 9, 22, 9), bar(x + 9, 22, x, 38, 9), bar(x, 38, x + 9, 54, 9);
+        break;
+      case IC_SCENE:  // half sun, half moon
+        p.disc(W_, 48, 48, 25);
+        p.disc(K, 60, 48, 19);
+        for (int k = 0; k < 5; k++) {
+          const float a = PI / 2 + k * PI / 4;
+          bar(48 + 33 * cosf(a), 48 + 33 * sinf(a), 48 + 43 * cosf(a), 48 + 43 * sinf(a), 8);
+        }
+        break;
       default:
         bar(36, 48, 88, 48, 12);
         p.ring(W_, 24, 48, 16, 11);
@@ -623,6 +669,7 @@ struct Ink {
     prog.v2("uScr", W, H);
     prog.f("uPx", px);
     Renderer::tex(TU_A, GL_TEXTURE_2D, tex);
+    Renderer::tex(TU_ATLAS, GL_TEXTURE_2D_ARRAY, R.atlas);
     glBindVertexArray(vao);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
     glBufferData(GL_ARRAY_BUFFER, vb.size() * sizeof(V), vb.data(), GL_STREAM_DRAW);
@@ -836,6 +883,18 @@ struct Ink {
         f = vert(out[i], {0, 0}, k, 0, 0, c, c);
       for (const V &v : {a, b, d, a, d, f}) vb.push_back(v);
     }
+  }
+  void tri(vec2 a, vec2 b, vec2 d, vec4 c) {  // with hard edges, so that several beside each other show no seam
+    const float k[4] = {0, 0, 0, 0};
+    for (vec2 p : {a, b, d}) vb.push_back(vert(p, {1, 0}, k, 0, 0, c, c));
+  }
+  // A picture of gAtlas, as Atlas::add has given its corners. INSIDE: white inside of a dark rim, of which only the white counts; WHOLE: all that is there, in
+  // one colour. Those two are for letters, see Kit::hands_.
+  enum Print { COLOURS, INSIDE, WHOLE };
+  void print(float x, float y, float w, float h, vec4 uv, vec4 c, Print how = COLOURS) {
+    const float k[4] = {8, how == INSIDE ? 1.f : 0.f, how == WHOLE ? 1.f : 0.f, 0};
+    const vec2 p[4] = {{x, y}, {x + w, y}, {x + w, y + h}, {x, y + h}}, u[4] = {{uv.x, uv.w}, {uv.z, uv.w}, {uv.z, uv.y}, {uv.x, uv.y}};
+    quad(p, u, k, 0, 0, c, c, c);
   }
   void line(vec2 a, vec2 b, float t, vec4 c) {
     vec2 d = norm(b - a), n{-d.y * t * .5f, d.x * t * .5f};

@@ -40,8 +40,21 @@
     vec3 p = gSeat->hero.p + hv * dt, n;
     W.collide(p, .30f, .35f, 1.5f, n);
     if (dot(hv, n) < 0) hv -= n * dot(hv, n);
+    keepOut(p, gSeat->hero.p, .35f, 1.5f);
     float ny = waterY(p.x, p.z);
-    if (ny < -100 || terrainY(p.x, p.z) > wy + .1f) {
+    // Over the edge of a fall, onto lower water or dry land that is lower: he drops. The land beside a pond slopes, so it is asked for a little farther on.
+    const vec3 ahead = p + yawDir(gSeat->hero.yaw) * 1.1f;
+    if (wl > .1f && gLying.w && (ny > -100 ? ny < wy - .3f : waterY(ahead.x, ahead.z) < -100 && terrainY(ahead.x, ahead.z) < wy - 1.2f)) {
+      gSeat->hero.v = (p - gSeat->hero.p) / dt;
+      gSeat->hero.p = p;
+      mode(PM_FOOT);
+      act = A_MOVE;
+      ground = false;
+      vy = std::min(vy, -.5f);
+      blend(.25f);
+      return;
+    }
+    if (ny < -100 || ny > wy + .3f || terrainY(p.x, p.z) > wy + .1f) {
       p = gSeat->hero.p;
       hv *= .5f;
     }
@@ -84,7 +97,7 @@
       for (float s = .2f; s < .95f; s += .15f) {
         vec3 q = gSeat->hero.p + e * s;
         float y = W.ground(q.x, q.z, gSeat->hero.p.y + 6.6f).y;
-        if (y < gSeat->hero.p.y + 1.3f) continue;
+        if (y < gSeat->hero.p.y + (gLying.w ? .9f : 1.3f)) continue;  // the bank of a lake that somebody has made can be no higher than the water
         vec3 z = q + e * .45f;
         z.y = floorAt(z, y + .3f);
         l = Ledge();
@@ -98,7 +111,7 @@
           float u, v;
           vec3 h = f + e * (t + .03f);
           g.local(h.x, h.z, u, v, .1f);
-          float top = g.top(clampf(u, -g.hx, g.hx));
+          float top = g.over(u, v);
           if (top > y + 1.4f) break;
           for (float b = .45f; b < 1.3f && !l.over; b += .2f) {
             z = f + e * (t + b);

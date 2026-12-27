@@ -6,6 +6,22 @@
 //      top to bottom or bottom to top, so nothing lands on anything else.
 // ============================================================================
 
+// ---- building or playing: which of the two it is, and the key that changes it ----
+static float modeSwitchW(const char *key) { return 10 + ink.keyW(key, 12) + 8 + ink.width(FN_CAPS, 14, "BUILD") + ink.width(FN_CAPS, 14, "PLAY") + 40 + 5; }
+static void modeSwitch(float x, float y, bool building, const char *key) {
+  const float h = 36;
+  ink.plate(x, y, modeSwitchW(key), h, .84f);
+  float q = x + 10 + ink.key(x + 10, y + h * .5f, key, 12) + 8;
+  for (int i = 0; i < 2; i++) {
+    const char *const s = i ? "PLAY" : "BUILD";
+    const float w = ink.width(FN_CAPS, 14, s) + 20;
+    const bool on = building == !i;
+    if (on) ink.box(q, y + 5, w, h - 10, 5, Ink::C(Ink::CAB));
+    ink.text(FN_CAPS, 14, q + w * .5f, y + h * .5f + .5f, Ink::C(on ? Ink::NIGHT : Ink::PAPER, on ? 1 : .75f), s, 0);
+    q += w;
+  }
+}
+
 // ---- what every key does, by what the player is doing ----
 enum Guide { GU_FOOT, GU_BOARD, GU_BMX, GU_MOTO, GU_CAR, GU_SWIM, GU_TAPE, GU_N };
 struct KeyRow {
@@ -37,6 +53,7 @@ static const KeySheet &keySheet(int g) {  // with one row more while others play
                                  {"Z", "Replay"},
                                  {"C", "Camera"},
                                  {"B", "Next radio station"},
+                                 {"F12", "Copy a snapshot"},
                                  {FULL_KEY, "Full screen"}}};
   static const std::vector<KeySheet> S = {
       {"ON FOOT",
@@ -184,6 +201,7 @@ struct Hud {
   static float column() { return ink.glass ? left() + 2 * 60 + 20 : 28; }
   static float middle(float side, float most) { return std::max(300.f, std::min(ink.W - 2 * (ink.glass ? 440 : side), most)); }  // room for texts at the foot
   bool help = false;
+  const char *build = nullptr;  // the key that leads to building, while he may do that
   float helpA = 0, t = 0;
   mat4 VP;
   struct Box {
@@ -1411,6 +1429,11 @@ struct Hud {
     bool over = gSeat->hero.dead || gSeat->hero.busted;
     Ink::Dim all(ink, over ? sat(1 - gSeat->hero.deadT * 2.5f) : 1);
     corner(dt);
+    if (build && !ink.glass) {  // below the place where SAVED shows for a moment
+      const float w = modeSwitchW(build), x = right() - w, y = cornerY + 30;
+      modeSwitch(x, y, false, build);
+      take(x, y, w, 36);
+    }
     dial(s, dt);
     float yc;
     {

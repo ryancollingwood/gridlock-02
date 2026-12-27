@@ -6,6 +6,7 @@ struct Particle {
   float a;
   int kind;
   float grav, drag, rot;
+  float low = 2;  // a leaf looks for the ground below this height
 };
 struct Fx {
   enum { DROP, VAPOUR, SPARK, LEAF, JET, SHEET, FLAME, MARK, SHADE, CRUMBS };  // matches the particle shader
@@ -269,6 +270,10 @@ struct Fx {
     return n;
   }
 
+#include "07a_level_effects.inc"  // inside struct Fx: levelEffect(), one that a level has put somewhere
+
+  bool flies = false;  // whoever looks builds a level, and from is where his camera is: what comes out of the ground does so there, not where his skater stands
+  vec3 from;
   // Advances everything to the moment of s. During a replay s comes from the past: the requests logged for the time in between are played back.
   void step(const Snap &s, float dt) {
     if (dt <= 0) return;
@@ -335,9 +340,13 @@ struct Fx {
               .10f, VAPOUR, 1.6f, .8f);
         }
       }
-    const vec3 water{.90f, .95f, 1.f}, steam{1.f, .985f, .965f};
+    const vec3 water{.90f, .95f, 1.f}, steam{1.f, .985f, .965f}, me = flies ? from : s.pos;
     for (auto &e : W.emit) {
-      if (len(e.p - s.pos) > 95) continue;
+      if (len(e.p - me) > 95) continue;
+      if (e.id) {
+        if (e.now()) levelEffect(e, dt);
+        continue;
+      }
       if (e.kind == 0) {  // open hydrant: loose drops around the jet, mist, and the splash on the road
         for (int i = rate(0, 420, dt); i > 0; i--) {
           vec3 v{r.r(-.50f, .50f), r.r(1.2f, 2.6f), r.r(4.4f, 6.1f)};
@@ -382,11 +391,18 @@ struct Fx {
               r.r(1.2f, 4.2f), r.r(.08f, .16f), r.r(.7f, 1.5f), steam, .16f, VAPOUR, -.05f, .45f);
         }
       }
-      if (e.kind == 4 && len(e.p - s.pos) < 60)
+      if (e.kind == 4 && len(e.p - me) < 60)
         for (int i = (int)(70 * dt + r.f()); i > 0; i--) {
           float a = r.r(0, TAU), q = r.r(.2f, .7f);
           add(e.p + vec3{0, r.r(0, .9f), 0}, {cosf(a) * q, r.r(1.5f, 3.4f), sinf(a) * q}, r.r(.4f, .8f), r.r(.005f, .011f), .009f, water, .75f, DROP, 9.8f);
         }  // plain fountain plume
+      if (e.kind == EM_FALL && len(e.p - me) < 60) {  // where a fall lands: drops that jump up, and a little mist
+        for (int i = (int)(60 * dt + r.f()); i > 0; i--)
+          add(e.p + vec3{r.r(-1.4f, 1.4f), .03f, r.r(-1.4f, 1.4f)} * .5f, {r.r(-.7f, .7f), r.r(.6f, 2.f), r.r(-.7f, .7f)}, r.r(.2f, .45f), r.r(.004f, .010f), .008f,
+              water, .75f, DROP, 9.8f);
+        for (int i = (int)(4 * dt + r.f()); i > 0; i--)
+          add(e.p + vec3{r.r(-.7f, .7f), .15f, r.r(-.7f, .7f)}, {r.r(-.2f, .3f), r.r(.15f, .4f), r.r(-.2f, .2f)}, r.r(.8f, 1.6f), .2f, .8f, water, .06f, VAPOUR, .1f, .8f);
+      }
       if (e.kind == 3)
         for (int i = rate(8, 6, dt); i > 0; i--)
           add(e.p, {r.r(-.05f, .25f), r.r(.45f, .85f), r.r(-.1f, .1f)}, 2.0f, .06f, .50f, steam, .20f, VAPOUR, -.1f, .4f);
@@ -439,7 +455,7 @@ struct Fx {
         p.v.y = std::max(p.v.y, -.9f);
       }
       p.p += p.v * dt;
-      if (p.kind == LEAF && p.p.y < 2) {
+      if (p.kind == LEAF && p.p.y < p.low) {
         float g = W.ground(p.p.x, p.p.z, p.p.y + .1f).y + .012f;
         if (p.p.y < g) {
           p.p.y = g;

@@ -17,7 +17,9 @@ struct Tile {
   std::vector<Edit> plan, made;
   int want = 0, got = 0, farGot = 0;
   int houses = 0, housesGot = 0, housesFar = 0;  // the same count for changed buildings alone, which can be seen from afar: a new distant look for them as well
-  std::vector<int> hid;  // those of made that have found what they are to hide
+  int skin = 0;        // the same count without decals: they lie on the surfaces of a tile and are none
+  bool aside = false;  // it is built only for its surfaces: see Walls
+  std::vector<int> hid;  // those of made that have found what they are to hide, or to stick to
   std::unique_ptr<Tile> next;
   std::vector<Emitter> emit;
   vec4 fountain{0, 0, 0, 0};
@@ -83,6 +85,20 @@ struct World {
   std::vector<std::unique_ptr<Tile>> tile;
   vec3 fountain{-17, 0, 18.5f};
   float fountainR = 3.7f, fountainY = .42f;
+  size_t cityEmits = 0;       // so many of emit are the city's; those of the level come after them
+  std::vector<Edit> ambient;  // every ED_AMBIENT of the level, for whoever runs what is no effect
+  int ambients = 0;           // changes whenever that does
+  std::vector<Edit> areas;    // those of them that make the streets around them busier or quieter
+  // How busy the streets are at p because of the level, 1: as always. A place in several areas has all of them.
+  float busy(vec3 p) const {
+    float k = 1;
+    for (const Edit &e : areas)
+      if (const float d = len(flat(e.p - p)); d < e.radius && fabsf(e.p.y - p.y) < 25 && openAt(e.from, e.to, gEnv.hour))
+        k *= lerp(1.f, (float)e.amount * .01f, smooth(e.radius, e.radius * .7f, d));
+    return std::min(k, 4.f);
+  }
+  Edit held;                  // the effect that somebody at this screen has in his hand shows, too: heldOn. The one that it is in the level does not meanwhile
+  bool heldOn = false;
   int version = 0;
   int live = 0;  // version changes whenever the loaded set does
 
@@ -140,12 +156,12 @@ struct World {
       const Solid &s = sol[i];
       float u, v;
       if (!s.local(x, z, u, v)) continue;
-      float sl, y = s.top(u, &sl);
+      float sl, y = s.top(u, v, &sl);
       if (y <= yMax && y > g.y && !cone(s)) {
         g.y = y;
         g.surf = s.surf;
         g.id = i;
-        g.n = sl != 0 ? norm(vec3{-sl * s.cs, 1, -sl * s.sn}) : vec3{0, 1, 0};
+        g.n = s.normal(sl);
       }
     }
     return g;
@@ -168,13 +184,19 @@ struct World {
     for (int i : cell[cz(z) * GX + cx(x)]) {
       const Solid &s = sol[i];
       float u, v, sl, y;
-      if (!s.local(x, z, u, v) || (y = s.top(u, &sl)) > yMax || y <= g.y || cone(s)) continue;
+      if (!s.local(x, z, u, v) || (y = s.top(u, v, &sl)) > yMax || y <= g.y || cone(s)) continue;
       g.y = y;
       g.surf = s.surf;
       g.id = i;
-      g.n = sl != 0 ? norm(vec3{-sl * s.cs, 1, -sl * s.sn}) : vec3{0, 1, 0};
+      g.n = s.normal(sl);
     }
     return g;
+  }
+  // Whether the deck of a bridge is in the way of a body at p: too high to step on and too low to pass under. It is no solid, so collide() does not know it.
+  bool lowDeck(vec3 p, float step, float height) const {
+    if (!cellLand()) return false;
+    const float d = cellMap().deck(p.x, p.z);
+    return d > p.y + step && d - CellMap::DECK < p.y + height;
   }
   bool cone(const Solid &s) const {
     return s.prop >= 0 && props[s.prop].kind == PR_CONE;
@@ -187,9 +209,9 @@ struct World {
       const Solid &s = sol[i];
       if (i == ignore || s.y0 > p.y + height || cone(s)) continue;
       float u, v;
-      if (!s.local(p.x, p.z, u, v, r) || s.top(clampf(u, -s.hx, s.hx)) <= p.y + step) continue;
+      if (!s.local(p.x, p.z, u, v, r) || s.over(u, v) <= p.y + step) continue;
       vec2 w;
-      if (!s.push(p.x, p.z, r, w)) continue;
+      if (!(s.t == SOL_ROOF ? s.out(p, r, w) : s.push(p.x, p.z, r, w))) continue;
       vec3 q{w.x, 0, w.y};
       p += q;
       nOut += q;
@@ -358,12 +380,15 @@ struct World {
   // The land is only changed while no worker reads it: hush is set, the tiles that are being built are waited for, and then still() says so.
   bool hush = false;  // no new tiles for the workers just now
   bool still() const {
-    return std::none_of(tile.begin(), tile.end(), [](const auto &t) { return t->state == Tile::QUEUED || (t->next && t->next->state == Tile::QUEUED); });
+    auto busy = [](const auto &t) { return t->state == Tile::QUEUED || (t->next && t->next->state == Tile::QUEUED); };
+    return std::none_of(tile.begin(), tile.end(), busy) && std::none_of(asides.begin(), asides.end(), busy);
   }
   void reland(float x0, float x1, float z0, float z1);  // the map has changed there
   static bool dim(const Tile &t) { return t.kind == TK_EDIT ? t.farGot != t.want : t.houses != t.housesFar; }  // it looks different from afar by now
   bool stale(const Tile &t) const { return t.want != t.got || t.next; }
   void relist();
+  void relight();             // the effects of the level alone
+  void inHand(const Edit *e);  // an effect in somebody's hand; nullptr: none
   void addTile(TileKind k, int a, int b, float x0, float x1, float z0, float z1);
   void listTiles();
 
@@ -373,6 +398,7 @@ struct World {
   std::mutex mx;
   std::condition_variable cv;
   std::deque<Tile *> jobs;
+  std::vector<std::unique_ptr<Tile>> asides;  // tiles that are built once more for their surfaces alone; here, so that they outlive the workers
   bool stop = false;
   int workers = 1;
   void run() {

@@ -2,7 +2,7 @@
 
 // Shared by every stage that needs light, sky or weather. The Frame block is filled once per frame by Renderer::environment().
 static const char *GLSL_COMMON = R"GLSL(
-layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 uSunT,uSunC,uSky,uMoon,uEnvA,uEnvB,uGridP,uFog,uRainP; mat4 uRainM; };
+layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 uSunT,uSunC,uSky,uMoon,uEnvA,uEnvB,uGridP,uFog,uRainP; mat4 uRainM; vec4 uLie; };
 #define uSun uSunT.xyz
 #define uTime uSunT.w
 #define uSunCol uSunC.rgb
@@ -15,7 +15,7 @@ layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 
 #define uGain uEnvB.y
 #define uCloud uEnvB.z
 #define uNPud int(uEnvB.w)
-uniform vec3 uCam; uniform vec2 uRes; uniform sampler2D uNoise,uLDat; uniform usampler2D uLIdx;
+uniform vec3 uCam; uniform vec2 uRes; uniform sampler2D uNoise,uLDat,uLying; uniform usampler2D uLIdx;
 const float PI=3.14159265;
 float h11(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
 float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -58,6 +58,10 @@ void lamps(vec3 p,vec3 n,vec3 v,float rough,float wrap,inout vec3 dif,inout vec3
 float lampGlow(vec3 p){ float d=length(p.xz-uCam.xz),f=smoothstep(120.,175.,d); if(f<=0.||uNight<=.01) return 0.; vec2 q=p.xz; float in_=step(-478.,q.x)*step(q.x,1908.),lo=in_>0.?p.y:q.x<-1370.?p.y-40.:p.y-2.; f*=mix(.14,1.,in_); float r=(.55+.45*cos(q.x*.2417))*(.55+.45*cos(q.y*.2417)); return f*uNight*exp(-max(lo-1.,0.)*.13)*mix(.45,.35+r,exp(-d*.0018)); }
 // ---- rain lying on the ground. x: damp, y: standing water, z: depth ----
 vec3 pools(vec2 p){ if(uWet<.01) return vec3(0.); float n=nsl(p*.021,1.)*.55+nsl(p*.093+.31,1.)*.45; return vec3(uWet,smoothstep(.565,.625,n+uWet*.055)*smoothstep(.15,.7,uWet),clamp((n-.55)*6.,0.,1.)); }
+// ---- puddles that somebody has painted: like pools, but where he wanted them, also when it is dry. w: there is water of the new kind instead
+vec4 lain(vec3 p){ if(uLie.z<.5) return vec4(0.); vec2 c=p.xz-uLie.xy; if(min(c.x,c.y)<1.||c.x>uLie.z-1.||c.y>uLie.w-1.) return vec4(0.);
+  vec4 t=texelFetch(uLying,ivec2(c),0); if(abs(dot(floor(t.ba*255.+.5),vec2(.01,2.56))-100.-p.y)>.9) return vec4(0.); vec2 w=textureLod(uLying,c/uLie.zw,0.).rg; float far=step(.02,w.y); if(w.x<.02) return vec4(0.,0.,0.,far);
+  float k=min(w.x+(nsl(p.xz*.083,1.)-.5)*1.1+(nsl(p.xz*.31+.4,1.)-.5)*.45+uWet*.16,w.x*3.); return vec4(smoothstep(.10,.50,k),smoothstep(.46,.58,k),clamp((k-.5)*1.6,0.,1.),far); }
 vec2 dropRings(vec2 p,float cell,float rate){      // slope of small rings from scattered falling drops
   vec2 g=vec2(0.); for(int k=0;k<3;k++){ vec2 q=p/cell+float(k)*7.31; vec2 gi=floor(q); float s=h21(gi+float(k)*13.),t0=uTime*rate+s*7.,t=fract(t0); vec2 dv=(fract(q)-.5-(h22(gi+floor(t0)*3.7)-.5)*.5)*cell; float r=length(dv),x=(r-t*cell*.46)/(cell*.075);
     g+=dv/(r+1e-3)*cos(x*2.4)*exp(-x*x*.55)*(1.-t)*(1.-t)*smoothstep(.02,.22,t); } return g;
@@ -74,6 +78,9 @@ static const char *VS_SCENE = R"GLSL(
 layout(location=0) in vec3 aP; layout(location=1) in vec4 aN; layout(location=2) in vec2 aUV; layout(location=3) in vec4 aC; layout(location=4) in vec4 aM;
 layout(location=5) in vec4 aI0; layout(location=6) in vec4 aI1; layout(location=7) in vec4 aI2; layout(location=8) in vec4 aTint; layout(location=9) in float aDef;
 uniform mat4 uVP; uniform sampler2D uDef; uniform float uGust;
+#ifdef P_DECAL
+uniform vec4 uGone; uniform int uGoneId; uniform vec3 uCam;
+#endif
 #ifdef MIRROR
 uniform float uPlane;
 #ifdef CLIP_BY_HAND
@@ -103,6 +110,10 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
 #ifdef COLOUR
   vN=vec4(dot(aI0.xyz,n),dot(aI1.xyz,n),dot(aI2.xyz,n),amt); vec3 c=aC.rgb; if(m==17&&aTint.w>0.) c*=aTint.rgb; c=pow(c,vec3(2.2)); c*=.94-.30*pow(dot(c,vec3(.33)),1.5); vC=vec4(c,aM.y);
   if(m==19||m==6) gl_Position.z-=gl_Position.w*5e-7;                 // paint and posters win over the surface they lie on, however far away
+#ifdef P_DECAL
+  if(m==31){ vec3 e=uCam-w.xyz; vec4 q=uVP*vec4(w.xyz+e*min(.04/max(length(e),1e-3),.5),1.); gl_Position.z=(q.z/q.w-1.5e-6)*gl_Position.w;      // and a decal over those: as if it were 4 cm nearer, because what the city has painted on its walls stands out so far
+    if(uGone.w>0.&&int(aC.a*255.+.5)==uGoneId&&distance(w.xyz,uGone.xyz)<uGone.w) gl_Position=vec4(2.,2.,2.,1.); }      // but not the one that somebody is changing
+#endif
 #endif
 #if defined(P_BASE)&&defined(COLOUR)
   vB=aP; vK=sq;
@@ -132,7 +143,7 @@ float leafLayer(float par,float metres){ return par>.75?2.:par>.4?3.:par>.15?4.:
 vec2 leafUV(vec2 uv,float par){ if(par>.75) return uv; vec2 k=floor(uv),f=uv-k; float h=fract(sin(dot(k,vec2(12.98,78.23)))*437.5); if(h>.5) f.x=1.-f.x; if(fract(h*7.)>.5) f.y=1.-f.y; return f; }
 )GLSL";
 
-// The scene shader is compiled once per family of materials (P_BASE, P_GROUND, P_WALL, P_RICH, P_CUT, P_PANE): small programs keep far more pixels in flight on
+// The scene shader is compiled once per family of materials (P_BASE, P_GROUND, P_WALL, P_RICH, P_CUT, P_PANE, P_DECAL): small programs keep far more pixels in flight on
 // the GPU than one that knows everything. LOW: the mirror image in puddles.
 static const char *FS_SCENE = R"GLSL(
 in vec3 vP; in vec4 vN; in vec2 vUV; in vec4 vC; flat in int vId;
@@ -469,10 +480,13 @@ void main(){
     float foam=turb*smoothstep(.42,.70,nsl(p*1.1+vec2(uTime*.23,-uTime*.19),.5)); vec3 c=deep*(1.-F)+rf*F+uSunCol*s*8.+sl; c=mix(c,vec3(.80,.84,.86)*(uPal[8].rgb*.52+uSunCol*sh*.42),foam*.72); oC=out_(c,0.); return;
   } else if(id==27){                               // big water: wind waves, a sun path, foam along the shore; colour = its body, param = how rough
     vec2 p=vP.xz; float amp=.35+1.1*par+.25*uRain,sh=shadowAt(vP,vec3(0,1,0)); vec4 wv=river(p,amp); float shore=min(min(abs(p.x+478.),abs(p.x+1270.)),abs(p.x-1908.)); if(min(shore,0.)<0.) shore=0.; if(MELB) shore=60.; vec2 g=wv.xy; if(uRain>.05&&fg<.12) g+=dropRings(p,.9,1.1)*.10*uRain;
+    if(abs(vN.y)<.6){                              // a fall: streaks that run down, white where it breaks up and at its foot. uv: along the edge, height over the foot
+      float a=nsl(vec2(uv.x*.11,uv.y*.012+uTime*.055),0.),b=nsl(vec2(uv.x*.29+.3,uv.y*.025+uTime*.10),0.),d=nsl(vec2(uv.x*.71+.6,uv.y*.05+uTime*.17),0.),w=smoothstep(.42,.60,a*.45+b*.35+d*.20); w=max(w*.75,smoothstep(1.1,.0,uv.y+(b-.5)*1.2)*.85); vec3 dl=vec3(0.),sl=dl; lamps(vP,N,V,.6,.4,dl,sl);
+      vec3 li=uPal[8].rgb*.50+uSunCol*sh*.30+dl*.4; vec3 c=mix(alb*(uPal[8].rgb*.5+uSunCol*sh*.2+dl*.3)*(.75+.5*b)+ENV(reflect(-V,normalize(N+vec3((a-.5)*.8,0.,(d-.5)*.8))),.5)*.10,vec3(.66,.72,.74)*li,w); oC=out_(c+sl*.1,0.); return; }
     N=normalize(vec3(-g.x,1.,-g.y)); float nv=max(dot(N,V),.001),flat_=max(V.y,.001),F=.02+.98*pow(1.-max(nv,.06),5.); F*=1./(1.+wv.z*9.); vec3 R=reflect(-V,N); R.y=abs(R.y)+.02+wv.z*.6; R=normalize(R);
     vec3 body=alb*(uPal[8].rgb*.42+uSunCol*sh*.16*max(uSun.y,0.))*mix(.75,1.35,wv.w); vec3 c=body*(1.-F)+ENV(R,clamp(.12+wv.z*2.,0.,.6))*F;
     vec3 H=normalize(V+uSun); float a2=clamp(.0009+wv.z*1.1,.0009,.25); float ch=max(dot(N,H),1e-3),tn=(1.-ch*ch)/(ch*ch),D=exp(-tn/a2)/(PI*a2*ch*ch*ch*ch); c+=uSunCol*sh*min(D*.06,14.)*(.02+.98*pow(1.-max(dot(V,H),0.),5.))*max(uSun.y*2.,.12)/max(nv,.08);      // slopes inside the pixel widen the highlight, so the glitter path never sparkles
-    float fn=nsl(p*.11+uTime*vec2(.011,-.007),0.)*.6+nsl(p*.031-uTime*vec2(.004,.006),0.)*.4,lace=1.-5.*abs(nsl(p*.19+(fn-.5)*.35+uTime*vec2(.004,-.003),0.)-.5),edge=smoothstep(7.,.2,shore+(fn-.5)*7.+sin(uTime*.6+p.y*.07)*.8),fo=edge*mix(smoothstep(.35,.95,lace),.8,smoothstep(.9,.1,shore+sin(uTime*.9+p.y*.21)*.4))*smoothstep(.02,.35,lace+edge*.5); fo=max(fo,smoothstep(.70,.80,wv.w+.12*(fn-.5))*.5*par*(1.-smoothstep(.2,1.2,fg))); c=mix(c,vec3(.62,.66,.68)*(uPal[8].rgb*.55+uSunCol*sh*.35),fo*.75);
+    float fn=nsl(p*.11+uTime*vec2(.011,-.007),0.)*.6+nsl(p*.031-uTime*vec2(.004,.006),0.)*.4,lace=1.-5.*abs(nsl(p*.19+(fn-.5)*.35+uTime*vec2(.004,-.003),0.)-.5),edge=smoothstep(7.,.2,shore+(fn-.5)*7.+sin(uTime*.6+p.y*.07)*.8),fo=edge*mix(smoothstep(.35,.95,lace),.8,smoothstep(.9,.1,shore+sin(uTime*.9+p.y*.21)*.4))*smoothstep(.02,.35,lace+edge*.5); fo=max(fo,smoothstep(.70,.80,wv.w+.12*(fn-.5))*.5*par*(1.-smoothstep(.2,1.2,fg))); if(em>0.) fo=max(fo,smoothstep(1.,.0,uv.y)*smoothstep(.36,.60,nsl(p*.23+uTime*vec2(.031,-.023),0.)*.6+nsl(p*.61-uTime*vec2(.05,.07),0.)*.4+.22*(1.-uv.y))); c=mix(c,vec3(.62,.66,.68)*(uPal[8].rgb*.55+uSunCol*sh*.35),fo*.75);
     vec3 dl=vec3(0.),sl=dl; lamps(vP,N,V,clamp(.12+wv.z*2.,0.,.7),0.,dl,sl); c+=sl*.5+dl*alb*.3; oC=out_(c,F*(1.-fo)*(1.-hazeAmt(vP))*step(.5,float(hi))); return;
   } else if(id==25){                               // grass: clumps, blades close by, worn paths and fallen leaves
     vec2 p=vP.xz; float l=ns(p*.021),q=ns(p*.13+.3),g=texture(uNoise,p*1.9).b,b=ns(p*vec2(2.7,2.1)); float bl=1.-smoothstep(.006,.03,fg); alb=desat(alb,.50)*vec3(1.04,1.,.90)*(.50+.36*l+.26*q)*(.72+.56*g)*mix(vec3(.94,1.,.88),vec3(1.20,1.02,.78),smoothstep(.30,.72,ns(p*.037+.6))); alb*=mix(1.,.62+.75*b,bl); float dry=smoothstep(.62,.80,ns(p*.05+.13)+.18*(q-.5)); alb=mix(alb,vec3(.170,.135,.085)*(.7+.6*q),dry*.60);
@@ -498,6 +512,23 @@ void main(){
 #endif
 #ifdef P_PANE
   { vec3 R=reflect(-V,N); float F=.06+.94*pow(1.-clamp(dot(N,V),0.,1.),5.); vec3 c=mix(alb*.25*uPal[16].w,ENV(R,.05),F),dl=vec3(0.),sl=dl; lamps(vP,N,V,.15,0.,dl,sl); c+=uSunCol*pow(max(dot(R,uSun),0.),700.)*5.*shadowAt(vP,N)+sl*.6; oC=out_(c,clamp(F+.16+par,0.,1.)); return; }      // clear panes, blended
+#endif
+
+#ifdef P_DECAL
+  {                                                // stuck to a surface: letters, paint, paper or a stain. rough: how much of it is there, em: how worn it is, par: see DF_LETTER in 46i_decals.inc
+    int fl=int(par*255.+.5),how=fl&3; float share=rough,wear=float((vId>>16)&255)/255.; vec4 t=texture(uAtlas,vec3(fract(uv.x),uv.y,floor(uv.x))); emi=vec3(0.); alpha=t.a;
+    if((fl&4)!=0){ float s=pow(t.r,.4545),big=1.-smoothstep(.4,1.,fw*2048.); vec2 k=vec2(t.a,s); k=mix(k,clamp((k-.5)/max(fwidth(k),vec2(.02))+.5,0.,1.),big);      // letters stay sharp when somebody stands right before them
+      if((fl&8)!=0){ alpha=k.x; alb=(fl&16)!=0?vec3(.62,.61,.58):vec3(.012,.011,.016); } else { alpha=k.x*k.y; alb=vC.rgb; } }
+    else alb=desat(t.rgb,.92)*vC.rgb;
+    vec3 R3=normalize(cross(vec3(0,1,0),N)+vec3(1e-4,0.,0.)); vec2 q=abs(N.y)>.7?vP.xz:vec2(dot(vP,R3),vP.y); float n1=ns(q*.31+.17),n2=ns(q*1.7),n3=texture(uNoise,q*3.1).b,n=n1*.40+n2*.38+n3*.22;
+    float cutAt=wear*.55, soft=.03+fwidth(n);
+    if(how==2){ float keep=smoothstep(cutAt+.10-soft,cutAt+.10+soft,n*.85+.16*n1+.12*(1.-wear)); if(wear<.01) keep=1.;      // paper: torn away in pieces, with a white edge, and the rest has yellowed
+      float fibre=1.-smoothstep(0.,.055,n*.85+.16*n1+.12*(1.-wear)-cutAt-.10); alb=mix(alb,vec3(.55,.53,.48),fibre*step(.01,wear)); alb=mix(alb,desat(alb,.35)*vec3(.95,.88,.70)+.03,wear*.65); alb*=1.-.22*wear*smoothstep(.45,.75,ns(q*vec2(.9,.07))); alpha*=keep; rough=.62; }
+    else if(how==1){ float keep=smoothstep(cutAt-soft,cutAt+soft,n+.10*(1.-wear)); if(wear<.01) keep=1.; alb=mix(alb,desat(alb,.55)*.8+.05,wear*.6); alpha*=keep*mix(.97,.80,wear); rough=.70; }      // paint: flakes off, and the sun takes its colour
+    else { alpha*=1.-wear*(.55+.5*smoothstep(.62,.38,n)); alpha*=.80+.35*n2; rough=.92; }
+    alb*=.84+.24*ns(vP.xz*.4+vP.y*.3); alpha=clamp(alpha,0.,1.)*share; if(alpha<.004) discard;
+    if(Ng.y>.6){ film=pools(vP.xz); alpha*=1.-.65*film.y*film.z; }      // under a puddle it is hard to see
+  }
 #endif
 
 #ifdef P_BASE
@@ -527,6 +558,9 @@ void main(){
 #endif
 
   // ---- lighting
+#if defined(P_GROUND)||defined(P_RICH)
+  float lies=0.; if(uLie.z>.5&&Ng.y>.6){ vec3 q=lain(vP).xyz; film=max(film,q); lies=q.x; }
+#endif
   float damp=max(min(wet.x,1.),film.x), mw=0.;
   if(damp>0.){ alb*=mix(1.,.46,damp); alb=desat(alb,1.+.25*damp); rough=mix(rough,mix(.38,.27,film.x),damp*.85); spec=mix(spec,.05,damp); N=normalize(mix(N,vec3(0.,1.,0.),damp*.6+.35*film.y)); }
 #if defined(P_BASE)||defined(P_WALL)
@@ -539,7 +573,10 @@ void main(){
   vec3 R=reflect(-V,N); vec3 Fe=F0+(max(vec3(1.-rough),F0)-F0)*pow(1.-nv,5.);
 #ifdef P_GROUND
   if(film.x>0.&&Ng.y>.6){ mw=(.04+.96*pow(1.-clamp(dot(normalize(mix(N,vec3(0,1,0),film.y)),V),0.,1.),mix(3.6,5.,film.y)))*mix(film.x*.95,1.,film.y)*(1.-wet.y); c*=1.-.35*film.y*film.z; } else if(hi&&uNight>.01&&Ng.y>.6) mw=uNight*(id==2||id==19?.62:.20)*pow(1.-max(V.y,0.),3.)*(1.-wet.y)*(.55+.9*ns(vP.xz*.05));      // the reflection itself is added by the screen-space pass
-  if(!hi||mw==0.||film.x<=0.)
+  if(!hi||mw==0.||film.x<=0.||(uLie.z>.5&&uRainP.y<.5&&uWet<.02))
+#elif defined(P_RICH)
+  if(lies>0.){ mw=(.04+.96*pow(1.-clamp(dot(normalize(mix(N,vec3(0,1,0),film.y)),V),0.,1.),mix(3.6,5.,film.y)))*mix(film.x*.95,1.,film.y); c*=1.-.35*film.y*film.z; }
+  if(!(hi&&mw>0.&&uRainP.y>.5))
 #endif
   if(rough<.86||metal>.3) c+=ENV(R,rough)*Fe*mix(.55,1.,metal)*(1.-rough*.55);
 #ifdef P_BASE
@@ -560,7 +597,7 @@ void main(){
   c=mix(c,glass+ls*.5,pane);
 #endif
   c+=emi;
-#ifdef P_CUT
+#if defined(P_CUT)||defined(P_DECAL)
   oC=out_(c,alpha);
 #else
   oC=out_(c,mw*(1.-hazeAmt(vP)));

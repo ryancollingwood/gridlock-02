@@ -1,0 +1,115 @@
+gridlock-level 1
+id 6578616d706c6502
+name ONE OF EVERYTHING
+city 6578616d706c6501
+next 1080
+shape 1000 46.000 5.800 662.000 yaw 0.000 size 13.000 13.000 14.000 look brick a8765a plan -1000,-1000 1000,-1000 1000,1000 -1000,1000 locked
+front of 1000 0 windows at 0.000 wide 13.000 high 4.300 look 28 trim 6a2a24
+front of 1000 1 windows at 0.000 wide 14.000 high 4.300 look 31 trim 6a2a24
+front of 1000 2 windows at 0.000 wide 13.000 high 4.300 look 34 trim 6a2a24
+front of 1000 3 shop at 0.000 wide 5.800 high 4.300 sign 55 look 40 trim 6a2a24
+front of 1000 3 shop at 5.800 wide 5.800 high 4.300 sign 6 look 43 trim 6a2a24
+front of 1000 3 door at 11.600 wide 2.400 high 4.300 look 37 trim 6a2a24
+above of 1000 0 tenement from 4.300 floor 3.400 roof any look 4 wall a8765a trim 6a2a24
+above of 1000 1 tenement from 4.300 floor 3.400 roof any look 4 wall a8765a trim 6a2a24
+above of 1000 2 tenement from 4.300 floor 3.400 roof any look 4 wall a8765a trim 6a2a24
+above of 1000 3 tenement from 4.300 floor 3.400 roof any look 4 wall a8765a trim 6a2a24
+shape 1001 46.000 5.800 679.000 yaw 0.000 size 13.000 17.000 14.000 look stone 8e8c86 plan -1000,-1000 1000,-1000 1000,1000 -1000,1000
+front of 1001 0 windows at 0.000 wide 13.000 high 5.200 look 49 trim c8bca4
+front of 1001 1 windows at 0.000 wide 14.000 high 5.200 look 52 trim c8bca4
+front of 1001 2 windows at 0.000 wide 13.000 high 5.200 look 55 trim c8bca4
+front of 1001 3 hotel at 0.000 wide 14.000 high 5.200 sign 35 look 58 trim c8bca4
+above of 1001 0 office from 5.200 floor 3.400 roof any look 7 wall 8e8c86 trim c8bca4
+above of 1001 1 office from 5.200 floor 3.400 roof any look 7 wall 8e8c86 trim c8bca4
+above of 1001 2 office from 5.200 floor 3.400 roof any look 7 wall 8e8c86 trim c8bca4
+above of 1001 3 office from 5.200 floor 3.400 roof any look 7 wall 8e8c86 trim c8bca4
+shape 1002 46.000 5.800 696.000 yaw 0.000 size 13.000 13.000 17.000 look stone a8907a plan -1000,-1000 1000,-1000 1000,1000 -1000,1000
+front of 1002 0 windows at 0.000 wide 13.000 high 5.000 look 70 trim d0c4a8
+front of 1002 2 windows at 0.000 wide 13.000 high 5.000 look 73 trim d0c4a8
+front of 1002 3 theatre at 0.000 wide 17.000 high 5.000 sign 15 look 76 trim d0c4a8
+above of 1002 0 stone from 5.000 floor 3.400 roof any look 10 wall a8907a trim d0c4a8
+above of 1002 1 stone from 5.000 floor 3.400 roof any look 10 wall a8907a trim d0c4a8
+above of 1002 2 stone from 5.000 floor 3.400 roof any look 10 wall a8907a trim d0c4a8
+above of 1002 3 stone from 5.000 floor 3.400 roof any look 10 wall a8907a trim d0c4a8
+shape 1003 62.000 5.000 713.000 yaw 0.000 size 8.000 8.000 9.000 look brick a86848 plan -1000,-1000 1000,-1000 1000,1000 -1000,1000
+skin of 1003 1 size 2.500 turn 30
+front of 1003 3 shop at 0.300 wide 5.200 high 4.300 sign 7 form timber look 5 trim c8b8a0
+front of 1003 3 door at 5.900 wide 2.400 high 4.300 look 9 trim c8b8a0
+above of 1003 3 brick from 4.300 floor 3.400 windows arched roof gable wall a86848 trim c8b8a0
+decal 1004 text-block 58.000 5.400 713.000 face -1.000 0.000 0.000 turn 0.000 size 4.000 0.500 colour 3ad0e8 text EXPO
+decal 1005 mural-party 66.010 8.000 713.000 face 1.000 0.000 0.000 turn 0.000 size 8.000 2.400
+decal 1006 tag-krom 60.000 6.600 708.490 face 0.000 0.000 -1.000 turn 0.000 size 1.900 0.800
+shape 1007 76.000 4.125 700.000 yaw 0.000 size 3.400 3.000 3.400 look glass 3a6068 plan -1000,-1000 1000,-1000 1000,1000 -1000,1000
+shape 1008 82.000 3.922 700.000 yaw 0.300 size 3.400 3.000 3.400 look stone d8cba8 plan round
+shape 1009 88.000 3.797 700.000 yaw 0.600 size 3.400 3.000 3.400 look copper 6f9a86 plan round rise 0,1000,414
+shape 1010 76.000 4.109 706.000 yaw 0.900 size 3.400 3.000 3.400 look roofing 4a4e54 plan round rise 0,1000
+shape 1011 82.000 3.922 706.000 yaw 1.200 size 3.400 3.000 3.400 look wood 9a7650 plan -1000,-1000 1000,-1000 1000,1000 -1000,1000 rise 0,1000 across
+shape 1012 88.000 3.797 706.000 yaw 1.500 size 3.400 3.000 3.400 look metal 9aa0a4 plan -1000,-1000 1000,-1000 1000,1000 -1000,1000 rise 0,1000,414 across
+object 1013 ARCH
+shape 1014 of 1013 0.000 0.000 -3.000 yaw 0.000 size 1.000 4.000 1.000 look stone d8cba8 plan -1000,-1000 1000,-1000 1000,1000 -1000,1000
+shape 1015 of 1013 0.000 0.000 3.000 yaw 0.000 size 1.000 4.000 1.000 look stone d8cba8 plan -1000,-1000 1000,-1000 1000,1000 -1000,1000
+shape 1016 of 1013 0.000 4.000 0.000 yaw 1.571 size 7.000 1.600 1.000 look copper 6f9a86 plan -1000,-1000 1000,-1000 1000,1000 -1000,1000 rise 0,1000,414 across
+stand 1017 1013 35.000 6.656 711.700 yaw 0.000 locked
+stand 1018 1013 35.000 7.172 787.500 yaw 0.000
+put 1019 kicker 178.000 1.750 672.000 yaw 0.000 size 2.600 1.000 1.800
+put 1020 quarter 201.000 1.750 672.000 yaw 0.000 size 2.400 1.800 4.000
+put 1021 block 190.000 1.750 672.000 yaw 0.000 size 4.000 0.500 1.000
+put 1022 rail 190.000 1.750 664.000 yaw 0.000 size 5.000 0.600 0.080
+put 1023 wall 184.000 1.750 684.000 yaw 0.400 size 5.000 3.000 0.300
+put 1024 deck 199.000 1.750 684.000 yaw 0.000 size 4.000 0.200 4.000
+put 1025 barrier 192.000 1.750 658.000 yaw 0.000 size 3.000 0.800 0.600
+jump 1026 180.000 1.750 672.000 yaw 0.000 far 8.000 fall -0.000 name OVER THE LEDGE
+decal 1027 arrow-ahead 172.000 1.698 672.000 face 0.000 1.000 0.000 turn 0.000 size 1.000 3.400 colour f0ede2
+decal 1028 chalk-hopscotch 200.000 1.760 664.000 face 0.000 1.000 0.000 turn 0.000 size 4.200 2.000
+pick 1029 food 36.000 6.078 722.000 yaw 0.000 price 0 back 120 sum 0
+pick 1030 armor 39.000 5.953 722.000 yaw 0.000 price 0 back 120 sum 0
+pick 1031 bat 42.000 5.781 722.000 yaw 0.000 price 0 back 120 sum 0
+pick 1032 pistol 45.000 5.578 722.000 yaw 0.000 price 0 back 120 sum 0
+pick 1033 smg 48.000 5.391 722.000 yaw 0.000 price 0 back 120 sum 0
+pick 1034 bribe 51.000 5.203 722.000 yaw 0.000 price 0 back 120 sum 0
+pick 1035 cash 54.000 5.078 722.000 yaw 0.000 price 0 back 120 sum 250
+tape 1036 95.000 5.600 790.000
+put 1037 prop 39.000 6.141 731.000 yaw 0.000 kind bench
+put 1038 prop 44.000 5.859 731.000 yaw 0.000 kind hotdog
+put 1039 prop 49.000 5.578 731.000 yaw 0.000 kind newsstand
+put 1040 prop 54.000 5.297 731.000 yaw 0.000 kind planter
+put 1041 prop 59.000 5.688 731.000 yaw 0.000 kind bikerack
+ambient 1042 talk 100.000 4.313 758.000 radius 0.700 amount 3
+ambient 1043 wait 105.000 4.125 758.000 yaw 0.000 radius 1.500 amount 3
+ambient 1044 watch 110.000 4.016 758.000 yaw 0.000 radius 1.200 amount 3
+ambient 1045 photo 100.000 4.469 764.000 yaw 0.000 radius 1.000 amount 2
+ambient 1046 dance 105.000 4.328 764.000 yaw 0.000 radius 2.000 amount 5
+ambient 1047 pigeons 110.000 4.203 764.000 radius 2.500 amount 6
+ambient 1048 fountain 190.000 1.750 680.000 amount 100
+ambient 1049 hydrant 31.000 6.578 740.000 yaw 0.000
+ambient 1050 steam 29.000 7.813 690.000 radius 0.400 amount 100
+ambient 1051 smoke 74.000 7.859 846.000 radius 0.400 amount 100
+ambient 1052 leaves 82.000 6.125 725.000 radius 10.000 amount 100
+ambient 1053 light 190.000 1.750 668.000 radius 10.000 amount 100 colour warm hours 18 6
+ambient 1054 car 56.000 5.406 700.000 yaw 0.000 kind cab
+ambient 1055 birdsong 84.000 4.875 760.000 radius 30.000 amount 100
+ambient 1056 voices 103.000 4.281 761.000 radius 30.000 amount 100
+ambient 1057 gulls 94.000 4.203 800.000 radius 40.000 amount 100
+ambient 1058 waves 103.000 6.188 797.000 radius 40.000 amount 100
+ambient 1059 crickets 80.000 5.813 806.000 radius 30.000 amount 100 hours 19 5
+ambient 1060 works 72.000 7.328 840.000 radius 40.000 amount 100
+ambient 1061 busy 120.000 2.844 712.000 radius 60.000 amount 200
+ambient 1062 quiet 120.000 6.328 830.000 radius 60.000 amount 30
+job 1063 giver jess 40.000 5.813 716.000 yaw -3.141 pay 1500 name THE GRAND TOUR
+call 1064 1063 I'm at the arch in Expo Park. Come and see one of everything.
+stage 1065 of 1063 at 1 say 40.000 5.813 716.000 yaw 0.000 who jess how 0 text Walk with me. It is all here.
+stage 1066 of 1063 at 2 go 84.000 6.047 738.000 yaw 0.000 radius 3.000 text Follow the path.
+stage 1067 of 1063 at 3 fetch 80.000 3.984 703.000 yaw 0.000 text Three things are lying about.
+stop 1068 of 1067 at 1 74.000 6.094 727.000
+stop 1069 of 1067 at 2 62.000 5.922 790.500
+stage 1070 of 1063 at 4 tricks 184.000 1.750 678.000 yaw 0.000 points 1000 radius 20.000 text Show me something on the square.
+stage 1071 of 1063 at 5 car 60.000 5.875 744.000 yaw 0.000 car sport text Take the red one.
+stage 1072 of 1063 at 6 drive 134.000 8.594 682.000 yaw 0.000 whole 0 radius 6.000 text Up on the bridge.
+stage 1073 of 1063 at 7 race 176.000 5.406 636.000 yaw 0.000 rivals 1 text Round the park.
+stop 1074 of 1073 at 1 227.000 1.781 686.000
+stop 1075 of 1073 at 2 190.000 1.844 728.000
+stop 1076 of 1073 at 3 100.000 1.719 660.000
+stage 1077 of 1063 at 8 chase 100.000 1.719 660.000 yaw 0.000 car sport text Stop that car.
+stage 1078 of 1063 at 9 police 40.000 5.813 716.000 yaw 0.000 stars 0 text And lose them.
+hide 1079 lamp 47.468 6.000 738.879
+end

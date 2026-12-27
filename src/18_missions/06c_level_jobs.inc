@@ -78,16 +78,17 @@ std::vector<Missions::Trouble> Missions::troubles() const {
     if (!terms[m].closed) o.push_back({m, std::string(melbourne() ? QUESTS[m].name : DEF[m].name) + ": " + why});
   };
   auto lookAt = [&](auto &&tell, vec3 p, float R, const std::string &what, bool moved, bool car) {
-    for (const Edit &e : gLevel.list) {
-      if (!e.solid()) continue;
+    bool found = false;
+    gLevel.bodies([&](const Edit &e) {
+      if (found) return;
       const Edit::Box b = e.box();
-      if (b.y1 < p.y - .4f || b.y0 > p.y + 2) continue;  // places are given a little above the ground, which may be a ramp or a roof of the level
+      if (b.y1 < p.y - .4f || b.y0 > p.y + 2) return;  // places are given a little above the ground, which may be a ramp or a roof of the level
       const vec3 f = yawDir(e.yaw), q = p - b.p;
       const float u = std::max(0.f, fabsf(dot(q, f)) - b.hx), v = std::max(0.f, fabsf(-q.x * f.z + q.z * f.x) - b.hz);
-      if (u * u + v * v > R * R) continue;
+      if (u * u + v * v > R * R) return;
       tell("something stands in the way of " + what);
-      break;
-    }
+      found = true;
+    });
     if (!moved) return;
     if (waterY(p.x, p.z) > p.y) tell(what + " is under water");
     if (car && gMap.nearest(p, nullptr, {0, 0, 0}, false, 40) < 0) tell("no road leads to " + what);

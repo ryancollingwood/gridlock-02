@@ -1,6 +1,6 @@
 // ---- what can be stood on, bumped into, ground along or knocked over ----
 enum Surf { SF_ASPHALT, SF_CONCRETE, SF_WOOD, SF_METAL, SF_BRICK, SF_GRASS, SF_DIRT, SF_WATER };
-enum SolidType { SOL_BOX, SOL_WEDGE, SOL_QUARTER, SOL_CYL, SOL_POLY };
+enum SolidType { SOL_BOX, SOL_WEDGE, SOL_QUARTER, SOL_CYL, SOL_POLY, SOL_ROOF };
 struct Solid {
   SolidType t;
   float cx, cz, hx, hz, cs, sn, y0, ya, yb, R;
@@ -9,6 +9,12 @@ struct Solid {
   int prop = -1, np = 0;
   vec2 pt[6];  // wedge/quarter rise along local +x from ya to yb. poly: convex outline pt[0..np) around (cx, cz), wound so the inside is on the left of each
                // edge in (x, z). prop: index into World::prop, or -1
+  // SOL_ROOF: an outline like that of a poly, below a plane that leans: its height is ya at (cx, cz) and grows by gx and gz for every metre to x and z. It is never
+  // turned: cs is 1. inner: the sides behind which it goes on with another piece of the same body, one bit each. Nobody bumps into those.
+  static constexpr float LAP = .001f;  // so far each piece reaches over its sides, or a ray and a wheel could fall between two of them
+  float gx = 0, gz = 0;
+  uint8_t inner = 0;
+  bool outlined() const { return t == SOL_POLY || t == SOL_ROOF; }
   float edge(float u, float v,
              vec2 *n = nullptr) const {  // poly only: signed distance to the outline, negative inside, and the outward normal of the nearest side
     float d = -1e9f;
@@ -29,6 +35,11 @@ struct Solid {
       v = dz;
       return fabsf(dx) <= hx + pad && fabsf(dz) <= hz + pad && edge(u, v) <= pad;
     }
+    if (t == SOL_ROOF) {
+      u = dx;
+      v = dz;
+      return fabsf(dx) <= hx + LAP + pad && fabsf(dz) <= hz + LAP + pad && edge(u, v) <= LAP + pad;
+    }
     u = dx * cs + dz * sn;
     v = -dx * sn + dz * cs;
     if (t == SOL_CYL) return u * u + v * v <= (hx + pad) * (hx + pad);
@@ -48,15 +59,71 @@ struct Solid {
     if (slope) *slope = s / q;
     return ya + R - q;
   }
+  float top(float u, float v, float *slope) const {
+    if (t != SOL_ROOF) return top(u, slope);
+    if (slope) *slope = fabsf(gx) + fabsf(gz);
+    return std::min(ya + gx * u + gz * v, yb);
+  }
+  // Which way the top faces where its slope is sl, as top() says.
+  vec3 normal(float sl) const { return sl == 0 ? vec3{0, 1, 0} : t == SOL_ROOF ? norm(vec3{-gx, 1, -gz}) : norm(vec3{-sl * cs, 1, -sl * sn}); }
+  // The nearest point of the outline of a roof, seen from outside, and the side that it is on. Where two sides are as near, one that is no inner one.
+  vec2 nearest(float u, float v, int &side) const {
+    float least = 1e18f;
+    vec2 o{u, v};
+    side = 0;
+    for (int i = 0; i < np; i++) {
+      const vec2 a = pt[i], e = pt[(i + 1) % np] - a;
+      const float k = sat(((u - a.x) * e.x + (v - a.y) * e.y) / std::max(e.x * e.x + e.y * e.y, 1e-12f));
+      const vec2 q = a + e * k;
+      const float d = len(vec2{u - q.x, v - q.y});
+      if (d < least - 1e-5f || (d < least + 1e-5f && !(inner >> i & 1))) least = std::min(d, least), o = q, side = i;
+    }
+    return o;
+  }
+  // The height of the top above a point, or above the nearest one of the footprint.
+  float over(float u, float v) const {
+    if (t != SOL_ROOF) return top(clampf(u, -hx, hx));
+    if (edge(u, v) <= 0) return top(u, v, nullptr);
+    int side;
+    const vec2 q = nearest(u, v, side);
+    return top(q.x, q.y, nullptr);
+  }
+  // Pushes a circle at p out of a roof that is too high for it to step on. Whoever is in it goes back down the slope to where it is as high as he is, or out through
+  // a side; the inner sides are left to the piece behind them.
+  bool out(vec3 p, float r, vec2 &w) const {
+    float u, v;
+    if (!local(p.x, p.z, u, v, r)) return false;
+    vec2 n{0, 0};
+    const float e = edge(u, v, &n);
+    if (e > 0) {
+      int side;
+      const vec2 q = nearest(u, v, side), away{u - q.x, v - q.y};
+      const float d = len(away);
+      if (d >= r || (inner >> side & 1)) return false;
+      w = d > 1e-5f ? away * ((r - d) / d) : n * r;
+      return true;
+    }
+    const float g = sqrtf(gx * gx + gz * gz);
+    float best = 1e9f;
+    if (g > 1e-4f) best = std::max(0.f, (top(u, v, nullptr) - p.y) / g), w = vec2{-gx, -gz} * (best / g);
+    for (int i = 0; i < np; i++) {
+      if (inner >> i & 1) continue;
+      const vec2 a = pt[i], k = norm(pt[(i + 1) % np] - a), o{k.y, -k.x};
+      const float d = r - ((u - a.x) * o.x + (v - a.y) * o.y);
+      if (d < best) best = d, w = o * d;
+    }
+    if (best > 1e8f) w = n * (r - e);  // in the very middle of a flat one
+    return true;
+  }
   vec2 reach() const {
-    return t == SOL_CYL ? vec2{hx, hx} : t == SOL_POLY ? vec2{hx, hz} : vec2{fabsf(cs) * hx + fabsf(sn) * hz, fabsf(sn) * hx + fabsf(cs) * hz};
+    return t == SOL_CYL ? vec2{hx, hx} : outlined() ? vec2{hx, hz} : vec2{fabsf(cs) * hx + fabsf(sn) * hz, fabsf(sn) * hx + fabsf(cs) * hz};
   }  // half extents on the map
   // Pushes a circle at (x, z) out of the footprint. Returns false when it does not touch.
   bool push(float x, float z, float r, vec2 &w) const {
     float u, v;
     if (!local(x, z, u, v, r)) return false;
     vec2 p{0, 0};
-    if (t == SOL_POLY) {
+    if (outlined()) {
       vec2 n;
       float d = edge(u, v, &n);
       w = n * (r - d);
@@ -102,6 +169,22 @@ struct Solid {
       t1 = std::min(t1, y);
     };
     slab(o.y, d.y, y0, std::max(ya, yb));
+    if (t == SOL_ROOF) {
+      auto below = [&](float p, float q) {  // it is inside where p + q * t is not above 0
+        if (fabsf(q) < 1e-7f) {
+          if (p > 0) t1 = -1;
+        } else if (q < 0)
+          t0 = std::max(t0, -p / q);
+        else
+          t1 = std::min(t1, -p / q);
+      };
+      below(o.y - ya - gx * ox - gz * oz, d.y - gx * d.x - gz * d.z);
+      for (int i = 0; i < np && t0 <= t1; i++) {
+        const vec2 a = pt[i], e = norm(pt[(i + 1) % np] - a), n{e.y, -e.x};
+        below((ox - a.x) * n.x + (oz - a.y) * n.y - LAP, d.x * n.x + d.z * n.y);
+      }
+      return t0 <= t1 && t0 < best ? t0 : best;
+    }
     if (t == SOL_POLY) {
       for (int i = 0; i < np && t0 <= t1; i++) {
         vec2 a = pt[i], e = norm(pt[(i + 1) % np] - a), n{e.y, -e.x};
@@ -186,7 +269,12 @@ struct Ground {
 struct Emitter {
   int kind;
   vec3 p;
+  // Of a level only, see 05g_ambient.inc. id: its number there, 0: the city has put it here. from, to: hours; hue: as in HUES
+  int id = 0, from = 0, to = 0, hue = 0;
+  float yaw = 0, strength = 1, radius = 0;
+  bool now() const;  // whether its hours are on
 };  // 0 hydrant, 1 fountain, 2 steam, 3 food cart smoke, 4 plain fountain plume, 5 lantern, 6 street lamp bulb
+enum { EM_FALL = 7, EM_SMOKE, EM_LEAVES, EM_LIGHT };  // the foot of a fall, which a map has; the others only a level has
 struct Shop {
   const char *name, *sub;
   unsigned bg, fg, trim;

@@ -10,5 +10,6 @@
 #include "02_render/10_painted_textures.inc"  // inside struct Renderer: noise, road wear, waves, leaves
 #include "02_render/11_mirror_and_buffers.inc"  // inside struct Renderer: mirror plane, screen buffers, resize()
 #include "02_render/12_lighting.inc"  // inside struct Renderer: sun, sky, weather, light grid, glowing air
+#include "02_render/12a_lying_water.inc"  // inside struct Renderer: painted puddles as a picture for the shaders
 #include "02_render/13_geometry_and_shadows.inc"  // inside struct Renderer: choosing and drawing meshes, shadow cascades
 #include "02_render/14_frame.inc"  // inside struct Renderer: GPU timing, resolution, render(); the global R

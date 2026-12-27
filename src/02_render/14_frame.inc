@@ -126,6 +126,7 @@
     vec3 ra{floorf(v.eye.x / 10) * 10, 0, floorf(v.eye.z / 10) * 10};
     fr.rainM = mOrtho(-45, 45, -45, 45, 1, 460) * mLook(ra + vec3{0, 420, 0}, ra, {0, 0, -1});
     fr.rainP = {fr.envA.x * smooth(.2f, .45f, v.vhs) * .9f, 0, 0, 0};
+    layWater(v.eye);
     const float plane = mirrorPlane(v.eye, fwd);
     int rc[4];
     const bool mirror = mirrorRect(VP, v.eye, rc) && !lite;
@@ -248,6 +249,26 @@
       glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
       glDisable(GL_BLEND);
     };
+    // Decals: over all that is solid, before the sky and the glass. The mirror strength of wet ground in the alpha stays as it is.
+    auto decals = [&](Prog &p, const mat4 &vp, vec3 cam, float w, float h, float small, const Veil *veil_, bool mirrored) {
+      if (stuck.empty()) return;
+      see(Cull(vp, true), stuck, cam, small, 0, 1e9f, veil_);
+      if (runs[FM_DECAL].empty()) return;
+      glEnable(GL_BLEND);
+      glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+      glDepthMask(GL_FALSE);
+      glEnable(GL_CULL_FACE);  // it belongs to one side of its wall
+      glFrontFace(mirrored ? GL_CW : GL_CCW);
+      common(p, cam, w, h);
+      p.m("uVP", vp);
+      p.f("uPlane", plane);
+      glUniform4f(p.u("uGone"), gone.x, gone.y, gone.z, gone.w);
+      p.i("uGoneId", goneId);
+      play(FM_DECAL);
+      glDisable(GL_CULL_FACE);
+      glDepthMask(GL_TRUE);
+      glDisable(GL_BLEND);
+    };
     static std::vector<const GpuMesh *> all;
     all = statics;
     all.push_back(&dyn);
@@ -263,6 +284,7 @@
       see(Cull(RVP, true), all, rcam, px * 3, 0, 260);
       float w = (float)refl.w, h = (float)refl.h;
       opaque(low, RVP, rcam, w, h, inMirror);
+      decals(low[FM_DECAL], RVP, rcam, w, h, px * 3, nullptr, true);
       glDisable(GL_CLIP_DISTANCE0);
       drawSky(RVP, rcam, w, h);
       glEnable(GL_BLEND);
@@ -309,6 +331,7 @@
       see(view, {}, v.eye, px);
       opaque(scene, VP, v.eye, fw, fh, b);
     });
+    decals(scene[FM_DECAL], VP, v.eye, fw, fh, px, &veil, false);
     drawSky(VP, v.eye, fw, fh);
     glEnable(GL_BLEND);
     glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
@@ -356,7 +379,7 @@
       p.v3("uRight", rgt);
       p.v3("uUp", top);
     };
-    if (raining || ((river || fr.envA.x > .05f) && !lite)) {  // wet streets, open water and, after dark, polished asphalt mirror what is on the screen
+    if (raining || ((river || fr.envA.x > .05f) && !lite) || lyingNear) {  // wet streets, open water and, after dark, polished asphalt mirror what is on the screen
       tex(TU_A, GL_TEXTURE_2D, hdr.tex);
       glGenerateMipmap(GL_TEXTURE_2D);
       full(ssrT);

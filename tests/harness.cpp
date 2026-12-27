@@ -23,9 +23,17 @@
 //   harness around [seed] [seconds] [players]  wreckage and pigeons around players who are far apart, and together
 //   harness hunted [seed] [seconds] [players]  the same, and all but one are wanted by the police
 //   harness levels [seed]                       level files: round trip, damaged ones, limits, undo
+//   harness spot <text> <picture>               the spot of a snapshot (F12) once more: writes a PNG and lists what is there
+//   harness sums [seed]                         digests of random maps; with `copy` of Melbourne. For comparing two versions, which have to print the same
+//   harness under [seed]                        bridges of every height, and whoever walks or swims against them
+//   harness water [seed]                        ponds of every depth and height, falls and puddles, with the keys of the editor
 //   harness reshape [seed]                      a map is changed a thousand times while somebody rides across it, and all of it taken back
 //   harness networks [seed] [maps] [seconds]    traffic and people on roads drawn at random
 //   harness shapekeys [seed]                    land, roads and houses with the keys of the editor
+//   harness streets [seed]                      streets of a copy of Melbourne are taken over, with traffic and trams, and decks changed
+//   harness homes [seed]                        houses of a copy of Melbourne are changed and put down, with keys and without
+//   harness trees [seed]                        the trees of a copy of Melbourne are moved, copied, sized and taken away, with keys and without
+//   harness ambient [seed]                      effects, birds, people, cars and sounds that a level puts somewhere; also with `melbourne` and `fresh`
 //   harness town [0 to 3] [port]                a host, two guests and somebody from another city make a map together, in real time
 //   harness maps [seed] [times]                map files: Melbourne written and read again, and so many damaged ones
 //   harness build [seed]                        a level changes round a player, who rides on what is taken away
@@ -45,6 +53,7 @@
 //   harness reshape [seed]                      a thousand changes to the map around a player who rides across it, and all of them taken back
 //   harness networks [seed] [maps] [seconds]    traffic and walkers on roads drawn at random
 //   harness building [seed]                     several people change one level: who may, who holds what, undo for each
+//   harness decals [seed]                       what sticks to floors, walls and ceilings: files, limits, letters, the keys of the editor
 //   harness own [seed]                          a level on a map that somebody has made: its files, the menu, starting, shifts
 //   harness builders 0|1|2 [port]               the same over a network, a host and two guests: 500 changes, and the second guest comes in the middle
 //
@@ -1510,13 +1519,36 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #endif
 #include "shaping_test.inc"
 #include "reshape_test.inc"
+#include "sums_test.inc"
+#include "over_test.inc"
+#include "under_test.inc"
+#include "water_test.inc"
+#include "spot_test.inc"
 #include "shape_keys_test.inc"
+#include "taking_test.inc"
+#include "blocks_test.inc"
+#include "parts_test.inc"
+#include "repair_test.inc"
+#include "touch_test.inc"
+#include "props_test.inc"
 #include "town_test.inc"
 #include "houses_test.inc"
 #include "closed_test.inc"
 #include "leaps_test.inc"
 #include "repairs_test.inc"
 #include "sizes_test.inc"
+#include "decals_test.inc"
+#include "solids_test.inc"
+#include "shapes_test.inc"
+#include "dome_test.inc"
+#include "lock_test.inc"
+#include "texture_test.inc"
+#include "fronts_test.inc"
+#include "walls_test.inc"
+#include "mixed_test.inc"
+#include "ambient_test.inc"
+#include "exemplar_test.inc"
+#include "picture_test.inc"
 // ---- looks -------------------------------------------------------------------
 // The cities share the code of their buildings, so work on one can change the other unnoticed. A line per block: triangles near and far, then sums over
 // the corners of where they are, of their colours and of what they are made of. Built without a picture: the shaders are not part of it.
@@ -1620,6 +1652,7 @@ static void testLooks(bool write) {
 }
 
 int main(int c, char **v) {
+  if (const char *d = getenv("PICTURES")) PictureCache::dir = d;  // a folder: painted pictures are kept there, as the game does it
 #ifdef _WIN32
   setvbuf(stdout, nullptr, _IONBF, 0);  // it cannot wait for the end of a line only
 #else
@@ -1693,8 +1726,26 @@ int main(int c, char **v) {
     testTogetherGuest(atoi(v[2]), atoi(v[3]), c > 4 ? atof(v[4]) : 90);
   else if (mode == "shaping")
     testShaping(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "sums")  // of maps, to compare two versions of the program
+    testSums(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "pictures")  // painted signs that are kept on disk
+    testPictures(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "exemplar")  // the example level: whether it can still be played, or: write <folder>
+    testExemplar(c > 3 ? v[3] : "../examples", c > 3 && !strcmp(v[2], "write"));
+  else if (mode == "over")  // one road over another: seed, minutes at each crossing
+    testOver(c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : 10);
   else if (mode == "reshape")
     testReshape(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "spot" && c > 3)
+    testSpot(v[2], v[3]);
+  else if (mode == "water")
+    testWater(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "under")
+    testUnder(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "props")  // are the things in the street drawn where they stand?
+    testProps(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "ambient")  // effects, birds, people, cars and sounds that a level puts somewhere
+    testAmbient(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "networks")
     testNetworks(c > 2 ? atoi(v[2]) : 1, c > 3 ? atoi(v[3]) : 10, c > 4 ? (float)atof(v[4]) : 60);
   else if (mode == "shapekeys")
@@ -1702,8 +1753,24 @@ int main(int c, char **v) {
   else if (mode == "building")
     testBuilding(c > 2 ? atoi(v[2]) : 1);
 #ifdef GRIDLOCK_LEVEL_MAPS
+  else if (mode == "taking")
+    testTaking(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "blocks")
+    testBlocks(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "parts")  // parts out of blocks: copied, moved, turned, kept
+    testParts(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "repair")  // floating blocks and holes
+    testRepair(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "streets")
+    TouchTest::streets(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "homes")
+    TouchTest::homes(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "trees")
+    TouchTest::trees(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "own")
     testOwn(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "decals")
+    testDecals(c > 2 ? atoi(v[2]) : 1);
 #endif
   else if (mode == "town" && c > 3)
     testTown(atoi(v[2]), atoi(v[3]));
@@ -1711,6 +1778,22 @@ int main(int c, char **v) {
     testBuilders(atoi(v[2]), atoi(v[3]));
   else if (mode == "menu")
     testMenu(c > 2 ? atoi(v[2]) : 27700);
+  else if (mode == "shapes")  // outlines and profiles: the file, the facets, and what stands on them
+    testShapes(c > 2 ? atoi(v[2]) : 1), testLines(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "dome")  // a dome with keys and clicks, as an object, walked over and skated down
+    testDome(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "texture")  // size, place and turn of the texture on a shape
+    testTexture(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "fronts")  // shops and doors of the city on the sides of shapes
+    testFronts(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "walls")  // rows of windows, and shapes dressed like buildings
+    testWalls(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "lock")  // shapes and objects that nobody can change
+    testLock(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "mixed")  // the tools of the editor used on what others of them have made
+    testMixed(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "solids")  // pieces with a leaning top, against plain geometry
+    testSolids(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "sizes")
     testSizes();
   else if (mode == "chat")

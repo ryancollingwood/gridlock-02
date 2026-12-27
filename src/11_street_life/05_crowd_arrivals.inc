@@ -81,7 +81,7 @@
         default:
           a = hourly(h, .2f, .15f, .05f);
       }
-    return a * (1 - .28f * gEnv.rain);
+    return a * (1 - .28f * gEnv.rain) * W.busy(p);
   }
 
   void leave(Npc &n) {

@@ -5,7 +5,10 @@
 #include <sys/stat.h>
 #include <cstdio>
 #include <cstdlib>
-#if !defined(_WIN32) && !defined(__ANDROID__)
+#ifdef __ANDROID__
+#include <dlfcn.h>
+#elif !defined(_WIN32)
+#include <mach-o/dyld.h>
 #include <pwd.h>
 #endif
 #ifdef _WIN32
@@ -32,6 +35,25 @@ static std::string games() {  // where the games of this player are kept; empty 
   for (char &c : o)
     if (c == '\\') c = '/';
   return o + "/GRIDLOCK 02";
+}
+static std::string cache() {  // for files that the game can make again at any time; empty if there is no such place
+  const wchar_t *h = _wgetenv(L"LOCALAPPDATA");
+  if (!h || !*h) return "";
+  std::string o((size_t)WideCharToMultiByte(CP_UTF8, 0, h, -1, nullptr, 0, nullptr, nullptr), 0);
+  WideCharToMultiByte(CP_UTF8, 0, h, -1, &o[0], (int)o.size(), nullptr, nullptr);
+  o.resize(o.size() - 1);
+  for (char &c : o)
+    if (c == '\\') c = '/';
+  return o + "/GRIDLOCK 02/cache";
+}
+static std::string program() {  // the file of this program
+  std::wstring w(32768, 0);
+  const DWORD n = GetModuleFileNameW(nullptr, &w[0], (DWORD)w.size());
+  if (!n || n >= w.size()) return "";
+  std::string o((size_t)WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, nullptr, 0, nullptr, nullptr), 0);
+  WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, &o[0], (int)o.size(), nullptr, nullptr);
+  o.resize(o.size() - 1);
+  return o;
 }
 static FILE *read(const std::string &f) { return _wfopen(wide(f).c_str(), L"rb"); }
 static void folder(const std::string &d) { _wmkdir(wide(d).c_str()); }
@@ -71,6 +93,16 @@ static std::string games() {  // the app's own folder, which goes when the app d
   const char *p = SDL_GetAndroidInternalStoragePath();
   return p ? p : "";
 }
+static std::string cache() {  // the system empties it when it needs the room
+  const char *p = SDL_GetAndroidCachePath();
+  return p ? p : "";
+}
+static std::string program() {  // the library, or the package that it is still packed in
+  Dl_info q;
+  if (!dladdr((void *)&games, &q) || !q.dli_fname) return "";
+  const std::string s = q.dli_fname;
+  return s.substr(0, s.find('!'));
+}
 #else
 static std::string games() {
   const char *h = getenv("HOME");
@@ -79,6 +111,16 @@ static std::string games() {
     h = w ? w->pw_dir : nullptr;
   }
   return h && *h == '/' ? std::string(h) + "/Library/Application Support/GRIDLOCK 02" : "";
+}
+static std::string cache() {  // for files that the game can make again at any time; the system may empty it, and does not back it up
+  const std::string s = games();
+  const size_t i = s.rfind("/Application Support/");
+  return i == std::string::npos ? "" : s.substr(0, i) + "/Caches/GRIDLOCK 02";
+}
+static std::string program() {  // the file of this program
+  char s[4096];
+  uint32_t n = sizeof s;
+  return _NSGetExecutablePath(s, &n) ? "" : s;
 }
 #endif
 static FILE *read(const std::string &f) { return fopen(f.c_str(), "rb"); }

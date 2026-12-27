@@ -36,10 +36,23 @@
 #include "city/06_park_paths.inc"  // struct ParkPlan
 #include "city/05a_job_places.inc"  // JOB_PLACES, jobAt: where the jobs of New York lead
 #include "city/05b_made_jobs.inc"  // the kinds of stages that a new job can have
+#include "city/05h_puddles.inc"  // gLying: puddles that somebody has painted, for the picture, for steps and wheels
 #include "city/05c_map_file.inc"  // MapFile: a map as a file, written and read; useMap: takes one into use
 #include "city/05d_shaping.inc"  // Shaping: brushes, roads and blocks of houses of a map that somebody makes; freshMap
+#include "city/05e_structures.inc"  // Structure: what stands on a map out of blocks; to find one and take it away
+#include "city/05k_block_parts.inc"  // BlockPart: a part of what is made of blocks, to be copied, moved and kept; LooseBlocks, BlockHole: what a conversion leaves
+#include "city/05l_trees.inc"  // Trees: one tree of a map is moved, changed, added or taken away
+#include "city/05m_homes.inc"  // Homes: one house of a map is changed, or put down beside a street
+#include "city/05n_streets.inc"  // Decks and Adopt: decks of bridges, and streets that came with a map
+#include "city/05h_water.inc"  // Pond: all water of one surface, to take it away or to change its height
+#include "city/05o_dressing.inc"  // what is on the sides of a shape: how its texture lies, FRONTS: shops and doors of the city
+#include "city/05f_shapes.inc"  // Shape: an outline and a profile; ShapeBody: its rings of points, and the solids that they make
+#include "city/05i_decals.inc"  // DECALS: what is flat and can be stuck to something; which way up it is there
+#include "city/05g_ambient.inc"  // AMBIENTS: the effects, animals, people and sounds that a level can add
 #include "city/06a_level.inc"  // struct Level gLevel: what somebody has added to the city, its limits and its file
 #include "city/06b_houses.inc"  // struct Houses: the buildings that a level can change, what an edit makes of one
+#include "city/06c_level_ambient.inc"  // what an ambient edit leaves in the city, and which effect of the city another one hides
+#include "city/06d_dress_up.inc"  // DressUp: a shape dressed like a building, in one go
 #include "city/07_world.inc"  // tiles, World: queries, props, what loading offers
 #include "city/08_tram_lines.inc"  // tramLines(): tracks, stops and junctions of the trams of Melbourne
 #include "city/09_level_edits.inc"  // struct Workshop: changing the level, with undo

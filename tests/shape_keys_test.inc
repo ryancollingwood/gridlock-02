@@ -1,5 +1,45 @@
 // ---- shaping a map with the keys of a player --------------------------------------
 #ifdef GRIDLOCK_LEVEL_MAPS
+// F12: the text says where the camera is, and the picture is a PNG that has every point of what was seen.
+static void testPostcard(EditTest &T) {
+  const int w = 41, h = 23;  // no multiple of anything
+  auto shot = [](int W_, int H_) {
+    std::vector<uint8_t> px((size_t)W_ * H_ * 4);
+    for (size_t i = 0; i < px.size(); i++) px[i] = (uint8_t)(i * 7 + i / 90);
+    return px;
+  };
+  const std::vector<uint8_t> px = shot(w, h);
+  std::string path, again, file;
+  const std::string s = Postcard::make(T.v, "building", px, w, h, path), t = Postcard::make(T.v, "playing", shot(4000, 30), 4000, 30, again);
+  printf("%s", s.c_str());
+  check(!path.empty() && path[0] == '/' && path != again && s.find("Screenshot: " + path + "\n") != std::string::npos, "the text has the whole path: " + path);
+  check(s.find("Camera: " + Postcard::at(T.v.eye)) != std::string::npos && s.find(MapFiles::name(77)) != std::string::npos, "and the camera and the map");
+  Spot back;  // what `harness spot` makes of it
+  back.text = s;
+  vec3 eye;
+  check(back.at("Camera", eye) && len(eye - T.v.eye) < .02f && back.file("Map") == MapFiles::folder() + "/" + MapFiles::name(77) && back.file("Level") == levelFiles.path,
+        "and it can be read again");
+  auto num = [&](size_t i) {
+    uint32_t v = 0;
+    for (int k = 0; k < 4; k++) v = v << 8 | (uint8_t)file[i + k];
+    return v;
+  };
+  check(readFile(again, 1 << 24, file) && num(16) == 1333 && num(20) == 10, "a wide picture is made smaller");
+  if (!readFile(path, 1 << 24, file) || file.size() < 60) return check(false, "the picture is there");
+  const size_t n = num(33);  // of the packed data, after the 8 bytes of every PNG and the 25 of its head
+  check(!file.compare(0, 8, "\x89PNG\r\n\x1a\n") && num(16) == (uint32_t)w && num(20) == (uint32_t)h, "it is a PNG of that size");
+  if (file.size() != 33 + 12 + n + 12) return check(false, "of nothing but the picture");
+  check(num(41 + n) == crc32((const uint8_t *)file.data() + 37, n + 4), "with the right sum");
+  const Inflate in((const uint8_t *)file.data() + 43, n - 6, (size_t)h * (w * 3 + 1));
+  int wrong = 0;
+  for (int y = 0; y < h && in.ok; y++)
+    for (int x = 0, left[3] = {}; x < w; x++)
+      for (int c = 0; c < 3; c++) {
+        left[c] = (left[c] + in.out[(size_t)y * (w * 3 + 1) + 1 + x * 3 + c]) & 255;
+        wrong += left[c] != px[((size_t)(h - 1 - y) * w + x) * 4 + c];
+      }
+  check(in.ok && !wrong, fmt("it unpacks, and %d colours are wrong", wrong));
+}
 // LOOK=<folder>: pictures.
 static void testShapeKeys(int seed) {
   EditTest T;
@@ -25,8 +65,16 @@ static void testShapeKeys(int seed) {
   check(game.mode == Game::EDIT, "he builds");
   MapTool &k = editor.map;
   const CellMap &m = cellMap();
+  auto seven = [] {  // 7 is no Key: see Editor::event
+    DeskEvent e;
+    e.kind = DeskEvent::KEY_DOWN, e.code = 26;
+    check(editor.event(e), "7 is for the editor");
+  };
   auto tool = [&](const char *name) {
-    for (int i = 0; i < 40 && strcmp(k.now().name, name); i++) T.tap(K_CAM);
+    for (int g = Editor::LAND; g <= Editor::BLOCKS && strcmp(k.now().name, name); g++) {
+      g == Editor::BLOCKS ? seven() : T.tap(g == Editor::LAND ? K_5 : K_6);
+      for (size_t i = 0; i < Editor::shelf(g).size() && strcmp(k.now().name, name); i++) T.tap(K_CAM);
+    }
     check(!strcmp(k.now().name, name), std::string("there is a tool called ") + name);
   };
   float patience = 60;  // seconds
@@ -56,8 +104,24 @@ static void testShapeKeys(int seed) {
     check(false, "there is an open place");
     return from;
   };
-  T.tap(K_6);
-  check(editor.mapping() && !editor.full, "6 is about the map");
+  T.tap(K_5);
+  check(editor.mapping() && !editor.full, "5 is about the land");
+  T.tap(K_AIM);
+  check(!editor.mapping() && !editor.full, "the right button leads back to an empty hand");
+  testScene(T, true);
+  T.tap(K_5);
+  size_t all = 0;
+  for (int g = Editor::LAND; g <= Editor::BLOCKS; g++) all += Editor::shelf(g).size();
+  tabKey(true);
+  for (int g = Editor::LAND; g <= Editor::BLOCKS; g++) {
+    if (g != editor.group) check(clickOn(T, Tray::TOOL + g) && editor.group == g, "the rail leads to it");
+    check(testGoods(T) == (int)Editor::shelf(g).size(), "all of it can be clicked");
+    T.photo(fmt("tab-map-%d", g).c_str());
+  }
+  tabKey(false);
+  std::fill(editor.ware, editor.ware + Editor::TOOLS, 0);
+  T.tap(K_5);
+  check(all == MapTool::tools().size(), "every tool for the map is on one of three shelves");
   const std::vector<float> y0 = m.y;
   const std::vector<uint8_t> f0 = m.flag;
   const vec3 spot = open(gSeat->hero.p);
@@ -79,7 +143,7 @@ static void testShapeKeys(int seed) {
   auto high = [&] { return gLevel.find(id) ? gLevel.find(id)->p.y - m.land(gLevel.find(id)->p.x, gLevel.find(id)->p.z) : 99; };
   const float stood = high();
   T.tap(K_AIM);
-  T.tap(K_6);
+  T.tap(K_5);
   T.aim(ground(spot + vec3{8, 0, 0}), {-30, 24, 0});
   T.hold(K_FIRE, 40);
   settle();
@@ -99,10 +163,74 @@ static void testShapeKeys(int seed) {
   T.tap(K_T), settle();
   check(gLevel.list.empty() && m.y == y0, "and all of it is gone again");
 
+  // The height: shown, locked with SPACE, changed with G and H.
+  auto shown = [&] {
+    for (const PanelRow &q : editor.panel().row)
+      if (q.which == PK_LIFT) return q.name + " " + q.value;
+    return std::string();
+  };
+  const float flat_ = m.land(spot.x, spot.z);
+  tool("Level");
+  T.aim(spot, {-30, 24, 0});
+  check(shown() == fmt("Height %.2f m", flat_), "the height under the cross is shown: " + shown());
+  T.tap(K_OLLIE);
+  check(k.locked && fabsf(k.lock - flat_) < .001f && shown() == fmt("Locked height %.2f m", flat_), "SPACE locks it: " + shown());
+  for (int i = 0; i < 12; i++) T.tap(K_HORN);
+  T.tap(K_BOARD), T.tap(K_BOARD);
+  const float want = k.lock;
+  check(fabsf(want - flat_ - 1) < .11f && fabsf(want * 10 - roundf(want * 10)) < .01f, fmt("H and G go by tenths of a metre: %.2f, it was %.2f", want, flat_));
+  const vec3 beside = ground(spot + vec3{12, 0, 0});
+  T.aim(beside, {-30, 24, 0});
+  check(k.lock == want && k.gap(beside).find("below") != std::string::npos, "the mouse does not change it: " + k.gap(beside));
+  T.look("map-2-locked");
+  for (const vec3 p : {spot, beside}) {
+    T.aim(ground(p), {-30, 24, 0});
+    T.hold(K_FIRE, 150), settle();
+    check(fabsf(m.land(p.x, p.z) - want) < .06f, fmt("Level makes it %.2f high, locked at %.2f", m.land(p.x, p.z), want));
+  }
+  check(k.gap(ground(spot)) == "At the locked height", "and says so: " + k.gap(ground(spot)));
+  tool("Raise");
+  T.aim(ground(spot), {-30, 24, 0});
+  check(k.toLock() && k.lock == want, "another brush keeps the lock");
+  T.tap(K_FIRE), settle();
+  check(editor.say.find("The ground is as high") == 0 && fabsf(m.land(spot.x, spot.z) - want) < .06f, "Raise does nothing there, and says why: " + editor.say);
+  for (int i = 0; i < 10; i++) T.tap(K_HORN);
+  const float top = k.lock;
+  T.hold(K_FIRE, 150), settle();
+  check(fabsf(m.land(spot.x, spot.z) - top) < .06f, fmt("Raise stops at %.2f, locked at %.2f", m.land(spot.x, spot.z), top));
+  tool("Dig");
+  T.aim(ground(spot), {-30, 24, 0});
+  for (int i = 0; i < 25; i++) T.tap(K_BOARD);
+  const float low = k.lock;
+  T.hold(K_FIRE, 200), settle();
+  check(fabsf(m.land(spot.x, spot.z) - low) < .06f, fmt("Dig stops at %.2f, locked at %.2f", m.land(spot.x, spot.z), low));
+  tool("Smooth");
+  T.tap(K_OLLIE);
+  check(k.locked && editor.say.find("Level, Raise and Dig") == 0, "SPACE explains itself with another brush: " + editor.say);
+  tool("Raise");
+  T.tap(K_OLLIE);
+  check(!k.locked && shown().find("Height") == 0, "SPACE lets go of it");
+  T.aim(ground(spot), {-30, 24, 0});
+  T.hold(K_FIRE, 60), settle();
+  check(m.land(spot.x, spot.z) > low + 1, "then there is no limit");
+  for (int i = 0; i < 20 && m.y != y0; i++) T.tap(K_T), settle();
+  check(m.y == y0, "T takes all of it back");
+
   tool("Water");
   T.aim(spot, {-30, 24, 0});
   T.hold(K_FIRE, 20), settle();
   check(m.water(spot.x, spot.z) > -100, "a pond");
+  // Its surface has to be in the tile, near and far: what belongs to the whole map is not built again.
+  int seen = 0;
+  for (const auto &t : W.tile) {
+    if (t->kind != TK_MEL || spot.x < t->x0 || spot.x >= t->x1 || spot.z < t->z0 || spot.z >= t->z1) continue;
+    for (int far = 0; far < 2; far++) {
+      Kit q;
+      far ? buildFar(*t, q) : buildNear(*t, q);
+      seen += std::any_of(q.mesh.v.begin(), q.mesh.v.end(), [&](const Vtx &o) { return o.m[0] == M_RIVER && fabsf(o.p.y - m.water(spot.x, spot.z)) < .05f; });
+    }
+  }
+  check(seen == 2, "and one sees water in it at once");
   T.look("map-2-pond");
   T.tap(K_T), settle();
 
@@ -274,9 +402,10 @@ static void testShapeKeys(int seed) {
   check(!rename((T.dir + "/away").c_str(), (T.dir + "/maps").c_str()), "the folder is back");
   check(editor.save() && there_(), "and now it can be written: " + why);
   host.shut();
+  testPostcard(T);
   check(glGetError() == GL_NO_ERROR, "no OpenGL error");
   W.shut();
-  for (const char *d : {"/levels", "/maps", ""}) {
+  for (const char *d : {"/levels", "/maps", "/snapshots", ""}) {
     for (const std::string &f : disk::list(T.dir + d)) disk::drop(T.dir + d + "/" + f);
     remove((T.dir + d).c_str());
   }

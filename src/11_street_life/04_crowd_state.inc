@@ -8,6 +8,7 @@ struct Circle {
   int count = 0, figs = 0;
   bool wasBailed = false;
   vec3 nestAt{1e6f, 0, 1e6f};  // where he was when places were last chosen for his pigeons
+  uint32_t nestFor = 0;         // and for which flocks of the level: flockSum()
 };
 // The members of Circle are those of the player whom the crowd is dealing with at the moment: turnTo() changes that. Outside step() it is the first.
 struct Life : Circle {
@@ -57,10 +58,10 @@ struct Life : Circle {
     const char *say = nullptr;
     Look look;
     int rag = -1;
-    int pal = -1, mode = M_WALK, act = AC_NONE, lk = -1, link = -1, next = -1, mate = -1, site = -1, post = -1, car = -1, hold = HD_NONE, kit = 0, by = DR_PLAYER,
+    int pal = -1, mode = M_WALK, act = AC_NONE, lk = -1, link = -1, next = -1, mate = -1, site = -1, post = -1, edit = 0, nth = 0, car = -1, hold = HD_NONE, kit = 0, by = DR_PLAYER,
         pose = PK_NONE;
     bool lead = true, jog = false, fan = false, tourist = false, vendor = false, jay = false, puppet = false, mood = false;
-    const Lines *lines = nullptr;  // lk: his clothes in gWardrobe. lead: of a pair, the one who picks the way. pal: who sits next to him. by: who floored him.
+    const Lines *lines = nullptr;  // lk: his clothes in gWardrobe. lead: of a pair, the one who picks the way. pal: who sits next to him. edit, nth: the group of a level that he belongs to, 0: none. by: who floored him.
                                    // mood: gets up angry. lines: what he will say when it sinks in. pose: for a puppet
     float lat = 0, t = 0, think = 0, stopT = 20, stun = 0, cool = 0, hp = 1, cheer = 0, clap = 0, phone = 0, talk = 0, gaze = 0, hype = 0, hypeT = 0,
           guts = .5f, stuck = 0, limp = 0, a = 0, b = 0, face = 0, bite = 0, eyeT = 0, dread = 0, downT = 0, fuss = 0, slow = 1, petYaw = 0, petPh = 0,
@@ -90,8 +91,8 @@ struct Life : Circle {
   struct Bird {
     vec3 p, v, home, tgt;
     float yaw = 0, flap = 0, t = 0, fly = 0, peck = 0, pt = 0, scare = -1, top = 0, low = 0;
-    int st = 0, of = 0, next = -1;
-  };  // st: -1 none, 0 on the ground, 1 in the air. of: whose flock it belongs to, by seat. next: whom it will go to as soon as nobody sees it
+    int st = 0, of = 0, next = -1, flock = 0;
+  };  // st: -1 none, 0 on the ground, 1 in the air. of: whose flock it belongs to, by seat. next: whom it will go to as soon as nobody sees it. flock: the edit of the level that put it here, 0: none
   Ragdoll rag[RAG_N];
   int ragOf[RAG_N];
   Npc npc[NPC_ALL];

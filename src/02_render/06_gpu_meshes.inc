@@ -1,5 +1,5 @@
-// Families of materials, one shader each. Ground never casts shadows; panes are blended last.
-enum Fam : uint8_t { FM_BASE, FM_GROUND, FM_WALL, FM_RICH, FM_CUT, FM_PANE, FM_N };
+// Families of materials, one shader each. Ground never casts shadows; panes are blended last, decals right after all that they can lie on.
+enum Fam : uint8_t { FM_BASE, FM_GROUND, FM_WALL, FM_RICH, FM_CUT, FM_PANE, FM_DECAL, FM_N };
 static Fam famOf(uint8_t m) {
   switch (m) {
     case M_ASPHALT:
@@ -26,6 +26,8 @@ static Fam famOf(uint8_t m) {
       return FM_CUT;
     case M_PANE:
       return FM_PANE;
+    case M_DECAL:
+      return FM_DECAL;
     default:
       return FM_BASE;
   }
@@ -191,6 +193,8 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true) {
   o.i.reserve(nt * 6);
   auto near_ = [&](uint32_t a, uint32_t b) {  // two house fronts share a corner but not their windows: there the texture coordinates have to agree too
     const uint8_t k = m.v[a].m[0];
+    if (m.v[a].c[3] == OWN_PATTERN || m.v[b].c[3] == OWN_PATTERN)
+      if (const vec2 d = m.v[a].uv - m.v[b].uv; fabsf(d.x) > .8f || fabsf(d.y) > .8f) return false;
     if (k != M_FACADE && k != M_CURTAIN && k != M_WINDOW && k != M_SHOPWIN && k != M_SCREEN) return true;
     vec2 d = m.v[a].uv - m.v[b].uv;
     const float t = k == M_SCREEN ? .01f : .8f;

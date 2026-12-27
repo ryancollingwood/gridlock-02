@@ -16,6 +16,11 @@ struct BuildingTest {
     e.what = PC_BLOCK, e.size = {1, h, 1}, e.p = {x, 0, 0};
     return e;
   }
+  static Edit shape(Rng &r) {
+    Edit e;
+    e.kind = ED_SHAPE, e.shape = readyShape(r.i(RS_N)), e.size = {r.r(1, 6), r.r(1, 6), r.r(1, 6)}, e.p = {r.r(-9, 9), r.r(0, 3), r.r(-9, 9)};
+    return e;
+  }
   // Something that a player might do: mostly sensible, now and then not.
   static AskS any(Rng &r) {
     AskS q;
@@ -24,6 +29,31 @@ struct BuildingTest {
     if (k == 0) q.what = WANT_UNDO;
     if (k == 1) q.what = WANT_REDO;
     if (k == 2) q.what = WANT_FREE;
+    if (k == 5) {  // an object out of what is there, or out of a file
+      q.what = WANT_OBJECT;
+      Edit o;
+      o.kind = ED_OBJECT, o.id = Level::OWN, o.text = fmt("THING %d", r.i(400));
+      q.change.push_back({0, true, 0, Level::line(o)});
+      if (r.i(3)) {
+        for (int i = 0; i < 40 && q.change.size() < 5 && n; i++)
+          if (const Edit &e = gLevel.list[(size_t)r.i(n)]; (e.kind == ED_SHAPE && !e.of) || e.kind == ED_STAND || r.i(40) == 0) q.change.push_back({e.id, true, Building::sum(e.id), ""});
+      } else {
+        for (int i = 1 + r.i(3); i > 0; i--) {
+          Edit e = shape(r);
+          e.id = Level::OWN + i, e.of = Level::OWN, q.change.push_back({0, true, 0, Level::line(e)});
+        }
+        Edit s;
+        s.kind = ED_STAND, s.id = Level::OWN + 9, s.of = Level::OWN, s.p = {r.r(-900, 900), 0, r.r(-900, 900)};
+        q.change.push_back({0, true, 0, Level::line(s)});
+      }
+      return q;
+    }
+    if (k == 6) {
+      q.what = WANT_APART;
+      for (int i = 0; i < 40 && n; i++)
+        if (q.id = gLevel.list[(size_t)r.i(n)].id; gLevel.find(q.id)->kind == ED_STAND) break;
+      return q;
+    }
     if (k == 3 || k == 4) q.what = WANT_HOLD, q.id = some ? some->id : 1234;
     if (q.what != WANT_CHANGE) return q;
     for (int i = 1 + (r.i(4) == 0) * r.i(4); i > 0; i--) {
@@ -33,7 +63,12 @@ struct BuildingTest {
         continue;
       }
       Edit to = e ? *e : anyEdit(r, {0, 0, 0}, 900);
-      if (!e && r.i(4) == 0) to = Edit(), to.kind = ED_MADE, to.who = C_GIO, to.pay = 5, to.needs = 0, to.text = "JOB", to.p = {r.r(-900, 900), 0, 0};
+      if (!e && r.i(3) == 0) to = shape(r), to.p += {r.r(-800, 800), 0, r.r(-800, 800)};
+      if (e && e->kind == ED_OBJECT && r.i(2)) {  // one more copy of it, or one more part
+        to = r.i(2) ? shape(r) : Edit();
+        if (to.kind != ED_SHAPE) to.kind = ED_STAND, to.p = {r.r(-900, 900), 0, r.r(-900, 900)};
+        to.of = e->id, e = nullptr;
+      } else if (!e && r.i(4) == 0) to = Edit(), to.kind = ED_MADE, to.who = C_GIO, to.pay = 5, to.needs = 0, to.text = "JOB", to.p = {r.r(-900, 900), 0, 0};
       if (e && e->kind == ED_MADE && r.i(2)) {
         to = Edit();
         to.kind = ED_STAGE, to.of = e->id, to.order = 1 + r.i(9000), to.what = SG_FETCH, to.who = C_FARE;
@@ -80,7 +115,19 @@ static void testBuilding(int seed) {
   gSeats[1].here = gSeats[2].here = true;
 
   check(!T::change(1, {Building::set(T::block(0))}).id && gLevel.list.empty(), "a guest changes nothing unless the host allows it");
-  building.may = MAY_BUILD;
+  building.may = MAY_NOBODY;
+  check(building.lets(0) && !building.lets(1), "alone one can always build");
+  gOnline = true;
+  check(!building.lets(0) && !T::change(0, {Building::set(T::block(0))}).id && gLevel.list.empty(), "with others not even the host, when it is switched off");
+  building.may = MAY_HOST;
+  check(building.lets(0) && !building.lets(1), "or only the host");
+  gOnline = false;
+  for (int k = 0; k < 2; k++) {  // before it is opened to others there are two rows for it
+    const auto r = front.rows();
+    check(r.size() >= 4 && r[1].kind == Front::R_MAY && r[1].value == (k ? "EVERYONE" : "HOST ONLY") && r[2].kind == Front::R_COPIES, "the menu asks who can build");
+    building.may = MAY_ALL;
+  }
+  building.may = MAY_ALL;
   const int a = T::change(1, {Building::set(T::block(0))}).id;
   check(a, "then he can build");
   check(T::ask(2, WANT_HOLD, a).id == a && !T::ask(1, WANT_HOLD, a).id, "two reach for the same thing, and one gets it");
@@ -115,6 +162,49 @@ static void testBuilding(int seed) {
   building.step();
   check(!building.held[2], "and so has whoever is gone");
   gSeats[2].here = true;
+
+  {  // Two people and one object.
+    Edit u = T::shape(r), v = T::shape(r);
+    v.p = u.p + vec3{0, 3, 0};
+    const int one = T::change(1, {Building::set(u)}).id, two = T::change(2, {Building::set(v)}).id;
+    auto unite = [&](int seat, const char *name, std::vector<int> ids) {
+      AskS q;
+      q.what = WANT_OBJECT;
+      Edit o;
+      o.kind = ED_OBJECT, o.id = Level::OWN, o.text = name;
+      q.change.push_back({0, true, 0, Level::line(o)});
+      for (int id : ids) q.change.push_back({id, true, Building::sum(id), ""});
+      return building.decide(seat, q);
+    };
+    check(one && two, "each of them builds a shape");
+    T::ask(2, WANT_HOLD, two);
+    const size_t before = gLevel.list.size();
+    check(!unite(1, "HUT", {one, two}).id && gLevel.list.size() == before && gLevel.find(one)->of == 0, "what somebody has in his hand does not become part of an object");
+    T::ask(2, WANT_FREE);
+    const int stand = unite(1, "HUT", {one, two}).id;
+    check(stand && gLevel.find(stand)->kind == ED_STAND && gLevel.find(one)->part() && gLevel.find(two)->part(), "then both become one");
+    check(!unite(2, "HUT", {stand}).id && gLevel.find(stand), "a name can be given once only, and nothing is left half done");
+    check(!T::ask(2, WANT_UNDO).id && gLevel.find(two), "his shape is part of it now, so he cannot take it back");
+    Edit away = *gLevel.find(one);
+    const int object = away.of;
+    away.of = 0;
+    check(!T::change(2, {Building::set(away)}).id, "a part does not leave its object by a change");
+    away.of = object, away.p.x += 1;
+    T::ask(1, WANT_HOLD, one);
+    check(!T::change(2, {Building::set(away)}).id, "a part that somebody has in his hand is his");
+    T::ask(1, WANT_FREE);
+    check(T::change(2, {Building::set(away)}).id == one, "and then it can be moved");
+    Edit s = *gLevel.find(stand);
+    s.id = 0, s.p.x += 60;
+    const int next = T::change(2, {Building::set(s)}).id;
+    check(next, "a second copy");
+    check(!T::change(1, {Building::take(object)}).id && gLevel.find(object), "an object with copies stays");
+    check(T::ask(1, WANT_APART, next).id && !gLevel.find(next) && gLevel.find(stand) && gLevel.pieces(object).size() == 2, "a copy is taken apart, the object is left");
+    check(!T::ask(1, WANT_APART, one).id, "a shape cannot be");
+    check(T::change(1, {Building::take(two)}).id && !T::change(1, {Building::take(one)}).id, "the last part stays");
+    T::tell(copy, sense);
+    check(copy.list == gLevel.list, "a guest has the same");
+  }
 
   const size_t had = gLevel.list.size();
   ChangeS bad = Building::set(T::block(20));
@@ -187,7 +277,7 @@ static void testBuilders(int n, int port) {
     for (int i = 0; i < 300; i++) workshop.set(anyEdit(r, gSeat->hero.p, 200));
     front.leave();
     game.mode = Game::PLAY;
-    building.may = MAY_BUILD;
+    building.may = MAY_ALL;
     check(host.open("HOST", port), "the port is free");
     int most = 0;
     double alone = 0;

@@ -520,7 +520,8 @@
     const CellMap &l = cellMap();
     MB m = mb();
     m.st = S(0x7a7872, M_STONE, .9f, 0, .5f);
-    const float T = .9f;
+    const float T = CellMap::DECK;
+    const bool tiers = std::any_of(l.road.begin(), l.road.end(), [](const MapRoad &q) { return q.high; });
     for (int j = j0; j < j0 + n; j++)
       for (int i = i0; i < i0 + n; i++) {
         if (!l.deckAt(i, j)) continue;
@@ -530,6 +531,13 @@
         if (!l.deckAt(i + 1, j)) m.quad({x + 1, y - T, z + 1}, {x + 1, y - T, z}, {x + 1, y, z}, {x + 1, y, z + 1});
         if (!l.deckAt(i, j - 1)) m.quad({x + 1, y - T, z}, {x, y - T, z}, {x, y, z}, {x + 1, y, z});
         if (!l.deckAt(i, j + 1)) m.quad({x, y - T, z + 1}, {x + 1, y - T, z + 1}, {x + 1, y, z + 1}, {x, y, z + 1});
+        if (!tiers) continue;
+        // One passes below such a road all the time, and would see the sky through the step at its kerb.
+        auto up = [&](int a, int b) { return l.deckAt(a, b) && l.deckY(a, b) > y + .02f ? l.deckY(a, b) - T : -1e9f; };
+        if (const float h = up(i - 1, j); h > -100) m.quad({x, y - T, z}, {x, y - T, z + 1}, {x, h, z + 1}, {x, h, z});
+        if (const float h = up(i + 1, j); h > -100) m.quad({x + 1, y - T, z + 1}, {x + 1, y - T, z}, {x + 1, h, z}, {x + 1, h, z + 1});
+        if (const float h = up(i, j - 1); h > -100) m.quad({x + 1, y - T, z}, {x, y - T, z}, {x, h, z}, {x + 1, h, z});
+        if (const float h = up(i, j + 1); h > -100) m.quad({x, y - T, z + 1}, {x + 1, y - T, z + 1}, {x + 1, h, z + 1}, {x, h, z + 1});
       }
   }
   // Fences, bars and posts, joined to whatever stands beside them.
@@ -676,6 +684,11 @@
     static const unsigned c[] = {0x4a6a2c, 0x587a34, 0x3f5c2a, 0x64803a, 0x52703a};
     return c[r.i(5)];
   }
+  // One of the trees of a map, i its place among them: how it looks depends on that alone.
+  void melTree(int i, float x, float y, float z, float high, bool fine) {
+    Rng r((i + 1) * 71);
+    grove(x, y, z, high, melLeaf(r), (i + 1) * 13 + 5, fine);
+  }
   // A tram, 14 m long, in green and cream, its middle on the rails and +x along it: a lamp and a number at each end. lit: lamps on inside. The doors in the
   // middle of both sides are open holes; melTramDoor covers one.
   void melTram(int k, bool lit) {
@@ -779,6 +792,7 @@
       }
     }
     const auto &all = cellMap().road;
+    const bool tiers = std::any_of(all.begin(), all.end(), [](const MapRoad &q) { return q.high; });
     for (size_t id = 0; id < all.size(); id++) {
       const MapRoad &rd = all[id];
       const Road &g = gMap.road[id];
@@ -863,13 +877,14 @@
           }
         }
       }
-      // lamps and small things on the footway
+      // lamps and small things on the footway, but none that reaches up into a road that passes over this one
       auto free = [&](vec3 p, float up) {
         const int i = l.cx(p.x), j = l.cz(p.z);
         for (int b = j - 1; b <= j + 1; b++)
           for (int a = i - 1; a <= i + 1; a++) {
             if (!l.on(a, b)) return false;
             const int c = l.coverAt(a, b), q = b * l.GX + a;
+            if (tiers && l.deckAt(a, b) && l.deckY(a, b) > p.y + 1.5f && l.deckY(a, b) - CellMap::DECK < p.y + up) return false;
             if (a == i && b == j && !l.deckAt(a, b) && (c == MC_ROAD || c == MC_TRACK || c == MC_WET || c == MC_NONE)) return false;
             for (uint32_t k = l.stand.first[q]; k < l.stand.first[q + 1]; k++)
               if (l.Y0 + l.stand.run[k].b * .5f > p.y + .3f && l.Y0 + l.stand.run[k].a * .5f < p.y + up) return false;
@@ -906,6 +921,24 @@
         for (const MelPole &p : melPoles(n))
           if (in(p.p)) prop(PR_SIGPOLE, p.p, atan2f(p.n.z, p.n.x));
   }
+  // Ponds, a row at a time. They belong to the tile, so that water that somebody paints is there as soon as the land is.
+  void melPonds(int i0, int j0, int n) {
+    const CellMap &l = cellMap();
+    MB m = mb();
+    m.st = S(0x4a4a34, M_RIVER, .05f, 0, .12f);
+    const float X0 = (float)l.X0, Z0 = (float)l.Z0;
+    const int i1 = std::min(i0 + n, l.GX), j1 = std::min(j0 + n, l.GZ);
+    auto wet = [&](int c) { return (l.flag[c] & 15) == MC_WET && l.y[c] >= -3 && !Lying::ours(l, (size_t)c); };  // below that it is the river; melWaters draws the rest
+    for (int j = j0; j < j1; j++)
+      for (int i = i0, e; i < i1; i = e) {
+        const int c = j * l.GX + i;
+        e = i + 1;
+        if (!wet(c)) continue;
+        while (e < i1 && wet(j * l.GX + e) && fabsf(l.y[j * l.GX + e] - l.y[c]) < .02f) e++;
+        const float y = l.y[c] + CellMap::POOL;
+        m.quad({X0 + i, y, Z0 + j + 1}, {X0 + e, y, Z0 + j + 1}, {X0 + e, y, Z0 + j}, {X0 + i, y, Z0 + j});
+      }
+  }
   void melNear(int i0, int j0, float x0, float x1, float z0, float z1) {
     const CellMap &l = cellMap();
     const int n = (int)(x1 - x0);
@@ -915,15 +948,16 @@
     melGround(i0, j0, n, 1, false);
     melGround(i0, j0, n, 1, true);
     melDeckBody(i0, j0, n);
+    melPonds(i0, j0, n);
+    melWaters(i0, j0, n, true);
     melThin(i0, j0, n);
     melSolids(i0, j0, n);
     melHouses(x0, x1, z0, z1);
     int id = 0;
     for (auto &t : l.tree) {
       id++;
-      if (t.x < x0 || t.x >= x1 || t.z < z0 || t.z >= z1) continue;
-      Rng r(id * 71);
-      grove(t.x, l.land(t.x, t.z), t.z, std::max(t.h, t.r * 2.2f), melLeaf(r), id * 13 + 5, true);
+      if (t.gone() || t.x < x0 || t.x >= x1 || t.z < z0 || t.z >= z1 || Lying::drowned(l, t.x, t.z)) continue;
+      melTree(id - 1, t.x, l.land(t.x, t.z), t.z, t.size(), true);
     }
     for (auto &b : l.box)
       if (b.x >= x0 && b.x < x1 && b.z >= z0 && b.z < z1) solid(SOL_BOX, {b.x, 0, b.z}, {b.hx, 0, b.hz}, b.yaw, b.y - 8, b.y + b.h, b.y + b.h, SF_CONCRETE);
@@ -936,14 +970,15 @@
     melWalls(g, false, i0, j0);
     melGround(i0, j0, n, 4, false);
     melGround(i0, j0, n, 4, true);
+    melPonds(i0, j0, n);
+    melWaters(i0, j0, n, false);
     farView = true;
     melHouses(x0, x1, z0, z1);
     int id = 0;
     for (auto &t : l.tree) {
       id++;
-      if (t.x < x0 || t.x >= x1 || t.z < z0 || t.z >= z1) continue;
-      Rng r(id * 71);
-      grove(t.x, l.land(t.x, t.z), t.z, std::max(t.h, t.r * 2.2f), melLeaf(r), id * 13 + 5, false);
+      if (t.gone() || t.x < x0 || t.x >= x1 || t.z < z0 || t.z >= z1 || Lying::drowned(l, t.x, t.z)) continue;
+      melTree(id - 1, t.x, l.land(t.x, t.z), t.z, t.size(), false);
     }
   }
   // The river, the land around the model and the made-up city on it.
@@ -957,19 +992,6 @@
       for (float z = river.z0; z < river.z1; z += 38) {
         const float w = (X1 - X0 + 2 * R) / 44, x = X0 - R + i * w;
         m.quad({x, WATER_Y, z + 38}, {x + w, WATER_Y, z + 38}, {x + w, WATER_Y, z}, {x, WATER_Y, z});
-      }
-    for (int j = 0; j < l.GZ; j++)  // ponds, a row at a time
-      for (int i = 0; i < l.GX;) {
-        const int c = j * l.GX + i;
-        if ((l.flag[c] & 15) != MC_WET || l.y[c] < -3) {
-          i++;
-          continue;
-        }
-        int e = i;
-        while (e < l.GX && (l.flag[j * l.GX + e] & 15) == MC_WET && fabsf(l.y[j * l.GX + e] - l.y[c]) < .02f) e++;
-        const float y = l.y[c] + CellMap::POOL;
-        m.quad({X0 + i, y, Z0 + j + 1}, {X0 + e, y, Z0 + j + 1}, {X0 + e, y, Z0 + j}, {X0 + i, y, Z0 + j});
-        i = e;
       }
     auto strip = [&](vec3 a, vec3 b, vec3 out) {  // from the edge of the grid to the horizon
       const int c = l.cover((a.x + b.x) * .5f - out.x * .5f, (a.z + b.z) * .5f - out.z * .5f);

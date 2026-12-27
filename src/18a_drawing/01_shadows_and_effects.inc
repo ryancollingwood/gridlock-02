@@ -95,12 +95,17 @@ struct EffectsArt {
       ta = t;
     }
   }
+#include "01a_level_jets.inc"  // inside struct EffectsArt: jets that a level has put somewhere
   void streams(const View &v, vec3 f) {
     for (auto &e : W.emit) {
       vec3 d = e.p - v.eye;
       float L = len(d);
       if (L > 110 || dot(d, f) < -5) continue;
       int hi = L < 30 ? 2 : 1;
+      if (e.id) {
+        if (e.now()) levelStream(v, f, e, hi);
+        continue;
+      }
       float T = gTime;
       if (e.kind == 0)
         for (int i = 0; i < 12; i++) {
@@ -153,7 +158,7 @@ struct EffectsArt {
       }
     }
   }
-  void emitQuads(const View &v) {  // everything translucent, sorted back to front
+  void emitQuads(const View &v, bool small = true) {  // everything translucent, sorted back to front
     R.parts.clear();
     qs.clear();
     vec3 f = norm(v.at - v.eye), rt = norm(cross(f, {0, 1, 0})), up = cross(rt, f);
@@ -193,8 +198,9 @@ struct EffectsArt {
       for (int n : {0, 1, 2, 0, 2, 3}) R.parts.push_back(o.v[n]);
     }
     qs.clear();
-    streams(v, f);
+    if (small) streams(v, f);
     for (const Particle &p : fx.ps) {
+      if (!small) break;
       float d = dot(p.p - v.eye, f);
       if (d < .15f || d > 120) continue;
       float t = 1 - p.life / p.max, s = lerp(p.s0, p.s1, sqrtf(t));

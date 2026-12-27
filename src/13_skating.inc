@@ -1539,6 +1539,7 @@ struct Skater {
       float dx = pos.x - q.x, dz = (pos.z - q.z) / q.sq;
       if (dx * dx + dz * dz < q.r * q.r * .8f && pos.y < .2f && st == SK_GROUND) wet = 1;
     }
+    if (st == SK_GROUND && puddleAt(pos)) wet = 1;
     vec3 fd = flat(pos - W.fountain);
     if (len(fd) < W.fountainR - .55f && pos.y < W.fountainY && len(fd) < 8 && st != SK_GRIND) {
       snd.play(SX_SPLASH, 1);

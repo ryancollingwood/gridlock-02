@@ -22,6 +22,7 @@ struct MapRoad {
   float hw;  // half its width between the kerbs
   std::vector<vec3> p;
   bool made = false;  // drawn in the editor: the ground follows it, see 05d_shaping.inc
+  bool high = false;  // and with heights of its own: where it is far enough above or below another road they pass each other, without a junction
 };
 struct MapCorner {
   float x, z;
@@ -31,10 +32,13 @@ struct MapHouse {
   int id;
   float y, h;  // the footway in front of it, and its height above that
   uint8_t glass, tint;  // percent of the walls, and the style of the glass
-  unsigned wall;
+  static const unsigned PAINTED = 1u << 24;
+  unsigned wall;  // with PAINTED: somebody wants exactly this colour. Otherwise CityPlan::melLot may choose another one like it
   int b;  // decides how it looks; parts of one building share it
   std::vector<MapCorner> corner;
   bool made = false;  // in the editor: it stands on the ground, whatever that does
+  bool alike(const MapHouse &o) const { return h == o.h && glass == o.glass && tint == o.tint && wall == o.wall; }
+  void wear(const MapHouse &o) { h = o.h, glass = o.glass, tint = o.tint, wall = o.wall; }
 };
 // What a CityDef says, held by the map itself. Only the names of places are kept elsewhere: see kept().
 struct MapPlaces {
@@ -76,6 +80,9 @@ struct CellMap {
   };  // first[c] .. first[c + 1]: what stands on cell c, from the ground up
   struct Tree {
     float x, z, h, r;
+    bool gone() const { return h <= 0 && r <= 0; }
+    float size() const { return std::max(h, r * 2.2f); }  // how high it looks: the picture knows only one size
+    bool operator==(const Tree &o) const { return x == o.x && z == o.z && h == o.h && r == o.r; }
   };
   struct Box {
     float x, z, hx, hz, yaw, y, h;
@@ -89,7 +96,7 @@ struct CellMap {
   std::vector<float> y, dy;  // height at the middle of every cell; dy, over: the same for the decks of the bridge and of the road over the underpass
   std::vector<uint8_t> flag, over;
   Columns stand, thin;
-  std::vector<Tree> tree;
+  std::vector<Tree> tree;  // how one looks depends on its place in the list, so whoever takes one away leaves a hole there: see felled()
   std::vector<Box> box;
   std::vector<MapNode> node;  // these three by number, which is theirs for good: nothing else ever gets it, so that edits and other players can name them
   std::vector<MapRoad> road;
@@ -104,6 +111,7 @@ struct CellMap {
   std::vector<float> base;  // land, cover and decks without the roads that were drawn in the editor. Empty until somebody shapes the map
   std::vector<uint8_t> under;
   Decks deckBase;
+  std::vector<int16_t> pool;  // how high the water of a cell stands, as AS_BEFORE or in steps of 1 / WET m. Empty until somebody gives water a height of its own
   MapPlaces place;
 
   template <class T>
@@ -111,6 +119,8 @@ struct CellMap {
     const auto i = std::lower_bound(v.begin(), v.end(), id, [](const T &a, int k) { return a.id < k; });
     return i != v.end() && i->id == id ? (int)(i - v.begin()) : -1;
   }
+
+  Tree felled() const { return {(float)X0, (float)Z0, 0, 0}; }
 
   static float tri(const std::vector<float> &g, int nx, int nz, float u, float v) {
     const int i = std::max(0, std::min(nx - 2, (int)floorf(u))), j = std::max(0, std::min(nz - 2, (int)floorf(v)));
@@ -141,10 +151,39 @@ struct CellMap {
     const float d = deck(x, z);
     return d <= h ? std::max(d, land(x, z)) : land(x, z);
   }
+  static constexpr float DECK = .9f;   // how thick the deck of a bridge is
   static constexpr float POOL = .8f;  // depth of the ponds
+  // Water stands POOL above its bed, or is the river, unless it has a height of its own. That is kept in steps that hold a bed (1/32 m), POOL, the river and
+  // tenths of a metre exactly.
+  static constexpr int WET = 160, SHALLOW = 48, DEEP = 4800;  // the least and the most above the bed: 0.3 and 30 m
+  static constexpr int WET_LOW = -20 * WET, WET_HIGH = 204 * WET;
+  static constexpr int16_t AS_BEFORE = INT16_MIN;
+  // The spare bit of a cover. On dry land: a puddle lies there. In water: it is clear, not brown like the rivers and ponds of the city.
+  // Not 32: the converter in tools/minecraft sets that where a deck lies above the land.
+  static constexpr int PUDDLE = 64, CLEAR = 64;
+  static int usual(float bed) { return bed < -3 ? -352 : (int)lroundf(bed * WET) + 128; }
+  static int above(float bed, int surface) { return surface - (int)lroundf(bed * WET); }
+  static bool holds(float bed, int surface) {
+    return surface >= WET_LOW && surface <= WET_HIGH && above(bed, surface) >= SHALLOW && above(bed, surface) <= DEEP;
+  }
+  // The bed at height h, or as near to it as the water above allows.
+  static float bed(int surface, float h) {
+    const int most = std::min(200 * 32, (int)floorf((surface - SHALLOW) / 5.f)), least = std::max(-20 * 32, (int)ceilf((surface - DEEP) / 5.f));
+    return (float)std::min(most, std::max(least, (int)floorf(clampf(h, -20, 204) * 32 + .5f))) / 32;
+  }
+  bool own(size_t c) const { return !pool.empty() && pool[c] != AS_BEFORE; }  // a height of its own
+  int surface(size_t c) const {  // of a cell of water, on the land without roads
+    return pool.empty() || pool[c] == AS_BEFORE ? usual((base.empty() ? y : base)[c]) : pool[c];
+  }
+  void setPool(size_t c, int16_t v) {
+    if (pool.empty() && v != AS_BEFORE) pool.assign(y.size(), AS_BEFORE);
+    if (!pool.empty()) pool[c] = v;
+  }
+  void setSurface(size_t c, int surface) { setPool(c, surface == usual(base[c]) ? AS_BEFORE : (int16_t)surface); }  // the bed has to be there already
   float water(float x, float z) const {
     const int i = cx(x), j = cz(z);
     if (!on(i, j) || (flag[j * GX + i] & 15) != MC_WET) return -1e9f;
+    if (!pool.empty() && pool[j * GX + i] != AS_BEFORE) return pool[j * GX + i] / (float)WET;
     const float h = y[j * GX + i];
     return h < -3 ? -2.2f : h + POOL;
   }
@@ -239,7 +278,7 @@ struct CellMap {
     if (GX < LEAST || GZ < LEAST || GX > MOST || GZ > MOST || H2 < 1 || H2 > HIGHEST) return no("the land is too large or too small");
     if (bx < 0 || bz < 0 || bw < 0 || bh < 0 || bw > GX - bx || bh > GZ - bz || !bw != !bh || bw == 1 || bh == 1) return no("the decks lie outside the land");
     if (!heights(in.part(), y, GX, GZ)) return no("the heights of the land are damaged");
-    if (!covers(in.part(), flag, (size_t)GX * GZ, 64, 15)) return no("the cover of the land is damaged");
+    if (!covers(in.part(), flag, (size_t)GX * GZ, 128, 15)) return no("the cover of the land is damaged");
     if (!heights(in.part(), dy, bw, bh)) return no("the heights of the decks are damaged");
     if (!covers(in.part(), over, (size_t)bw * bh, 256, 255)) return no("the cover of the decks is damaged");
     rimDeck();
@@ -311,11 +350,30 @@ struct CellMap {
       if (!h.ok || v < (int)LOW * 32 || v > (int)HIGH * 32) return no("the land below the roads is damaged");
       base[i] = (float)(int)v / 32.f;
     }
-    if (!h.done() || !covers(in.part(), under, y.size(), 64, 15)) return no("the land below the roads is damaged");
+    if (!h.done() || !covers(in.part(), under, y.size(), 128, 15)) return no("the land below the roads is damaged");
     if (!heights(in.part(), d.dy, d.bw, d.bh) || !covers(in.part(), d.over, (size_t)d.bw * d.bh, 256, 255) || !in.done())
       return no("the decks below the roads are damaged");
     rimDeck(d.dy, d.over, d.bw, d.bh);
     return true;
+  }
+  // The heights of water, once base and under are there: for every cell of water 0 if it has none of its own, else what has to be added to the last one, and 1.
+  bool unpackPool(const std::vector<uint8_t> &raw, std::string &why) {
+    auto no = [&](const char *s) { return pool.clear(), why = s, false; };
+    if (base.size() != y.size() || under.size() != y.size()) return no("there is water, but no land below the roads");
+    Bytes p{raw.data(), raw.data() + raw.size()};
+    pool.assign(y.size(), AS_BEFORE);
+    int64_t last = 0;
+    bool any = false;
+    for (size_t i = 0; i < y.size(); i++) {
+      if ((under[i] & 15) != MC_WET) continue;
+      const uint32_t c = p.var();
+      if (!p.ok) return no("the water is damaged");
+      if (!c) continue;
+      last += (int64_t)((c - 1) >> 1) * ((c - 1) & 1 ? -1 : 1) - (int)((c - 1) & 1);
+      if (last < WET_LOW || last > WET_HIGH || !holds(base[i], (int)last) || last == usual(base[i])) return no("the water is damaged");
+      pool[i] = (int16_t)last, any = true;
+    }
+    return (p.done() && any) || no("the water is damaged");
   }
   static void u32(std::vector<uint8_t> &to, uint32_t v) {
     for (int s = 0; s < 32; s += 8) to.push_back((uint8_t)(v >> s));
@@ -348,6 +406,20 @@ struct CellMap {
     for (size_t i = 0; i < y.size(); i++) signedVar(h, (int)lroundf(base[i] * 32) - (int)lroundf(y[i] * 32));
     for (const auto &v : {head, h, under, packed(d.dy, d.bw, d.bh, &d.over), d.over}) part(o, v);
     return o;
+  }
+  std::vector<uint8_t> packPool() const {  // nothing if no water has a height of its own
+    std::vector<uint8_t> o;
+    int last = 0;
+    bool any = false;
+    for (size_t i = 0; i < pool.size(); i++) {
+      if ((under[i] & 15) != MC_WET) continue;
+      const int d = pool[i] - last;
+      if (pool[i] == AS_BEFORE)
+        o.push_back(0);
+      else
+        var(o, (d < 0 ? (uint32_t)-d * 2 - 1 : (uint32_t)d * 2) + 1), last = pool[i], any = true;
+    }
+    return any ? o : std::vector<uint8_t>();
   }
   std::vector<uint8_t> pack() const {
     std::vector<uint8_t> o;

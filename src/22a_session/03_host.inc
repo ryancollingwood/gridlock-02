@@ -400,7 +400,7 @@ struct Host {
       }
       s.in.mx = k.mouse;
       if (!k.builds) p.stays = false;
-      const bool builds = k.builds && !p.stays && gLevel.on && building.may != MAY_WATCH;
+      const bool builds = k.builds && !p.stays && gLevel.on && building.lets(p.seat);
       if (builds && !s.viewer.builds) begins(s);
       s.viewer.builds = builds;
       s.viewer.from = k.eye;

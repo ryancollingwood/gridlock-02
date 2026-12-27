@@ -215,9 +215,9 @@ static void testOwn(int seed) {
   T.swap();
   check(game.mode == Game::EDIT, "he can build here");
   T.tap(K_4);
-  check(editor.group != 3 && editor.say.find("no jobs of its own") != std::string::npos, "the shelf with the jobs of the city is empty, and he is told");
-  T.tap(K_5);
-  check(editor.group == 4, "but he can make new ones");
+  check(!Editor::newJobs() && editor.full && editor.hand.kind == ED_MADE, "there are no jobs of a city, but he can make new ones");
+  T.tap(K_4);
+  check(editor.full && editor.hand.kind == ED_MADE, "and 4 once more changes nothing");
   T.tap(K_OK);
   T.look("own-4-building");
   T.swap();

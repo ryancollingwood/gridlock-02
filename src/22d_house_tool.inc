@@ -84,14 +84,25 @@ struct HouseTool {
     }
     return take(hand, e);
   }
-  static const char *colour(Edit &hand, int d) {
-    static const int K[] = {-1,       0x7a3c2e, 0x9a5a40, 0xa8765a, 0xb89a78, 0xc0ae94, 0xd4d0c4, 0xf0ece0, 0x9ea09c, 0x5c6064, 0x2c2e32,
+  static const std::vector<int> &colours() {  // -1: as it was
+    static const std::vector<int> K = {-1,       0x7a3c2e, 0x9a5a40, 0xa8765a, 0xb89a78, 0xc0ae94, 0xd4d0c4, 0xf0ece0, 0x9ea09c, 0x5c6064, 0x2c2e32,
                             0x3a5a78, 0x4a7a8a, 0x3a5a4a, 0x7a9a6a, 0xc8a84a, 0xc87038, 0xa83028, 0xc88a90, 0x5a3a5a};
-    const int n = sizeof K / sizeof *K;
+    return K;
+  }
+  static const char *colour(Edit &hand, int d) {
+    const std::vector<int> &K = colours();
+    const int n = (int)K.size();
     int i = 0;
-    while (i < n - 1 && K[i] != hand.wall) i++;
+    while (i < n - 1 && K[(size_t)i] != hand.wall) i++;
     Edit e = hand;
-    e.wall = K[(i + d + n) % n];
+    e.wall = K[(size_t)((i + d + n) % n)];
+    return take(hand, e);
+  }
+  static const char *become(Edit &hand, int use) {
+    Edit e = hand;
+    e.use = use, e.floors = -1;
+    if (!take(hand, e)) return nullptr;
+    std::fill(e.in, e.in + 4, 0.f);  // not in the size that he has given it
     return take(hand, e);
   }
   // The next kind that is possible here.
@@ -101,26 +112,35 @@ struct HouseTool {
     int i = (int)(std::find(u.begin(), u.end(), hand.use) - u.begin());
     for (int k = 0; k < n; k++) {
       i = (i + d + n) % n;
-      Edit e = hand;
-      e.use = u[(size_t)i], e.floors = -1;
-      if (!take(hand, e)) return;
-      std::fill(e.in, e.in + 4, 0.f);  // not in the size that he has given it
-      if (!take(hand, e)) return;
+      if (!become(hand, u[(size_t)i])) return;
     }
   }
 
   // ---- how it looks ----
-  static std::string about(const Edit &e) {
+  struct Size {
+    const char *name = nullptr;  // what it is; nullptr: it is not here
+    int floors = 0;              // with the ground floor; 0: an empty lot
+    float high = 0, wide = 0, deep = 0;
+    vec3 at;  // the middle of its lot
+  };
+  static Size measure(const Edit &e) {
     const Houses::House *h = Houses::find(e);
     CityPlan::Lot l;
-    if (!h) return "A building that is not here";
+    Size o;
+    if (!h) return o;
     if (Houses::remake(*h, e, l)) l = h->lot;
-    std::string o = HOUSE_USE[l.use].name;
+    o.name = HOUSE_USE[l.use].name, o.at = h->at;
     if (l.tier.empty()) return o;
-    float w = 0, d = 0;
     const vec2 f = Houses::along(l.p, (size_t)Houses::front(l));
-    w = -Houses::gap(l.p, l.p, f), d = -Houses::gap(l.p, l.p, {-f.y, f.x});
-    return o + fmt(",  %d floor%s,  %.1f high,  %.1f wide,  %.1f deep", l.floors + 1, l.floors ? "s" : "", l.H, w, d);
+    o.floors = l.floors + 1, o.high = l.H;
+    o.wide = -Houses::gap(l.p, l.p, f), o.deep = -Houses::gap(l.p, l.p, {-f.y, f.x});
+    return o;
+  }
+  static std::string floors(int n) { return fmt("%d floor%s", n, n == 1 ? "" : "s"); }
+  static std::string about(const Edit &e) {
+    const Size s = measure(e);
+    if (!s.name) return "A building that is not here";
+    return s.name + (s.floors ? ",  " + floors(s.floors) + fmt(",  %.1f high,  %.1f wide,  %.1f deep", s.high, s.wide, s.deep) : "");
   }
   // Every edge of the walls of a building, as the level has it or as an edit would.
   template <class F>

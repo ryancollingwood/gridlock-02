@@ -33,14 +33,18 @@ runs=("saves" "looks" "looks 1 1 melbourne" "looks 1 1 copy" "looks 1 1 fresh" "
   "eyes 1" "eyes 2 0 0 melbourne" "share 1" "share 2 0 0 melbourne" "shifts 1 120" "shifts 2 120 6 melbourne"
   "around 1 230 2" "around 2 230 6 melbourne" "crew 1 110" "crew 2 110 6 melbourne" "jobs 5 90 4" "jobs 5 200 4 melbourne"
   "race 1 2100" "race 5 1700 6 melbourne" "levels 1" "maps 1" "build 1" "build 2 0 0 melbourne" "placed 1 300" "placed 2 300 0 melbourne"
-  "closed 1" "closed 2 0 0 melbourne" "closed 7 0 0 fresh" "leaps 1" "leaps 2 0 0 melbourne" "repairs 1" "repairs 2 0 0 melbourne" "sizes" "sizes 1 1 melbourne" "reshape 1" "networks 1 8 60" "shapekeys 1"
+  "closed 1" "closed 2 0 0 melbourne" "closed 7 0 0 fresh" "leaps 1" "leaps 2 0 0 melbourne" "repairs 1" "repairs 2 0 0 melbourne" "sizes" "sizes 1 1 melbourne" "decals 1" "decals 2 0 0 melbourne" "decals 3 0 0 fresh" "reshape 1" "networks 1 8 60" "over 1 10" "shapekeys 1"
   "editor 1" "editor 2 0 0 melbourne" "finds 1" "finds 2 0 0 melbourne" "moved 5 90" "moved 5 200 1 melbourne"
   "made 1" "made 2 4" "made 3 1 melbourne" "made 4 4 melbourne"
   "shaping 1" "shaping 2" "building 1" "building 2 0 0 melbourne" "houses 1" "houses 2 0 0 melbourne"
-  "own 1" "play 1 60 fresh" "drive 3 60 fresh" "chase 4 60 fresh" "party 3 60 8 fresh" "made 1 1 fresh")
+  "own 1" "taking 1" "blocks 1" "parts 1" "repair 1" "trees 1" "homes 1" "streets 1" "under 1" "water 1" "solids 1" "shapes 1" "dome 1" "lock 1" "texture 1" "fronts 1" "walls 1" "mixed 1" "exemplar" "pictures 1" "props 1" "props 2 0 0 melbourne"
+  "play 1 60 fresh" "drive 3 60 fresh"
+  "chase 4 60 fresh" "party 3 60 8 fresh"
+  "ambient 1" "ambient 2 0 0 melbourne" "ambient 3 0 0 fresh"
+  "made 1 1 fresh")
 [ "$kind" = tsan ] && runs=("play 3 20" "chase 4 20" "audio 8 30" "party 3 20 8" "hunted 5 25 8" "crew 1 110" "race 1 230" "shops 1 30" "dips 1 16" "solo 1 45"
   "early 1 45" "eyes 1" "share 1" "shifts 1 120"
-  "around 1 230 2" "build 1" "build 2 0 0 melbourne" "editor 1" "finds 2 0 0 melbourne" "houses 1" "houses 2 0 0 melbourne" "reshape 1" "shapekeys 1")
+  "around 1 230 2" "build 1" "build 2 0 0 melbourne" "decals 1" "editor 1" "finds 2 0 0 melbourne" "houses 1" "houses 2 0 0 melbourne" "reshape 1" "shapekeys 1")
 pids=()
 for i in "${!runs[@]}"; do
   while [ "$(jobs -rp | wc -l)" -ge "$most" ]; do wait -n 2>/dev/null || sleep .2; done  # the bash of macOS does not know wait -n

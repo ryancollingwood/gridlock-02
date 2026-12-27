@@ -110,13 +110,14 @@ struct Harbor {
         }
       }
   }
-  void draw(MB &b, const View &v) {
+  void draw(MB &b, const View &v, bool ships = true) {
     if (!built) build();
     static const Run run[] = {{RING, -880, 300, 5.2f, 44, 9.5f},     {FERRY, -960, -500, -7.5f, 32, 9},    {TUG, -1020, 700, 2.6f, 22, 7.4f},
                               {RING, -1000, -1300, -5.0f, 44, 9.5f}, {SAIL_A, -920, -200, 1.8f, 11, 3.3f}, {SAIL_B, -1060, 120, -1.5f, 9, 2.7f},
                               {SAIL_A, -850, 560, -1.7f, 11, 3.3f},  {SAIL_B, -1080, -620, 1.6f, 9, 2.7f}, {FERRY, 1985, 200, 6.4f, 32, 9}};
     float n = gEnv.night();
     for (auto &r : run) {
+      if (!ships) break;
       float z = fmodf(r.z0 + r.v * gTime + 1900 + 38000, 3800.f) - 1900, dir = sgn(r.v), t = gTime + r.x;
       vec3 p{r.x, .12f * sinf(t * .8f), z};
       if (len(p - v.eye) > 1700) continue;
@@ -140,7 +141,7 @@ struct Harbor {
       R.inst(&mesh[red ? BUOY_R : BUOY_G], mTrans(p) * mQuat(qaxis({sinf((float)i), 0, cosf((float)i)}, .09f * sinf(gTime * 1.1f + i * 2))));
       if (fmodf(gTime + i * .7f, 4.f) < .5f) bulb(b, p + vec3{0, 3.35f, 0}, v.eye, rgb(red ? 0xff3020 : 0x20ff70), .13f, .3f + .7f * n);
     }
-    gulls(b, v.eye);
+    if (ships) gulls(b, v.eye);
     float blink = .35f + .65f * (.5f + .5f * sinf(gTime * 2.2f));
     for (float x : {BR_TOWER_E, BR_TOWER_W})
       for (float s : {-1.f, 1.f})

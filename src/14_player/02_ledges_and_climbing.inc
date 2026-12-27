@@ -63,7 +63,7 @@
       const Solid &s = W.sol[sol];
       float u, v;
       s.local(e.x, e.z, u, v, .1f);
-      top = s.top(clampf(u, -s.hx, s.hx));
+      top = s.over(u, v);
     }
     o.h = top - gSeat->hero.p.y;
     if (o.h < .42f || o.h > (fence(sol) ? hf : hi) + .05f) return false;

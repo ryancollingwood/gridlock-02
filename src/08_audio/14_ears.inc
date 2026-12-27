@@ -434,7 +434,7 @@ struct Ears {
       q.slip = std::max(t.skid, smooth(.30f, 1.0f, c.slide) * sat(t.sp / 4 + sat((t.rpm - 2500) / 3000)) * (VEH[c.kind].cls == VC_CAR));
       q.scrape = t.scrape;
       q.pedal = t.pedal;
-      q.spray = wet;
+      q.spray = puddleAt(c.p) ? std::max(wet, .8f) : wet;
       q.horn = t.horn > 0;
       q.beep = c.lights & VL_REVERSE;
       if (mine && !rp) {
@@ -569,7 +569,7 @@ struct Ears {
         steps++;
         const bool heel = woman(i) && n.id % 3 == 0 && n.speed < 2.5f;
         const Ground g = W.ground(n.p.x, n.p.z, n.p.y + .3f);
-        snd.push({Audio::stepSfx(g.surf, gEnv.wet > .6f), -1, (.15f + .05f * n.speed) * fall(d, 3) * (heel ? 1.2f : 1), pan(n.p, 1),
+        snd.push({Audio::stepSfx(g.surf, gEnv.wet > .6f || puddleAt(n.p)), -1, (.15f + .05f * n.speed) * fall(d, 3) * (heel ? 1.2f : 1), pan(n.p, 1),
                   (heel ? 1.45f : r.r(.92f, 1.1f)) * slow, 0, 0, false});
       }
       w.ph = n.phase;
@@ -681,6 +681,7 @@ struct Ears {
     const bool shift = h > 7.2f && h < 17.8f;
     o.works = shift ? works.g * cold : 0;
     o.worksPan = works.pan;
+    if (!W.ambient.empty()) placed(o, p, cold);
     const vec3 bb{-10, 1, 22.8f};
     const float d = len(bb - eye), box = fall(d, 9);
     o.boom = brd ? std::max(.02f + .98f * box, .55f * smooth(6, 26, d)) : .85f * box * smooth(75, 30, d);
@@ -688,16 +689,32 @@ struct Ears {
     o.boomPan =
         clampf(dot(q, right) / (len(q) + 4), -.7f, .7f) * (brd ? smooth(60, 26, d) : 1);  // the tape: the boom box in the plaza, and a walkman further away
   }
+  // Sources of sound that a level has put somewhere. They come on top of what is heard there anyway.
+  void placed(Scene &o, vec3 p, float cold) const {
+    for (const Edit &e : W.ambient) {
+      if (AMBIENTS[e.what].group != AG_SOUND || !shownAt(e.from, e.to)) continue;
+      const float d = len(e.p - p);
+      if (d >= e.radius) continue;
+      const float g = (float)e.amount * .01f * smooth(e.radius, e.radius * .2f, d) * cold;
+      if (e.what == AM_BIRDSONG) o.birds = std::max(o.birds, std::min(2.2f, o.birds + 1.4f * g));
+      if (e.what == AM_VOICES) o.crowd = std::max(o.crowd, std::min(1.f, o.crowd + .22f * g));
+      if (e.what == AM_GULLS) o.gulls = std::max(o.gulls, std::min(1.4f, o.gulls + g));
+      if (e.what == AM_WAVES) o.water = std::max(o.water, std::min(1.8f, o.water + 1.2f * g));
+      if (e.what == AM_CRICKETS) o.crickets = std::max(o.crickets, std::min(1.5f, o.crickets + g));
+      if (e.what == AM_WORKS && g > o.works) o.works = std::min(1.2f, g), o.worksPan = pan(e.p) * smooth(2, 12, d);
+    }
+  }
   // The slower questions: grates, hydrants, building sites. A few times a second is enough.
   void survey(vec3 p) {
     float g[3] = {};
     vec3 at[3];
     for (const Emitter &e : W.emit) {
-      int k = e.kind == 0 ? 0 : e.kind == 1 || e.kind == 4 ? 1 : e.kind == 2 ? 2 : -1;
-      if (k < 0) continue;
+      int k = e.kind == 0 ? 0 : e.kind == 1 || e.kind == 4 || e.kind == EM_FALL ? 1 : e.kind == 2 ? 2 : -1;
+      if (k < 0 || !e.now()) continue;
       vec3 d = e.p - p;
       if (fabsf(d.x) + fabsf(d.z) > 90) continue;
-      float a = fall(len(d), k == 2 ? 3.2f : e.kind == 4 ? 4.f : 6.f);
+      float a = fall(len(d), k == 2 ? 3.2f : e.kind == 4 || e.kind == EM_FALL ? 4.f : 6.f);
+      if (e.id) a = std::min(1.f, a * sqrtf(e.strength));
       if (a > g[k]) {
         g[k] = a;
         at[k] = e.p;

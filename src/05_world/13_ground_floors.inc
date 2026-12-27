@@ -22,14 +22,19 @@
     return cellLand() ? (style * 32 + win * 4 + skin) / 255.f : (style + win / 8.f) / 8.f;
   }
   // The upper floors: one quad whose shader draws the windows, scaled so that a whole number of bays fits.
-  static void windows(MB &m, const Lot &l, float W, float x0, float x1, float y0, float y1, float z = 0) {
-    const UpperLook o = upperLook(l);
+  // asked: how they look, for the walls of shapes; otherwise that follows from the lot.
+  struct UpperLook;
+  static void windows(MB &m, const Lot &l, float W, float x0, float x1, float y0, float y1, float z = 0, const UpperLook *asked = nullptr) {
+    const UpperLook o = asked ? *asked : upperLook(l);
     float k = baysIn(l, o, W) * (l.mat == M_CURTAIN ? 1.6f : 3.2f) / W, u = l.seed * 64.f, v = 2 * l.F - l.G;
     m.st = S(l.wall, l.mat, .9f, 0, l.mat == M_CURTAIN ? l.style / 8.f : facadeParam(l.style, o.win, l.skin));
     m.quadUV({x0, y0, z}, {x1, y0, z}, {x1, y1, z}, {x0, y1, z}, {u + x0 * k, y0 + v, u + x1 * k, y1 + v});
   }
 
   // ---- ground floor modules, each x0..x0+w wide and G high ----
+  // What fronts on the sides of shapes ask for, 46j_shape_fronts.inc. In the city they say nothing.
+  int askedShape = -1;   // of a shop front, a ShopShape, instead of the one that would follow from the lot
+  float signTop = 1e9f;  // a tall sign over the pavement that would reach higher is left out
   void shopLite(MB &m, float x0, float w, const Lot &l, int k, int seed) {
     const unsigned trim = l.trim;
     const char trade = fascias()[k].trade;
@@ -46,7 +51,7 @@
                                                                     : u0)) *
                   25.2f +
               r.r(2.7f, 12);  // the same trade comes in four kinds: a bar has bottles, a restaurant tables or a kitchen
-    const int shape = shopShape(l, trade, w, seed);
+    const int shape = askedShape >= 0 ? askedShape : shopShape(l, trade, w, seed);
     const Shopfront f = {x0, w, l.G, k, u, x0 + .3f, trim, seed & 0xffffff, l.wall, shopLook(l, k, shape, w, seed)};
     if (shape) return shapedShop(m, shape, f);
     const Fascia &s = f.look.s;
@@ -352,8 +357,9 @@
     float sh = std::min(.84f, hw * .24f);
     decal(m, {c - hw + .1f, y + .06f, d + .01f}, {hw * 2 - .2f, 0, 0}, {0, sh, 0}, tInn[k], .16f);
     float bw = .95f, bh = 5.0f, bx = x0 + .7f;
+    const bool tall = l.G + 1.2f + bh <= signTop;
     if (farView) {
-      decal(m, {bx, l.G + 1.2f, .3f + bw}, {0, 0, -bw}, {0, bh, 0}, tInnUp[k], .2f);
+      if (tall) decal(m, {bx, l.G + 1.2f, .3f + bw}, {0, 0, -bw}, {0, bh, 0}, tInnUp[k], .2f);
       return;
     }
     for (float s : {-1.f, 1.f})
@@ -364,7 +370,7 @@
     m.st = S(0xc8a850, M_METAL, .25f, 0, .9f);
     for (float yy : {y - .02f, y + .93f}) m.bbox({c - hw - .02f, yy, .05f}, {c + hw + .02f, yy + .05f, d + .02f}, 16);
     for (float s : {-.6f, .6f}) flagpole(m, c + s * hw, l.G + .3f, s > 0 ? 1 : 0);
-    bladeSign(m, bx, l.G + 1.2f, bw, bh, tInnUp[k], inns()[k].bg);
+    if (tall) bladeSign(m, bx, l.G + 1.2f, bw, bh, tInnUp[k], inns()[k].bg);
     m.st = S(0x7a1a20, M_CLOTH, .95f);
     m.quad({c - 1.1f, .015f, 3.6f}, {c + 1.1f, .015f, 3.6f}, {c + 1.1f, .015f, .1f}, {c - 1.1f, .015f, .1f});
   }
@@ -483,6 +489,7 @@
     const bool red = l.seed & 1;
     const vec4 up = red ? tGarage : tPark;
     float bw = red ? .95f : 1.2f;
+    if (l.G + .4f + 4.8f > signTop) return;
     if (farView)
       decal(m, {x0 + .5f, l.G + .4f, .3f + bw}, {0, 0, -bw}, {0, 4.8f, 0}, up, .2f);
     else
@@ -536,11 +543,12 @@
     for (float q : {-1.f, 1.f})
       decal(m, {c + q * (hw + .01f), y + .15f, q < 0 ? .1f : d - .05f}, {0, 0, (q < 0 ? 1 : -1) * (d - .15f)}, {0, sh - .3f, 0}, tShow[k], .24f);
     float bh = 6.6f, bw = 1.25f;
+    const bool tall = y + sh + .3f + bh <= signTop;
     if (farView) {
-      decal(m, {c, y + sh + .3f, .3f + bw}, {0, 0, -bw}, {0, bh, 0}, tHouse[k], .25f);
+      if (tall) decal(m, {c, y + sh + .3f, .3f + bw}, {0, 0, -bw}, {0, bh, 0}, tHouse[k], .25f);
       return;
     }
-    bladeSign(m, c, y + sh + .3f, bw, bh, tHouse[k], s.hot);
+    if (tall) bladeSign(m, c, y + sh + .3f, bw, bh, tHouse[k], s.hot);
     m.st = S(0xffe9b0, M_GLOW, .5f, .55f);
     int nb = (int)(hw * 2 / .28f), ns = (int)(d / .28f);
     for (float yy : {y - .03f, y + sh + .03f}) {

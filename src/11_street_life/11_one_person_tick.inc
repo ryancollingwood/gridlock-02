@@ -490,6 +490,7 @@
     }
     n.slide = damp(n.slide, {0, 0, 0}, 5.2f, dt);
     if (n.mode != M_SIT) {
+      const vec3 from = n.p;
       n.p += (n.v + n.slide) * dt;
       const bool moves = dot(n.v, n.v) + dot(n.slide, n.slide) > .01f;
       if (moves && collide && (near || slot_)) {
@@ -505,6 +506,7 @@
               if (dp > 0) n.p += norm(flat(nn)) * std::min(dp, .12f);
             }
       }
+      if (n.rag < 0 && brink(from, n.p)) n.p.x = from.x, n.p.z = from.z;
       if (near || slot_) n.gy = W.ground(n.p.x, n.p.z, n.p.y + .45f).y;
       n.p.y = n.p.y < n.gy ? damp(n.p.y, n.gy, 16, dt) : std::max(n.gy, n.p.y - std::max(.4f, (n.p.y - n.gy) * 9) * dt);
     }
@@ -591,6 +593,9 @@
         n.t = n.a = 0;
         n.fuss = 4;
       }
+    } else if (n.mode == M_STAND && n.edit) {  // his place is where the level says: he tries another way for a moment
+      n.dir = yawDir(r.r(0, TAU));
+      n.slow = 1, n.think = .9f;
     } else if (n.mode == M_STAND)
       n.home = n.p;
     else if (n.mode == M_GAWK)

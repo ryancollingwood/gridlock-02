@@ -288,6 +288,11 @@ void Desk::grab(bool on) {  // both calls count, so the owner makes each once
   else
     CGDisplayShowCursor(kCGDirectMainDisplay);
 }
+bool Desk::copy(const std::string &text) {
+  const id board = msg<id>(cls("NSPasteboard"), "generalPasteboard");
+  msg<long>(board, "clearContents");
+  return msg<BOOL>(board, "setString:forType:", nsstr(text.c_str()), nsstr("public.utf8-plain-text"));
+}
 void Desk::typing(bool) {}  // every key says what it types
 void Desk::nap(bool may) {
   static id busy = nullptr;

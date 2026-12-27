@@ -236,22 +236,8 @@ struct Front {
 
   // ---- handling. Returns what the game should do ----
   enum Act { NOTHING, RESUME, JOIN, BUILD };
-  struct Spot {
-    float x, y, w, h;
-    int id;
-  };
-  std::vector<Spot> spots;  // spots: what the mouse can hit, as drawn last
-  // ---- what does not fit is rolled up and down: with a finger, the wheel or the keys ----
-  struct Roll {
-    float at = 0, most = 0, tall = 0, x0 = 0, x1 = 0, y0 = 0, y1 = 0;  // how far it is rolled, how far it can be, how high all of it is, and where it shows
-    void fit(float tall_) {  // so much there is to show
-      tall = tall_;
-      most = std::max(0.f, tall - (y1 - y0));
-      at = clampf(at, 0, most);
-    }
-    void show(float a, float b) { at = std::max(std::min(at, a), b - (y1 - y0)); }  // this part of it has to be seen
-    bool has(vec2 p) const { return p.x >= x0 && p.x < x1 && p.y >= y0 && p.y < y1; }
-  } roll[2], *cut = nullptr;  // the entries on the left, and the page. cut: nothing shows outside of this one now
+  Spots spots;
+  Roll roll[2];  // what does not fit is rolled, with a finger, the wheel or the keys: the entries on the left, and the page
   bool follow = true, hold = false, slid = false;  // follow: the chosen line has to be seen. hold: a finger is down; slid: and has moved, so it presses nothing
   bool pointing = false;  // the mouse was used last, and not the keys: what it is on lights up
   int hot = -1;           // the entry on the left under it while a page is open
@@ -267,26 +253,7 @@ struct Front {
     }
     if (wh != 0) roll[over_].at = clampf(roll[over_].at - wh * 36, 0, roll[over_].most);
   }
-  void spot(float x, float y, float w, float h, int id) {
-    float a = y, b = y + h;
-    if (cut) a = std::max(a, cut->y0), b = std::min(b, cut->y1);
-    if (b > a) spots.push_back({x, a, w, b - a, id});
-  }
-  struct Clip {
-    Front &f;
-    Clip(Front &q, Roll &r) : f(q) {
-      ink.flush();
-      f.cut = &r;
-      const float u = 1 / ink.px;
-      glEnable(GL_SCISSOR_TEST);
-      glScissor((int)(r.x0 * u), (int)(ink.ph - r.y1 * u), std::max(1, (int)((r.x1 - r.x0) * u)), std::max(1, (int)((r.y1 - r.y0) * u)));
-    }
-    ~Clip() {
-      ink.flush();
-      glDisable(GL_SCISSOR_TEST);
-      f.cut = nullptr;
-    }
-  };
+  void spot(float x, float y, float w, float h, int id) { spots.add(x, y, w, h, id); }
   std::vector<std::pair<const char *, int>> items() const {
     auto o = everyItem();
 #ifdef __ANDROID__  // not for playing with others: the app does not ask for the network. Nor for levels: the editor has no keys for fingers
@@ -324,23 +291,32 @@ struct Front {
     return "";
   }
   // ---- the page for playing with others ----
-  enum { R_NAME, R_OPEN, R_SHUT, R_GAME, R_ADDR, R_MAY, R_KEEP };
+  enum { R_NAME, R_OPEN, R_SHUT, R_GAME, R_ADDR, R_MAY, R_COPIES, R_KEEP };
   struct Row_ {
     int kind, i;
     std::string label, value;
   };
   std::vector<Row_> rows() const {
-    static const char *const MAY[MAY_N] = {"ONLY PLAY", "BUILD TOO", "BUILD, KEEP A COPY"};
+    static const char *const MAY[MAY_N] = {"DISABLED", "HOST ONLY", "EVERYONE"};
+    auto build = [&](std::vector<Row_> &r) {  // before it is opened to others as well as afterwards
+      if (gLevel.on) {
+        r.push_back({R_MAY, 0, "Build mode", MAY[building.may]});
+        r.push_back({R_COPIES, 0, "Others may keep a copy", building.copies ? "YES" : "NO"});
+      } else if (!host.on)
+        r.push_back({R_MAY, 0, "Build mode", "NEEDS A LEVEL"});
+    };
     if (gGuest) {
-      if (gLevel.on && building.may == MAY_KEEP) return {{R_KEEP, 0, "Keep a copy of this level", "KEEP"}};
+      if (gLevel.on && building.copies) return {{R_KEEP, 0, "Keep a copy of this level", "KEEP"}};
       return {};
     }
     if (host.on) {
       std::vector<Row_> r = {{R_SHUT, 0, "Close this city to others", "CLOSE"}};
-      if (gLevel.on) r.push_back({R_MAY, 0, "In this level the others may", MAY[building.may]});
+      build(r);
       return r;
     }
-    std::vector<Row_> r = {{R_NAME, 0, "Your name", name}, {R_OPEN, 0, fmt("Open your %s to others", cityDef().name), "HOST"}};
+    std::vector<Row_> r = {{R_NAME, 0, "Your name", name}};
+    build(r);
+    r.push_back({R_OPEN, 0, fmt("Open your %s to others", cityDef().name), "HOST"});
     if (!title) return r;
     for (int i = 0; i < (int)finder.found.size(); i++) {
       const FoundS &f = finder.found[(size_t)i].f;
@@ -606,7 +582,13 @@ struct Front {
         host.shut();
         break;
       case R_MAY:
-        building.may = (building.may + 1) % MAY_N;
+        if (gLevel.on)
+          building.may = (building.may + 1) % MAY_N;
+        else
+          notice = "Only a level can be built on. LEVELS in the menu begins one, or opens one that you have.";
+        break;
+      case R_COPIES:
+        building.copies = !building.copies;
         break;
       case R_KEEP: {
         Level mine = gLevel;
@@ -663,7 +645,7 @@ struct Front {
       say = gGuest     ? "The host decides about time and weather. What you earn is saved on this " HERE "."
             : host.on  ? "Others join at  " + where()
             : !title   ? "Up to eight can play, all in the same home network."
-            : r.size() == 3 ? "Looking for open cities in your home network ..."
+            : finder.found.empty() ? "Looking for open cities in your home network ..."
                        : "Anybody in your home network can join an open city.";
     for (auto &l : ink.wrap(FN_BODY, 17, say, w - 60)) ink.text(FN_BODY, 17, x + 30, yy + 2, C(told_ ? Ink::CAB : Ink::PAPER), l), yy += 22;
     yy += 18;
@@ -726,11 +708,7 @@ struct Front {
     for (int i = 0; i < (int)it.size(); i++)
       if (it[(size_t)i].second == what) sel = i;
   }
-  int over() const {
-    for (auto &s : spots)
-      if (mouse.x >= s.x && mouse.x < s.x + s.w && mouse.y >= s.y && mouse.y < s.y + s.h) return s.id;
-    return -1;
-  }
+  int over() const { return spots.at(mouse); }
   // An entry of the column on the left has been pressed.
   Act choose(int i, Input &in) {
     const auto it = items();
@@ -963,7 +941,7 @@ struct Front {
       r.show(c, c + pitch + (note(it[(size_t)std::min(sel, n - 1)].second).empty() ? 0 : 24));
     }
     r.fit(n * pitch + notes);
-    Clip clip(*this, r);
+    Spots::Clip clip(spots, r);
     const Mast m = mast(page != HOME);
     const float side = title && m.beside ? m.x - m.z * .28f - 14 : ink.W - 20;  // the lines under the entries end before the name of the game
     float yy = r.y0 + pitch * .5f - r.at;
@@ -1017,16 +995,9 @@ struct Front {
     const float z = std::min({142.f, wide / 5.7f, ink.H * most});
     return {right - z * 5.5f, z * 1.02f + 3, z, z * 5.5f, true};
   }
-  // A small mark at the edge that there is more above or below.
-  void more(const Roll &r) {
-    if (r.most < 1) return;
-    const float h = r.y1 - r.y0, k = h / (h + r.most);
-    ink.box(r.x1 - 5, r.y0, 3, h, 1.5f, C(Ink::PAPER, .15f));
-    ink.box(r.x1 - 5, r.y0 + h * (1 - k) * r.at / r.most, 3, h * k, 1.5f, C(Ink::CAB, .9f));
-  }
   void draw(const Snap &s, float dt) {
     const float W_ = ink.W, H = ink.H;
-    spots.clear();
+    spots.all.clear();
     if (page == CHART) {
       chart.ui = scale();
       chart.big(s, dt);
@@ -1088,7 +1059,7 @@ struct Front {
         header(page == HOME ? "PAUSED" : page == KEYS ? "CONTROLS" : page == STATS ? "STATS" : page == NET ? "MULTIPLAYER" : page == LEVELS ? "LEVELS" : "OPTIONS", left - 8, 52 * k, 54 * k);
       roll[0].x0 = 0, roll[0].x1 = page == HOME ? W_ : left + room + 16, roll[0].y0 = top, roll[0].y1 = std::max(top + 20, H - low);
       column(left, std::min(page == HOME ? W_ - ir - left - 20 : room, 420.f));
-      if (page == HOME) more(roll[0]);
+      if (page == HOME) roll[0].more();
     }
     if (page == HOME) {
       follow = false;
@@ -1134,7 +1105,7 @@ struct Front {
       spot(ex - 12, by, 108, 50, 99);
       r.x0 = bx, r.x1 = bx + bw, r.y0 = by + 62, r.y1 = std::max(by + 82, H - low - 8 - nh);  // as high as it may get: the plate follows
       {
-        Clip clip(*this, r);
+        Spots::Clip clip(spots, r);
         const float y = r.y0 - r.at;
         if (page == KEYS) keys(bx, y, bw);
         if (page == OPTIONS) options(bx, y, bw);
@@ -1142,7 +1113,7 @@ struct Front {
         if (page == NET) net(bx, y, bw);
         if (page == LEVELS) levelPage(bx, y, bw);
       }
-      more(r);
+      r.more();
       for (size_t i = 0; i < lines.size(); i++) ink.text(FN_BODY, 17, bx + 30, by + bh - nh + 9 + i * 22, C(calling() ? Ink::PAPER : Ink::CAB), lines[i]);
     }
     follow = false;

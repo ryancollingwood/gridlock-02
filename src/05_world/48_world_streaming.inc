@@ -1,10 +1,13 @@
 // ---- building and loading the tiles that World keeps ---------------------------
 static void paintBikes();
 static void paintPlaces();
+struct Surfaces;
+static void surfacesOf(Tile &t, const Kit &k);
 struct TileArt {
-  GpuMesh mesh, glass, far;
+  GpuMesh mesh, glass, far, stuck, farStuck;  // stuck: decals
   Kit *kit = nullptr;
-  Cooked cm, cg, cf;  // cf: the new far look, if there is one
+  Cooked cm, cg, cf, cs, cfs;  // cf, cfs: the new far look, if there is one
+  std::shared_ptr<Surfaces> surfaces;
   std::vector<Light> lights;
   ~TileArt() { delete kit; }
 };
@@ -135,7 +138,7 @@ static void buildNear(const Tile &t, Kit &k) {
                                  }),
                   k.props.end());
 }
-static void buildFar(const Tile &t, Kit &k) {
+static void buildFarBare(const Tile &t, Kit &k) {
   k.level = &t.made;
   switch (t.kind) {
     case TK_BLOCK:
@@ -168,9 +171,16 @@ static void buildFar(const Tile &t, Kit &k) {
       break;
     case TK_EDIT:
       for (const Edit &e : t.made)
-        if (e.kind == ED_PIECE) k.piece(e);
+        if (e.kind == ED_PIECE)
+          k.piece(e);
+        else if (e.kind == ED_SHAPE)
+          k.shape(e, true);
       break;
   }
+}
+static void buildFar(const Tile &t, Kit &k) {
+  buildFarBare(t, k);
+  k.stick(t.made, true);
 }
 // A finished tile with the solids and edges of its props.
 static Kit *assemble(const Tile &t) {
@@ -191,21 +201,33 @@ static Kit *assemble(const Tile &t) {
 // Everything a worker can do for a tile without touching the World.
 inline void World::prepare(Tile &t) const {
   Kit *k = assemble(t);
+  if (t.aside) {
+    surfacesOf(t, *k);
+    delete k;
+    t.state = Tile::BUILT;
+    return;
+  }
+  k->stick(t.made, false);
+  t.art->cs = cook(k->stuck, 0, false);
   t.art->cm = cook(k->mesh, 16);
   t.art->cg = cook(k->glass, 32);
   if (t.kind == TK_EDIT || t.housesGot != t.housesFar) {
     Kit f;
     buildFar(t, f);
     t.art->cf = cook(f.mesh, 128);
+    t.art->cfs = cook(f.stuck, 0, false);
   }
   k->mesh = Mesh();
   k->glass = Mesh();
+  k->stuck = Mesh();
   t.art->kit = k;
   t.state = Tile::BUILT;
 }
 inline void World::upload(Tile &t) {
   t.art->mesh.commit(t.art->cm);
   t.art->glass.commit(t.art->cg);
+  if (!t.art->cs.i.empty()) t.art->stuck.commit(t.art->cs);
+  t.art->cs = Cooked();
   t.art->cm = Cooked();
   t.art->cg = Cooked();
   t.bare = false;
@@ -217,6 +239,9 @@ inline void World::commit(Tile &t) {
     t.art->far.free();
     if (!t.art->cf.i.empty()) t.art->far.commit(t.art->cf);
     t.art->cf = Cooked();
+    t.art->farStuck.free();
+    if (!t.art->cfs.i.empty()) t.art->farStuck.commit(t.art->cfs);
+    t.art->cfs = Cooked();
     t.farGot = t.got;
     t.housesFar = t.housesGot;
   }
@@ -283,8 +308,10 @@ inline void World::drop(Tile &t) {
   t.nsol = t.nrail = t.nprop = 0;
   t.art->mesh.free();
   t.art->glass.free();
+  t.art->stuck.free();
   t.art->cm = Cooked();
   t.art->cg = Cooked();
+  t.art->cs = Cooked();
   t.bare = false;
   t.emit.clear();
   t.art->lights.clear();
@@ -295,16 +322,62 @@ inline void World::drop(Tile &t) {
 }
 inline void World::relist() {
   emit.clear();
+  std::vector<const Edit *> off;  // effects of the city that the level switches off
+  for (const Edit &e : gLevel.list)
+    if (e.kind == ED_HIDE_AMBIENT) off.push_back(&e);
   for (auto &t : tile)
     if (t->state == Tile::LIVE) emit.insert(emit.end(), t->emit.begin(), t->emit.end());
+  if (!off.empty())
+    emit.erase(std::remove_if(emit.begin(), emit.end(),
+                              [&](const Emitter &q) { return std::any_of(off.begin(), off.end(), [&](const Edit *e) { return hidesEffect(*e, q, SAME); }); }),
+               emit.end());
+  cityEmits = emit.size();
+  std::vector<Edit> now;
+  for (const Edit &e : gLevel.list)
+    if (e.kind == ED_AMBIENT) now.push_back(e);
+  if (!(now == ambient)) {
+    ambient.swap(now), ambients++;
+    areas.clear();
+    for (const Edit &e : ambient)
+      if (AMBIENTS[e.what].group == AG_AREA) areas.push_back(e);
+  }
+  relight();
+}
+inline void World::relight() {
+  emit.resize(cityEmits);
+  for (const Edit &e : ambient)
+    if (AMBIENTS[e.what].emits >= 0 && !(heldOn && held.id == e.id)) emit.push_back(emitterOf(e));
+  if (heldOn && AMBIENTS[held.what].emits >= 0) emit.push_back(emitterOf(held));
+}
+inline void World::inHand(const Edit *e) {
+  if (e ? heldOn && held == *e : !heldOn) return;
+  heldOn = e;
+  if (e) held = *e;
+  relight();
 }
 
 // ---- levels --------------------------------------------------------------------
+// How far the shapes and objects of a level that stand in that tile can reach out of it.
+static float spread(const Tile &t) {
+  float r = 0;
+  if (t.kind == TK_EDIT)
+    for (const Edit &e : t.plan) r = std::max(r, len(e.reach));
+  return r;
+}
+// Whether something of that tile can lie under that decal. What a tile builds sticks out over its edge now and then: a wall of a level is 16 m long.
+static bool sticks(const Tile &t, const Edit &e) {
+  return e.kind == ED_DECAL && t.kind != TK_WATER && t.dist(e.p) < std::max(12.f, spread(t)) + .5f * len(vec2{e.size.x, e.size.y});
+}
+static bool planned(const Tile &t, int id) {
+  return std::any_of(t.plan.begin(), t.plan.end(), [&](const Edit &e) { return e.id == id; });
+}
 inline void World::change(const Edit *was, const Edit *now) {
   auto put = [&](Tile &t, const Edit *a, const Edit *b) {
-    if (a) t.plan.erase(std::remove_if(t.plan.begin(), t.plan.end(), [&](const Edit &e) { return e.id == a->id; }), t.plan.end());
+    const int id = a ? a->id : b ? b->id : 0;  // a new tile has found the decals of the level by itself, so b can be there already
+    t.plan.erase(std::remove_if(t.plan.begin(), t.plan.end(), [&](const Edit &e) { return e.id == id; }), t.plan.end());
     if (b) t.plan.insert(std::upper_bound(t.plan.begin(), t.plan.end(), *b, [](const Edit &x, const Edit &y) { return x.id < y.id; }), *b);
     t.want++;
+    t.skin += !((a && a->kind == ED_DECAL) || (b && b->kind == ED_DECAL));
   };
   auto place = [&](const Edit *e) -> Tile * {
     if (!e || !e->solid()) return nullptr;
@@ -313,6 +386,8 @@ inline void World::change(const Edit *was, const Edit *now) {
       if (t->kind == TK_EDIT && t->a == i && t->b == j) return t.get();
     const float S = Level::TILE;
     addTile(TK_EDIT, i, j, -2060 + S * i, -2060 + S * (i + 1), -1480 + S * j, -1480 + S * (j + 1));
+    for (const Edit &q : gLevel.list)  // what was stuck here before can stick to the new thing as well
+      if (sticks(*tile.back(), q)) tile.back()->plan.push_back(q);
     return tile.back().get();
   };
   if ((was && was->kind == ED_HOUSE) || (now && now->kind == ED_HOUSE)) {  // the same building before and after
@@ -326,6 +401,17 @@ inline void World::change(const Edit *was, const Edit *now) {
       }
     return;
   }
+  if ((was && was->ambient()) || (now && now->ambient())) return relist();  // no tile is built for these
+  if ((was && was->kind == ED_DECAL) || (now && now->kind == ED_DECAL)) {
+    for (auto &t : tile) {
+      // It can be there although it is too far away by now: something large has gone.
+      const Edit *a = was && (sticks(*t, *was) || planned(*t, was->id)) ? was : nullptr, *b = now && sticks(*t, *now) ? now : nullptr;
+      if (!a && !b) continue;
+      put(*t, a, b);
+      t->houses += (a && Decals::farSeen(a->size.x, a->size.y)) || (b && Decals::farSeen(b->size.x, b->size.y));
+    }
+    return;
+  }
   Tile *a = place(was), *b = place(now);
   if (a && a == b)
     put(*a, was, now);
@@ -333,6 +419,9 @@ inline void World::change(const Edit *was, const Edit *now) {
     if (a) put(*a, was, nullptr);
     if (b) put(*b, nullptr, now);
   }
+  if (b && len(now->reach) > 12)  // it is so large that what sticks far from here can stick to it
+    for (const Edit &q : gLevel.list)
+      if (sticks(*b, q) && !planned(*b, q.id)) put(*b, nullptr, &q);
   if ((was && was->kind == ED_HIDE) || (now && now->kind == ED_HIDE))
     for (auto &t : tile) {
       if (t->kind == TK_EDIT || t->kind == TK_WATER) continue;  // a prop belongs to a tile beside it now and then
@@ -347,14 +436,14 @@ inline void World::renew(Tile &t) {
   n.kind = t.kind;
   n.a = t.a, n.b = t.b;
   n.x0 = t.x0, n.x1 = t.x1, n.z0 = t.z0, n.z1 = t.z1;
-  n.made = t.plan;
+  n.made = gLevel.unfolded(t.plan);
   n.got = t.want;
   n.housesGot = t.houses, n.housesFar = t.housesFar;
   n.state = Tile::QUEUED;
 }
 inline void World::reland(float x0, float x1, float z0, float z1) {
   for (auto &t : tile)
-    if (t->kind == TK_MEL && t->x0 <= x1 && t->x1 >= x0 && t->z0 <= z1 && t->z1 >= z0) t->want++, t->houses++;
+    if (t->kind == TK_MEL && t->x0 <= x1 && t->x1 >= x0 && t->z0 <= z1 && t->z1 >= z0) t->want++, t->houses++, t->skin++;
 }
 inline void World::exchange(Tile &t) {
   if (leaving) leaving(t);
@@ -367,6 +456,8 @@ inline void World::exchange(Tile &t) {
   std::swap(t.art->cm, n.art->cm);
   std::swap(t.art->cg, n.art->cg);
   std::swap(t.art->cf, n.art->cf);
+  std::swap(t.art->cs, n.art->cs);
+  std::swap(t.art->cfs, n.art->cfs);
   t.made = std::move(n.made);
   t.got = n.got;
   t.housesGot = n.housesGot;
@@ -380,18 +471,21 @@ inline void World::exchange(Tile &t) {
       }
 }
 inline void World::refar(Tile &t) {
-  t.made = t.plan;
+  t.made = gLevel.unfolded(t.plan);
   t.got = t.farGot = t.want;
   t.housesGot = t.housesFar = t.houses;
   Kit k;
   buildFar(t, k);
   t.art->far.free();
   if (Cooked c = cook(k.mesh, 128); !c.i.empty()) t.art->far.commit(c);
+  t.art->farStuck.free();
+  if (Cooked c = cook(k.stuck, 0, false); !c.i.empty()) t.art->farStuck.commit(c);
 }
 
 inline void World::init(const std::function<void(float)> &show) {
   gMap.build();
   layTramLines();
+  PictureCache::load(gAtlas);
   gAtlas.begin();
   {
     Kit k;
@@ -406,6 +500,8 @@ inline void World::init(const std::function<void(float)> &show) {
   LawSigns::paint();
   paintBikes();
   paintPlaces();
+  Kit().paintDecals();  // the last, so that nothing else changes its place
+  PictureCache::save(gAtlas);
   gAtlas.finish();
   show(.56f);
   cell.resize(GX * GZ);
@@ -419,20 +515,23 @@ inline void World::init(const std::function<void(float)> &show) {
   listTiles();
   for (const Edit &e : gLevel.list) change(nullptr, &e);
   for (auto &t : tile) {
-    t->made = t->plan;
+    t->made = gLevel.unfolded(t->plan);
     t->got = t->farGot = t->want;
     t->housesGot = t->housesFar = t->houses;
   }
   const int n = (int)tile.size(), PART = 90;  // a part at a time, so that the next one finds the memory of the last
   for (int a = 0; a < n; a += PART) {
-    std::vector<Cooked> far(std::min(PART, n - a));
+    std::vector<Cooked> far(std::min(PART, n - a)), on(far.size());
     parallel((int)far.size(), [&](int i) {
       Kit k;
       buildFar(*tile[a + i], k);
       far[i] = cook(k.mesh, 128);
+      on[i] = cook(k.stuck, 0, false);
     });
-    for (size_t i = 0; i < far.size(); i++)
+    for (size_t i = 0; i < far.size(); i++) {
       if (!far[i].i.empty()) tile[a + i]->art->far.commit(far[i]);
+      if (!on[i].i.empty()) tile[a + i]->art->farStuck.commit(on[i]);
+    }
     show(.56f + .16f * std::min(n, a + PART) / n);
   }
   workers = std::max(2, std::min(6, (int)std::thread::hardware_concurrency() - 3));
@@ -489,7 +588,7 @@ inline void World::stream(vec3 p, vec3 v, bool block) {
           renew(*t);
           jobs.push_back(t->next.get());
         } else {
-          t->made = t->plan;
+          t->made = gLevel.unfolded(t->plan);
           t->got = t->want;
           t->housesGot = t->houses;
           t->state = Tile::QUEUED;

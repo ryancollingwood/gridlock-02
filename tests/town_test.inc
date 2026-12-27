@@ -5,7 +5,7 @@ static void testTown(int n, int port) {
   typedef ReshapeTest T;
   static const int SHARE = 80;
   NetRun q;
-  if (n < 3) useMap(OWN_MAP, std::make_unique<CellMap>(freshMap(4711, "OUR TOWN", 512)));
+  if (n < 3) useMap(OWN_MAP, std::make_unique<CellMap>(T::withBlocks(freshMap(4711, "OUR TOWN", 512))));
   if (!q.begin()) return;
   FILE *const to = q.log;
   q.log = nullptr;
@@ -37,7 +37,7 @@ static void testTown(int n, int port) {
     gLevel.on = true, gLevel.id = 0x7043, gLevel.name = "TOWN", gLevel.city = OWN_MAP, gLevel.map = 4711;
     front.leave();
     game.mode = Game::PLAY;
-    building.may = MAY_BUILD;
+    building.may = MAY_ALL;
     saves.dir = testFolder();
     levelFiles.path = saves.dir + "/levels/town.txt";
     check(host.open("HOST", port), "the port is free");
@@ -54,6 +54,8 @@ static void testTown(int n, int port) {
     });
     check(most == 3, "both guests were here");
     check(asked == SHARE && done > SHARE / 3, fmt("%d steps of his own, %d refused", done, refused));
+    const size_t stood = T::withBlocks(freshMap(4711, "OUR TOWN", 512)).stand.run.size(), stands = cellMap().stand.run.size();
+    check(stands < stood, fmt("structures were taken away: %d of %d columns are left", (int)stands, (int)stood));
     printf("%d roads, %d houses, %d things in the end\n", (int)cellMap().road.size(), (int)cellMap().house.size(), (int)gLevel.list.size());
     CellMap kept;
     std::string why;

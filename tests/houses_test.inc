@@ -308,8 +308,8 @@ static void testHouseKeys(HouseShots &S, int seed) {
   T.swap();
   check(game.mode == Game::EDIT, "Y begins to build");
   T.tap(K_1);
-  T.tap(K_6);
-  check(editor.group == Editor::HOUSES && !editor.full, "6 is the shelf of buildings, and puts away what he had");
+  T.tap(K_5);
+  check(editor.group == Editor::HOUSES && !editor.full, "5 is the tool for buildings, and puts away what he had");
   auto from = [&](const Houses::House &q) {  // straight down, whatever is there
     W.stream(q.at, {0, 0, 0}, true);
     T.aim(q.at + vec3{0, .1f, 0}, {1.5f, q.lot.H + 70, .5f});
@@ -323,6 +323,17 @@ static void testHouseKeys(HouseShots &S, int seed) {
   from(h);
   T.tap(K_FIRE);
   check(editor.full && editor.hand.what == h.name, "a click takes it");
+  {  // the catalogue
+    const Edit had = editor.hand;
+    tabKey(true);
+    check(testGoods(T) > 3, "it can become several kinds of building with a click");
+    T.photo("tab-houses");
+    clickOn(T, Tray::SELECT);
+    check(!editor.full && clickOn(T, Tray::GOODS + 2) && !editor.full, "without a building nothing of it can be had");
+    tabKey(false);
+    T.tap(K_FIRE);
+    check(editor.full && editor.hand == had, "and nothing was built");
+  }
   auto wait = [&] {  // the workers need their time, however fast the frames follow each other here
     for (int i = 0; i < 2; i++) W.stream(h.at, {0, 0, 0}, true);
     gTime += 3;

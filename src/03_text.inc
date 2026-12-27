@@ -99,9 +99,26 @@ struct Atlas {  // pages of a texture array. A UV's page is the whole part of it
   static constexpr size_t BYTES = (size_t)N * N * 4;
   std::vector<uint8_t *> page;
   std::vector<CGContextRef> ctx;
+  // Where each picture lies, in the order of painting; and the same of those that were painted at an earlier start and are in `stock` already, page by page:
+  // see 05_world/47a_picture_cache.inc. As long as the two agree nothing is painted.
+  struct Spot {
+    int32_t page, x, y, w, h;
+    bool operator==(const Spot &o) const { return page == o.page && x == o.x && y == o.y && w == o.w && h == o.h; }
+  };
+  std::vector<Spot> spot, kept;
+  std::vector<uint8_t *> stock;
+  int painted = 0;  // how many had to be painted this time
+  // For every 8 x 8 pixels whether all of them are covered. The pictures themselves are only on the graphics chip later on.
+  static const int BLOCK = 8;
+  std::vector<std::vector<uint8_t>> closed;
+  bool full(vec2 uv) const {
+    const int p = (int)floorf(uv.x), n = N / BLOCK, x = (int)((uv.x - p) * n), y = (int)(uv.y * n);
+    return p >= 0 && p < (int)closed.size() && y >= 0 && y < n && closed[(size_t)p][(size_t)(y * n + x)];
+  }
   int cx = 4, cy = 4, rowH = 0;
   void turn() {
-    page.push_back((uint8_t *)takePages(BYTES));
+    const size_t k = page.size();
+    page.push_back(k < stock.size() ? stock[k] : (uint8_t *)takePages(BYTES));
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
     ctx.push_back(CGBitmapContextCreate(page.back(), N, N, 8, N * 4, cs, kCGImageAlphaPremultipliedLast));
     CGColorSpaceRelease(cs);
@@ -117,21 +134,40 @@ struct Atlas {  // pages of a texture array. A UV's page is the whole part of it
       rowH = 0;
     }
     if (cy + h + 4 > N) turn();
-    CGContextRef g = ctx.back();
     float pg = (float)page.size() - 1;
-    CGContextSaveGState(g);
-    CGContextTranslateCTM(g, cx, cy);
-    CGContextClipToRect(g, CGRectMake(0, 0, w, h));
-    Paint p{g, (float)w, (float)h};
-    fn(p);
-    CGContextRestoreGState(g);
+    spot.push_back({(int32_t)page.size() - 1, cx, cy, w, h});
+    if (!kept.empty() && (spot.size() > kept.size() || !(kept[spot.size() - 1] == spot.back()))) forget();
+    if (kept.empty()) {
+      CGContextRef g = ctx.back();
+      CGContextSaveGState(g);
+      CGContextTranslateCTM(g, cx, cy);
+      CGContextClipToRect(g, CGRectMake(0, 0, w, h));
+      Paint p{g, (float)w, (float)h};
+      fn(p);
+      CGContextRestoreGState(g);
+      painted++;
+    }
     float o = .5f;
     vec4 r{pg + (cx + o) / N, (N - cy - o) / N, pg + (cx + w - o) / N, (N - cy - h + o) / N};
     cx += w + 8;
     rowH = std::max(rowH, h);
     return r;
   }
+  // What was kept ends here: from this place on the pages are empty again.
+  void forget() {
+    kept.clear();
+    for (int y = cy; y < N; y++) {  // the first row of the memory is the uppermost
+      const int from = y < cy + rowH ? cx : 0;
+      memset(page.back() + ((size_t)(N - 1 - y) * N + from) * 4, 0, (size_t)(N - from) * 4);
+    }
+    for (size_t k = page.size(); k < stock.size(); k++) givePages(stock[k], BYTES);
+    stock.resize(std::min(stock.size(), page.size()));
+  }
+  // Whether everything came from an earlier start.
+  bool whole() const { return !kept.empty() && spot.size() == kept.size() && stock.size() == page.size(); }
   void finish() {
+    if (!kept.empty() && !whole()) forget();  // there is more in it than anybody asked for
+    stock.clear();
     glGenTextures(1, &R.atlas);
     glBindTexture(GL_TEXTURE_2D_ARRAY, R.atlas);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_LEVEL, 5);
@@ -146,6 +182,10 @@ struct Atlas {  // pages of a texture array. A UV's page is the whole part of it
                    nullptr);  // all sizes at once, and every page waited for: else the driver keeps two more copies of the lot, 400 MB
     for (size_t k = 0; k < page.size(); k++) {
       uint8_t *px = page[k];
+      const int cells = N / BLOCK;
+      closed.emplace_back((size_t)cells * cells, 1);
+      for (size_t i = 0; i < (size_t)N * N; i++)
+        if (px[i * 4 + 3] < 250) closed.back()[i / N / BLOCK * cells + i % N / BLOCK] = 0;
       if (half)
         for (size_t y = 0; y < (size_t)S; y++)
           for (size_t x = 0; x < (size_t)S * 4; x++) {

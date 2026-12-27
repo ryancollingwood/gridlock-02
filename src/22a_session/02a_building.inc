@@ -17,11 +17,15 @@ static void pass(IO &io, ChangeS &c) {
   io.whole(c.id, 4, 0, Level::LAST);
   io.flag(c.there);
   io.whole(c.saw, 4);
-  io.text(c.line, Level::LINE);
+  io.raw(c.line, Level::BLOCK);
+  if (IO::READS)
+    for (char &k : c.line)
+      if (((uint8_t)k < 32 && k != '\n') || (uint8_t)k > 126) k = '?';
 }
 // What somebody wants. HOLD: nobody else may change that thing until he lets go. ARRIVE: he has done with building and wants to stand there. TRY: a new job.
-// MAP: land, roads or houses. LAND: all of the map, his own is another.
-enum Want { WANT_CHANGE, WANT_UNDO, WANT_REDO, WANT_HOLD, WANT_FREE, WANT_ARRIVE, WANT_TRY, WANT_MAP, WANT_LAND, WANT_N };
+// MAP: land, roads or houses. OBJECT: the first change has the name of a new object, as its line; the others are the shapes and copies that become it, by
+// number, or shapes that are not in the level yet, and then a line that says where a copy is to stand. APART: a copy becomes shapes again. LAND: all of the map, his own is another.
+enum Want { WANT_CHANGE, WANT_UNDO, WANT_REDO, WANT_HOLD, WANT_FREE, WANT_ARRIVE, WANT_TRY, WANT_MAP, WANT_LAND, WANT_OBJECT, WANT_APART, WANT_N };
 struct AskS {
   static const int MOST = 32;
   int no = 0, what = WANT_CHANGE, id = 0, from = 0;
@@ -38,6 +42,10 @@ static void pass(IO &io, Stroke &s) {
   io.real(s.R);  // Shaping::sane knows the limits
   io.real(s.amount);
   io.whole(s.cover, 1, 0, MC_COUNT - 1);
+  io.real(s.till);
+  io.real(s.depth);
+  io.whole(s.fixed, 1, 0, 1);
+  io.flag(s.walks);
 }
 template <class IO>
 static void pass(IO &io, vec2 &p) {
@@ -46,12 +54,25 @@ static void pass(IO &io, vec2 &p) {
   if (!(fabsf(p.x) < 4000 && fabsf(p.y) < 4000)) p = {0, 0};
 }
 template <class IO>
+static void pass(IO &io, Blocks::Spot &s) {
+  io.whole(s.i, 2, 0, CellMap::MOST - 1);
+  io.whole(s.j, 2, 0, CellMap::MOST - 1);
+  io.whole(s.lo, 2, 0, CellMap::HIGHEST - 1);
+}
+template <class IO>
 static void pass(IO &io, MapStep &s) {
   io.whole(s.what, 1, 0, MapStep::WHATS - 1);
   io.whole(s.id, 4, 0, 1 << 30);
-  io.whole(s.type, 1, 0, 15);
-  list(io, s.dab, MapStep::DABS, 28);
+  io.whole(s.type, 1, 0, 31);
+  list(io, s.dab, MapStep::DABS, 38);
   list(io, s.p, MapStep::POINTS, 8);
+  list(io, s.spot, MapStep::SPOTS, 6);
+  if (s.what == MapStep::GIVE) io.raw(s.bytes, MapStep::BYTES);
+  if (s.what != MapStep::HOUSE) return;
+  io.whole(s.look.high, 2, 0, 4000);
+  io.whole(s.look.glass, 1, -1, 100);
+  io.whole(s.look.tint, 1, -1, 5);
+  io.whole(s.look.wall, 4, -1, MapHouse::PAINTED | 0xffffff);
 }
 template <class IO>
 static void pass(IO &io, AskS &q) {
@@ -105,14 +126,17 @@ static void pass(IO &io, EditedS &q) {
   io.flag(q.all);
   list(io, q.change, EditedS::MOST, 11);
 }
-enum May { MAY_WATCH, MAY_BUILD, MAY_KEEP, MAY_N };  // the others: look at it, build too, and take a copy home as well
+enum May { MAY_NOBODY, MAY_HOST, MAY_ALL, MAY_N };  // who can build while others play
 struct SharedS {
-  int may = MAY_WATCH, held[SEATS] = {};  // what each has in his hand
+  int may = MAY_HOST;
+  bool copies = false;
+  int held[SEATS] = {};  // what each has in his hand
   std::string name;
 };
 template <class IO>
 static void pass(IO &io, SharedS &q) {
   io.whole(q.may, 1, 0, MAY_N - 1);
+  io.flag(q.copies);
   for (int &i : q.held) io.whole(i, 4, 0, Level::LAST);
   io.text(q.name, 32);
 }
@@ -130,7 +154,8 @@ static void pass(IO &io, MineS &q) {
 struct Building {
   typedef std::function<void(int id, const std::string &why)> Then;
   static constexpr double IDLE = 60, PATIENCE = 5;  // seconds: until a thing is let go that nobody moves, and until a guest gives up waiting
-  int may = MAY_WATCH;
+  int may = MAY_HOST;
+  bool copies = false;  // whether the others can take a copy of the level home
   int held[SEATS] = {};
   double since[SEATS] = {};
   std::vector<AskS> out;  // a guest: what is still to be sent
@@ -155,10 +180,37 @@ struct Building {
       o.add({q.p.x, q.p.z}, q.R);
       if (q.tool == Stroke::RAMP) o.add({q.q.x, q.q.z}, q.R);
     }
-    for (vec2 q : s.p) o.add(q, 12);
+    for (const Blocks::Spot &q : s.spot) o.add({cellMap().X0 + q.i + .5f, cellMap().Z0 + q.j + .5f}, 2);
+    if (s.what == MapStep::SWAP) {  // anywhere
+      const float x = (float)cellMap().X0, z = (float)cellMap().Z0;
+      return o.lo = {x, z}, o.hi = {x + cellMap().GX, z + cellMap().GZ}, o;
+    }
+    if (s.what == MapStep::CUT || s.blocky()) return s.p.size() == 3 ? o.add(s.p[0], std::min(60.f, len(s.p[1]))), o : o;
+    if (s.partly() && s.what != MapStep::LOOSE) {  // from where, and to where; how large it is one knows only when its turn has come
+      int sum;
+      BlockPart::Put q;
+      if (!s.putting(sum, q)) return o;
+      if (s.carries()) o.add(s.p[0], s.p.size() == 8 ? std::min(60.f, len(s.p[1])) : 30);
+      for (int i : {0, q.times - 1}) o.add({cellMap().X0 + q.x + 20.f + (float)i * q.dx, cellMap().Z0 + q.z + 20.f + (float)i * q.dz}, 40);
+      return o;
+    }
+    if (s.what == MapStep::HOUSE) return s.p.size() == 2 ? o.add(s.p[0], 4 + std::min(60.f, std::max(s.p[1].x, s.p[1].y))), o : o;
+    if (s.what == MapStep::DECK) {
+      if (s.p.size() == 3)
+        for (int i = 0; i < 2; i++) o.add(s.p[(size_t)i], std::min(20.f, s.p[2].x));
+      return o;
+    }
+    if (s.what == MapStep::TREE)
+      return s.p.size() == 3 ? s.id && !s.type ? o.add(s.p[0], 2), o.add(s.p[1], 2) : o.add(s.p[1], 2), o : o;
+    for (size_t i = 0; i < (s.what == MapStep::HIGH_ROAD ? s.p.size() / 2 : s.p.size()); i++) o.add(s.p[i], 12);  // what follows there are heights
+    if (s.what == MapStep::DRAIN || s.what == MapStep::SURFACE)  // all of the pond
+      if (const CellRect r = MapRoom::reach(cellMap(), s); !r.none())
+        for (vec2 q : {vec2{(float)r.i0, (float)r.j0}, vec2{r.i1 + 1.f, r.j1 + 1.f}}) o.add({cellMap().X0 + q.x, cellMap().Z0 + q.y}, 1);
     return o;
   }
 
+  // Whether that player can build. Alone he always can.
+  bool lets(int seat) const { return seat ? may == MAY_ALL : !gOnline || may != MAY_NOBODY; }
   static std::string nameOf(int seat) {
     const std::string &s = gGuest ? gMen.name[seat] : gSeats[seat].name;
     return s.empty() ? "Somebody" : s;
@@ -212,11 +264,13 @@ struct Building {
     auto no_ = [&](const std::string &why) { return a.why = why, a; };
     if (!gLevel.on) return no_("there is no level here");
     if (q.what == WANT_FREE) return held[seat] = 0, a.id = 1, a;
-    if (seat && may == MAY_WATCH) return no_("the host lets nobody else build");
+    if (!lets(seat)) return no_(may == MAY_NOBODY ? "building is switched off" : "only the host can build");
     const double now = netNow();
     switch (q.what) {
       case WANT_HOLD: {
-        if (!gLevel.find(q.id)) return no_("it is gone");
+        const Edit *e = gLevel.find(q.id);
+        if (!e) return no_("it is gone");
+        if (e->locked) return no_("it is locked");
         if (const std::string w = free(q.id, seat, false); !w.empty()) return no_(w);
         held[seat] = q.id, since[seat] = now;
         a.id = q.id;
@@ -230,8 +284,10 @@ struct Building {
           std::string why;
           if (s.there && !Level::one(s.line, k.e, why)) return no_(why);
           k.e.id = s.id;
+          const Edit *old = gLevel.find(s.id);
+          if (s.there && (old ? k.e.of != old->of && (old->part() || k.e.part() || old->kind == ED_STAND) : k.e.kind == ED_OBJECT)) return no_("it is something else");
           if (s.id) {
-            if (!gLevel.find(s.id)) return no_("it is gone");
+            if (!old) return no_("it is gone");
             if (sum(s.id) != s.saw) return no_("somebody else has just changed it");
             if (const std::string w = free(s.id, seat, !s.there); !w.empty()) return no_(w);
           } else if (!s.there)
@@ -245,9 +301,51 @@ struct Building {
         if (a.id) held[seat] = 0, mapRoom.undone[seat].clear();
         return a;
       }
+      case WANT_OBJECT: {
+        Edit head, stand;
+        std::string why;
+        if (q.change.empty() || !Level::one(q.change[0].line, head, why) || head.kind != ED_OBJECT) return no_(why.empty() ? "it has no name" : why);
+        std::vector<int> ids;
+        std::vector<Edit> fresh;
+        for (size_t i = 1; i < q.change.size(); i++) {
+          const ChangeS &s = q.change[i];
+          if (s.id) {
+            if (!gLevel.find(s.id)) return no_("it is gone");
+            if (sum(s.id) != s.saw) return no_("somebody else has just changed it");
+            if (const std::string w = free(s.id, seat, false); !w.empty()) return no_(w);
+            if (std::find(ids.begin(), ids.end(), s.id) == ids.end()) ids.push_back(s.id);
+            continue;
+          }
+          Edit k;
+          if (!Level::one(s.line, k, why)) return no_(why);
+          if (k.kind == ED_STAND)
+            stand = k;
+          else if (k.part())
+            fresh.push_back(k);
+          else
+            return no_("only shapes can become an object");
+        }
+        if (ids.empty() == fresh.empty() || (ids.empty() && stand.kind != ED_STAND)) return no_("there is nothing in it");
+        workshop.as(seat);
+        a.id = workshop.gather(head.text, ids, fresh, stand);
+        a.why = a.id || !workshop.why ? "" : workshop.why;
+        workshop.as(0);
+        if (a.id) held[seat] = 0, mapRoom.undone[seat].clear();
+        return a;
+      }
+      case WANT_APART: {
+        if (const std::string w = free(q.id, seat, false); !w.empty()) return no_(w);
+        workshop.as(seat);
+        a.id = workshop.scatter(q.id);
+        a.why = a.id || !workshop.why ? "" : workshop.why;
+        workshop.as(0);
+        if (a.id) held[seat] = 0, mapRoom.undone[seat].clear();
+        return a;
+      }
       case WANT_MAP: {
         if (!MapRoom::can()) return no_("only a map that somebody has made can be shaped");
         if (q.step.what >= MapStep::BACK) return no_("that is not possible");
+        if (q.step.what == MapStep::GIVE) return map(q.step);  // it changes nothing yet
         Plot p = plotOf(q.step);
         p.at = now;
         for (int i = 0; i < SEATS; i++)
@@ -329,28 +427,39 @@ struct Building {
   // Whoever does nothing lets go, and so does whoever has left. Somebody else may take away what one holds only as part of a job.
   void step() {
     for (int i = 0; i < SEATS; i++)
-      if (held[i] && ((i && !gSeats[i].here) || netNow() - since[i] > IDLE || !gLevel.find(held[i]))) held[i] = 0;
+      if (held[i] && ((i && !gSeats[i].here) || !lets(i) || netNow() - since[i] > IDLE || !gLevel.find(held[i]))) held[i] = 0;
   }
   void left(int seat) {
     held[seat] = 0;
     plot[seat] = Plot();
-    mapRoom.done[seat].clear(), mapRoom.undone[seat].clear();
+    mapRoom.done[seat].clear(), mapRoom.undone[seat].clear(), mapRoom.given[seat] = MapRoom::Given();
     workshop.past.erase(seat);
   }
   SharedS shared() const {
     SharedS s;
-    s.may = may;
+    s.may = may, s.copies = copies;
     std::copy(held, held + SEATS, s.held);
     s.name = gLevel.name;
     return s;
   }
   // The things with these numbers as they are now, in parts that fit into a message.
-  static std::vector<EditedS> told(const std::vector<int> &ids, int seat) {
-    std::vector<EditedS> o(1);
-    for (int id : ids) {
-      if (o.back().change.size() >= (size_t)EditedS::MOST) o.emplace_back();
+  // What is gone comes first, then whatever others belong to: they may not arrive in the same message.
+  static int rank(const Edit &e) { return e.kind == ED_MADE || e.kind == ED_OBJECT ? 0 : e.kind == ED_STAGE || e.kind == ED_SHAPE ? 1 : 2; }
+  static const size_t FILLED = 48000;  // letters in one message, which can take 65536 bytes (Tcp::LONGEST)
+  static std::vector<EditedS> told(std::vector<int> ids, int seat) {
+    auto of = [](int id) {
       const Edit *e = gLevel.find(id);
-      o.back().change.push_back({id, e != nullptr, 0, e ? Level::line(*e) : ""});
+      return e ? rank(*e) : -1;
+    };
+    std::stable_sort(ids.begin(), ids.end(), [&](int a, int b) { return of(a) < of(b); });
+    std::vector<EditedS> o(1);
+    size_t bytes = 0;
+    for (int id : ids) {
+      const Edit *e = gLevel.find(id);
+      const std::string s = e ? Level::line(*e) : "";
+      if (o.back().change.size() >= (size_t)EditedS::MOST || bytes + s.size() > FILLED) o.emplace_back(), bytes = 0;
+      bytes += s.size() + 16;
+      o.back().change.push_back({id, e != nullptr, 0, s});
     }
     for (EditedS &q : o) q.seat = seat, q.next = gLevel.next;
     return o;
@@ -368,6 +477,9 @@ struct Building {
     return waits != 0;
   }
   void ask(AskS q, Then t = nullptr) {
+    size_t bytes = 0;
+    for (const ChangeS &c : q.change) bytes += c.line.size() + 16;
+    if (bytes > FILLED) return t ? t(0, "that is too much at once") : void();
     if (!gGuest) {
       const AnswerS a = decide(0, q, t);
       if (t && !a.later) t(a.id, a.why);
@@ -413,7 +525,6 @@ struct Building {
       else
         ok = false;
     }
-    auto rank = [](const Edit &e) { return e.kind == ED_MADE ? 0 : e.kind == ED_STAGE ? 1 : 2; };
     std::stable_sort(come.begin(), come.end(), [&](const Edit &a, const Edit &b) { return rank(a) < rank(b); });
     for (const Edit &e : come)
       if (gLevel.room(e))

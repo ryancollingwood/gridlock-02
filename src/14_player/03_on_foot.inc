@@ -67,6 +67,18 @@
     }
     return false;
   }
+  // The side of a bridge that is too low to walk or swim under stops him as a wall does: he goes on along it. Whoever is under it already may leave.
+  void keepOut(vec3 &p, vec3 from, float step, float height) {
+    if (!W.lowDeck(p, step, height) || W.lowDeck(from, step, height)) return;
+    for (vec3 q : {vec3{p.x, p.y, from.z}, vec3{from.x, p.y, p.z}})
+      if (!W.lowDeck(q, step, height)) {
+        (q.z == from.z ? hv.z : hv.x) = 0;
+        p = q;
+        return;
+      }
+    p.x = from.x, p.z = from.z;
+    hv = {0, 0, 0};
+  }
   void walkOn(float dt) {  // one step of the body through the world: walls, floors, kerbs, drops
     kickCones(gSeat->hero.p, hv, gSeat->driver());
     vec3 p0 = gSeat->hero.p, p = p0 + hv * dt, n;
@@ -101,7 +113,7 @@
     if (ground && len(want) > .08f && (poleT > 0 || len(flat(p - p0)) < .3f * len(want) * dt))
       for (int i : W.list(p, .6f)) {  // held up by a pole: round it on the side with room
         const Solid &o = W.sol[i];
-        if (std::max(o.hx, o.hz) > .3f || o.top(0) < p.y + step) continue;
+        if (std::max(o.hx, o.hz) > .3f || o.over(0, 0) < p.y + step) continue;
         vec3 c{o.cx, p.y, o.cz}, w = norm(want), t{-w.z, 0, w.x}, z;
         if (poleT > 0 && dot(c - p, w) < 0) continue;
         if (poleS)
@@ -148,6 +160,7 @@
         float l = len(d);
         if (l < .46f && l > .01f && fabsf(p.y - q.p.y) < 1.2f) p += d * ((.46f - l) * .5f / l);
       }
+    keepOut(p, p0, step + .02f, 1.62f);
     int who = -1;
     float cg = carsGround(p, gSeat->hero.p.y + step + .02f, &who);
     Ground g = W.ground(p.x, p.z, gSeat->hero.p.y + step + .02f);
@@ -351,7 +364,9 @@
     if (act == A_MOVE && v > .8f && floorf(a) != floorf(a - v * DT * 2 / strideOf(v))) {
       Ground g = W.ground(gSeat->hero.p.x, gSeat->hero.p.z, gSeat->hero.p.y + .1f);
       float wet = waterY(gSeat->hero.p.x, gSeat->hero.p.z) > gSeat->hero.p.y ? 1.f : 0;
-      snd.step(g.surf, wet > 0 || gEnv.wet > .6f, v);
+      const bool puddle = puddleAt(gSeat->hero.p);
+      snd.step(g.surf, wet > 0 || gEnv.wet > .6f || puddle, v);
+      if (puddle) fx.splash(gSeat->hero.p, .2f);
       if (wet > 0) fx.splash({gSeat->hero.p.x, waterY(gSeat->hero.p.x, gSeat->hero.p.z), gSeat->hero.p.z}, .4f);
     }
   }  // a footfall every half cycle

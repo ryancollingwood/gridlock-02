@@ -174,7 +174,7 @@ vec3 Police::outOfCars(vec3 p, float r) {
 // Which way to walk to get on in direction d: straight on, or along whatever stands in the way.
 vec3 Police::course(Actor &n, vec3 d, float L) {
   vec3 o = n.p + vec3{0, .75f, 0};
-  auto open = [&](vec3 w, float l) { return W.ray(o, w, l, true) >= l && carsRay(o, w, l) >= l; };
+  auto open = [&](vec3 w, float l) { return W.ray(o, w, l, true) >= l && carsRay(o, w, l) >= l && !Life::brink(n.p, n.p + w * std::min(l, 1.5f)); };
   if (open(d, L)) {
     n.turn = 0;
     return d;
@@ -212,6 +212,7 @@ void Police::go(Actor &n, vec3 to, float sp, float dt, bool face) {
     }
   W.collide(q, .3f, .45f, 1.6f, nn);
   q = outOfCars(q, .3f);
+  if (Life::brink(n.p, q)) q = n.p;
   n.v = slower(flat(q - n.p) / dt, 9);
   q.y = n.p.y;
   float g = W.ground(q.x, q.z, n.p.y + .5f).y;

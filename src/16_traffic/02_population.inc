@@ -19,7 +19,7 @@ inline float Traffic::density(int id) const {
   if (q.kind == RK_BROADWAY) k *= 1.05f;
   if (l.spd > 16) k = std::min(k, 3.4f);
   if (tramStreet(l)) k *= .5f;  // the trams' streets carry half the cars
-  return k * day * .01f * geo[id].ease;
+  return k * day * .01f * geo[id].ease * std::min(W.busy(m), 2.f);  // twice the cars is as much as the junctions can take
 }
 inline int Traffic::kindFor(int id) {
   const Lane &l = gMap.lane[id];

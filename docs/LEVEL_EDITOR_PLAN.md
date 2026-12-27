@@ -1,6 +1,6 @@
 # Level and map editor: the plan
 
-Written on 2026-12-24, extended on 2026-12-25 with jobs, a saved game for each level, and new maps. Brought up to date with the work on several players as of `e80a274`; the times were measured before that, at `b57b721`. **All steps are built, but nobody has played with the editor in a real window yet, and what only people can check is open:** see [Steps](#steps). Read [ARCHITECTURE.md](ARCHITECTURE.md) first, and [MULTIPLAYER.md](MULTIPLAYER.md) before step 8.
+Written on 2026-12-24, extended on 2026-12-25 with jobs, a saved game for each level, and new maps. Brought up to date with the work on several players as of `e80a274`; the times were measured before that, at `b57b721`. **All steps are built.** Checked against the code on 2026-12-26: what was promised and is missing is under [Still missing](#still-missing), and what only people can check is under [Steps](#steps). Read [ARCHITECTURE.md](ARCHITECTURE.md) first, and [MULTIPLAYER.md](MULTIPLAYER.md) before step 8.
 
 **The goal:** create and change levels inside the game, together with other players at the same time. Pickups, collectables and jobs can be placed and changed, not only scenery.
 
@@ -82,10 +82,16 @@ change 1022 flatwhite pay 450 needs nothing name FLAT WHITE, FAST
 call 1023 flatwhite Dex! Bring a lid this time.
 change 1024 council closed
 jump 1025 52.10 9.30 316.00 yaw 1.571 far 14.200 fall 1.350 name OVER THE LANE
+decal 1026 text-block 40.20 10.10 318.00 face 0.000 0.000 1.000 turn 0.000 size 3.600 1.000 colour 3ad0e8 wear 20 edge dark text RAIL 427
+decal 1027 crack-long 44.00 8.30 322.00 face 0.000 1.000 0.000 turn 0.700 size 3.000 0.900 colour 18161a
+ambient 1030 steam 12.00 8.90 301.50 radius 0.400 amount 150 hours 18 6
+ambient 1031 light 14.00 11.20 301.50 radius 9.000 amount 100 colour pink
+ambient 1032 car 48.00 8.90 330.00 yaw 1.571 kind muscle
+hide-ambient 1033 hydrant 55.10 8.80 310.20
 end
 ```
 
-`job` and `stage`, which make new jobs, are still a plan; the rest is what `src/city/06a_level.inc` reads and writes. `size` is length, height and width. A `jump` begins where the player took off; `far` is how far he flew, and `fall` how much lower he came down.
+All of this is what `src/city/06a_level.inc` reads and writes. `size` is length, height and width. A `jump` begins where the player took off; `far` is how far he flew, and `fall` how much lower he came down. A `decal` has its middle on a surface; `face` is where that surface faces, `turn` its turn on it against the clock, `size` width and height. `colour`, `wear` (0 to 100), `fade` (100 is all there) and `edge` can be left out; `text` comes last and goes to the end of the line. The names are in `src/city/05i_decals.inc`. `ambient` makes a place alive: the kinds, with what each may have, are the table `AMBIENTS` in `src/city/05g_ambient.inc`. `hours` are full hours of the clock, from and to; without them it is always there. `hide-ambient` switches off steam, a hydrant or a fountain of the city.
 
 - Plain text, one edit on each line, sorted by ID, so that two versions can be compared.
 - `id` is drawn once and never changes. Finds are saved under it, so a level can be renamed or passed on. A copy that is developed further on its own gets a new one.
@@ -276,7 +282,7 @@ What stood in the way until step 11 was that the game asked "is this Melbourne?"
 
 ### Land
 
-Tools with a round brush: raise, lower, flatten, smooth, ramp between two points, and paint what covers the ground (`LandCover`: road, footway, plaza, grass, earth, water and so on). Painting water lowers the ground to its bed.
+Tools with a round brush: raise, lower, flatten, smooth, ramp between two points, and paint what covers the ground (`LandCover`: road, footway, plaza, grass, earth, water and so on). Painting water lowers the ground to its bed, and gives the water a height of its own: see below.
 
 - A change of cells rebuilds their tiles, and the neighbour's when it reaches the edge. The tiles of Melbourne take 28 ms on average, on a worker thread. While the button is held only a simple grid under the brush is drawn.
 - **The workers read the cells while they build.** Today `CellMap` is constant, so nothing protects it. Each worker needs a copy of the cells of its tile with a border, made on the main thread before it starts. `tests/run.sh tsan` has to cover this.
@@ -298,6 +304,8 @@ Click points to draw a road. It snaps to junctions and to other roads, which are
 - **Fill a block.** The areas between the roads are found, divided into lots and built up: choose a character (old town, offices, suburb, docks) and a seed. Without this a map of any size is too much work. `CityPlan` does it for New York's rectangular blocks; blocks of other shapes need a new way of dividing.
 - **Draw a single house:** outline, height, use, colours. This is step 10 on another map.
 - Landmarks come from Minecraft only. In the game something special can be made of the solids and ramps of a level.
+- **What came from Minecraft can be taken away, not changed.** Its buildings are columns of blocks (`CellMap::stand` and `thin`), and nothing says where one ends. `Structure` (`city/05e_structures.inc`) follows them from the block under the cross to all that touch it side by side. Railings and the like go along for three cells, hedges do not. Ordinary buildings of the model are outlines (`MapHouse`) and go with all parts that share their number.
+- **Limits:** buildings that touch are one structure. Whatever has more than 60,000 pieces is refused. In Melbourne nothing has; the largest are a complex of 334 x 292 m on the south bank and the railway at Flinders Street, so look at the outline before X. The ground below is paved, because the model has none there.
 
 ### What a map must have
 
@@ -312,6 +320,8 @@ The game cannot run without some things. A new map therefore begins with a small
 ### From Minecraft
 
 `tools/minecraft/convert.py` writes C++ today. `pack.py` can write a map file instead, and the program need not be built again. Roads can then be drawn in the editor rather than traced in `city.toml`.
+
+What the editor still lacks for touching up such a map, and in which order it is to be built, is in [MAP_TOUCH_UP_PLAN.md](MAP_TOUCH_UP_PLAN.md).
 
 ## Steps
 
@@ -345,6 +355,25 @@ Steps 1 and 2 can run side by side. So can 3 and 4, once 2 is done, and 8 beside
 - **Step 7:** the owner makes a job of five stages.
 - **Steps 8 and 16:** two people build a level, and a small map, on two computers.
 - **Step 12:** Mini-Melbourne is converted to a file. That needs its Minecraft world.
+
+**In a real window** the editor has been started on a Mac, on 2026-12-26: a level begun, a ramp put down, taken back, saved, and there again after the next start. The owner has also played a build of that day (2d26dd5) by hand. See [MERGE_PLAN.md](MERGE_PLAN.md#played-in-a-real-window-on-a-mac). That is less than the points above ask for.
+
+### Still missing
+
+Promised in this plan, but not in the code. Found on 2026-12-26 by comparing the two.
+
+| What | Promised under | Now |
+| --- | --- | --- |
+| Moving the home, hospital, police station and paint shop of a map | [What a map must have](#what-a-map-must-have) | They only follow the ground up and down. The editor has no tool that moves them |
+| Avenues with trams, and tram lines | [Roads](#roads) | The avenue of the editor has no tracks. The map file knows tracks and lines, but only a copy of Melbourne has them |
+| Districts of a map | [A map file](#a-map-file) | The file knows them. On a new map all have the name of the map, and nothing in the editor changes that |
+| Larger maps | [A map file](#a-map-file) | `freshMap` can make up to 1024 x 1024 m. The page LEVELS always makes 512 x 512 m |
+| A copy of the level when a session starts | [Risks](#risks) | None is made. `LevelFiles::save` keeps an `.old` only of a file that somebody else has changed meanwhile |
+| A list of the edits that do nothing any more | [Naming what the city generated](#naming-what-the-city-generated) | Only their number: "2 in vain" |
+
+What else is open stands with each step.
+
+How the editor looks, and which keys it shows, has a plan of its own: [EDITOR_INTERFACE_PLAN.md](EDITOR_INTERFACE_PLAN.md).
 
 ### 1. Permanent IDs
 
@@ -381,10 +410,9 @@ First the named questions for `who`, with no change. Then points 1 to 3 above.
 
 **Done when** the owner has built a small skate spot with it, played it, and loaded it again the next day. The tests hardly cover menus and do not cover the real window, so somebody has to play it, in the Cocoa and the SDL build.
 
-**Built, but not done:** the owner has not played it yet. `harness editor` presses the keys of a player and looks at the result; with `LOOK=<folder>` it also saves pictures. Differences from the plan:
+**Built, but not done:** the skate spot above has not been reported yet. `harness editor` presses the keys of a player and looks at the result; with `LOOK=<folder>` it also saves pictures. Differences from the plan:
 
 - Levels are begun, named and opened on the page LEVELS of the menus.
-- With a level loaded, a city cannot be opened to others, and joining one leaves the level. That waits for step 8.
 - Things lie level. They cannot be tilted to follow a slope.
 - What was recorded is forgotten when somebody goes back to playing, as suggested above.
 
@@ -447,7 +475,7 @@ The messages, locks, permission from the host, and undo by player. Take one thin
 - damaged, excessive and forbidden requests change nothing;
 - two people have built something together on two computers.
 
-**Built,** except the last point, which needs two people. The rules are in `src/22a_session/02a_building.inc`, the scenes are `harness building` (the rules alone) and `harness builders` (a host and two guests, in `tests/net.sh`). To play: the host opens a level, then the city; on the page for playing with others he chooses whether the others may only play, build too, or also keep a copy. 0 changes between playing and building, for everybody; Y writes to the others. Details that the plan left open:
+**Built,** except the last point, which needs two people. The rules are in `src/22a_session/02a_building.inc`, the scenes are `harness building` (the rules alone) and `harness builders` (a host and two guests, in `tests/net.sh`). To play: the host opens a level, then the city; on the page for playing with others he chooses the build mode, before or after he opens it: disabled, host only or everyone. A second row says whether the others may keep a copy. 0 changes between playing and building, for everybody; Y writes to the others. Details that the plan left open:
 
 - An edit travels as its line of the level file. So the file and the network have the same limits, and a new kind of thing needs nothing in the network code.
 - `MSG_EDITED` says how things are now, not what was done. Hearing it twice does no harm.
@@ -471,13 +499,13 @@ A lane is closed if at some place of it an ordinary car finds no room, not even 
 - **Who is wedged** between parked cars for more than ten seconds may brush past other vehicles by up to 20 cm, never past people or walls. Two side by side turn round one after the other. Who has turned round but stands beside a queue is let in like somebody who changes lanes. Backwards over a junction he goes at a red light too, once he has waited and nobody is about. The scene counts whoever ends up more than 20 cm in another car.
 - **Drivers who wait for each other in a circle** (each stands behind the next) kept each other patient for ever, and the streets behind them filled up. With a level they now notice the circle and back up. It happens without a level too, but there traffic has to stay as it is.
 - **Routes** (the line on the radar, drivers of missions, racers, the police) go round closed lanes. They are not forbidden but count as five minutes longer, so that there is still a way when everything is closed.
-- **A jump is recorded by making it.** After a jump while trying the level, "The last jump" is the last thing on the shelf TO FIND, one press of Z after 3. A click makes it one of the level, where it was made; after that it can be moved, turned and made longer or shorter like other things. Setting a start and an end by hand would have meant guessing how far a car flies.
+- **A jump is recorded by making it.** After a jump while trying the level, "The last jump" is the last thing of the tool Find, one press of Z after 3. A click makes it one of the level, where it was made; after that it can be moved, turned and made longer or shorter like other things. Setting a start and an end by hand would have meant guessing how far a car flies.
 
 Differences from the plan, and what is open:
 
 - The warning "This blocks the street" still looks at one thing at a time. Several things that close a street together do close it, but bring no warning.
 - Wide vehicles do not count by themselves: where a car gets through and a bus does not, the bus waits until nobody looks.
-- **It does not always work out.** The scene `harness closed` fails in 5 of 50 streets that were tried. In two, a player watches and the last car does not get out for good, because the queue beside it hardly moves (Melbourne 10, New York 4). In one, cars that turn round overlap others by slightly more than 20 cm (New York 33). In two, the street empties but has not filled again a while after it was opened (Melbourne 16 and 48). Only Melbourne 10 and 16 were looked into, and neither is solved.
+- **It does not always work out.** When step 9 was built, the scene `harness closed` failed in 5 of 50 streets that were tried. In two, a player watches and the last car does not get out for good, because the queue beside it hardly moves (Melbourne 10, New York 4). In one, cars that turn round overlap others by slightly more than 20 cm (New York 33). In two, the street empties but has not filled again a while after it was opened (Melbourne 16 and 48). Only Melbourne 10 and 16 were looked into. **On 2026-12-26,** one run each of the release build: Melbourne 16 passes. Melbourne 10 and 35 fail "elsewhere traffic goes on", and seed 2 on a new map (`closed 2 0 0 fresh`) fails because a car appears 114 m away in view. New York 4, 33 and Melbourne 48 were not run again.
 - In one full run under the memory checker, one car appeared and one vanished in view. Run alone, the scene passes. Why is not known: see [CLOSED_STREETS_RETEST.md](CLOSED_STREETS_RETEST.md), which is put off.
 - A wedged car may put a wheel up to 80 cm over the kerb while it turns. Somebody should look whether that seems right.
 - A jump is named JUMP 1, JUMP 2 and so on. Another name can only be written into the file.
@@ -492,7 +520,7 @@ Edits to a `Lot` or `MelHouse`: outline, height, use, colour, or an empty lot. N
 
 **Done when** a house in each city can be raised, replaced and removed, looks right from near and far, and is solid where it is seen.
 
-**Built.** The rules are in `src/city/06b_houses.inc`, the keys of the editor in `src/22d_house_tool.inc`. The scene is `harness houses`, in both cities. In the editor, 6 has the buildings: a click takes one, Z and C change its kind, K and I its floors, U and O its depth, N and M its width, G and H its front, J and L its colour. X leaves an empty lot, and X there puts the building back. Details that the plan left open:
+**Built.** The rules are in `src/city/06b_houses.inc`, the keys of the editor in `src/22d_house_tool.inc`. The scene is `harness houses`, in both cities. In the editor, 5 has the buildings: a click takes one, Z and C change its kind, K and I its floors, U and O its depth, N and M its width, G and H its front, J and L its colour. X leaves an empty lot, and X there puts the building back. Details that the plan left open:
 
 - A building is named by its block and its place in the plan that was made without any level; in Melbourne by its number in the model and which part of it. The place where it stands is kept beside that. A level for another version of the city then changes nothing there, and the editor counts it as "in vain".
 - An edit is judged by itself, never beside other edits. So two neighbours share the ground between them half and half, and may grow no further, even if the other one is gone.
@@ -542,13 +570,13 @@ Open:
 
 - **Mini-Melbourne has not been converted to a file.** Its world is not in the repository. A small generated world went through all rules and was played. Signals follow the rule of the editor there, tram lines, districts and marks are missing, and materials have to be those of `blocks.toml`.
 - With eight players on a fresh map (`hunted 5 30 8 fresh`) the police do not get to everybody in time: cars appear only where nobody looks, and there is hardly such a place. This is still so after step 16.
-- The program itself was not started with a window for this, only its parts in the harness.
+- Shaping a map in a real window has only been tried by the owner, by hand.
 
 ### 13. Shaping land
 
 **Done when** 1000 random strokes of the brush, while a player drives across them, leave no gap between tiles, nobody under the ground, and no complaint from `tsan`; and undo gives back the same cells.
 
-**Built.** What a stroke does to the cells is in `src/city/05d_shaping.inc`, changing the map while the game runs in `src/21b_map_room.inc`, the tools of the editor in `src/22e_map_tool.inc`. The scenes are `harness shaping` (the cells alone), `harness reshape` (1000 strokes while a player rides across them) and `harness shapekeys` (the keys). In the editor, 6 has the map, if the level lies on one of its own.
+**Built.** What a stroke does to the cells is in `src/city/05d_shaping.inc`, changing the map while the game runs in `src/21b_map_room.inc`, the tools of the editor in `src/22e_map_tool.inc`. The scenes are `harness shaping` (the cells alone), `harness reshape` (1000 strokes while a player rides across them) and `harness shapekeys` (the keys). In the editor, 5 has the land, 6 the roads and 7 the blocks, if the level lies on a map of its own.
 
 - A map is made of the land that the brush left, and roads on top of it. The cells of the game are worked out from both. So a road stays a road whatever the land below does, and leaves no trace when it goes.
 - A step waits until no other thread reads the cells. In the scene the slowest took about 30 ms, and the longest wait was under three seconds.
@@ -557,6 +585,15 @@ Open:
 - Undo takes back changes of the map and of the level in the order in which they were made.
 - For a moment after a change, half a street can be missing in the picture, until its tile is built again.
 
+**Water** (`harness water`):
+
+- `CellMap::pool` holds how high the water of a cell stands, in steps of 1/160 m. `AS_BEFORE` means the old rule, 0.8 m over the bed or 2.2 m below zero in a river. Maps that have only such water are written as before, byte for byte; others get a line `water` in the file.
+- Water is at least 0.3 m deep, and no brush makes it less. `src/city/05h_water.inc` finds a whole pond, up to 40,000 cells, to take it away or to change its height.
+- `Kit::melWaters` in `05_world/46g_melbourne_waters.inc` draws it, with a sheet wherever it falls. Ponds and rivers that came with a map look as before.
+- A road over water becomes a bridge. One that ends in it, no higher than the surface, gets a dam.
+- Water less than 0.5 m deep is a ford: cars and motorcycles get through, more slowly.
+- Puddles are a bit in the cover of a cell, 64. Programs from before refuse a map that has any. Bit 32 is taken: the converter sets it below decks. `gLying`, in `05h_puddles.inc`, is made from it: the shaders draw puddles after it, and steps, boards and tyres ask it. In water the same bit means clear, so the deck of a bridge over water cannot have puddles.
+
 ### 14. Drawing roads and footpaths
 
 Level roads first, then slopes, then bridges.
@@ -564,6 +601,8 @@ Level roads first, then slopes, then bridges.
 **Done when** the harness draws 50 random networks of roads, traffic runs on each for a minute without cars that overlap or stand still for good, walkers cross at the crossings, and a road can be removed while somebody drives on it.
 
 **Built,** in the same files. There are four kinds of road and a footpath. A line is drawn click by click; roads that cross get a junction, and those that end get a turning circle. A road that is too steep, too tight or too close to another is refused with the reason. More than 3 m of air under it, or water, makes a bridge. The scene is `harness networks`: in 50 networks, a minute each, cars drove 1027 km, ten pairs of cars met, and nobody stood for good. Melbourne, measured in the same way, had 11 pairs in 1889 km.
+
+Since then a road can have heights of its own, and pass over or under another one: steps 5 and 6 of [the plan for shapes](SHAPE_BUILDINGS_PLAN.md#step-5-one-road-over-another-a-trial).
 
 ### 15. Filling blocks
 
@@ -586,6 +625,40 @@ The host's order holds, as in step 8. A stroke of the brush is sent as a stroke,
 - A map of more than 6 MB cannot be opened to others.
 - A guest can save a copy: the level, with the map as it is then.
 
+### 17. Shapes
+
+Building what no ready-made piece can be: a dome, a stand with a curved front, a roof.
+
+**Done when** a dome like the one of Flinders Street Station has been built with the keys of a player, is one object that can be put down again, and can be walked over and skated down.
+
+**Built.** `harness dome` does exactly that. The model is in `src/city/05f_shapes.inc`, the keys in `src/22h_shape_tool.inc`.
+
+- **A shape is one line of the file:** an outline of up to 16 corners, whose sides can be curved, or a circle; and a profile of up to 6 points that says how wide it is at which height. A material and a colour.
+- **Extruding** is pulling a side or the top. A step on the top is a profile with two more points.
+- **Merging** makes one object out of several shapes. It does not melt them together: every part can still be changed.
+- **An object is stored once,** however many copies there are. It is also kept as a small file in `objects`, beside `levels`. Taking one of those copies it into the level, so a level that is passed on needs no other file.
+- **Limits:** 2000 solids in a tile of 64 m, 1500 shapes in a level, 30 parts in an object.
+- **Blocks of a map** can be cut and painted (tool 7). Those are steps of the map, like a stroke of the brush.
+
+- **A lock** (`;`) is the word `locked` at the end of the line of a shape that stands alone, or of a copy. A version of the game from before the lock refuses a level that has one. The host refuses every change of what is locked, also a part of its object. The rule is `Level::shut`, and `Workshop` asks it. Putting a lock on or taking it off is a change alone: together with another one it is refused. Undo and redo do not touch what is locked now: such a step is forgotten, like one of something that somebody else has changed since. Only shaping the land under it still lifts and lowers what is locked. The scene is `harness lock`.
+- **The texture** of a shape has a size (0.1 to 10 times), a shift (up to 40 m) and a turn in degrees, for all sides or for one. They are lines of their own after the shape: `skin of 1000 all size 0.500 shift 0.250 -1.000 turn 45`, or `0`, `1`, … `top` and `under` instead of `all`. A shape without any is written as before. A version of the game from before them shows the shape with the usual texture and keeps the lines when it saves. 2500 such lines in a level at most. The scene is `harness texture`.
+- **Fronts of the city** stand on flat upright sides of a shape, a line for each: `front of 1000 0 shop at 1.000 wide 6.000 high 4.300 sign 17 form timber look 5 trim c8bba0`. `at` is counted from the left end of the side, seen from outside. Which name `sign` stands for depends on the city. 24 on a shape, 96 in a tile of 64 m, and with the textures 2500 lines in a level. A version of the game from before them shows a bare wall and keeps the lines when it saves. The scene is `harness fronts`.
+- **Rows of windows and the edge of the roof** belong to a flat upright side as well, one line for a side: `above of 1000 0 tenement from 4.300 floor 3.400 windows arched roof brackets look 3 wall 9c5b45 trim c8b8a0`. Below `from` the wall of the shape is seen, or its fronts. Each such side counts as one front among the 96 of a tile. A shape that was dressed like a building is nothing but such lines; that it was done in one go is not kept. A version from before them shows the bare shape and keeps the lines. The scene is `harness walls`.
+
+What it cannot do: holes in a shape, something hollow, and an underside that leans, which is solid down to its lowest edge.
+
+### 18. What makes a place alive
+
+**Built.** The scene is `harness ambient`. The tool Ambient stands before the scene on the rail.
+
+- **Effects:** steam, smoke, a fountain, an open hydrant, falling leaves and light, with strength, radius, direction or colour. Steam, hydrants and fountains of the city can be switched off and changed.
+- **Living things:** pigeons, and people who talk, wait, watch, take pictures or dance. They are the birds and people that there are, not more of them.
+- **Parked cars** of every kind. Whoever sits in one keeps it when the edit is moved or taken away.
+- **Sounds,** and areas where the streets are **busier or quieter,** from empty to four times as many people. Cars become twice as many at most.
+- **Hours.** Each has an hour when it begins (N and M) and one when it ends (SHIFT with N and M). With the tool in hand the effects show at any hour.
+- **Limits of a level:** 200 in all and 16 in a tile, of these 24 people, 12 flocks, 40 cars, 40 lights and 20 areas.
+- **Not there:** musicians who are heard, smoke of food carts and light of lamps that can be switched off, and hours finer than a full one.
+
 ## Risks
 
 | Risk | Answer |
@@ -601,7 +674,7 @@ The host's order holds, as in step 8. A stroke of the brush is sent as a stroke,
 | Traffic goes wrong on roads nobody has tried: sharp angles, short pieces, six roads at one junction | The editor allows only what step 14 has tested, and warns about the rest |
 | A map is dull or slow to make | Filling blocks, and beginning from a copy or from Minecraft |
 | Step 11 collides with everybody's work | Small commits, merged at once |
-| Somebody ruins a level | Permission from the host, undo, and a copy of the file when a session starts |
+| Somebody ruins a level | Permission from the host, and undo. The copy of the file when a session starts is [still missing](#still-missing) |
 
 ## Later
 

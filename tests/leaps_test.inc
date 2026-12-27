@@ -108,7 +108,8 @@ static void testLeaps(int seed) {
   T.look("leap-stands");
   check(editor.under.on && editor.under.e.id == leap, "the cross finds it");
   T.tap(K_FIRE);
-  check(editor.full && editor.hand.id == leap && !editor.stays, "it can be taken");
+  check(editor.full && editor.hand.id == leap && !editor.stays && editor.pinned && len(editor.hand.p - was.p) < .001f, "it can be selected");
+  T.tap(K_OLLIE);
   T.aim(ramp - d * 20.f + vec3{0, .1f, 0});
   T.tap(K_IMP), T.tap(K_SHOVE);
   T.tap(K_FIRE);

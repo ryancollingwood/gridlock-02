@@ -164,6 +164,7 @@
   }
   // Fills the fixed places: vendors at their carts, the skate block's regulars, some of the seats.
   void staff(bool now) {
+    groups(now);
     auto free_ = [&](vec3 p) {
       float d = len(p - me);
       return d < 85 && !crowded(p, .6f) && (now || d > 60 || !seen(p));

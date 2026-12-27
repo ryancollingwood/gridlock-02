@@ -2,6 +2,7 @@
 static void drawCity(vec3 eye, vec3 fwd) {
   R.statics.clear();
   R.glassy.clear();
+  R.stuck.clear();
   R.fades.clear();
   for (auto &t : W.tile) {
     const bool whole = t->state == Tile::LIVE && !t->bare;
@@ -13,8 +14,11 @@ static void drawCity(vec3 eye, vec3 fwd) {
         R.fades.push_back({&t->art->far, k, true});
       }
       if (t->art->glass.n) R.glassy.push_back(&t->art->glass);
-    } else if (t->art->far.n)
+      if (t->art->stuck.n) R.stuck.push_back(&t->art->stuck);
+    } else if (t->art->far.n) {
       R.statics.push_back(&t->art->far);
+      if (t->art->farStuck.n) R.stuck.push_back(&t->art->farStuck);
+    }
     if (!whole) continue;
     if (gEnv.lamps())
       for (auto &l : t->art->lights)
