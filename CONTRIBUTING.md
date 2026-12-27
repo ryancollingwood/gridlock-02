@@ -12,6 +12,8 @@ You need a Mac with Apple's Command Line Tools (`xcode-select --install`), and P
 | [docs/LEVEL_DATA.md](docs/LEVEL_DATA.md) | What levels and maps hold, how they are stored, and what loading them costs; with the example level |
 | [docs/MAP_STEPS.md](docs/MAP_STEPS.md) | Checking and changing maps from a script, without the game |
 | [docs/BLOCKS_AND_LAND.md](docs/BLOCKS_AND_LAND.md) | Block tools on land, land tools on blocks, and tunnels |
+| [docs/SLOPED_BLOCKS.md](docs/SLOPED_BLOCKS.md) | Options for smooth slopes that travel with blocks. Nothing of it is built |
+| [docs/MINECRAFT_LAYERS.md](docs/MINECRAFT_LAYERS.md) | Minecraft worlds with tunnels and places over each other: what is lost today, and a proposal. Nothing of it is built |
 | [docs/REARCHITECTURE.md](docs/REARCHITECTURE.md) | Why the code is being restructured, and how far that should go |
 | [docs/FINDINGS.md](docs/FINDINGS.md) | Known problems, and what has and has not been checked |
 | [docs/CONTRIBUTORS.md](docs/CONTRIBUTORS.md) | Who contributed what, and how to credit work from elsewhere |
