@@ -556,10 +556,13 @@ struct EditTest {
   std::string shots;  // a folder for pictures, for somebody who wants to see it: LOOK=folder
   View v;
   std::string dir;
+  int since = 0;  // ticks after the last picture
+  bool often = false;  // even so at every key: the scene checks what changes only when a picture is drawn
   void frames(int n) {
     for (int i = 0; i < n; i++) {
       v = game.advance(1 / 60.f);
-      if (i % 20 == 0) game.draw(v, 1 / 60.f, fb, PW, PH, 1);
+      // Usually at every key, for that is one call or two. With --draw-every the ticks of all calls count, or each key would cost seconds.
+      if (drawEvery == 30 || often ? i % 20 == 0 : ++since >= drawEvery) game.draw(v, 1 / 60.f, fb, PW, PH, drawSize), since = 0;
     }
   }
   void tap(Key k) {
@@ -978,6 +981,7 @@ static int shelf_() { return editor.hand.kind == ED_PICK ? editor.hand.what : -1
 static vec3 elsewhere(vec3 p, float r0, float r1, bool road, const std::vector<vec3> &apart = {});
 static void testEditor(int seed) {
   EditTest T;
+  T.often = true;
   if (const char *l = getenv("LOOK")) T.shots = l;
   T.dir = testFolder();
   check(!T.dir.empty(), "a temporary folder can be made");

@@ -48,8 +48,13 @@
 #define GRIDLOCK_PLAIN_TYPE  // lettering of our own, with the fonts in fonts/
 #define GRIDLOCK_SMALL       // smaller pictures and shadows: a phone has less memory
 #endif
-#if !defined(__APPLE__) && !defined(__ANDROID__) && !(defined(_WIN32) && defined(GRIDLOCK_SDL))
-#error "This builds on macOS, on Android, and on Windows with -DGRIDLOCK_SDL: see CONTRIBUTING.md."
+#if defined(__linux__) && !defined(__ANDROID__)
+#define GRIDLOCK_LINUX
+#define GRIDLOCK_PLAIN_TYPE  // as on Android
+#endif
+#if !defined(__APPLE__) && !defined(__ANDROID__) && !(defined(_WIN32) && defined(GRIDLOCK_SDL)) && \
+    !(defined(GRIDLOCK_LINUX) && (defined(GRIDLOCK_SDL) || defined(GAME_TEST)))
+#error "This builds on macOS, on Android, and on Windows and Linux with -DGRIDLOCK_SDL: see CONTRIBUTING.md."
 #endif
 
 #ifdef _WIN32
@@ -95,6 +100,22 @@ using std::min;
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#elif defined(GRIDLOCK_LINUX)
+#define GL_GLEXT_PROTOTYPES  // libOpenGL has all of OpenGL 4.5, so nothing has to be asked for by name
+#include <GL/glcorearb.h>
+#define GL_TEXTURE_MAX_ANISOTROPY_EXT GL_TEXTURE_MAX_ANISOTROPY  // its name before it became a part of OpenGL
+#include <fcntl.h>
+#include <memory>
+#include <mutex>
+#include <pwd.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#ifdef GRIDLOCK_SDL
+#define SDL_MAIN_HANDLED
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+#endif
 #else
 #define GL_SILENCE_DEPRECATION
 #ifdef GRIDLOCK_PLAIN_TYPE
@@ -140,6 +161,8 @@ using std::min;
 
 #ifdef GRIDLOCK_SDL
 #include "src/platform/sdl.inc"  // window and sound through SDL 3
+#elif defined(GRIDLOCK_LINUX)
+#include "src/platform/silent.inc"  // for the tests: no window, no sound
 #else
 #include "src/platform/mac.inc"  // window and sound through Cocoa and Core Audio
 #endif

@@ -121,6 +121,7 @@ struct AmbientTest {
     check(editor.event(e), "its key is for the editor");
   }
   bool begin(int seed) {
+    T.often = true;
     if (const char *l = getenv("LOOK")) T.shots = l;
     T.dir = testFolder();
     std::string why;

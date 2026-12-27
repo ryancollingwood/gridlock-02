@@ -68,11 +68,23 @@
 // A last argument `fresh` plays on a new, nearly empty map instead (SIZE=metres in the environment, 512 without it), and MAP=small on a very small one.
 // MAP=file.map plays on the map in that file. A last argument `copy` plays on a copy of Melbourne, as somebody makes it for a level.
 //
+// After everything else, --draw-every=600 draws a picture only every 600 ticks while a scene is played, not every 30, and --draw-size=quarter
+// draws those pictures with a quarter of the width and height. So do the scenes that build with
+// the editor. Every tick is still played, and pictures that a scene looks at are drawn in full.
+// These two are for computers without a graphics chip, where a picture takes seconds. The game itself knows nothing of this.
+//
+// With --steady a scene that is played goes the same way every time: the city is loaded in a fixed order, not as the threads happen to finish. For CI, where a
+// failure has to be one that can be repeated. Without it every run is a little different, and that finds more. A race is always steady.
+//
 // With MAP=1, Melbourne is written to a map file and read again before the scene begins. Everything has to be the same as without.
 #include <map>
 #include <set>
 #define GAME_TEST
 #include "../gridlock.cpp"
+#ifdef GRIDLOCK_LINUX
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
+#endif
 
 #ifdef GRIDLOCK_CITIES
 #define CITY_TWO melbourne()
@@ -80,6 +92,9 @@
 #define CITY_TWO false
 #endif
 
+static int drawEvery = 30;  // ticks from one picture to the next while a scene is played: --draw-every
+static float drawSize = 1;  // of such a picture: --draw-size
+static bool steadily = false;  // the city is loaded in a fixed order: --steady
 static int failures = 0;
 static void check(bool ok, const std::string &what) {
   if (ok) return;
@@ -266,6 +281,13 @@ static bool openGL(GLuint &fb) {
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
   SDL_Window *w = SDL_CreateWindow("harness", 64, 64, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
   if (!w || !SDL_GL_CreateContext(w) || loadGL()) return false;
+#elif defined(GRIDLOCK_LINUX)  // straight from Mesa, without a screen; where there is no graphics chip the processor draws
+  const EGLDisplay d = eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr);
+  const EGLint at[] = {EGL_CONTEXT_MAJOR_VERSION, 4, EGL_CONTEXT_MINOR_VERSION, 1,
+                       EGL_CONTEXT_OPENGL_PROFILE_MASK, EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT, EGL_NONE};
+  if (!eglInitialize(d, nullptr, nullptr) || !eglBindAPI(EGL_OPENGL_API)) return false;
+  const EGLContext cx = eglCreateContext(d, EGL_NO_CONFIG_KHR, EGL_NO_CONTEXT, at);
+  if (cx == EGL_NO_CONTEXT || !eglMakeCurrent(d, EGL_NO_SURFACE, EGL_NO_SURFACE, cx)) return false;
 #else
   const CGLPixelFormatAttribute at[] = {
       kCGLPFAOpenGLProfile, (CGLPixelFormatAttribute)kCGLOGLPVersion_GL4_Core, kCGLPFAAccelerated, kCGLPFAColorSize, (CGLPixelFormatAttribute)24,
@@ -1255,8 +1277,10 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
   while (!snd.settled()) std::this_thread::sleep_for(std::chrono::milliseconds(2));  // or which sounds are ready would depend on the day
   FILE *trace = nullptr;
   if (const char *to = getenv("TRACE"); to && !(trace = fopen(to, "w"))) check(false, "the trace can be written");
+  const int draws = trace ? 30 : drawEvery;  // a trace needs all of them, and in full
+  const float size = trace ? 1 : drawSize;
   const bool racing = mode == "race";
-  const bool steady = trace || racing;  // the same again every time: a comparison needs it, and a race that has failed can be looked at
+  const bool steady = trace || racing || steadily;  // the same again every time: a comparison needs it, and a race that has failed can be looked at
   if (steady) {  // tiles join the world in the order in which they are finished, and sounds and pictures follow that order: with one loading thread it is fixed
     W.shut();
     for (auto &t : W.tile)
@@ -1434,7 +1458,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
     if (jobs && missions.job.cur == f / per) started[f / per] = true;
     printWorld(world, v);
     if (steady && chart.job.valid()) chart.job.wait();  // or the line on the radar would show whether another thread had found the way in time
-    if (f % 30 == 0) game.draw(v, F, fb, PW, PH, 1);
+    if (f % draws == 0) game.draw(v, F, fb, PW, PH, size);
     if (!audio && f % 6 == 0) {
       check(sound(L, Rt), fmt("frame %d: sound is a number and not too loud", f));
       noise.raw(L.data(), L.size() * sizeof(float));
@@ -1654,6 +1678,17 @@ static void testLooks(bool write) {
 }
 
 int main(int c, char **v) {
+  for (; c > 1 && !strncmp(v[c - 1], "--", 2); c--) {  // the rest is told apart by its place, so these go first
+    const std::string o = v[c - 1];
+    if (o.rfind("--draw-every=", 0) == 0 && atoi(o.c_str() + 13) > 0)
+      drawEvery = atoi(o.c_str() + 13);
+    else if (o == "--draw-size=quarter")
+      drawSize = .25f;
+    else if (o == "--steady")
+      steadily = true;
+    else
+      return fprintf(stderr, "what is %s?\n", o.c_str()), 2;
+  }
   if (const char *d = getenv("PICTURES")) PictureCache::dir = d;  // a folder: painted pictures are kept there, as the game does it
 #ifdef _WIN32
   setvbuf(stdout, nullptr, _IONBF, 0);  // it cannot wait for the end of a line only

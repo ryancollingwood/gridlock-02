@@ -39,6 +39,7 @@ clang++ -std=c++17 -O2 gridlock.cpp -o gridlock \
 | Behaviour | `tests/run.sh` and `tests/run.sh asan`, then play the part you changed |
 | Threads, tile loading, sound hand-over | `tests/run.sh tsan` as well |
 | The network, or what other players see | `tests/run.sh asan`, then `tests/run.sh`. Both end with the network tests |
+| `core`, `city`, `snapshot` or `net` | `tests/units.sh` as well. It takes a minute or two and needs no Mac |
 | Only the guides | Nothing to run. Check the links |
 
 - **One full test run at a time on a computer,** counting those of other worktrees. The network tests run in real time and fail when something else needs the processor.
