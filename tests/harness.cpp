@@ -68,8 +68,9 @@
 // A last argument `fresh` plays on a new, nearly empty map instead (SIZE=metres in the environment, 512 without it), and MAP=small on a very small one.
 // MAP=file.map plays on the map in that file. A last argument `copy` plays on a copy of Melbourne, as somebody makes it for a level.
 //
-// After everything else, --draw-every=600 draws a picture only every 600 ticks while a scene is played, not every 30. Every tick is still played.
-// It is for computers without a graphics chip, where a picture takes seconds. The game itself knows nothing of this.
+// After everything else, --draw-every=600 draws a picture only every 600 ticks while a scene is played, not every 30, and --draw-size=quarter
+// draws those pictures with a quarter of the width and height. Every tick is still played, and scenes that look at pictures draw their own, in full.
+// Both are for computers without a graphics chip, where a picture takes seconds. The game itself knows nothing of this.
 //
 // With MAP=1, Melbourne is written to a map file and read again before the scene begins. Everything has to be the same as without.
 #include <map>
@@ -88,6 +89,7 @@
 #endif
 
 static int drawEvery = 30;  // ticks from one picture to the next while a scene is played: --draw-every
+static float drawSize = 1;  // of such a picture: --draw-size
 static int failures = 0;
 static void check(bool ok, const std::string &what) {
   if (ok) return;
@@ -1270,7 +1272,8 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
   while (!snd.settled()) std::this_thread::sleep_for(std::chrono::milliseconds(2));  // or which sounds are ready would depend on the day
   FILE *trace = nullptr;
   if (const char *to = getenv("TRACE"); to && !(trace = fopen(to, "w"))) check(false, "the trace can be written");
-  const int draws = trace ? 30 : drawEvery;  // a trace needs all of them
+  const int draws = trace ? 30 : drawEvery;  // a trace needs all of them, and in full
+  const float size = trace ? 1 : drawSize;
   const bool racing = mode == "race";
   const bool steady = trace || racing;  // the same again every time: a comparison needs it, and a race that has failed can be looked at
   if (steady) {  // tiles join the world in the order in which they are finished, and sounds and pictures follow that order: with one loading thread it is fixed
@@ -1450,7 +1453,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
     if (jobs && missions.job.cur == f / per) started[f / per] = true;
     printWorld(world, v);
     if (steady && chart.job.valid()) chart.job.wait();  // or the line on the radar would show whether another thread had found the way in time
-    if (f % draws == 0) game.draw(v, F, fb, PW, PH, 1);
+    if (f % draws == 0) game.draw(v, F, fb, PW, PH, size);
     if (!audio && f % 6 == 0) {
       check(sound(L, Rt), fmt("frame %d: sound is a number and not too loud", f));
       noise.raw(L.data(), L.size() * sizeof(float));
@@ -1670,9 +1673,14 @@ static void testLooks(bool write) {
 }
 
 int main(int c, char **v) {
-  if (c > 1 && !strncmp(v[c - 1], "--draw-every=", 13)) {  // the rest is told apart by its place, so this goes first
-    drawEvery = atoi(v[--c] + 13);
-    if (drawEvery < 1) return fprintf(stderr, "--draw-every needs a number from 1\n"), 2;
+  for (; c > 1 && !strncmp(v[c - 1], "--", 2); c--) {  // the rest is told apart by its place, so these go first
+    const std::string o = v[c - 1];
+    if (o.rfind("--draw-every=", 0) == 0 && atoi(o.c_str() + 13) > 0)
+      drawEvery = atoi(o.c_str() + 13);
+    else if (o == "--draw-size=quarter")
+      drawSize = .25f;
+    else
+      return fprintf(stderr, "what is %s?\n", o.c_str()), 2;
   }
   if (const char *d = getenv("PICTURES")) PictureCache::dir = d;  // a folder: painted pictures are kept there, as the game does it
 #ifdef _WIN32

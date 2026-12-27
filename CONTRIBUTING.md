@@ -90,7 +90,7 @@ clang++ -std=c++17 -O2 -DGRIDLOCK_SDL gridlock.cpp -o gridlock \
 
 - Progress is saved in `~/.local/share/GRIDLOCK 02`, painted signs in `~/.cache/GRIDLOCK 02`; `XDG_DATA_HOME` and `XDG_CACHE_HOME` count.
 - Signs are lettered as on Android, by `src/platform/lettering_plain.inc`. The program looks for the folder `fonts` beside itself and in the two folders above.
-- **The tests** need no SDL and no screen, only `libegl-dev` and `libopengl-dev`: `tests/run.sh` works as on a Mac. Without a graphics chip the processor draws, and a picture takes seconds; `tests/run.sh release --draw-every=600` then draws only one in ten simulated seconds, and still plays every tick. That is for tests alone: the game always draws all it can.
+- **The tests** need no SDL and no screen, only `libegl-dev` and `libopengl-dev`: `tests/run.sh` works as on a Mac. Without a graphics chip the processor draws, and a picture takes seconds; `tests/run.sh release --draw-every=600` then draws only one in ten simulated seconds, and still plays every tick. `--draw-size=quarter` makes those pictures smaller, which takes about a quarter of the time. That is for tests alone: the game always draws all it can.
 - `tests/compare.sh` still needs a Mac.
 
 ### On Android
@@ -178,7 +178,7 @@ Only one of `tests/run.sh`, `tests/net.sh` and `tests/compare.sh` runs at a time
 | --- | --- |
 | Layers and units | `ownership.py`, `layers.py`, `headers.sh`, `join.py`, `units.sh asan` |
 | The playable game compiles | `gridlock.cpp` with SDL 3, as somebody on Linux would build it |
-| Scenes 1 to 6 | A sixth each of the scenes of `tests/run.sh release --draw-every=6000`, chosen with `PART=1/6`, which spreads the long ones evenly |
+| Scenes 1 to 6 | A sixth each of the scenes of `tests/run.sh release --draw-every=1500 --draw-size=quarter`, chosen with `PART=1/6`, which spreads the long ones evenly |
 
 - When a job fails, its logs are at the bottom of the page of that run, under *Artifacts*.
 - `NO_NET=1` leaves out the network tests there: they run in real time and need about eight cores. **Run them yourself** after changing the network or what other players see.

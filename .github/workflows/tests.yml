@@ -60,7 +60,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y libegl-dev libgl-dev libopengl-dev libegl1 libgl1-mesa-dri
-      - run: tests/run.sh release --draw-every=6000  # there is no graphics chip: a picture takes seconds
+      - run: tests/run.sh release --draw-every=1500 --draw-size=quarter  # there is no graphics chip: a picture takes seconds
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
