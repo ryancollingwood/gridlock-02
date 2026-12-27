@@ -16,16 +16,16 @@ Looked at on 27 December 2026: [OminousIndustries/gridlock-02](https://github.co
 - **Upstream `main` has not moved** since our merge base. There are no other branches and no releases. No pull request has been merged.
 - **New since our last review** (90fba3b, 26 December, 10:07 in Melbourne): pull request 20 and issue 19. Neither gives us anything to take.
 - **No commits have been added** to the older pull requests since then. The last ones, to 4 and 5, are from 24 December. [CONTRIBUTORS.md](CONTRIBUTORS.md) does not say which commits were read, nor why "nothing used so far", so this page gives a verdict on the older gameplay pull requests too.
-- That second look found **small corrections inside pull requests 4 and 5 for faults that we still have**.
+- That second look found **small corrections inside pull requests 4 and 5 for faults that we had too**.
 
-Everything here comes from reading. No code from a pull request was built or run, no fault was reproduced in our game, and no game code was changed.
+Everything here comes from reading. No code from a pull request was built or run, and at that time no fault was reproduced and no game code changed. The two corrections under "Taken" were made afterwards, on the same day.
 
 ## Summary
 
 | Item | Verdict | Effort | Reason |
 | --- | --- | --- | --- |
-| Paint pattern slides over moving cars (4, ea9c562) | **Take now** | Small | We have the fault; one shader line |
-| Police answer a call with a wrecked car (5, part of 3ef1a17) | **Take now**, written anew | Small | We have the fault; it can hold up later calls |
+| Paint pattern slides over moving cars (4, ea9c562) | **Done** | Small | We had the fault; one shader line |
+| Police answer a call with the wrong car (5, part of 3ef1a17) | **Done**, written anew | Small | We had a similar fault; it could hold up later calls |
 | Old fires and calls survive loading a game (5, rest of 3ef1a17) | **Take after changes** | Small to medium | We clear neither; needs care with several players |
 | Four more grabs, switch tricks by name (11) | **Take after changes** | Small | Good value; the money part is not made for several players |
 | Rounded corners without texture area, backpack finish (4, 80770d8; 5, 5546832) | **Take after changes** | Small | Same code here; whether anybody sees it is not known |
@@ -50,27 +50,28 @@ Upstream added the Unlicense on 23 December 2026. Pull requests 4, 5, 7, 11, 13 
 
 For small corrections this matters little if we write them anew and name the author. **Before taking larger parts, such as faces, cars or the courier job, ask the author.** That is for the owner to do.
 
-## Take now
+## Taken
 
 ### Paint that slides over the car
 
 [Pull request 4](https://github.com/OminousIndustries/gridlock-02/pull/4), commit ea9c562, donpimponnousacondom-afk, 22 December, open. 3 lines added, 1 removed.
 
-- **Fault, confirmed in our code:** `src/02_render/02_scene_shaders.inc:545` takes the light and dark pattern of car paint from the place in the world (`vP.xz`), not from the place on the car. The pattern, up to 8 % in brightness, therefore stays with the street while the car drives through it.
-- **Correction:** take it from `b` (`vB`), which is already there in the same line.
+- **Done,** with the expression of that commit.
+- **Fault:** `src/02_render/02_scene_shaders.inc:545` took the light and dark pattern of car paint from the place in the world (`vP.xz`), not from the place on the car. The pattern, up to 8 % in brightness, therefore stayed with the street while the car drove through it.
+- **Correction:** it comes from `b` (`vB`), which is already there in the same line.
 - **Affects:** the picture only. No saves, network or determinism.
-- **To do:** change the one expression, then look at a moving car on a Mac and on one OpenGL ES device.
-- **Leave out** commit 1372ff1, which goes on to change the colours of paint.
+- **Seen** with the pattern made ten times stronger: it slid over the roof of a van before, and stays in its place now. At its real strength it is too faint to measure beside the reflections. Not looked at on an OpenGL ES device.
+- **Left out:** commit 1372ff1, which goes on to change the colours of paint.
 
-### Police answer with a wrecked car
+### Police answer with the wrong car
 
 [Pull request 5](https://github.com/OminousIndustries/gridlock-02/pull/5), part of commit 3ef1a17, same author, 23 December, open. The whole commit: 50 lines added, 18 removed.
 
-- **Fault, confirmed by reading:** `Police::answer` (`src/14a_police_actions/05_dispatch.inc:137`) picks any car on patrol without asking whether it still runs. It then switches the siren on and gives it the task `ANSWER`.
-- **Why it matters:** the step for a dead car (`04_cars.inc:206`) returns early and never ends that task. While it lasts, `answer` returns at its first lines, so **no other call is answered** until the wreck is more than 70 m away and out of sight.
-- **To do:** pass over cars that are wrecked, below a tenth of their health, or no longer the same car (`gen`), both when choosing and when asking whether somebody is on the way. `Police::adopt` should ask too.
-- **Affects:** behaviour of the simulation, so `play` and `chase` may run differently. Nothing new is sent or saved.
-- Run `tests/run.sh` and `tests/run.sh asan`.
+**Done,** written anew. The first version of this page described the fault wrongly: it said that `Police::answer` picks a wreck among the cars on patrol. Nothing here ever gives a car the task `PATROL`. What did happen, shown by the test scene `calls`:
+
+- **The wrong car was sent.** When a cruiser from the traffic joined in, `answer` then took the last car in the list with the task `CHASE`. That could be a wreck, gangsters of a job, or police after another player. Now the cruiser that joined goes.
+- **A car lost on the way stopped all later calls** until it was more than 70 m away and out of sight. Now another one is sent.
+- **A cruiser about to burn could join in.** Now it is passed over, also during a chase.
 
 ## Take after changes
 
@@ -181,7 +182,7 @@ The other issues (2, 6, 9, 10, 15) ask for Windows, a split source and a licence
 
 ## What could not be determined
 
-- **Whether the faults show in play.** The slide of the paint, the missed police calls, the explosion after loading and the backpack were found by reading, not by playing.
+- **Whether the faults show in play.** The explosion after loading and the backpack were found by reading, not by playing.
 - **Whether the claims of the authors are true:** checks passed, speed gained, and how it looks. Films and pictures were not watched.
 - **What the last review read in detail.** Only its results are written down.
 - **Every line of the big ones.** For 4, 5, 7 and 14 I read the descriptions, the list of commits and the commits named here, not all 127,000 added lines. Smaller corrections may be left in 4 and 5, mostly for their own additions.
@@ -192,7 +193,6 @@ Other forks were not reviewed, since they are not part of upstream. Two are acti
 
 ## Decisions for the owner
 
-1. Shall the two corrections under "Take now" be made?
-2. Are the grabs and switch tricks wanted, with 10 % more points for riding switch?
-3. Shall the authors of 4, 5, 11 and 13 be asked whether their work may be used under the Unlicense?
-4. Are cars of real brands wanted at all?
+1. Are the grabs and switch tricks wanted, with 10 % more points for riding switch?
+2. Shall the authors of 4, 5, 11 and 13 be asked whether their work may be used under the Unlicense?
+3. Are cars of real brands wanted at all?
