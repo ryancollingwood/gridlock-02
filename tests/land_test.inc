@@ -1,0 +1,457 @@
+// ---- land: copied, turned, kept, put down ----------------------------------------------------------
+#ifdef GRIDLOCK_LEVEL_MAPS
+// On a copy of Melbourne. LOOK=<folder>: pictures.
+struct LandTest : TouchTest {
+  explicit LandTest(int seed) : TouchTest(seed) {}
+  typedef LandPart::Put Put;
+  static size_t cell(int i, int j) { return (size_t)j * m().GX + i; }
+  bool lay(const LandPart &l, const Put &q, int seat = 0) {
+    for (const MapStep &s : MapStep::give(l.zip(), true))
+      if (!now(s, seat)) return false;
+    return now(MapStep::lay(l.sum(), q), seat);
+  }
+  // Places with land that rises and falls: w by d cells, all of them on the map.
+  std::vector<CellRect> hilly(int n, int w, int d) {
+    std::vector<std::pair<float, CellRect>> v;
+    for (int k = 0; k < 4000; k++) {
+      const int i = r.i(m().GX - w), j = r.i(m().GZ - d);
+      float lo = 1e9f, hi = -1e9f;
+      bool ok = true;
+      for (int b = 0; b < d && ok; b += 4)
+        for (int a = 0; a < w; a += 4) ok &= !m().outsideAt(i + a, j + b) && (m().under[cell(i + a, j + b)] & 15) != MC_WET, lo = std::min(lo, m().base[cell(i + a, j + b)]), hi = std::max(hi, m().base[cell(i + a, j + b)]);
+      if (ok) v.push_back({lo - hi, {i, j, i + w - 1, j + d - 1}});
+    }
+    std::sort(v.begin(), v.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
+    std::vector<CellRect> o;
+    for (int k = 0; k < n && k < (int)v.size(); k++) o.push_back(v[(size_t)k].second);
+    return o;
+  }
+  static LandPart hill(int w, int d, float high) {  // without any symmetry
+    LandPart l;
+    l.w = w, l.d = d;
+    for (int j = 0; j < d; j++)
+      for (int i = 0; i < w; i++) {
+        const float x = sinf(PI * i / (w - 1)), z = sinf(PI * j / (d - 1));
+        l.h.push_back((int16_t)lroundf(high * 32 * x * z * (.5f + .5f * i / w) * (.7f + .3f * j / d)));
+        l.c.push_back((uint8_t)(i * 3 < w ? MC_GRASS : j * 2 < d ? MC_DIRT : MC_STONE));
+      }
+    return l;
+  }
+
+  void turns() {
+    int at = 0;
+    LandPart l, u;
+    for (const CellRect &q : hilly(6, 37, 22)) {
+      check(!LandPart::take(m(), q, l, at), "land is taken");
+      check(l.w == 37 && l.d == 22 && !l.level(), "as large as it was, and counted from its edge");
+      LandPart t = l;
+      for (int k = 0; k < 4; k++) t = t.turned(1, false);
+      check(t == l && l.turned(2, false).turned(2, false) == l && l.turned(0, true).turned(0, true) == l && l.turned(3, true) == l.turned(0, true).turned(3, false), "four quarters are none");
+      const LandPart s = l.turned(1, false);
+      check(s.w == l.d && s.d == l.w && s.h[0] == l.h[(size_t)(l.d - 1) * l.w] && !s.level(), "a quarter goes clockwise, as with blocks");
+      check(LandPart::unzip(l.zip(), u) && u == l && u.sum() == l.sum(), "packed and unpacked it is the same");
+      // Put back where it was it changes nothing.
+      const uint32_t sum = MapRoom::sum();
+      Put p;
+      p.x = q.i0, p.z = q.j0, p.y = at, p.soft = r.i(9), p.cover = false;
+      check(lay(l, p), "it is put where it was: " + why);
+      check(MapRoom::sum() == sum || !now(undo) || MapRoom::sum() == sum, "which changes nothing, or can be taken back");
+      mapRoom.forget();
+    }
+    check(LandPart::take(m(), {0, 0, 0, 0}, l, at) && LandPart::take(m(), {-3, 0, 9, 9}, l, at) && LandPart::take(m(), {0, 0, 300, 20}, l, at), "too small, too large and outside are refused");
+  }
+  // A hill on flat ground: its heights, its edge, and what is left alone.
+  void rules(vec3 p) {
+    const LandPart l = hill(24, 20, 6);
+    check(!l.level(), "the hill begins at its edge");
+    Put q;
+    q.x = m().cx(p.x) - 12, q.z = m().cz(p.z) - 10, q.y = LandPart::fine(m().base[cell(m().cx(p.x), m().cz(p.z))]), q.soft = 0;
+    const CellMap was = m();
+    const uint32_t sum = MapRoom::sum();
+    stand(p);
+    check(lay(l, q), "a hill is put down: " + why);
+    int bad = 0, covers = 0;
+    for (int j = 0; j < l.d; j++)
+      for (int i = 0; i < l.w; i++) {
+        const size_t c = cell(q.x + i, q.z + j), n = (size_t)j * l.w + i;
+        bad += m().base[c] != (q.y + l.h[n]) / 32.f, covers += (m().under[c] & 15) != l.c[n];
+      }
+    check(!bad && !covers, fmt("every cell is as high as in the part, and has its cover: %d, %d", bad, covers));
+    check(gSeat->hero.p.y > m().land(gSeat->hero.p.x, gSeat->hero.p.z) - .3f, "whoever stands there is lifted");
+    int out = 0;
+    for (size_t c = 0; c < m().base.size(); c++) {
+      const int i = (int)(c % (size_t)m().GX) - q.x, j = (int)(c / (size_t)m().GX) - q.z;
+      if (i < 0 || j < 0 || i >= l.w || j >= l.d) out += m().base[c] != was.base[c] || m().under[c] != was.under[c];
+    }
+    check(!out, "and nothing else has changed");
+    check(now(undo) && MapRoom::sum() == sum && m().base == was.base && m().under == was.under, "it can be taken back, every cell of it: " + why);
+    check(now(redo) && MapRoom::sum() != sum && now(undo) && MapRoom::sum() == sum, "and done again");
+    // Soft: no step at the edge.
+    q.soft = 7, q.y += 5 * 32;
+    check(lay(l, q), "with a soft edge: " + why);
+    float step = 0;
+    for (int j = -1; j <= l.d; j++) step = std::max(step, fabsf(m().base[cell(q.x, q.z + j)] - m().base[cell(q.x - 1, q.z + j)]));
+    check(step < .6f, fmt("which has no step: %.2f m", step));
+    now(undo);
+    q.cover = false, check(lay(l, q), "the heights alone"), covers = 0;
+    for (size_t c = 0; c < m().under.size(); c++) covers += m().under[c] != was.under[c];
+    check(!covers && now(undo) && MapRoom::sum() == sum, "leave grass and paving as they are");
+    // Blocks, streets of the city, water and what every map needs.
+    vec3 water = p;
+    for (int n = 0; n < 200000; n++)
+      if (const int i = r.i(m().GX), j = r.i(m().GZ); (m().under[cell(i, j)] & 15) == MC_WET && !m().outsideAt(i, j)) {
+        water = {m().X0 + i + .5f, 0, m().Z0 + j + .5f};
+        break;
+      }
+    int kinds[4] = {0, 0, 0, 0}, moved = 0, laid = 0;
+    for (int n = 0; n < 240; n++) {
+      vec3 a = n % 8 == 0 ? vec3{m().place.home.x, 0, m().place.home.z} : vec3{m().X0 + r.f() * m().GX, 0, m().Z0 + r.f() * m().GZ};
+      if (n % 8 == 1) a = water;
+      q.x = m().cx(a.x) - r.i(24), q.z = m().cz(a.z) - r.i(20), q.y = r.i(20 * 32), q.soft = r.i(20), q.turn = r.i(4), q.mirror = r.chance(.5f), q.cover = r.chance(.5f);
+      const Shaping k(const_cast<CellMap &>(was));
+      if (!lay(l, q)) {
+        check(MapRoom::sum() == sum, "what is refused changes nothing: " + why);
+        continue;
+      }
+      laid++;
+      for (size_t c = 0; c < m().base.size(); c++) {
+        const int i = (int)(c % (size_t)m().GX), j = (int)(c / (size_t)m().GX), u = was.under[c] & 15;
+        const bool near = i >= q.x && j >= q.z && i < q.x + 24 && j < q.z + 24;
+        if (!near) continue;
+        const bool fixed[4] = {!k.bare(i, j), u == MC_ROAD || u == MC_WALK || u == MC_TRACK, u == MC_WET, k.needed(k.mid(i), k.mid(j, true))};
+        for (int f = 0; f < 4; f++) kinds[f] += fixed[f];
+        if (fixed[0] || fixed[1] || fixed[2] || fixed[3]) moved += m().base[c] != was.base[c] || m().under[c] != was.under[c] || m().y[c] != was.y[c];
+      }
+      check(now(undo) && MapRoom::sum() == sum, "taken back");
+    }
+    printf("%d of 240 laid; beside %d cells with blocks, %d of streets, %d of water, %d of places\n", laid, kinds[0], kinds[1], kinds[2], kinds[3]);
+    check(laid > 30 && kinds[0] && kinds[1] && kinds[2] && kinds[3], "there were some of each");
+    check(!moved, fmt("none of these has changed: %d", moved));
+    mapRoom.forget();
+  }
+  // A street that somebody has drawn goes over the new land.
+  void street() {
+    const uint32_t sum = MapRoom::sum();
+    MapStep s;
+    vec3 p;
+    bool drawn = false;
+    for (int n = 0; n < 3000 && !drawn; n++) {  // where nothing is in the way, and the hill has room
+      p = {r.r(m().X0 + 60.f, m().X0 + m().GX - 60.f), 0, r.r(m().Z0 + 60.f, m().Z0 + m().GZ - 60.f)};
+      const Shaping k(*gMapInUse.cells);
+      bool free = true;
+      for (int j = -10; j <= 10 && free; j++)
+        for (int i = -12; i <= 12 && free; i++) free = LandPart::open(k, m().cx(p.x) + i, m().cz(p.z) + j);
+      s.what = MapStep::ROAD, s.type = 0, s.p = {{p.x - 30, p.z}, {p.x + 30, p.z}};
+      drawn = free && now(s);
+    }
+    check(drawn, "a street: " + why);
+    const int id = m().road.back().id;
+    const std::vector<vec3> way = m().road.back().p;
+    LandPart l = hill(24, 20, 2.5f);
+    Put q;
+    q.x = m().cx(p.x) - 12, q.z = m().cz(p.z) - 10, q.y = LandPart::fine(m().base[cell(m().cx(p.x), m().cz(p.z))]), q.soft = 4;
+    check(lay(l, q), "a hill below it: " + why);
+    const MapRoad &w = m().road[(size_t)CellMap::find(m().road, id)];
+    check(w.p.size() == way.size(), "the street is still there");
+    int off = 0;
+    for (float x = p.x - 11; x < p.x + 11; x += 1) {
+      const Shaping k(const_cast<CellMap &>(m()));
+      const Shaping::On o = k.nearest({x, p.z}, 3);
+      off += o.road < 0 || fabsf(o.p.y - m().land(x, p.z)) > .3f;
+      off += (m().coverAt(m().cx(x), m().cz(p.z)) != MC_ROAD);
+    }
+    check(!off, fmt("and lies on the land that was worked out for it: %d places do not", off));
+    file();  // which makes everybody forget his steps
+    mapRoom.replace(startMap), mapRoom.forget();
+    check(MapRoom::sum() == sum, "the map is as it was");
+  }
+  CellMap startMap;
+
+  void rubbish(vec3 p) {
+    const uint32_t sum = MapRoom::sum();
+    const LandPart l = hill(9, 7, 3);
+    LandPart u;
+    const std::vector<uint8_t> raw = l.pack();
+    int took = 0;
+    for (int n = 0; n < 60000; n++) {
+      std::vector<uint8_t> v = raw;
+      for (int k = 1 + r.i(3); k > 0; k--) {
+        const int how = r.i(5);
+        if (how == 0) v.resize((size_t)r.i((int)v.size() + 1));
+        else if (how == 1) v.push_back((uint8_t)r.i(256));
+        else if (!v.empty()) v[(size_t)r.i((int)v.size())] = (uint8_t)(how == 2 ? r.i(256) : how == 3 ? r.i(9) : 255 - r.i(3));
+      }
+      if (!LandPart::unpack(v, u)) continue;
+      took++;
+      check(u.pack() == v && !u.level() && !u.none() && u.turned(4, false) == u, "what is taken has only one way to be written");
+    }
+    printf("%d of 60000 damaged pieces of land still make sense\n", took);
+    auto refuse = [&](const char *what, const std::function<void(LandPart &)> &f) {
+      LandPart v = l;
+      f(v), check(!LandPart::unpack(v.pack(), u), std::string("refused: ") + what);
+    };
+    refuse("not counted from its edge", [](LandPart &v) { for (int16_t &h : v.h) h += 40; });
+    refuse("streets in it", [](LandPart &v) { v.c[5] = MC_ROAD; });
+    refuse("an unknown cover", [](LandPart &v) { v.c[5] = MC_COUNT; });
+    refuse("only water", [](LandPart &v) { v.h.assign(v.h.size(), 0), v.c.assign(v.c.size(), MC_WET); });
+    refuse("water with a height", [](LandPart &v) { v.c[(size_t)v.w * 3 + 4] = MC_WET, v.h[(size_t)v.w * 3 + 4] = 9; });
+    refuse("higher than a map", [](LandPart &v) { v.h[(size_t)v.w * 3 + 4] = LandPart::HIGH + 1; });
+    refuse("too wide", [](LandPart &v) { v.w = 201, v.d = 2, v.h.assign(402, 0), v.c.assign(402, MC_GRASS); });
+    std::string bomb = l.zip();
+    bomb[0] = bomb[1] = bomb[2] = (char)255, bomb[3] = 127;
+    check(!LandPart::unzip(bomb, u) && !LandPart::unzip("", u) && !LandPart::unzip(std::string((size_t)LandPart::ZIP + 1, 'x'), u), "too large is refused before any memory is taken");
+    // Blocks are no land, and neither can be put down as the other.
+    Put q;
+    q.x = m().cx(p.x), q.z = m().cz(p.z), q.y = 160;
+    mapRoom.forget();
+    check(!now(MapStep::lay(l.sum(), q)) && why == MapRoom::RESEND, "land that nobody has sent cannot be put down: " + why);
+    const BlockPart &b = ReshapeTest::kept();
+    MapStep put;
+    put.what = MapStep::PUT, put.put(l.sum(), BlockPart::Put());
+    check(now(MapStep::give(l.zip(), true)[0]) && !now(put) && why == MapRoom::RESEND, "land is not put down as blocks: " + why);
+    check(now(MapStep::give(b.zip())[0]) && !now(MapStep::lay(b.sum(), q)) && why == MapRoom::RESEND, "nor blocks as land: " + why);
+    check(!now(MapStep::give(b.zip(), true)[0]) && !now(MapStep::give(l.zip())[0]), "nor given as such: " + why);
+    static const float ODD[] = {0, -1, 1, 3999, -3999, 4001, 1e9f, NAN, INFINITY, .5f, 200, 201, 60, 61};
+    int did = 0;
+    for (int n = 0; n < 4000; n++) {
+      MapStep s = r.chance(.2f) ? MapStep::give(l.zip(), true)[0] : MapStep::lay(r.chance(.8f) ? l.sum() : r.i(1 << 22), q);
+      if (r.chance(.5f)) s.type = r.i(32);
+      if (r.chance(.2f)) s.p.resize((size_t)r.i(5));
+      for (vec2 &v : s.p) {
+        if (r.chance(.4f)) v.x = ODD[r.i(14)];
+        if (r.chance(.4f)) v.y = ODD[r.i(14)];
+      }
+      did += now(s) && s.what == MapStep::LAY;
+      Writer w;
+      pass(w, s);
+      if (r.chance(.5f) && !w.b.empty()) w.b[(size_t)r.i((int)w.b.size())] = (uint8_t)r.i(256);
+      Reader in(w.b.data(), w.b.size());
+      MapStep back;
+      pass(in, back);
+      if (!in.bad && back.what < MapStep::BACK) did += now(back) && back.what != MapStep::GIVE;
+      if (n % 50 == 49) {  // before the first of them is forgotten
+        while (now(undo)) {}
+        check(MapRoom::sum() == sum, "all of it can be taken back");
+      }
+    }
+    while (now(undo)) {}
+    check(did > 50 && MapRoom::sum() == sum, fmt("%d steps with anything in them were done and taken back", did));
+    // The folder.
+    const std::string dir = LandFiles::folder();
+    check(dir == T.dir + "/land", "the land of a test is not that of the player");
+    LandFiles f;
+    f.look();
+    check(f.all.empty() && !f.bad && !f.keep("MY HILL", l) && f.all.size() == 1 && f.all[0].part == l && f.all[0].name == "MY HILL", "one is kept");
+    check(f.keep("my-hill", l) && f.keep("MY HILL", l) && f.keep("", l) && f.keep("../X", l) && f.fresh() == "LAND 1", "not twice, and not under any name");
+    std::string s, w;
+    check(readFile(dir + "/my-hill.land", 1 << 20, s), "it has a file of its own");
+    LandFiles::Kept k;
+    int good = 0;
+    for (int n = 0; n < 4000; n++) {
+      std::string v = s;
+      if (r.chance(.3f)) v.resize((size_t)r.i((int)v.size()));
+      else v[(size_t)r.i((int)v.size())] ^= (char)(1 << r.i(8));
+      good += LandFiles::read(v, k, w);
+    }
+    PartFiles::Kept no;
+    check(!good && !PartFiles::read(s, no, w), fmt("a damaged file is never taken, nor land for blocks: %d", good));
+    Saves::write(dir, "broken.land", s.substr(0, s.size() - 3)), Saves::write(dir, "note.txt", "hello"), f.look();
+    check(f.all.size() == 1 && f.bad == 1, "the damaged one is left out and counted");
+    for (const std::string &o : disk::list(dir)) disk::drop(dir + "/" + o);
+    mapRoom.forget();
+  }
+
+  // ---- a second computer ----
+  MapStep any(int n, int kind = -1) {  // rounded, as Building::decide does it
+    Writer w;
+    MapStep s = chance(n, kind), q;
+    pass(w, s);
+    Reader in(w.b.data(), w.b.size());
+    return pass(in, q), check(!in.bad, "the step arrives"), q;
+  }
+  MapStep chance(int n, int kind) {
+    const vec2 p{r.r(-300, 300), r.r(-300, 300)}, q = p + vec2{r.r(-90, 90), r.r(-90, 90)};
+    const int h = BlockPart::ground(m(), std::max(0, std::min(m().GX - 1, m().cx(p.x))), std::max(0, std::min(m().GZ - 1, m().cz(p.y))));
+    MapStep s;
+    s.p = {p};
+    switch (kind < 0 ? r.i(17) : kind) {
+      case 0:
+      case 1:
+      case 2: {
+        s.p.clear(), s.what = MapStep::STROKES, s.id = n / 3;
+        for (int k = 1 + r.i(3); k > 0; k--) {
+          Stroke d;
+          static const int COVER[] = {MC_GRASS, MC_DIRT, MC_WET, MC_PLAZA, MC_STONE};
+          d.tool = r.i(Stroke::TOOLS), d.p = {p.x + k, m().Y0 + h * .5f + r.r(-1, 3), p.y}, d.q = {q.x, d.p.y + 1, q.y}, d.R = r.r(2, 14), d.amount = r.r(-2, 2);
+          d.cover = COVER[r.i(5)], d.walks = r.chance(.3f), d.fixed = r.chance(.3f), d.depth = r.r(.4f, 4);
+          if (r.chance(.3f)) d.till = d.p.y;
+          s.dab.push_back(d);
+        }
+        return s;
+      }
+      case 3: return s.what = MapStep::ROAD, s.type = r.i(ROAD_TYPE_N), s.p = {p, q, q + vec2{r.r(-90, 90), r.r(-90, 90)}}, s;
+      case 4: return MapStep::high(r.i(ROAD_TYPE_N), {{p.x, m().Y0 + h * .5f + 5, p.y}, {q.x, m().land(q.x, q.y), q.y}}, {1, (uint8_t)r.i(2)});
+      case 5: return s.what = MapStep::PATH, s.p = {p, q}, s;
+      case 6: return s.what = r.chance(.5f) ? MapStep::RUB_ROAD : MapStep::ADOPT, s.p.clear(), s.id = m().road[(size_t)r.i((int)m().road.size())].id, s;
+      case 7: return s.what = MapStep::FILL, s.type = r.i(CH_N), s.id = r.i(900), s;
+      case 8: return s.what = r.chance(.5f) ? MapStep::CLEAR : MapStep::RUB_PATH, s;
+      case 9: return s.what = r.chance(.5f) ? MapStep::TAKE : MapStep::DYE, s.type = s.what == MapStep::DYE ? 1 + r.i(MM_COUNT - 1) : 0, s.id = std::max(0, h + r.i(8)), s;
+      case 10: {
+        const int i = r.i((int)m().tree.size());
+        const CellMap::Tree was = m().tree[(size_t)i];
+        CellMap::Tree to = was;
+        to.x += r.r(-4, 4), to.z += r.r(-4, 4);
+        return MapStep::tree(i + 1, was, r.chance(.7f) ? &to : nullptr);
+      }
+      case 11: {
+        const MapHouse &k = m().house[(size_t)r.i((int)m().house.size())];
+        Homes::Look l;
+        l.high = 60 + r.i(300);
+        if (r.chance(.5f)) l.wall = r.i(1 << 24), l.glass = r.i(60);
+        return MapStep::home(k.id + 1, Shaping::front(k), {0, 0}, l);
+      }
+      case 12: return MapStep::deck(p, q, r.r(1.5f, 6), m().Y0 + h * .5f + 6, r.chance(.2f), n / 2);
+      case 13: return s.what = MapStep::SURFACE, s.id = (int)lroundf((m().Y0 + h * .5f + r.r(-1, 1)) * CellMap::WET) - CellMap::WET_LOW, s;
+      case 14:
+      case 15: {
+        LandPart l;
+        int at = 0;
+        const int i = r.i(m().GX - 60), j = r.i(m().GZ - 60);
+        if (LandPart::take(m(), {i, j, i + 5 + r.i(50), j + 5 + r.i(50)}, l, at)) return s.what = MapStep::DRAIN, s;
+        for (const MapStep &g : MapStep::give(l.zip(), true)) check(now(g, 1), "given: " + why);
+        Put t;
+        t.x = m().cx(p.x), t.z = m().cz(p.y), t.y = LandPart::fine(m().Y0 + h * .5f + r.r(-1, 1)), t.soft = r.i(20), t.turn = r.i(4), t.mirror = r.chance(.5f), t.cover = r.chance(.5f);
+        return MapStep::lay(l.sum(), t);
+      }
+      default: return ReshapeTest::anyBlocks(r, n);
+    }
+  }
+  void together() {
+    const CellMap start = m();
+    record();
+    int laid = 0;
+    for (int n = 0; n < 300; n++) {
+      MapStep s = any(n);
+      if (r.chance(.2f)) s = r.chance(.7f) ? undo : redo;
+      const int what = s.what;
+      laid += now(s, what == MapStep::LAY ? 1 : r.i(3)) && what == MapStep::LAY;
+    }
+    check(laid > 4, fmt("%d pieces of land among them", laid));
+    repeat(start);
+    mapRoom.replace(start), mapRoom.forget();
+  }
+  void times() {
+    LandPart l = hill(200, 200, 30);
+    double worst = 0;
+    const auto a = std::chrono::steady_clock::now();
+    const size_t bytes = l.zip().size();
+    LandHand h;
+    h.hold(l);
+    Put q;
+    q.x = 300, q.z = 500, q.y = 300;
+    h.tally(q);
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count();
+    mapRoom.worst = 0;
+    check(lay(l, q), "the largest one: " + why), worst = mapRoom.worst;
+    mapRoom.worst = 0;
+    check(now(undo), "and back");
+    printf("200 x 200 cells: %d bytes packed, %d in the hand, into the hand and shown in %.1f ms, put down in %.1f, taken back in %.1f\n", (int)bytes, (int)sizeof l, ms, worst, mapRoom.worst);
+    mapRoom.forget();
+  }
+
+  // ---- with the keys ----
+  std::string value(const char *name) {
+    for (const PanelRow &q : editor.panel().row)
+      if (q.name == name) return q.value;
+    return "-";
+  }
+  void key(int code, const char *text = "") {
+    DeskEvent e;
+    e.kind = DeskEvent::KEY_DOWN, e.code = code, e.text = text;
+    if (!(editor.naming.open && editor.naming.event(e))) editor.event(e);
+    T.frames(1);
+  }
+  void keys(vec3 p) {
+    LandHand &h = editor.map.land_;
+    MapStep s;
+    s.what = MapStep::STROKES, s.id = 9001;
+    for (int n = 0; n < 5; n++) {
+      Stroke d;
+      d.p = d.q = {p.x - 14 + n, p.y, p.z - 10}, d.R = 9, d.amount = 1.2f, s.dab.push_back(d);
+    }
+    check(now(s), "a hill to be copied: " + why), mapRoom.forget();
+    const uint32_t sum = MapRoom::sum();
+    stand(p), wait(p);
+    T.swap();
+    ware(Editor::LAND, "Copy land");
+    check(!h.on && value("Along x") == "40.0 m", "a square is to be chosen first: " + value("Along x"));
+    for (int n = 0; n < 16; n++) T.tap(K_TRE), T.tap(K_INDY);
+    check(h.size.x == 24 && h.size.y == 24, "U and N make it smaller");
+    const vec3 from{p.x - 12, p.y + 4, p.z - 10}, to{p.x + 12, p.y, p.z + 8};
+    T.aim(from, {-14, 16, 12});
+    T.look("land-1-square");
+    T.tap(K_FIRE);
+    check(h.on && h.kept < 0 && h.part.w == 24 && MapRoom::sum() == sum, "a click takes it into the hand: " + editor.say);
+    T.tap(K_SHOVE), T.tap(K_V);
+    check(h.turn == 3 && h.mirror && value("Turned") == "270 deg, mirrored", "L turns it and V mirrors it: " + value("Turned"));
+    T.tap(K_V), T.tap(K_KICK);
+    check(h.now == h.part, "and back");
+    T.tap(K_HEEL), T.tap(K_HEEL), T.tap(K_HORN);
+    check(h.soft == 6 && value("Soft edge") == "6 m" && h.up == .125f, "K makes the edge harder, H lifts it");
+    T.tap(K_BOARD);
+    T.aim(to, {-14, 16, 12});
+    T.look("land-2-in-hand");
+    T.tap(K_OLLIE);
+    const Put q = h.place(editor.at);
+    T.aim(to + vec3{5, 0, 5}, {-14, 16, 12});
+    check(h.set && h.place(editor.at) == q, "SPACE keeps it where it is");
+    T.tap(K_FIRE), settle();
+    check(MapRoom::sum() != sum && mapRoom.done[0].size() == 1 && h.on && !h.set, "a click puts it there, in one step: " + editor.say);
+    const size_t top = (size_t)(std::max_element(h.now.h.begin(), h.now.h.end()) - h.now.h.begin());
+    check(fabsf(m().base[cell(q.x + (int)top % h.now.w, q.z + (int)top / h.now.w)] - (q.y + h.now.h[top]) / 32.f) < .1f, "as high as it was shown");
+    wait(p);
+    T.look("land-3-put");
+    T.tap(K_T), settle();
+    check(MapRoom::sum() == sum, "T takes it back");
+    key(41);
+    check(editor.naming.open && editor.naming.text == "LAND 1", "; asks for a name");
+    T.tap(K_OK);
+    check(!editor.naming.open && landFiles.all.size() == 1 && landFiles.all[0].part == h.part, "it is kept: " + editor.say);
+    T.tap(K_AIM);
+    check(!h.on && editor.mapping(), "the right button puts it away");
+    ware(Editor::LAND, "Kept land");
+    check(h.on && !h.kept && editor.panel().title == "LAND 1", "the kept ones come into the hand by themselves: " + editor.panel().title);
+    key(33);
+    check(!h.cover && value("Grass and paving") == "Stay as they are", "[ leaves the cover away");
+    T.aim(to, {-14, 16, 12});
+    T.tap(K_FIRE), settle();
+    check(MapRoom::sum() != sum && mapRoom.done[0].size() == 1, "a click puts it down: " + editor.say);
+    // As when somebody new has come: it is sent once more.
+    now(undo), mapRoom.forget();
+    T.aim(to, {-14, 16, 12});
+    T.tap(K_FIRE), settle(), settle();
+    check(MapRoom::sum() != sum, "also when nobody knows it any more: " + editor.say);
+    now(undo);
+    T.tap(K_AIM), T.swap();
+    const std::string dir = LandFiles::folder();
+    for (const std::string &o : disk::list(dir)) disk::drop(dir + "/" + o);
+    remove(dir.c_str());
+  }
+};
+static void testLand(int seed) {
+  LandTest B(seed);
+  if (!B.begin(seed, "LAND")) return;
+  const uint32_t sum = MapRoom::sum();
+  B.startMap = cellMap();
+  const vec3 p = BlocksTest::open(gSeat->hero.p, 16);
+  auto end = [&](const char *what) { check(MapRoom::sum() == sum, std::string("after ") + what + " the map is as it was"); };
+  B.turns(), end("turning");
+  B.rules(p), end("the rules");
+  B.street(), end("a street");
+  B.rubbish(p), end("rubbish");
+  B.together(), end("several people");
+  B.times(), end("a large one");
+  B.keys(p);
+  B.end();
+}
+#endif

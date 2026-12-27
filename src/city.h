@@ -46,6 +46,7 @@
 #include "city/05m_homes.inc"  // Homes: one house of a map is changed, or put down beside a street
 #include "city/05n_streets.inc"  // Decks and Adopt: decks of bridges, and streets that came with a map
 #include "city/05h_water.inc"  // Pond: all water of one surface, to take it away or to change its height
+#include "city/05r_land_parts.inc"  // LandPart: a rectangle of land, to be put down somewhere else
 #include "city/05q_map_steps.inc"  // MapStep: one change of a map as data; MapEdit: does it and takes it back
 #include "city/05o_dressing.inc"  // what is on the sides of a shape: how its texture lies, FRONTS: shops and doors of the city
 #include "city/05f_shapes.inc"  // Shape: an outline and a profile; ShapeBody: its rings of points, and the solids that they make

@@ -1531,6 +1531,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #include "parts_test.inc"
 #include "repair_test.inc"
 #include "touch_test.inc"
+#include "land_test.inc"
 #include "props_test.inc"
 #include "town_test.inc"
 #include "houses_test.inc"
@@ -1771,6 +1772,8 @@ int main(int c, char **v) {
     TouchTest::homes(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "trees")
     TouchTest::trees(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "land")  // land that is copied, turned, kept and put down
+    testLand(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "own")
     testOwn(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "decals")

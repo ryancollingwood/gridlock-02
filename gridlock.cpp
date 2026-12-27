@@ -191,6 +191,7 @@ using std::min;
 #include "src/22c_job_sheet.inc"
 #include "src/22d_house_tool.inc"
 #include "src/22k_block_parts.inc"
+#include "src/22q_land_parts.inc"
 #include "src/22e_map_tool.inc"
 #include "src/22f_editor_panels.inc"
 #include "src/22g_scene.inc"

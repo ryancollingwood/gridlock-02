@@ -156,6 +156,8 @@ What was open, or is different:
 
 Measured in the scene `parts`, on one Mac with other programs running, with a structure of 184 x 178 m and 18,500 runs: 0.9 ms to take it into the hand, 0.6 ms for a quarter turn, 20 ms to see whether five of them on top of each other fit (only when the outline has moved to another cell), 26 ms to build them, 3 ms to take them back. Packed it has 9 KB.
 
+**Land** can be copied and kept in the same way since then, with nearly the same keys: see [SHARED_TOOLS_PLAN.md](SHARED_TOOLS_PLAN.md#what-was-built).
+
 ### 4. Leftovers and holes
 
 - **Show floating blocks:** all that hangs together and touches neither ground nor deck, with its size. Go from one to the next, **X** takes it away.

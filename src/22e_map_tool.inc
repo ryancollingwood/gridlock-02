@@ -8,13 +8,13 @@
 // ============================================================================
 
 struct MapTool {
-  // Kinds of tools. BLOCK: houses for one; from there on all but HOME and DECK are about blocks that stand on the land
-  enum { BRUSH, PAINT, LINE, BLOCK, CUT, DYE, ADD, TINT, SWAP, PART, FLOAT, HOLE, HOME, DECK };
+  // Kinds of tools. BLOCK: houses for one; from there on all but HOME, DECK and GROUND are about blocks that stand on the land
+  enum { BRUSH, PAINT, LINE, BLOCK, CUT, DYE, ADD, TINT, SWAP, PART, FLOAT, HOLE, HOME, DECK, GROUND };
   static const int PUDDLES = MC_COUNT;  // a PAINT that is no cover of its own
   struct Tool {
     const char *name;
     int kind, type;  // type: Stroke::Tool, LandCover, number in ROAD_TYPES or -1 for a path, Character (also HOME: one house), 1 for a round cut, MM_...
-                     // For ADD and TINT 0 single blocks, 1 a box, 2 something round; for PART 0 a structure, 1 and 2 the same, 3 one that was kept
+                     // For ADD and TINT 0 single blocks, 1 a box, 2 something round; for PART 0 a structure, 1 and 2 the same, 3 one that was kept. GROUND: 0 land of this map, 1 what was kept
     float sign;
   };
   static const std::vector<Tool> &tools() {
@@ -22,7 +22,8 @@ struct MapTool {
       std::vector<Tool> o = {{"Raise", BRUSH, Stroke::RAISE, 1},   {"Dig", BRUSH, Stroke::RAISE, -1},  {"Level", BRUSH, Stroke::LEVEL, 1},
                              {"Smooth", BRUSH, Stroke::SMOOTH, 1}, {"Slope", BRUSH, Stroke::RAMP, 1},  {"Grass", PAINT, MC_GRASS, 0},
                              {"Earth", PAINT, MC_DIRT, 0},         {"Paving", PAINT, MC_PLAZA, 0},     {"Stone", PAINT, MC_STONE, 0},
-                             {"Water", PAINT, MC_WET, 0},          {"Puddle", PAINT, PUDDLES, 0}};
+                             {"Water", PAINT, MC_WET, 0},          {"Puddle", PAINT, PUDDLES, 0},
+                             {"Copy land", GROUND, 0, 0},          {"Kept land", GROUND, 1, 0}};
       for (int i = 0; i < ROAD_TYPE_N; i++) o.push_back({ROAD_TYPES[i].name, LINE, i, 0});
       o.push_back({"Footpath", LINE, -1, 0});
       o.push_back({"Bridge deck", DECK, 0, 0});
@@ -141,6 +142,7 @@ struct MapTool {
   bool stuffed() const { return now().kind == ADD || paints(); }  // it has a material, which [ and ] change
   // ---- parts, and what a conversion leaves ----
   PartHand hand;
+  LandHand land_;  // the same for land
   LooseList loose;
   BlockHole hole;  // the one under the cross
   int holeAt = -1;
@@ -389,6 +391,7 @@ struct MapTool {
 
   // ---- the keys. ask: sends a step off ----
   void choose(int i) {
+    if (i == tool && now().kind == GROUND) return (void)(now().type && !land_.on && land_.holdKept(land_.kept));
     if (i == tool) return (void)(now().kind == PART && now().type == 3 && !hand.on && holdKept(hand.kept));
     const int had = now().kind;
     tool = i;
@@ -397,7 +400,9 @@ struct MapTool {
     if (!boxy()) set = false;
     if (now().kind == DYE) stuff = now().type;
     pullOf = Pull(), swapping = 0;
-    hand.drop(), loose.begin(from), hole = BlockHole(), holeAt = -1;
+    hand.drop(), land_.drop();
+    if (now().kind == GROUND && now().type) landFiles.look(), land_.holdKept(0);
+    loose.begin(from), hole = BlockHole(), holeAt = -1;
     if (now().kind == PART && now().type == 3) partFiles.look(), holdKept(0);
     if (now().kind != had || had != LINE || now().type < 0) p.clear();  // another width for the same road
   }
@@ -576,7 +581,7 @@ struct MapTool {
     const Shaping k(const_cast<CellMap &>(m));
     s = MapStep();
     if (now().kind == ADD) return s = MapStep::blocks(MapStep::RUB, region(at)), boxy();  // the same brush, the other way round
-    if (paints() || repairs()) return false;
+    if (paints() || repairs() || now().kind == GROUND) return false;
     s.p = {{at.x, at.z}};
     if (over.kind && !(now().kind == BLOCK && ownHouse())) {  // a wall under the cross comes first, whatever the tool
       s.what = MapStep::TAKE, s.p = {{overAt.x, overAt.z}}, s.id = std::max(0, (int)lroundf((overAt.y - m.Y0) * 2));
@@ -608,7 +613,7 @@ struct MapTool {
     if (now().kind == FLOAT) loose.look();
     if (now().kind == HOLE) seekHole(hit, at);
     if (repairs() && (now().kind != PART || now().type || hand.on)) return over = Structure(), edge.clear(), overV = -1, void();
-    if (stuffed() || now().kind == DECK) return over = Structure(), edge.clear(), overV = -1, void();  // it is about blocks, not about what they belong to
+    if (stuffed() || now().kind == DECK || now().kind == GROUND) return over = Structure(), edge.clear(), overV = -1, void();  // it is about blocks, not about what they belong to
     const vec3 q = at + d * .6f;
     const bool still = hit && overV == mapRoom.version;
     if (still && over.kind && !over.large && over.has(m.cx(q.x), m.cz(q.z)) && q.y > over.y0 && q.y < over.y1) return void(overAt = q);
@@ -761,6 +766,11 @@ struct MapTool {
         if (!paints()) cube(target.add, half ? 1 : 2, false);
         if (target.block) cube(target.hit, half ? 1 : 2, !paints());  // what X would take, or what is painted
       }
+      return;
+    }
+    if (now().kind == GROUND) {
+      if (land_.on && (hit || land_.set)) land_.lines(land_.place(at), f);
+      if (!land_.on && hit && !now().type) land_.frame(at, f);
       return;
     }
     if (hand.on) {

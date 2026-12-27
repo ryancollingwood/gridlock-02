@@ -56,7 +56,7 @@ struct Editor {
       if (MapRoom::can())
         for (int k = 0; k < (int)MapTool::tools().size(); k++) {
           const MapTool::Tool &t = MapTool::tools()[(size_t)k];
-          o[t.kind == MapTool::LINE || t.kind == MapTool::DECK ? ROADS : t.kind >= MapTool::BLOCK ? BLOCKS : LAND].push_back({ED_HOUSE, k, t.name});
+          o[t.kind == MapTool::LINE || t.kind == MapTool::DECK ? ROADS : t.kind >= MapTool::BLOCK && t.kind != MapTool::GROUND ? BLOCKS : LAND].push_back({ED_HOUSE, k, t.name});
         }
       else
         for (int u : HouseTool::uses()) o[HOUSES].push_back({ED_HOUSE, u, HouseTool::name(u)});
@@ -544,6 +544,10 @@ struct Editor {
       if (map.now().kind == MapTool::PART && map.now().type == 3) {
         if (partFiles.bad) tell(fmt("%d kept parts are damaged and were left out.", partFiles.bad), 0xffc27a);
         else if (partFiles.all.empty()) tell("Nothing is kept yet. Copy something, then ; keeps it.");
+      }
+      if (map.now().kind == MapTool::GROUND && map.now().type) {
+        if (landFiles.bad) tell(fmt("%d kept pieces of land are damaged and were left out.", landFiles.bad), 0xffc27a);
+        else if (landFiles.all.empty()) tell("No land is kept yet. Copy some, then ; keeps it.");
       }
       return drop();
     }
@@ -1222,6 +1226,12 @@ struct Editor {
   }
   // ---- a part out of blocks in the hand ----
   void keepPart() {
+    if (map.now().kind == MapTool::GROUND) {
+      if (const char *no = landFiles.keep(naming.text, map.land_.part)) return refuse(no);
+      naming.open = false;
+      snd.play(SX_LAND, .5f);
+      return tell("Kept. It is under \"Kept land\", for every map of your own.", 0x7dff9a);
+    }
     if (const char *no = partFiles.keep(naming.text, map.hand.part)) return refuse(no);
     naming.open = false;
     snd.play(SX_LAND, .5f);
@@ -1232,7 +1242,7 @@ struct Editor {
     PartHand &h = map.hand;
     if (what == MapStep::PUT && h.gave != h.sum) {
       for (MapStep &s : h.give()) shapeMap(s, true);
-      h.gave = h.sum;
+      h.gave = h.sum, map.land_.gave = -1;  // everybody keeps one part of his, of either kind
     }
     AskS a;
     a.what = WANT_MAP, a.step = h.step(what, q);
@@ -1285,6 +1295,87 @@ struct Editor {
     }
     hit_(K_X);
     if (hit_(K_AIM)) h.set ? h.set = false : h.on = false;
+  }
+  // ---- land in the hand ----
+  void layLand(const LandPart::Put &q, bool again = false) {
+    LandHand &h = map.land_;
+    if (h.gave != h.sum) {
+      for (MapStep &s : MapStep::give(h.part.zip(), true)) shapeMap(s, true);
+      h.gave = h.sum, map.hand.gave = -1;  // everybody keeps one part of his, of either kind
+    }
+    AskS a;
+    a.what = WANT_MAP, a.step = MapStep::lay(h.sum, q);
+    building.ask(std::move(a), [this, q, again](int id, const std::string &why) {
+      if (!id && !again && map.land_.on && why == MapRoom::RESEND) return map.land_.gave = -1, layLand(q, true);
+      if (!id) return refuse(why);
+      snd.play(SX_LAND, .5f);
+      sayT = 0;
+      map.land_.set = false;
+    });
+  }
+  void landKeys(Input &in, float dt) {
+    LandHand &h = map.land_;
+    auto hit_ = [&](Key k) {
+      const bool v = in.hit[k];
+      in.hit[k] = false;
+      return v;
+    };
+    const int spin = hit_(K_SHOVE) - hit_(K_KICK) + (wheel > 0) - (wheel < 0);
+    wheel = 0;
+    // By single steps, and more while a key is held.
+    static const struct {
+      Key less, more;
+      int light;
+    } K[4] = {{K_TRE, K_IMP, PK_LONG}, {K_INDY, K_METHOD, PK_WIDE}, {K_HEEL, K_HARD, PK_HIGH}, {K_BOARD, K_HORN, PK_LIFT}};
+    int d = 0, which = -1;
+    for (int i = 0; i < 4; i++)
+      if (const int e = in.down[K[i].more] - in.down[K[i].less]) d = e, which = i;
+    bool now = false;
+    for (int i = 0; i < 4; i++)
+      if (const int e = hit_(K[i].more) - hit_(K[i].less)) d = e, which = i, now = true;
+    if (now) partT = .4f;
+    else if (which >= 0 && (partT -= dt) <= 0) partT += .05f, now = true;
+    if (now && (which >= 2) == h.on) {
+      const bool much = in.down[K_MANUAL];
+      if (which < 2) h.grow(which, d * (much ? 10 : 1));
+      if (which == 2) h.soft = std::max(0, std::min((int)LandPart::SOFT, h.soft + d));
+      if (which == 3) h.lift(d * (much ? 1.f : .125f));
+      sayT = 0, light(K[which].light);
+    }
+    const bool there = hit || h.set;
+    if (!h.on) {
+      hit_(K_OLLIE), hit_(K_V), hit_(K_ENTER), hit_(K_X);
+      if (hit_(K_FIRE)) {
+        const char *no = map.now().type ? h.holdKept(h.kept) : hit ? h.grab(at) : "Point to the land that you want.";
+        if (no) tell(no);
+        else snd.play(SX_CLICK, .4f, 0, 1.4f);
+      }
+      if (hit_(K_AIM)) group = last, drop();
+      return;
+    }
+    if (spin) h.spin(spin), sayT = 0, light(PK_TURN), snd.play(SX_CLICK, .3f, 0, 1.6f);
+    if (hit_(K_V)) h.flip(), snd.play(SX_CLICK, .3f, 0, 1.4f);
+    if (hit_(K_OLLIE)) {
+      if (h.set) h.set = false;
+      else if (hit) h.setAt = h.place(at), h.set = true;
+      else tell("Point to where it is to be.");
+    }
+    if (hit_(K_FIRE)) {
+      if (!there) tell("Point to where it is to be.");
+      else if (const LandPart::Put q = h.place(at); h.tally(q).no) refuse(h.tally(q).no);
+      else layLand(q);
+    }
+    hit_(K_X), hit_(K_ENTER);
+    if (hit_(K_AIM)) h.set ? h.set = false : h.on = false;
+  }
+  bool landEvent(int code) {  // [ ] , . ;
+    LandHand &h = map.land_;
+    sayT = 0;
+    if (code == 33 || code == 30) return h.cover = code == 30, light(PK_INK), true;
+    if (code == 41) return naming.ask(landFiles.fresh(), true), true;
+    if (code != 43 && code != 47) return false;
+    if (h.kept < 0) return tell("\"Kept land\" in the catalogue has the others."), true;
+    return h.holdKept(h.kept + (code == 43 ? -1 : 1)), true;
   }
   // From one floating piece to the next. X takes away the one that is shown, wherever the cross is.
   void lookAt(const LooseBlocks &q) {
@@ -1471,6 +1562,7 @@ struct Editor {
   void mapKeys(Input &in, float dt) {
     if (map.now().kind == MapTool::HOME) return homeKeys(in, dt);
     if (map.now().kind == MapTool::DECK) return deckKeys(in, dt);
+    if (map.now().kind == MapTool::GROUND) return landKeys(in, dt);
     auto ask = [this](const MapStep &s) { shapeMap(s, !s.spot.empty() || (s.what == MapStep::STROKES && s.dab.size() && s.dab[0].tool != Stroke::RAMP)); };
     auto hit_ = [&](Key k) {
       const bool h = in.hit[k];
@@ -1748,7 +1840,7 @@ struct Editor {
       if (w.kind == ED_DECAL) g.decal = decals.last(w.what);
       if (w.kind == ED_DECAL && (!i || strcmp(::DECALS[w.what].group, ::DECALS[w.what - 1].group))) g.head = ::DECALS[w.what].group;
       if (mapping() && group == LAND && (!i || MapTool::tools()[(size_t)w.what].kind != MapTool::tools()[(size_t)shelf(group)[(size_t)i - 1].what].kind))
-        g.head = MapTool::tools()[(size_t)w.what].kind == MapTool::PAINT ? "Paint" : "Shape";
+        g.head = MapTool::tools()[(size_t)w.what].kind == MapTool::PAINT ? "Paint" : MapTool::tools()[(size_t)w.what].kind == MapTool::GROUND ? "Copy" : "Shape";
       if (mapping() && group == BLOCKS && (!i || MapTool::tools()[(size_t)w.what].kind != MapTool::tools()[(size_t)shelf(group)[(size_t)i - 1].what].kind) &&
           MapTool::tools()[(size_t)w.what].kind != MapTool::SWAP && MapTool::tools()[(size_t)w.what].kind != MapTool::HOLE) {
         const int k = MapTool::tools()[(size_t)w.what].kind;
@@ -1988,6 +2080,7 @@ struct Editor {
     if (sheet.open || e.kind != DeskEvent::KEY_DOWN || e.cmd || e.again) return false;
     if (e.code == 41 && group == SKATE && !brush.on && !fronts.on && !above.on && !lines.on && !naming.open && !tray.open) return lock(), true;  // ;
     if (mapping() && map.hand.on && !tray.open && partEvent(e.code)) return true;
+    if (mapping() && map.land_.on && !tray.open && landEvent(e.code)) return true;
     if (const int i = e.code == 26 ? 6 : e.code == 28 ? 7 : e.code == 25 ? 8 : e.code == 27 ? 9 : tools(); i < tools()) return pick(toolAt(i)), true;
     if (e.code == 44 || (e.text && !strcmp(e.text, "?"))) return help = !help, true;
     return false;
@@ -2108,6 +2201,34 @@ struct Editor {
         key("V", "Mirror it"), key("SPACE", h.set ? "Move it with the mouse" : "Keep it here"), key(";", "Keep it for other maps");
         if (h.kept >= 0 && partFiles.all.size() > 1) key(", .", "Another part");
         key("RMB", h.set ? "Let go of it" : "Put it away");
+      } else if (t.kind == MapTool::GROUND && map.land_.on) {
+        const LandHand &h = map.land_;
+        const auto low = std::minmax_element(h.now.h.begin(), h.now.h.end());
+        o.title = h.kept >= 0 ? landFiles.all[(size_t)h.kept].name : "Land in your hand";
+        o.about = h.set ? "Stays here" : "At the cross";
+        row(-1, "Size", fmt("%d x %d m", h.now.w, h.now.d), -1, nullptr, nullptr);
+        row(-1, "Lowest to highest", metres((*low.second - *low.first) / 32.f), -1, nullptr, nullptr);
+        row(PK_TURN, "Turned", fmt("%d deg", h.turn * 90) + (h.mirror ? ", mirrored" : ""), -1, "J", "L");
+        row(PK_LIFT, "Higher than here", fmt("%.2f m", h.up), -1, "G", "H");
+        row(PK_HIGH, "Soft edge", fmt("%d m", h.soft), part((float)h.soft, 0, LandPart::SOFT), "K", "I");
+        row(PK_INK, "Grass and paving", h.cover ? "Come along" : "Stay as they are", -1, "[", "]");
+        if (hit || h.set) {
+          const LandHand::Tally &q = h.tally(h.place(at));
+          o.bad = q.no;
+          if (q.no) o.worry = std::string("It cannot come here: ") + q.no + ".";
+          else if (q.left) o.worry = fmt("%d m2 stay as they are: water, blocks, streets of the city, and the edge of the map.", (int)q.left);
+        }
+        key("CLICK", "Put it here"), key("V", "Mirror it"), key("SPACE", h.set ? "Move it with the mouse" : "Keep it here"), key(";", "Keep it for other maps");
+        if (h.kept >= 0 && landFiles.all.size() > 1) key(", .", "Another piece");
+        key("RMB", h.set ? "Let go of it" : "Put it away");
+      } else if (t.kind == MapTool::GROUND) {
+        o.about = t.type ? "For every map of your own" : "It comes into your hand";
+        if (t.type) row(-1, "Pieces of land", fmt("%d", (int)landFiles.all.size()), -1, nullptr, nullptr);
+        else {
+          row(PK_LONG, "Along x", metres(map.land_.size.x), part(map.land_.size.x, 4, LandPart::SIDE), "U", "O");
+          row(PK_WIDE, "Along z", metres(map.land_.size.y), part(map.land_.size.y, 4, LandPart::SIDE), "N", "M");
+        }
+        key("CLICK", t.type ? "Take one" : "Take a copy of this land"), key("RMB", "Select");
       } else if (t.kind == MapTool::FLOAT) {
         const LooseBlocks *q = map.loose.it();
         o.about = q ? "It touches neither ground nor bridge" : "Nothing hangs in the air on this map";
@@ -2199,7 +2320,7 @@ struct Editor {
                  : t.kind == MapTool::BLOCK ? "Houses away"
                  : t.type < 0               ? "This path away"
                                             : "This road away");
-      key("Z C", map.hand.on ? "Another tool" : "Another one");
+      key("Z C", map.hand.on || map.land_.on ? "Another tool" : "Another one");
     } else if (brush.on) {
       o.title = "Paint", o.about = "A click gives a shape this look";
       row(-1, "Material", SHAPE_LOOKS[brush.look].name, -1, "Z", "C");
@@ -2430,7 +2551,13 @@ struct Editor {
     if (group == SCENE)
       add({{"J L", "Earlier, later (or wheel)"}, {"SPACE", "Stop the clock, or not"}, {"U", "Traffic"}, {"K", "People"}, {"N", "Birds, ships, smoke"},
            {"G", "Clear sky"}, {"X", "All as in the game"}, {"RMB", "Back to building"}});
-    if (group == LAND && mapping())
+    const bool lands = group == LAND && mapping() && map.now().kind == MapTool::GROUND;
+    if (lands && map.land_.on)
+      add({{"CLICK", "Put it here"}, {"J L", "Turn (or wheel)"}, {"V", "Mirror"}, {"G H", "Lower, higher"}, {"K I", "Edge harder, softer"},
+           {"[ ]", "Heights alone; grass and paving too"}, {"SPACE", "Keep it in its place"}, {";", "Keep it for other maps"}, {", .", "Another kept piece"}, {"RMB", "Put it away"}});
+    else if (lands)
+      add({{"CLICK", "Take a copy of this land"}, {"U O", "Smaller, larger along x"}, {"N M", "Smaller, larger along z"}, {"SHIFT", "By ten metres"}, {"RMB", "Select"}});
+    else if (group == LAND && mapping())
       add({{"CLICK", "Hold to shape or paint"}, {"U O", "Smaller, larger (or wheel)"}, {"K I", "Weaker, stronger"},
            {"SPACE", "Lock the height"}, {"G H", "Locked height"}, {"RMB", "Point back; select"},
            {"X", "Water away; wipe puddles"}, {"F", "Water: pond to that height"}});
@@ -2757,6 +2884,9 @@ struct Editor {
       const PartHand::Tally &q = map.hand.tally(map.put(at));
       const int c = !q.no ? 0x7dff9a : map.hand.moves() && !q.stay ? 0xffa24a : 0xff5a4a;
       map.lines(hit, at, [&](vec3 a, vec3 b, bool faint) { edge(l, a, b, faint ? 1.2f : 1.8f, Ink::C(c, faint ? .6f : .95f)); });
+    } else if (mapping() && map.land_.on && (hit || map.land_.set)) {
+      const bool no = map.land_.tally(map.land_.place(at)).no;
+      map.lines(hit, at, [&](vec3 a, vec3 b, bool) { edge(l, a, b, 1.6f, Ink::C(no ? 0xff5a4a : 0x7dff9a, .9f)); });
     } else if (mapping())
       map.lines(hit, at, [&](vec3 a, vec3 b, bool faint) { edge(l, a, b, faint ? 1.2f : 2, Ink::C(faint ? Ink::PAPER : 0x7dff9a, faint ? .5f : .95f)); });
     if (mapping() && map.roads()) {

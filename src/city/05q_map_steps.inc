@@ -17,15 +17,16 @@ struct MapStep {
   // COPY, MOVE: a BlockPart of the map, to another place. GIVE: a piece of one that comes from a file, for that seat; PUT: it is put down. LOOSE: what
   // hangs in the air at that place goes. TREE: a tree of the map, see tree(). HOUSE: one house, see home().
   // ADOPT: street id, which came with the map, is one of those drawn here from now on. DECK: of a bridge, see deck(). HIGH_ROAD: with heights, see high().
+  // LAY: a LandPart that was given before is put down, see lay().
   enum What { STROKES, ROAD, RUB_ROAD, PATH, RUB_PATH, FILL, CLEAR, TAKE, CUT, DYE, DRAIN, SURFACE, ADD, RUB, TINT, SWAP,
-              COPY, MOVE, GIVE, PUT, LOOSE, TREE, HOUSE, ADOPT, DECK, HIGH_ROAD, BACK, AGAIN, FORGET, LAID, DROP, WHATS };
+              COPY, MOVE, GIVE, PUT, LOOSE, TREE, HOUSE, ADOPT, DECK, HIGH_ROAD, LAY, BACK, AGAIN, FORGET, LAID, DROP, WHATS };
   static const int DABS = 40, POINTS = 60, SPOTS = 64, BYTES = 24000;
   int what = STROKES, id = 0, type = 0;  // id: STROKES that belong together, and are taken back together; which road goes; chance for the houses;
                                          // TAKE, DYE: how high the point is, in half metres above CellMap::Y0; CUT: from where to where, 10 bits each
   std::vector<Stroke> dab;
   std::vector<vec2> p;
   std::vector<Blocks::Spot> spot;
-  std::string bytes;  // GIVE
+  std::string bytes;  // GIVE; type says what it is a piece of: 0 a BlockPart, 1 a LandPart
   Homes::Look look;  // HOUSE
   // A CUT: p has its middle, half its size, and its direction. type: 1 if it is round.
   static MapStep cut(const Blocks::Region &q) {
@@ -80,16 +81,31 @@ struct MapStep {
     sum = carries() ? (int)v[-1].x | (int)v[-1].y << 11 : id;
     return true;
   }
-  // The bytes of a part, in pieces that go into a message each.
-  static std::vector<MapStep> give(const std::string &zip) {
+  // The bytes of a part, in pieces that go into a message each. land: of a LandPart.
+  static std::vector<MapStep> give(const std::string &zip, bool land = false) {
     const int n = (int)((zip.size() + BYTES - 1) / BYTES);
     std::vector<MapStep> o;
     for (int i = 0; i < n; i++) {
       MapStep q;
-      q.what = GIVE, q.id = i | n << 10, q.bytes = zip.substr((size_t)i * BYTES, BYTES);
+      q.what = GIVE, q.type = land, q.id = i | n << 10, q.bytes = zip.substr((size_t)i * BYTES, BYTES);
       o.push_back(std::move(q));
     }
     return o;
+  }
+  // LAY: the sum of the part is in id, how it is turned in type. In p are its place, how high its edge is to lie in metres, and Put::soft.
+  static MapStep lay(int sum, const LandPart::Put &q) {
+    MapStep s;
+    s.what = LAY, s.id = sum, s.type = q.turn | q.mirror << 2 | q.cover << 3, s.p = {{(float)q.x, (float)q.z}, {q.y / 32.f, (float)q.soft}};
+    return s;
+  }
+  bool laying(LandPart::Put &q) const {  // false: it makes no sense
+    if (what != LAY || p.size() != 2 || type < 0 || type > 15) return false;
+    const float v[4] = {p[0].x, p[0].y, p[1].x * 32, p[1].y};
+    for (float k : v)
+      if (!(fabsf(k) < 4000 * 32) || k != floorf(k)) return false;
+    q.x = (int)v[0], q.z = (int)v[1], q.y = (int)v[2], q.soft = (int)v[3];
+    q.turn = type & 3, q.mirror = type >> 2 & 1, q.cover = type >> 3 & 1;
+    return true;
   }
   bool partly() const { return carries() || what == PUT || what == LOOSE; }
   // number: which one, from 1, or 0 for a new one; was: as it stood when he chose it; now: as it is to be, or nothing if it goes.
@@ -166,9 +182,11 @@ struct MapEdit {
   struct Given {
     std::string bytes;
     int next = 0;  // the piece that has to come now
+    bool ground = false;  // it is land, and not blocks
     BlockPart part;
+    LandPart land;
     int sum = -1;  // of the part, when all of it is there
-  } given[HANDS];  // parts that somebody has sent, for PUT
+  } given[HANDS];  // parts that somebody has sent, for PUT and LAY
   static constexpr const char *RESEND = "the part has to be sent again", *CHANGED = "it has been changed since: take it again";
   long net = 0, nets = 0;  // which state roads, houses and paths are in; taking back leads to an earlier number
   // What has come of a step.
@@ -234,7 +252,7 @@ struct MapEdit {
       if (!(fabsf(q.x) < 4000 && fabsf(q.y) < 4000)) return why = "that is outside the map", false;
     Shaping k(m);
     k.own();
-    const bool cells = s.what == MapStep::STROKES || s.what == MapStep::DRAIN || s.what == MapStep::SURFACE;
+    const bool cells = s.what == MapStep::STROKES || s.what == MapStep::LAY || s.what == MapStep::DRAIN || s.what == MapStep::SURFACE;
     const long was = net;
     bool tall = s.what == MapStep::TAKE || s.what == MapStep::CUT || s.what == MapStep::DYE || s.blocky() || s.partly();
     if (s.what == MapStep::BACK || s.what == MapStep::AGAIN) {
@@ -287,13 +305,21 @@ struct MapEdit {
     } else {
       if (MapHouse h{}; s.what == MapStep::HOUSE && s.p.size() == 2)
         if (const char *no = nullptr; Homes::fresh(m, s.p[0], s.p[1].x, s.p[1].y, s.look, h, no) && inTheWay(h)) return why = "somebody stands there", false;
+      LandPart::Put to_;
+      const Given &g = given[seat];
+      if (s.what == MapStep::LAY) {
+        if (!s.laying(to_)) return why = "it has no place", false;
+        if (g.sum < 0 || !g.ground || g.sum != s.id) return why = RESEND, false;
+      }
+      const LandPart land = s.what == MapStep::LAY ? g.land.turned(to_.turn, to_.mirror) : LandPart();
       Past p;
-      p.r = reach(m, s);
+      p.r = s.what == MapStep::LAY ? land.box(m, to_) : reach(m, s);
+      if (s.what == MapStep::LAY && p.r.none()) return why = "that is outside the map", false;  // before anything is cut out of the map there
       p.y0 = cut(m.base, m.GX, p.r), p.c0 = cut(m.under, m.GX, p.r), p.w0 = pools(m, p.r);
       p.pull = s.what == MapStep::STROKES ? s.id : 0, p.at0 = net;
       if (!cells) p.n0 = std::make_shared<const Shaping::Net>(k.net());
       if (tall) p.s0 = columns(m, p.r);
-      if (!run(k, s)) return why = k.why, false;
+      if (s.what == MapStep::LAY ? !land.put(k, to_) : !run(k, s)) return why = k.why, false;
       p.y1 = cut(m.base, m.GX, p.r), p.c1 = cut(m.under, m.GX, p.r), p.w1 = pools(m, p.r);
       if (!cells) p.n1 = std::make_shared<const Shaping::Net>(k.net()), net = ++nets;
       if (tall) p.s1 = columns(m, p.r);
@@ -313,13 +339,13 @@ struct MapEdit {
   bool give(int seat, const MapStep &s, std::string &why) {  // id: which piece, and how many there are
     Given &g = given[seat];
     const int no = s.id & 1023, all = s.id >> 10;
-    if (!no) g = Given();
-    if (no != g.next || all < 1 || all > BlockPart::ZIP / MapStep::BYTES + 1 || no >= all || s.bytes.empty() || g.sum >= 0)
+    if (!no) g = Given(), g.ground = s.type == 1;
+    if (no != g.next || all < 1 || all > BlockPart::ZIP / MapStep::BYTES + 1 || no >= all || s.bytes.empty() || g.sum >= 0 || s.type != (int)g.ground)
       return g = Given(), why = RESEND, false;
     g.bytes += s.bytes, g.next++;
     if (g.next < all) return true;
-    if (!BlockPart::unzip(g.bytes, g.part)) return g = Given(), why = "the part is damaged", false;
-    g.bytes.clear(), g.sum = g.part.sum();
+    if (g.ground ? !LandPart::unzip(g.bytes, g.land) : !BlockPart::unzip(g.bytes, g.part)) return g = Given(), why = "the part is damaged", false;
+    g.bytes.clear(), g.sum = g.ground ? g.land.sum() : g.part.sum();
     return true;
   }
   // The part that a step speaks of, and where it stands. Returns why there is none, or nullptr.
@@ -337,7 +363,7 @@ struct MapEdit {
     if (!s.putting(sum, q)) return o.no = "it has no place", o;
     if (s.what == MapStep::PUT) {
       const Given &g = given[seat];
-      return g.sum < 0 || g.sum != sum ? (o.no = RESEND, o) : BlockPart::plan(k, g.part.turned(q.turn, q.mirror), q, nullptr, {0, 0, 0});
+      return g.sum < 0 || g.ground || g.sum != sum ? (o.no = RESEND, o) : BlockPart::plan(k, g.part.turned(q.turn, q.mirror), q, nullptr, {0, 0, 0});
     }
     BlockPart t;
     BlockPart::Origin at{0, 0, 0};

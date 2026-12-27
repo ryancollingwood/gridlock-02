@@ -70,6 +70,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for building and testing, [FINDINGS.md
 | 22i | What makes a place alive | [`22i_ambient_tool.inc`](../src/22i_ambient_tool.inc) |  | `AmbientTool`: what the keys of the editor do to effects, animals, people, cars and sounds of a level, and their marks |
 | 22j | Decals in the editor | [`22j_decal_tool.inc`](../src/22j_decal_tool.inc) |  | `DecalTool`: what exactly the cross points to, how a decal follows its surface, its keys, and the warning when it hangs over an edge |
 | 22k | Parts out of blocks in the editor | [`22k_block_parts.inc`](../src/22k_block_parts.inc) |  | `PartHand`: a part of a building that follows the cross, `PartFiles`: those that are kept in `parts/`, beside the levels, and `LooseList`: the way from one floating piece to the next |
+| 22q | Land in the hand | [`22q_land_parts.inc`](../src/22q_land_parts.inc) |  | `LandHand`: a piece of land that follows the cross, and `LandFiles`: those that are kept in `land/`, beside the levels |
 | 23a | Editor | [`23a_editor.inc`](../src/23a_editor.inc) |  | `Editor editor`: building a level. It changes nothing itself: it asks `building`, which decides at once or asks the host |
 | 23b | Touch | [`23b_touch.inc`](../src/23b_touch.inc) |  | `Touch touch`: a stick and buttons on the glass, which press the keys of a keyboard, and say how far to lean on the board. Included by 24 |
 | 23c | A postcard | [`23c_postcard.inc`](../src/23c_postcard.inc) |  | `Postcard`: F12. A picture as PNG, and a text for the clipboard that says where it was taken |
@@ -322,6 +323,7 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 | Cutting and painting what came with a map out of blocks | `Blocks` in `city/05e_structures.inc`, the steps `CUT` and `DYE` of `MapStep` |
 | Adding, erasing and painting single blocks or an area | `Blocks::plan`, `run` and `back` there, the steps `ADD`, `RUB`, `TINT` and `SWAP`; the brush is `MapTool::lay` in `22e_map_tool.inc` |
 | Copying, moving, turning and keeping parts out of blocks | `BlockPart` in `city/05k_block_parts.inc`, the steps `COPY`, `MOVE`, `GIVE` and `PUT`; `PartHand` and `PartFiles` in `22k_block_parts.inc`, the keys in `Editor::partKeys` |
+| Copying, turning and keeping pieces of land | `LandPart` in `city/05r_land_parts.inc`, the steps `GIVE` and `LAY`; `LandHand` and `LandFiles` in `22q_land_parts.inc`, the keys in `Editor::landKeys` |
 | How a kept thing is written to a file | `KeptFile` in `city/05p_kept_files.inc`; the folder and its limits are `KeptFolder` in `22k_block_parts.inc` |
 | A new kind of `MapStep` | `MapStep` and `MapEdit` in `city/05q_map_steps.inc`, `pass` in `22a_session/01_messages.inc` |
 | Finding blocks that hang in the air, and closing holes | `LooseBlocks` and `BlockHole` in `city/05k_block_parts.inc`; `LooseList` in `22k_block_parts.inc` goes from one to the next |
