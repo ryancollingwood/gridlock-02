@@ -155,17 +155,9 @@ Only one of `tests/run.sh`, `tests/net.sh` and `tests/compare.sh` runs at a time
 
 `tests/units.sh` checks `core`, `city`, `snapshot` and `net` alone, with clang on Linux or a Mac: maths and chance, damaged and lost packets, sockets, the tape of the replay, the roads of both cities, and damaged level and map files. It uses the address and undefined-behaviour sanitizers; `tests/units.sh release` does without. A single part runs with, for example, `cd tests && build/units-asan net 2`; the number is the seed. The parts `maps`, `shaping` and `solids` are the same tests as the scenes of those names. A new test that needs nothing above these layers belongs into one of the `tests/units_*.inc` files, or into a file of its own that `tests/units.cpp` includes.
 
-[`.github/workflows/tests.yml`](.github/workflows/tests.yml) runs after every push, for pull requests from forks, and by hand from the *Actions* page:
+[`.github/workflows/tests.yml`](.github/workflows/tests.yml) runs `ownership.py`, `layers.py`, `headers.sh`, `join.py` and `units.sh asan` on Linux after every push, for pull requests from forks, and by hand from the *Actions* page. When it fails, the logs are at the bottom of the page of that run, under *Artifacts*.
 
-| Job | Where | What |
-| --- | --- | --- |
-| Layers and units | Linux | `ownership.py`, `layers.py`, `headers.sh`, `join.py`, `units.sh asan` |
-| Game, release and asan | macOS | Builds the game, then `tests/run.sh` with `MOST=3 NO_NET=1` |
-
-- When a job fails, its logs are at the bottom of the page of that run, under *Artifacts*.
-- `NO_NET=1` leaves out the network tests: they run in real time and need about eight cores, which the computers of GitHub do not have. **Run them yourself** after changing the network or what other players see. `tests/compare.sh`, `tsan`, Windows and Android are not run there either.
-- Those Macs may have no graphics chip. The harness then lets the processor draw.
-- GitHub does not run workflows in a fork until its owner allows it on the *Actions* page.
+**It does not build or play the game,** which needs a Mac: a green tick on GitHub does not replace `tests/run.sh`.
 
 ### Comparing two versions
 
