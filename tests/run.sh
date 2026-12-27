@@ -55,7 +55,11 @@ runs=("saves" "looks" "looks 1 1 melbourne" "looks 1 1 copy" "looks 1 1 fresh" "
   "early 1 45" "eyes 1" "share 1" "shifts 1 120"
   "around 1 230 2" "build 1" "build 2 0 0 melbourne" "decals 1" "editor 1" "finds 2 0 0 melbourne" "houses 1" "houses 2 0 0 melbourne" "reshape 1" "shapekeys 1")
 if [ -n "$PART" ]; then
-  all=("${runs[@]}")
+  long=() short=()  # the long ones go first, or one computer could get most of them
+  for s in "${runs[@]}"; do
+    case $s in jobs\ * | race\ *) long+=("$s") ;; *) short+=("$s") ;; esac
+  done
+  all=("${long[@]}" "${short[@]}")
   runs=()
   for ((i = ${PART%/*} - 1; i < ${#all[@]}; i += ${PART#*/})); do runs+=("${all[$i]}"); done
 fi

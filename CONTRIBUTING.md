@@ -178,7 +178,7 @@ Only one of `tests/run.sh`, `tests/net.sh` and `tests/compare.sh` runs at a time
 | --- | --- |
 | Layers and units | `ownership.py`, `layers.py`, `headers.sh`, `join.py`, `units.sh asan` |
 | The playable game compiles | `gridlock.cpp` with SDL 3, as somebody on Linux would build it |
-| Scenes 1 to 6 | A sixth each of the scenes of `tests/run.sh release --draw-every=600`, chosen with `PART=1/6` |
+| Scenes 1 to 6 | A sixth each of the scenes of `tests/run.sh release --draw-every=6000`, chosen with `PART=1/6`, which spreads the long ones evenly |
 
 - When a job fails, its logs are at the bottom of the page of that run, under *Artifacts*.
 - `NO_NET=1` leaves out the network tests there: they run in real time and need about eight cores. **Run them yourself** after changing the network or what other players see.
