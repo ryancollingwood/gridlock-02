@@ -4,7 +4,7 @@ Three questions, answered with an example level that has one of everything. The 
 
 1. **Map data.** Street names, tram lines, parts of town, shops and places are in the map file already. What is missing is a way to change them in the editor, and traffic of a map's own. Start with an inspector for streets.
 2. **Format.** Keep our two formats. No existing format covers what we store, and the ones that come close would only replace the simplest part of our code. Take single ideas from them.
-3. **Baking.** Levels need none. Maps do not need it yet. What slows the start is painting pictures, which is the same for every level: keep those on disk instead.
+3. **Baking.** Levels need none. Maps do not need it yet. What slowed the start was painting pictures, which is the same for every level: those are now kept on disk.
 
 ## The example
 
@@ -98,7 +98,7 @@ The USD, OpenDRIVE and Quake rows were checked against the linked pages. The row
 
 Measured with `TIME=1 harness exemplar` on one Mac with Apple silicon, optimised build, without a window:
 
-| Start of the game with the example | Time |
+| Start of the game with the example, before the pictures were kept | Time |
 | --- | --- |
 | Paint signs, shops, props | 1,260 ms |
 | Paint pictures for decals | 1,710 ms |
@@ -117,11 +117,11 @@ Measured with `TIME=1 harness exemplar` on one Mac with Apple silicon, optimised
 - **The level costs nothing worth saving.** Baking it would take away editing while playing, and would gain less than a millisecond.
 - **The game bakes maps already,** tile by tile on worker threads, shortly before somebody gets there. Half of the tiles take less than 19 ms, nine of ten less than 61 ms. The slowest are buildings out of blocks that came with Melbourne.
 - **A baked map would be about 1.1 GB** before compression, instead of 0.6 MB, and would have to be made anew after each change of the program.
-- **The pictures are two thirds of the start,** and they are the same for every map and level. The decals account for 1.7 seconds of it. That came with the decal tool.
+- **The pictures were two thirds of the start,** and they are the same for every map and level. The decals accounted for 1.7 seconds of it. That came with the decal tool.
 
 **Recommendation:** no step of compiling for whoever makes a level. Instead, in this order:
 
-1. **Keep the painted pictures on disk** after the first start, with a checksum of the program. Should save up to 3 seconds of each later start. Not tried yet.
+1. **Keep the painted pictures on disk** after the first start. **Done:** the example now starts in 1.6 seconds instead of 4.4. The first start of each new version, and of each city, still paints, and takes 0.2 seconds longer than before. See `src/05_world/47a_picture_cache.inc`.
 2. **A check before passing on,** in the editor: what is in vain, which job cannot be finished, which tiles are slow, how near the limits are. Most of it exists and only has to be shown in one place.
 3. **Only if large maps stutter:** keep finished tiles on disk for the slowest ones, made while playing and never part of the level.
 

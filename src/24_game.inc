@@ -1291,6 +1291,7 @@ int main(int n, char *arg[]) {
   }
 #endif
   Saves::city(n, arg);
+  PictureCache::dir = disk::cache();
   for (int i = 1; i + 1 < n; i++) {
     if (!strcmp(arg[i], "--join")) front.toHost = arg[i + 1];
     if (!strcmp(arg[i], "--note")) front.notice = std::string(arg[i + 1]).substr(0, 100);
