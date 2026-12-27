@@ -41,6 +41,7 @@
 //   harness houses [seed]                       a level changes buildings: rules, collision, near and far, the keys of the editor
 //   harness closed [seed]                       a wall across a street empties it, and it fills again without
 //   harness leaps [seed]                        a stunt jump is made, taken into the level in the editor, and made again
+//   harness calls                               somebody rings the police: who is sent, and who is not
 //   harness repairs [seed]                      small faults that were found once, each looked at by itself
 //   harness host [port] [seconds] [guests]     runs a city for others, in real time: see tests/net.sh
 //   harness menu [port]                        every way through the page for playing with others
@@ -1535,6 +1536,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #include "houses_test.inc"
 #include "closed_test.inc"
 #include "leaps_test.inc"
+#include "calls_test.inc"
 #include "repairs_test.inc"
 #include "sizes_test.inc"
 #include "decals_test.inc"
@@ -1708,6 +1710,8 @@ int main(int c, char **v) {
     testClosed(c > 2 ? atoi(v[2]) : 1, c > 4 && !strcmp(v[c - 1], "fresh"));
   else if (mode == "leaps")
     testLeaps(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "calls")
+    testCalls();
   else if (mode == "repairs")
     testRepairs(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "editor")

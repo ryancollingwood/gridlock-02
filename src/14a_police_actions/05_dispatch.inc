@@ -136,15 +136,13 @@ void Police::crooks() {
 // Somebody has rung up about something that happened at p: a car comes to have a look, the one on patrol nearby or a new one.
 void Police::answer(vec3 p) {
   for (auto &q : u)
-    if (q.on && q.task == Squad::ANSWER) return;
+    if (q.on && q.task == Squad::ANSWER && runs(q)) return;  // one that has broken down on the way does not keep the others from coming
   answerT = 40;
   int n = -1;
-  for (int i = 0; i < UNITS; i++) n = u[i].on && u[i].law && u[i].task == Squad::PATROL ? i : n;
+  for (int i = 0; i < UNITS; i++) n = u[i].on && u[i].law && u[i].task == Squad::PATROL && runs(u[i]) ? i : n;
   vec3 q;
   float yaw;
-  if (n < 0 && adopt())
-    for (int i = 0; i < UNITS; i++)
-      if (u[i].on && u[i].task == Squad::CHASE && u[i].foe < 0) n = i;
+  if (n < 0) n = adopt();  // that one: others who chase may be gangsters, a wreck, or after another player
   if (n < 0 && room() > 3 && spot(80, 150, 0, q, yaw)) n = unit(VK_POLICE, q, yaw, 2, Squad::ANSWER);
   if (n < 0) {
     answerT = 3;
@@ -246,7 +244,7 @@ void Police::dispatch(float dt) {
     if (n < most) {
       vec3 p;
       float yaw;
-      if (adopt())
+      if (adopt() >= 0)
         his().spawnT = 1.5f;
       else if (room() > 1) {
         const float hv = gSeat->hero.riding() ? len(gSeat->hero.v) : 0;

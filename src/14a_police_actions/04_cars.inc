@@ -124,9 +124,18 @@ bool Police::spot(float r0, float r1, int side, vec3 &p, float &yaw) {
   }
   return false;
 }
-bool Police::adopt() {  // a cruiser on its rounds joins in
+bool Police::sound(const Vehicle &c) {  // still fit to drive
+  int wheels = 0;
+  for (int w = VP_WHEEL_FL; w <= VP_WHEEL_RR; w++) wheels += c.broken >> w & 1;
+  return !(c.wrecked || c.health < .10f || wheels > 1 || (wheels && c.s().cls != VC_CAR));
+}
+bool Police::runs(const Squad &m) const {  // they still have their car, and it can go on
+  const Vehicle &c = cars.v[m.car];
+  return c.on && c.gen == m.gen && m.over <= 2 && sound(c);
+}
+int Police::adopt() {  // a cruiser on its rounds joins in. Returns its place in u, or -1
   for (auto &c : cars.v)
-    if (c.on && c.kind == VK_POLICE && c.mode == VM_RAIL && !c.mission && len(c.p - (his().unseen < 1.2f ? gSeat->hero.p : his().last)) < 130) {
+    if (c.on && c.kind == VK_POLICE && c.mode == VM_RAIL && !c.mission && sound(c) && len(c.p - (his().unseen < 1.2f ? gSeat->hero.p : his().last)) < 130) {
       bool mine = false;
       for (auto &q : u) mine |= q.on && q.car == c.id;
       if (mine) continue;
@@ -144,10 +153,10 @@ bool Police::adopt() {  // a cruiser on its rounds joins in
           c.driver = DR_COP;
           c.mission = true;
           c.siren = true;
-          return true;
+          return i;
         }
     }
-  return false;
+  return -1;
 }
 void Police::getOut(int i) {
   Squad &m = u[i];
@@ -201,9 +210,7 @@ void Police::drive(int i, float dt) {
   const float d = len(c.p - gSeat->hero.p), v = len(c.v), hv = len(gSeat->hero.v);
   const bool car = gSeat->hero.riding() && gSeat->hero.veh >= 0;
   m.over = c.up().y < .35f ? m.over + dt : 0;
-  int wheels = 0;
-  for (int w = VP_WHEEL_FL; w <= VP_WHEEL_RR; w++) wheels += c.broken >> w & 1;
-  const bool dead = c.wrecked || c.health < .10f || m.over > 2 || wheels > 1 || (wheels && c.s().cls != VC_CAR);
+  const bool dead = !runs(m);
   if ((i + tick) % 30 == 0 &&
       (d > (m.task == Squad::BLOCK ? 420
             : hv > 10 && m.law     ? 145
