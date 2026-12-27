@@ -33,3 +33,37 @@ jobs:
           name: logs-units
           path: tests/build/*.log
           if-no-files-found: ignore
+
+  linux-game:
+    name: The playable game compiles (Linux)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y libgl-dev
+      - run: android/get-sdl.sh  # Ubuntu 24.04 has no package of SDL 3
+      - run: clang++ -std=c++17 -fsyntax-only -DGRIDLOCK_SDL -Iandroid/SDL3/include gridlock.cpp
+
+  scenes:
+    name: Scenes ${{ matrix.part }} (Linux)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    env:
+      PART: ${{ matrix.part }}/6
+      NO_NET: 1  # they run in real time and need about eight cores
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y libegl-dev libgl-dev libopengl-dev libegl1 libgl1-mesa-dri
+      - run: tests/run.sh release --draw-every=600  # there is no graphics chip
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: logs-scenes-${{ matrix.part }}
+          path: tests/build/*.log
+          if-no-files-found: ignore

@@ -12,6 +12,11 @@ case $(uname) in
     exe=.exe py=python most=${MOST:-$((($(nproc) + 1) / 2))} windows=1
     export PYTHONUTF8=1
     ;;
+  Linux)  # needs libegl-dev and libopengl-dev; without a graphics chip the processor draws, and that takes long
+    libs=(-lEGL -lOpenGL -pthread)
+    exe='' py=python3 most=${MOST:-$(nproc)} windows=0
+    export LP_NUM_THREADS=${LP_NUM_THREADS:-1}  # threads that draw, for each scene
+    ;;
   *)
     libs=(-framework Cocoa -framework OpenGL -framework CoreText -framework CoreGraphics -framework AudioToolbox)
     exe='' py=python3 most=${MOST:-1000} windows=0

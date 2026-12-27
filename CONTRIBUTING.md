@@ -1,6 +1,6 @@
 # Working on GRIDLOCK '02
 
-You need a Mac with Apple's Command Line Tools (`xcode-select --install`), and Python 3 for `tools/join.py`.
+You need a Mac with Apple's Command Line Tools (`xcode-select --install`), and Python 3 for `tools/join.py`. Windows, Linux and Android work too: see [Build](#build).
 
 | Read | For |
 | --- | --- |
@@ -77,6 +77,21 @@ Progress is saved in `%APPDATA%\GRIDLOCK 02`. `tests/run.sh` and `tests/net.sh` 
 - Paths are UTF-8 everywhere in the game. What `main` is given is not, so it asks `wordsSaid()` in `src/platform/restart.inc` instead.
 - `src/platform/lettering_windows.inc` has the functions of Core Graphics and Core Text that the game uses, made with GDI+ and DirectWrite. A new one needs adding there. So does a new font: `WIN_FONTS` says what stands in for each font of the Mac. Some stand-ins come with Office; build with `-DGRIDLOCK_PLAIN_FONTS` to see the signs as somebody without it does.
 - An OpenGL function that the game has not used before needs an entry in `src/platform/gl_windows.inc`.
+
+### On Linux
+
+You need clang, the development files of OpenGL (`libopengl-dev` and `libgl-dev` on Ubuntu) and SDL 3 (`libsdl3-dev`, or built from [its source](https://github.com/libsdl-org/SDL) where the system has no package yet, as on Ubuntu 24.04):
+
+```sh
+clang++ -std=c++17 -O2 -DGRIDLOCK_SDL gridlock.cpp -o gridlock \
+  $(pkg-config --cflags --libs sdl3) -lOpenGL -pthread
+./gridlock
+```
+
+- Progress is saved in `~/.local/share/GRIDLOCK 02`, painted signs in `~/.cache/GRIDLOCK 02`; `XDG_DATA_HOME` and `XDG_CACHE_HOME` count.
+- Signs are lettered as on Android, by `src/platform/lettering_plain.inc`. The program looks for the folder `fonts` beside itself and in the two folders above.
+- **The tests** need no SDL and no screen, only `libegl-dev` and `libopengl-dev`: `tests/run.sh` works as on a Mac. Without a graphics chip the processor draws, and a picture takes seconds; `tests/run.sh release --draw-every=600` then draws only one in ten simulated seconds, and still plays every tick. That is for tests alone: the game always draws all it can.
+- `tests/compare.sh` still needs a Mac.
 
 ### On Android
 
@@ -155,9 +170,17 @@ Only one of `tests/run.sh`, `tests/net.sh` and `tests/compare.sh` runs at a time
 
 `tests/units.sh` checks `core`, `city`, `snapshot` and `net` alone, with clang on Linux or a Mac: maths and chance, damaged and lost packets, sockets, the tape of the replay, the roads of both cities, and damaged level and map files. It uses the address and undefined-behaviour sanitizers; `tests/units.sh release` does without. A single part runs with, for example, `cd tests && build/units-asan net 2`; the number is the seed. The parts `maps`, `shaping` and `solids` are the same tests as the scenes of those names. A new test that needs nothing above these layers belongs into one of the `tests/units_*.inc` files, or into a file of its own that `tests/units.cpp` includes.
 
-[`.github/workflows/tests.yml`](.github/workflows/tests.yml) runs `ownership.py`, `layers.py`, `headers.sh`, `join.py` and `units.sh asan` on Linux after every push, for pull requests from forks, and by hand from the *Actions* page. When it fails, the logs are at the bottom of the page of that run, under *Artifacts*.
+[`.github/workflows/tests.yml`](.github/workflows/tests.yml) runs after every push, for pull requests from forks, and by hand from the *Actions* page, all of it on Linux:
 
-**It does not build or play the game,** which needs a Mac: a green tick on GitHub does not replace `tests/run.sh`.
+| Job | What |
+| --- | --- |
+| Layers and units | `ownership.py`, `layers.py`, `headers.sh`, `join.py`, `units.sh asan` |
+| The playable game compiles | `gridlock.cpp` with SDL 3, as somebody on Linux would build it |
+| Scenes 1 to 6 | A sixth each of the scenes of `tests/run.sh release --draw-every=600`, chosen with `PART=1/6` |
+
+- When a job fails, its logs are at the bottom of the page of that run, under *Artifacts*.
+- `NO_NET=1` leaves out the network tests there: they run in real time and need about eight cores. **Run them yourself** after changing the network or what other players see.
+- Nothing there runs on a Mac: neither Cocoa, Core Audio and Core Text, nor the graphics driver of Apple. `tests/compare.sh`, `asan` and `tsan` for the whole game, Windows and Android are not run there either.
 
 ### Comparing two versions
 
