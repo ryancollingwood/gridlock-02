@@ -13,16 +13,17 @@ There is a second place to put things: **blocks**. A cell can have any number of
 | In the world | On the map | Rule |
 | --- | --- | --- |
 | A hill of grass or earth, as high as 60 m | Land, with smooth sides | `Ground`, setting `hills` |
+| A lawn on a terrace | Land, up to its wall. The wall stands on the lower side as blocks, and the lawn is a deck over the first cell behind it | `Walls`, setting `drop` |
 | A tunnel through it | The floor of the tunnel is the land, the hill above it a deck that keeps its grass. Trees stand on it | `Hills` |
 | A street through a hill, or over one with a tunnel | It goes on at the height at which it comes to the hill, so `low` is not needed for that | `Roads.follow` |
 | Ways below the street | Land. The street, or the grass, above is a deck | `Underpasses` |
 | Several floors below the street | The **lowest** is the land. Those between it and the street stay as blocks, with the air above them. A street goes before a lower floor | `Underpasses`, setting `lowest` |
 | Stairs between such floors | Land that is evened out. The game lets nobody up a slope of 45 degrees, and that is how steep stairs are in Minecraft | `Underpasses.stairs`, `Slopes`, setting `below` |
-| A footbridge over a street | Blocks. It stays whole if there are 4.6 m below it | `Standing`, setting `clearance_below` |
+| A footbridge over a street | Blocks. It stays whole if there are 4.3 m below it, and goes on to the lawn at its end | `Standing`, setting `clearance_bridge`; `Walls`, setting `gap` |
 
 Where land and a deck, or land and a floor of blocks, lie side by side, one of them reaches a cell further than it has to. Otherwise there would be a ditch, because the height of land goes over from one cell to the next evenly (`Hills.overlap`, `Underpasses.find_sills`).
 
-**Melbourne has all of this switched off** in `tools/melbourne/city.toml`, so that it stays as it is. Converting it with these rules would change its picture and `worldSum`, and that is a decision of its own.
+To switch it all off for a world, set `hills = 0` under `[ground]`, `lowest = false` under `[underpasses]`, `on = false` under `[hills]` and `below = false` under `[slopes]`.
 
 ## What was lost
 
@@ -38,7 +39,7 @@ Places are in blocks, as in `city.toml`; the level is the y of the floor. Smalle
 
 ## Measured
 
-`tests/minecraft.py` makes a small world with six places side by side and converts it, with these rules and without:
+`tests/minecraft.py` makes a small world with six places side by side, and a terrace, and converts it, with these rules and without:
 
 | | Without | With |
 | --- | --- | --- |
@@ -51,6 +52,20 @@ Places are in blocks, as in `city.toml`; the level is the y of the floor. Smalle
 In the game somebody walked through and over all of these but the footbridge. That was the test program with the real rules for walking, not a person.
 
 A world as large as Melbourne, made of copies of the small one, took 128 s instead of 98 s. It needs 10 GB of memory either way.
+
+## Melbourne
+
+Mini-Melbourne is converted with these rules. What has changed:
+
+- The lawns behind the National Gallery and the Arts Centre are land at 7.8 m. They were a heap of blocks on land at 1.6 m.
+- Over Alexandra Avenue there is grass, and the lawn goes on without a step.
+- The footbridge over Sturt Street to the Arts Centre is there. It was taken away to keep the road clear.
+- Stairs to the platforms of Flinders Street Station are slopes.
+- 99.6% of 338,701 cells are kept; it was 99.5%. There is little below the street in this world, so little could be gained.
+
+`National Gallery and its garden` in `city.toml` reaches 15 m further west, or the game would put a house of its own at the corner of the lawn.
+
+Its `worldSum` is another one now, so somebody with an older version cannot join a game in Melbourne.
 
 ## What it still cannot do
 
