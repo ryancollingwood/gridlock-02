@@ -42,7 +42,12 @@ struct ReshapeTest {
         told++, check(false, fmt("%s: %s is %.2f m under the ground at %.1f %.2f %.1f, %.2f s, step %d", when, who.c_str(), g - p.y, p.x, p.y, p.z, gTime,
                                  mapRoom.version));
     };
-    low(gSeat->hero.p, .4f, fmt("the player (%d)", (int)gSeat->hero.mode));
+    // Whoever climbs goes from where he was to the top of the ledge, and on a bank that slopes his feet are in it for a moment. But he has to come out.
+    static float from = 0;
+    const Player &q = *gSeat->player;
+    const bool climbs = q.act == Player::A_CLIMB || q.act == Player::A_VAULT || q.act == Player::A_FENCE;
+    if (!climbs || gTime < from) from = gTime;
+    low(gSeat->hero.p, climbs && gTime - from < 3 ? 3 : .4f, fmt("the player (%d, %d)", (int)gSeat->hero.mode, (int)q.act));
     for (const auto &n : life.npc)  // on a steep new slope it takes them a moment to climb up from the straight line of their walk
       if (n.on && n.mode != Life::M_DOWN) low(n.p, 1.5f, fmt("somebody (%d)", n.mode));
     for (const Vehicle &c : cars.v)
@@ -193,6 +198,37 @@ struct ReshapeTest {
     mapRoom.flush();
     return done;
   }
+  // Somebody who is up in the air, or on top of something, when the land comes: it lifts him, but does not take him along.
+  static void above() {
+    vec3 &h = gSeat->hero.p;
+    const vec3 was = h;
+    const CellMap &m = map();
+    vec3 at = h;
+    bool open = false;  // grass with nothing near it
+    for (int j = 40; j < m.GZ - 40 && !open; j += 7)
+      for (int i = 40; i < m.GX - 40 && !open; i += 7) {
+        open = true;
+        for (int b = -14; b <= 14; b += 2)
+          for (int a = -14; a <= 14; a += 2) open &= (m.flag[(size_t)(j + b) * m.GX + i + a] & 15) == MC_GRASS && !m.deckAt(i + a, j + b);
+        at = {m.X0 + i + .5f, 0, m.Z0 + j + .5f};
+      }
+    check(open, "there is open grass");
+    int pull = 100000;
+    for (float up : {2.5f, 12.f}) {
+      const float land = floorY(at.x, at.z, 50);
+      h = {at.x, land + up, at.z};
+      MapStep s;
+      Stroke q;
+      q.tool = Stroke::RAISE, q.p = q.q = {at.x, land, at.z}, q.R = 12, q.amount = 5;
+      s.what = MapStep::STROKES, s.id = ++pull, s.dab = {q};
+      check(now(s), "the land rises under him");
+      const float g = m.land(at.x, at.z);
+      check(g > land + 3 && fabsf(h.y - std::max(g, land + up)) < .01f, fmt("%.1f m up, the land rises by %.2f m: he is %.2f m above it", up, g - land, h.y - g));
+      s = MapStep(), s.what = MapStep::BACK;
+      check(now(s), "and sinks again");
+    }
+    h = was;
+  }
 };
 // A guest does only what the host tells him. Three people change the map from `before` on and take back a lot, also what cannot be taken back any more;
 // whoever begins with the same map and hears of the steps has to end with the same map, and none of the steps may fail there.
@@ -324,6 +360,7 @@ static void testReshape(int seed) {
   check(!others, fmt("%d times somebody who comes later would have other places to park or to walk", others));
   printf("%d times there were more or fewer places to park\n", moved);
   testRepeat(r, before);
+  T::above();
   check(glGetError() == GL_NO_ERROR, "no OpenGL error");
   W.shut();
 }

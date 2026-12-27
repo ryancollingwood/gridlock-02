@@ -259,6 +259,7 @@ struct MapRoom {
     struct Body {
       vec3 *p;
       float h, *floor;
+      bool air;  // he jumps, or stands on something: the land does not take him along, but it does not swallow him either
     };
     std::vector<Body> body;
     std::vector<std::pair<Ragdoll *, float>> fallen;  // they lie where their joints are
@@ -269,7 +270,8 @@ struct MapRoom {
     const CellMap &m = cellMap();
     Stands o;
     auto add = [&](vec3 &p, float *floor = nullptr) {
-      if (const float h = m.floor(p.x, p.z, p.y + 1); fabsf(p.y - h) < 2) o.body.push_back({&p, h, floor});
+      const float h = m.floor(p.x, p.z, p.y + 1);
+      o.body.push_back({&p, h, floor, fabsf(p.y - h) >= 2});
     };
     for (Seat &s : seats()) {
       add(s.hero.p);
@@ -370,7 +372,7 @@ struct MapRoom {
     auto in = [&](vec3 p) { return m.cx(p.x) >= r.i0 - 1 && m.cx(p.x) <= r.i1 + 1 && m.cz(p.z) >= r.j0 - 1 && m.cz(p.z) <= r.j1 + 1; };
     for (const auto &q : o.body)
       if (in(*q.p)) {
-        const float d = m.level(q.p->x, q.p->z, q.h) - q.h;
+        const float d = q.air ? std::max(0.f, m.floor(q.p->x, q.p->z, q.p->y + 1) - q.p->y) : m.level(q.p->x, q.p->z, q.h) - q.h;
         q.p->y += d;
         if (q.floor) *q.floor += d;
       }
