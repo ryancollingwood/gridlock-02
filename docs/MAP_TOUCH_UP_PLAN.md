@@ -26,7 +26,7 @@ This was read out of the code, not tried on a freshly converted world. Step 0 do
 
 - **Blocks are columns.** `CellMap::stand` and `thin` hold runs for each cell of 1 x 1 m: from a up to b in half metres above `Y0`, of one material (`MM_...`). Runs of a cell are in order and do not overlap. At most 512 half metres high.
 - **`Blocks`** (`city/05e_structures.inc`) has a box or round `Region`, cuts it out, and paints a `Patch`.
-- **`MapStep`** (`21b_map_room.inc`) is one change. The host puts all steps in order and everybody runs the same ones, so the same step must give the same map everywhere. `Past` keeps the columns of a rectangle before and after, which is all that undo needs.
+- **`MapStep`** (`city/05q_map_steps.inc`) is one change. The host puts all steps in order and everybody runs the same ones, so the same step must give the same map everywhere. `Past` keeps the columns of a rectangle before and after, which is all that undo needs.
 - **Saving needs nothing new.** Columns, trees and houses are in the map file already.
 - **The picture** is built from the columns (`05_world/46a_melbourne.inc`). A change builds the tiles within 44 cells again, because of the coarser picture.
 
