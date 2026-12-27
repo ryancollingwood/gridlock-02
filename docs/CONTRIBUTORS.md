@@ -21,14 +21,16 @@ What came in this way:
 
 ## Taken from pull requests of the original
 
-The original has pull requests by other people. None is merged here as a whole, because this fork has split the file that they change. Two gave this version code or an idea:
+The original has pull requests by other people. None is merged here as a whole, because this fork has split the file that they change. Three gave this version code or an idea:
 
 | Who | What | Where from | How it got here |
 | --- | --- | --- | --- |
 | [donpimponnousacondom-afk](https://github.com/donpimponnousacondom-afk) (commits as "choom") | A new coat of paint ends a stuck horn and mends the radiator | [Pull request 4](https://github.com/OminousIndustries/gridlock-02/pull/4), commit abf38c9 | The two lines of the fix, as they are |
 | [Exvin2](https://github.com/Exvin2) | F11 for full screen on Windows, and the right key in the help | [Pull request 3](https://github.com/OminousIndustries/gridlock-02/pull/3) | The idea and the name `FULL_KEY`, written anew for SDL |
+| donpimponnousacondom-afk | The pattern in car paint stays with the car | [Pull request 4](https://github.com/OminousIndustries/gridlock-02/pull/4), commit ea9c562 | The one expression, as it is |
+| donpimponnousacondom-afk | The police do not send a wreck when somebody rings | [Pull request 5](https://github.com/OminousIndustries/gridlock-02/pull/5), commit 3ef1a17 | The idea, written anew |
 
-Both are co-authors of those commits.
+Both people are co-authors of the commits with their code or idea.
 
 ## Faults noticed through pull requests
 
@@ -44,7 +46,7 @@ These faults were noticed while pull requests were compared with this fork. The 
 | Pull request | By | About |
 | --- | --- | --- |
 | [1](https://github.com/OminousIndustries/gridlock-02/pull/1) | [migueljorgeandrade](https://github.com/migueljorgeandrade) | Linux |
-| [5](https://github.com/OminousIndustries/gridlock-02/pull/5), [7](https://github.com/OminousIndustries/gridlock-02/pull/7) | [donpimponnousacondom-afk](https://github.com/donpimponnousacondom-afk) | Destruction and faces; a phone with apps |
+| [7](https://github.com/OminousIndustries/gridlock-02/pull/7) | [donpimponnousacondom-afk](https://github.com/donpimponnousacondom-afk) | A phone with apps |
 | [8](https://github.com/OminousIndustries/gridlock-02/pull/8) | [theoparis](https://github.com/theoparis) | SDL 3 |
 | [11](https://github.com/OminousIndustries/gridlock-02/pull/11), [13](https://github.com/OminousIndustries/gridlock-02/pull/13) | [NanoBotAgent](https://github.com/NanoBotAgent) | Skating, a courier job, seasons, rooms |
 | [16](https://github.com/OminousIndustries/gridlock-02/pull/16) | [debamitro](https://github.com/debamitro) | The source split into parts |

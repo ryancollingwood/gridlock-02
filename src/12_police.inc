@@ -150,7 +150,9 @@ struct Police {
   void dispatch(float dt);
   void elsewhere(float dt);
   bool spot(float r0, float r1, int side, vec3 &p, float &yaw);
-  bool adopt();
+  int adopt();
+  static bool sound(const Vehicle &c);
+  bool runs(const Squad &m) const;
   int room();
   void barricade(float left);
   void crooks();
