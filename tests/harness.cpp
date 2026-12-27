@@ -1547,6 +1547,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #include "walls_test.inc"
 #include "mixed_test.inc"
 #include "ambient_test.inc"
+#include "exemplar_test.inc"
 // ---- looks -------------------------------------------------------------------
 // The cities share the code of their buildings, so work on one can change the other unnoticed. A line per block: triangles near and far, then sums over
 // the corners of where they are, of their colours and of what they are made of. Built without a picture: the shaders are not part of it.
@@ -1725,6 +1726,8 @@ int main(int c, char **v) {
     testShaping(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "sums")  // of maps, to compare two versions of the program
     testSums(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "exemplar")  // the example level: whether it can still be played, or: write <folder>
+    testExemplar(c > 3 ? v[3] : "../examples", c > 3 && !strcmp(v[2], "write"));
   else if (mode == "over")  // one road over another: seed, minutes at each crossing
     testOver(c > 2 ? atoi(v[2]) : 1, c > 3 ? (float)atof(v[3]) : 10);
   else if (mode == "reshape")
