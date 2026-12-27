@@ -60,7 +60,15 @@ struct PlainFace {
 };
 static std::vector<unsigned char> plainFile(const std::string &name) {
   std::vector<unsigned char> o;
-#ifdef GRIDLOCK_SDL
+#ifdef GRIDLOCK_LINUX  // beside the program or in a folder above it, wherever it was started from
+  const std::string p = disk::program();
+  for (size_t i = p.rfind('/'), k = 0; o.empty() && k < 3 && i != std::string::npos && i > 0; i = p.rfind('/', i - 1), k++)
+    if (FILE *q = fopen((p.substr(0, i) + "/fonts/" + name).c_str(), "rb")) {
+      char b[4096];
+      for (size_t n; (n = fread(b, 1, sizeof b, q)) > 0;) o.insert(o.end(), b, b + n);
+      fclose(q);
+    }
+#elif defined(GRIDLOCK_SDL)
   size_t n = 0;
   if (void *p = SDL_LoadFile(("fonts/" + name).c_str(), &n)) {  // on Android this looks into the app itself
     o.assign((unsigned char *)p, (unsigned char *)p + n);

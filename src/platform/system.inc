@@ -8,7 +8,9 @@
 #ifdef __ANDROID__
 #include <dlfcn.h>
 #elif !defined(_WIN32)
+#ifdef __APPLE__
 #include <mach-o/dyld.h>
+#endif
 #include <pwd.h>
 #endif
 #ifdef _WIN32
@@ -102,6 +104,24 @@ static std::string program() {  // the library, or the package that it is still 
   if (!dladdr((void *)&games, &q) || !q.dli_fname) return "";
   const std::string s = q.dli_fname;
   return s.substr(0, s.find('!'));
+}
+#elif defined(__linux__)
+static std::string own(const char *var, const char *usual) {  // the folder that a variable names, or else the usual one in the player's own
+  const char *h = getenv(var);
+  if (h && *h == '/') return std::string(h) + "/GRIDLOCK 02";
+  h = getenv("HOME");
+  if (!h || *h != '/') {
+    const passwd *w = getpwuid(getuid());
+    h = w ? w->pw_dir : nullptr;
+  }
+  return h && *h == '/' ? std::string(h) + usual + "/GRIDLOCK 02" : "";
+}
+static std::string games() { return own("XDG_DATA_HOME", "/.local/share"); }
+static std::string cache() { return own("XDG_CACHE_HOME", "/.cache"); }
+static std::string program() {
+  char s[4096];
+  const ssize_t n = readlink("/proc/self/exe", s, sizeof s);
+  return n <= 0 || n >= (ssize_t)sizeof s ? "" : std::string(s, (size_t)n);
 }
 #else
 static std::string games() {

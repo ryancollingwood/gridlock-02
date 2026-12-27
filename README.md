@@ -24,6 +24,10 @@ clang++ -std=c++17 -O2 gridlock.cpp -o gridlock \
 
 The game uses macOS frameworks and needs no extra assets or libraries.
 
+## Linux
+
+The game also builds and runs on Linux, with SDL 3 and with free fonts. This is new: so far it has only been tried on a virtual screen, without a graphics chip and without sound. [CONTRIBUTING.md](CONTRIBUTING.md#on-linux) says how to build it.
+
 ## Windows
 
 The game also builds and runs on Windows 10 and 11, with SDL 3 and with other fonts than on a Mac. This is new and has been tried on one computer. [CONTRIBUTING.md](CONTRIBUTING.md#on-windows) says how to build it.
