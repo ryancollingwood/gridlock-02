@@ -24,6 +24,16 @@ paving = [
 top = 66
 road_top = 60
 steep = [{ box = [470, 875, inf, inf], rise = 6.5 }]  # the steps and banks along the river
+hills = 0  # as before there were such rules, so that the city stays as it is: likewise below
+
+[underpasses]
+lowest = false
+
+[hills]
+on = false
+
+[slopes]
+below = false
 
 [water]
 river = { top = 33, bed = 26 }

@@ -12,6 +12,7 @@ from city import Cover
 from config import Place
 
 from .base import Rule
+from .terrain import Slopes
 
 STEP = 4.  # metres between the points of a road
 
@@ -95,8 +96,7 @@ class Roads(Rule):
             across = normals(piece.line)
             if piece.road.snap:
                 piece.line = piece.line + across * self.offsets(city, piece.line, across)[:, None]
-            seen = city.land if piece.road.low else surface
-            piece.height = self.read_heights(city, seen, piece, across)
+            piece.height = self.read_heights(city, surface, piece, across)
             meeting[piece.start].append(piece.height[0])
             meeting[piece.end].append(piece.height[-1])
         nodes = {node: float(np.mean(heights)) for node, heights in meeting.items() if heights}
@@ -118,13 +118,31 @@ class Roads(Rule):
         from_end = np.minimum(np.arange(len(line)), np.arange(len(line))[::-1])
         return offsets * np.clip(from_end / 5., 0, 1)
 
-    @staticmethod
-    def read_heights(city, surface, piece, across):
+    def read_heights(self, city, surface, piece, across):
         half = piece.road.half_width
-        heights = np.array([np.median([surface[city.nearest_cell(*(place + normal * t))]
-                                       for t in (-half * .7, -half * .45, half * .45, half * .7)])
-                            for place, normal in zip(piece.line, across)])
+
+        def read(values):
+            return np.array([np.median([values[city.nearest_cell(*(place + normal * t))]
+                                        for t in (-half * .7, -half * .45, half * .45, half * .7)])
+                             for place, normal in zip(piece.line, across)])
+
+        heights = read(city.land if piece.road.low else surface)
+        if not piece.road.low and any(city.roof[city.nearest_cell(*place)] for place in piece.line):
+            heights = self.follow(read(city.land), heights)
         return ndi.gaussian_filter1d(ndi.median_filter(heights, 9, mode='nearest'), 3.5, mode='nearest')
+
+    @staticmethod
+    def follow(below, above):
+        """Where a road meets a tunnel it goes on at the height at which it comes: through the hill or over it."""
+        heights = above.copy()
+        single = np.flatnonzero(np.abs(above - below) < 1)
+        if not len(single):
+            return heights
+        for way in (range(single[0], len(above)), range(single[0], -1, -1)):
+            last = heights[single[0]]
+            for i in way:
+                heights[i] = last = min(below[i], above[i], key=lambda height: abs(height - last))
+        return heights
 
     # ---- the land under and beside them ----
     def grade(self, city):
@@ -142,6 +160,7 @@ class Roads(Rule):
             height[on_road] = heights[index[on_road]]
             weight[on_road] = 1 / (distance[on_road] + .3) ** 2
             on_deck = on_road & city.deck[near] & (not piece.road.low)
+            on_deck &= (city.roof[near] == 0) | (np.abs(city.deck_height[near] - height) <= np.abs(city.land[near] - height))
             land.add(near, on_road & ~on_deck, height, weight)
             deck.add(near, on_deck, height, weight)
             city.road[near] |= on_road
@@ -173,10 +192,13 @@ class Roads(Rule):
         cover = np.where(city.tramway & (cover == Cover.ROAD) & ~city.deck, Cover.TRACK, cover)
         city.cover = np.where(city.outside & (cover == Cover.NONE), Cover.WALK, cover)
         roadway = np.where(city.tramway, Cover.TRACK, Cover.ROAD)
-        city.deck_cover = np.where(city.deck, np.where(on_deck, roadway, Cover.WALK), Cover.NONE)
+        city.deck_cover = np.where(city.deck, np.where(on_deck, roadway, np.where(city.roof > 0, city.roof, Cover.WALK)), Cover.NONE)
         raised = ~city.paved & (city.cover != Cover.WET) & (grids.distance_to(city.road) < self.verge)
         city.land = np.where(raised, city.land + self.kerb, city.land)
-        city.deck_height = np.where(city.deck & ~on_deck, city.deck_height + self.kerb, city.deck_height)
+        lifted = city.deck & ~on_deck & ((city.roof == 0) & ~city.lap | (grids.distance_to(city.road) < self.verge))
+        city.deck_height = np.where(lifted, city.deck_height + self.kerb, city.deck_height)
+        city.land = np.where(city.lap, np.minimum(city.land, city.deck_height - Slopes.lap), city.land)
+        city.land = np.where(np.isnan(city.sill), city.land, np.minimum(city.land, city.sill - Slopes.lap))
 
 
 class Blend:

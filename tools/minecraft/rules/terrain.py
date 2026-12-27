@@ -9,7 +9,7 @@ from scipy import sparse
 from scipy.sparse import csgraph
 
 import grids
-from city import Cover, Kind
+from city import SOIL, Cover, Kind
 from config import Box, ConfigError, Place
 
 from .base import Rule
@@ -34,13 +34,15 @@ class Ground(Rule):
     steep: list[Steep] = dataclasses.field(default_factory=list)
     roof: float = 7.  # what reaches less far above the road does not count as cover from the sky
     under_roof: float = 5.  # how far in from the open the ground is followed
+    hills: float = 60.  # what is grass or earth on top may rise so far above the nearest road, and is no roof; 0: it is like the rest
+    path: int = 4  # a way over a hill belongs to it, up to twice as wide as this
 
     def apply(self, city):
         top = city.height_of(self.top)
         firm = np.isin(city.kind[:, :, :top], (Kind.SOLID, Kind.WATER)).any(2)
         city.inside = ndi.binary_fill_holes(grids.largest_part(firm))
         roof = grids.highest(city.solid, 0)
-        standing = self.standing_room(city)
+        standing = self.standing_room(city.solid, city.kind)
         cover = city.table.cover[city.blocks]
 
         road_top = city.height_of(self.road_top or self.top)
@@ -54,7 +56,15 @@ class Ground(Rule):
         rise = np.full(city.size, self.rise)
         for steep in self.steep:
             rise[grids.in_boxes(city.x, city.z, [steep.box])] = steep.rise
-        open_sky = grids.distance_to((roof < street + self.roof) & city.inside) <= self.under_roof
+        low = roof < street + self.roof
+        if self.hills:
+            hill = np.isin(np.take_along_axis(cover, roof[..., None], 2)[..., 0], (Cover.GRASS, Cover.DIRT)) & (roof < top) & city.inside
+            if hill.any():
+                level = np.abs(roof - roof[grids.nearest(hill)]) <= 2  # a path, but not a tower on a lawn
+                hill |= ndi.binary_closing(hill, iterations=self.path) & (roof < top) & level
+            rise[hill] = np.maximum(rise[hill], self.hills)
+            low |= hill
+        open_sky = grids.distance_to(low & city.inside) <= self.under_roof
         city.open = open_sky
         standing[:, :, top:] = False
         self.spread(city, standing, np.where(start, road, -1), street, rise, open_sky)
@@ -64,11 +74,11 @@ class Ground(Rule):
         return f'reached {int(city.reached.sum())} of {int(city.inside.sum())} cells'
 
     @staticmethod
-    def standing_room(city):
+    def standing_room(solid, kind):
         """Blocks with two free ones above."""
-        free = ~city.solid & (city.kind != Kind.WATER)
-        standing = np.zeros_like(city.solid)
-        standing[:, :, :-3] = city.solid[:, :, :-3] & free[:, :, 1:-2] & free[:, :, 2:-1]
+        free = ~solid & (kind != Kind.WATER)
+        standing = np.zeros_like(solid)
+        standing[:, :, :-3] = solid[:, :, :-3] & free[:, :, 1:-2] & free[:, :, 2:-1]
         return standing
 
     def spread(self, city, standing, start, street, rise, open_sky):
@@ -197,7 +207,7 @@ class Bridges(Rule):
 class Underpasses(Rule):
     """Covered ways below the street, and open places one only comes to through a covered way: walks on from the ground to where there is a roof.
 
-    Ground above such a way becomes a deck.
+    Ground above such a way becomes a deck. Of several floors below it the lowest is the land, and those in between stay as blocks.
     """
     table: ClassVar[str] = 'underpasses'
     depth: float = 2.5  # they lie at least this far below the street
@@ -206,14 +216,18 @@ class Underpasses(Rule):
     size: int = 60  # cells; smaller ones stay closed
     rise: float = 1.  # open places, and the ways, lie at most this far above it
     width: int = 2  # the way down is this much wider on both sides than one cell
+    lowest: bool = True  # False: only the highest floor stays
+    landing: int = 3  # cells of land at the ends of stairs, before a floor of blocks begins
 
     def apply(self, city):
-        standing = Ground.standing_room(city) & (city.layers < city.street[..., None] + self.rise) & city.inside[..., None]
+        city.spans = city.deck.copy()
+        standing = Ground.standing_room(city.solid, city.kind) & (city.layers < city.street[..., None] + self.rise) & city.inside[..., None]
         x, z, y = places = np.nonzero(standing)
         surface = y + np.where(city.table.half[city.blocks[places]], .5, 1.)
         links = self.links(places, surface, standing.shape)
         known = city.reached[x, z] & (city.floor[x, z] == y)
         order, before = self.walk(links, known)
+        cover = city.table.cover[city.blocks[places]]
 
         found = np.zeros(len(x), bool)
         found[order] = True
@@ -229,18 +243,57 @@ class Underpasses(Rule):
             way |= (links @ way.astype(np.int32) > 0) & found
         way[low[big]] = True
 
+        surfaces = surface
         chosen = np.flatnonzero(way)  # sorted by height within a column: the highest that fits stays
+        first = self.stairs(links, surface, way | known)[chosen] + 2 * (cover[chosen] == Cover.ROAD)
         x, z, y, surface = x[chosen], z[chosen], y[chosen], surface[chosen]
         below, fits = city.reached[x, z], under_ground[chosen]
+        city.halls = (x + city.west, z + city.north, y) if self.lowest else (np.zeros(0, int),) * 3
+        city.sill = np.full(city.size, np.nan)
+        if self.lowest:
+            new = ~below  # there the highest is the ground, and what lies deeper is below it
+            self.lay(city, x[new], z[new], y[new], surface[new])
+            below[:] = True
+            fits = city.floor[x, z] - y > self.headroom
+            last = np.lexsort((-y, first))  # what comes last stays: a street, or else stairs, or else the lowest
+            x, z, y, surface, below, fits = x[last], z[last], y[last], surface[last], below[last], fits[last]
         city.deck[x[fits], z[fits]] = True
         city.under_deck[x[fits], z[fits]] = surface[fits]
         if fits.any():  # the deck goes on over pillars
             floor_below = city.under_deck[grids.nearest(city.deck & ~np.isnan(city.under_deck))]
             city.deck |= ndi.binary_closing(city.deck, iterations=2) & city.reached & (city.floor - floor_below > self.headroom)
-        x, z, y, surface = x[~below], z[~below], y[~below], surface[~below]
+        self.lay(city, x[~below], z[~below], y[~below], surface[~below])
+        if self.lowest:
+            self.find_sills(city, places, links, surfaces, way, known)
+        return f'{int(big.sum())} cells in {len(np.unique(part[big]))} places, {int(fits.sum())} of them below ground'
+
+    @staticmethod
+    def lay(city, x, z, y, surface):
+        """These floors become ground."""
         city.reached[x, z], city.floor[x, z], city.land[x, z] = True, y, surface
         city.cover[x, z] = city.table.cover[city.blocks[x, z, y]]
-        return f'{int(big.sum())} cells in {len(np.unique(part[big]))} places, {int(fits.sum())} of them below ground'
+
+    @staticmethod
+    def find_sills(city, places, links, surface, way, known):
+        """Where land goes over into a floor of blocks."""
+        x, z, _ = places
+        land = np.where(city.deck, city.under_deck, city.land)[x, z] == surface
+        blocks = way & ~known & (surface > np.where(city.deck, city.under_deck, city.land)[x, z])
+        sill = way & land & city.deck[x, z] & (links @ blocks.astype(np.int32) > 0)
+        city.sill[x[sill], z[sill]] = surface[sill]
+
+    def stairs(self, links, surface, way):
+        """Floors with a higher one on one side and a lower one on another, and those near them. As land they become a slope one can walk up."""
+        pairs = links.tocoo()
+        both = way[pairs.row] & way[pairs.col]
+        a, climb = pairs.row[both], surface[pairs.col[both]] - surface[pairs.row[both]]
+        up, down = np.zeros(len(way), bool), np.zeros(len(way), bool)
+        up[a[climb > .3]] = True
+        down[a[climb < -.3]] = True
+        stair = up & down
+        for _ in range(self.landing):
+            stair |= (links @ stair.astype(np.int32) > 0) & way
+        return stair
 
     def links(self, places, surface, shape):
         """Which floors one can step between, as a matrix."""
@@ -286,6 +339,64 @@ class Underpasses(Rule):
 
 
 @dataclasses.dataclass
+class Hills(Rule):
+    """Ground may lie over other ground: a hill over a tunnel. The lower one is the land, and the hill becomes a deck, which keeps its grass."""
+    table: ClassVar[str] = 'hills'
+    on: bool = True  # False: a hill over a tunnel stays a heap of blocks, and grass over an underpass is paved
+    soil: float = .5  # share of grass and earth in a hill; anything else, such as a footbridge or a terrace, stays blocks
+    size: int = 60  # cells; smaller ones stay blocks
+    step: float = 1.01  # from one cell to the next
+    headroom: int = 3  # between the two layers, at least
+
+    def apply(self, city):
+        city.roof, city.lap, city.over = np.zeros(city.size, np.uint8), np.zeros(city.size, bool), np.zeros(city.size, bool)
+        if not self.on:
+            return 'off'
+        standing = Ground.standing_room(city.solid, city.kind) & city.inside[..., None]
+        standing &= city.layers >= grids.highest(city.solid, 0)[..., None]  # under the open sky
+        standing |= (city.layers == city.floor[..., None]) & city.reached[..., None]
+        x, z, y = places = np.nonzero(standing)
+        surface = y + np.where(city.table.half[city.blocks[places]], .5, 1.)
+        ways = Underpasses(step=self.step)
+        links = ways.links(places, surface, standing.shape)
+        order, _ = ways.walk(links, city.reached[x, z] & (city.floor[x, z] == y))
+        found = np.zeros(len(x), bool)
+        found[order] = True
+        higher = found & city.reached[x, z] & (y - city.floor[x, z] > self.headroom)
+        third = higher & city.deck[x, z]
+        city.over[x[third], z[third]] = True
+        over = np.flatnonzero(higher & ~city.deck[x, z])
+        soft = np.isin(city.table.cover[city.blocks[x[over], z[over], y[over]]], SOIL)
+        if len(over):
+            _, part = csgraph.connected_components(links[over][:, over], directed=False)
+            size = np.bincount(part)
+            hill = (size >= self.size) & (np.bincount(part, soft) >= self.soil * size)
+            other = over[~hill[part]]
+            city.over[x[other], z[other]] = True
+            over = over[hill[part]]
+        x, z, y, surface = x[over], z[over], y[over], surface[over]
+        city.under_deck[x, z] = city.land[x, z]
+        city.deck[x, z] = True
+        Underpasses.lay(city, x, z, y, surface)
+        self.overlap(city)
+        city.roof = np.where(city.deck & ~np.isnan(city.under_deck) & np.isin(city.cover, SOIL), city.cover, Cover.NONE).astype(np.uint8)
+        return f'{len(over)} cells of hill over other ground, {int((city.roof > 0).sum())} of grass and earth over ways'
+
+    def overlap(self, city):
+        """The land rises from the floor of a way to the ground beside it within one cell, which would be a ditch along the deck. So the deck covers it."""
+        deck = city.deck & ~city.spans & ~np.isnan(city.under_deck)
+        around = [np.pad(values, 1, constant_values=out) for values, out in ((deck, False), (city.land, np.nan), (city.under_deck, np.nan))]
+        for i in range(3):
+            for j in range(3):
+                beside, height, below = (values[i:i + city.size[0], j:j + city.size[1]] for values in around)
+                with np.errstate(invalid='ignore'):  # nan is not near anything
+                    city.lap |= beside & (np.abs(height - city.land) <= self.step + .1) & (city.land - below > self.headroom)
+        city.lap &= city.reached & ~city.deck
+        city.deck |= city.lap
+        city.under_deck[city.lap] = city.land[city.lap]
+
+
+@dataclasses.dataclass
 class Slopes(Rule):
     """Neighbours half a metre or a metre apart become one slope. Bigger steps stay steps."""
     table: ClassVar[str] = 'slopes'
@@ -293,6 +404,8 @@ class Slopes(Rule):
     shift: float = 1.1  # how far a cell moves at most
     rounds: int = 160
     footing: int = 11  # cells: how wide an area counts as near the end of a bridge
+    below: bool = True  # the ground below a deck as well; False: stairs down there stay as steep as they are
+    lap: ClassVar[float] = 1 / 8  # the land lies so far below a deck that reaches over it, as in Tunnel::LAP of the game
 
     def apply(self, city):
         ground, deck = city.land, city.deck
@@ -305,7 +418,18 @@ class Slopes(Rule):
             lowest = np.where(np.isfinite(lowest), lowest, np.nan)
             below = np.where(solid, lowest[grids.nearest(deck & ~solid)], below)
             below = np.where(solid & ~np.isnan(lowest), lowest, below)
-        land = np.where(open_land, self.smooth(ground, city.reached), np.nan)
+        even = self.smooth(ground, city.reached)
+        whole = (city.roof > 0) | city.lap  # these go on at the height of the ground beside them
+        city.deck_height = np.where(whole, even, city.deck_height)
+        below = np.where(city.lap, even - self.lap, below)
+        city.bottom = np.full(city.size, np.nan)
+        if self.below:
+            way = deck & ~city.spans & ~city.lap & ~np.isnan(below)
+            ground = np.where(way, below, ground)
+            smooth = self.smooth(ground, city.reached, np.where(way, below, even), ~way | ~np.isnan(city.sill))
+            city.bottom = np.where(way, below, np.nan)
+            below = np.where(way, smooth, below)
+        land = np.where(open_land, even, np.nan)
         land = np.where(deck & ~np.isnan(below), below, land)
         land = np.where(np.isnan(land) & (city.river | deck), city.river_bed, land)
         city.land = np.where(np.isnan(land) & city.pond, city.water, land)
@@ -314,12 +438,13 @@ class Slopes(Rule):
         city.cover = np.where((city.river & ~open_land) | city.pond, Cover.WET, cover)
         return ''
 
-    def smooth(self, height, valid):
-        """Lets heights flow between neighbours that are joined by a small step."""
+    def smooth(self, height, valid, begin=None, fixed=False):
+        """Lets heights flow between neighbours that are joined by a small step. begin: the heights to begin with, if they are others; fixed: these stay."""
         start = np.where(valid, height, 0.)
         joined_x = (np.abs(np.diff(start, axis=0)) <= self.step) & valid[1:] & valid[:-1]
         joined_z = (np.abs(np.diff(start, axis=1)) <= self.step) & valid[:, 1:] & valid[:, :-1]
-        height = start.copy()
+        height = start.copy() if begin is None else np.where(valid, begin, 0.)
+        kept = height
         for _ in range(self.rounds):
             flow = np.zeros_like(height)
             along_x = np.diff(height, axis=0) * joined_x
@@ -329,6 +454,8 @@ class Slopes(Rule):
             flow[:, :-1] += along_z
             flow[:, 1:] -= along_z
             height = np.clip(height + flow * .24, start - self.shift, start + self.shift)
+            if begin is not None:
+                height = np.where(fixed, kept, height)
         return height
 
 

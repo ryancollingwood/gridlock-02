@@ -2,10 +2,11 @@
 from .backdrop import Backdrop
 from .blocks import Blocks
 from .buildings import Buildings
+from .lost import Lost
 from .roads import Roads
 from .standing import Rooms, Scraps, Standing
-from .terrain import Bridges, Ground, Slopes, Surroundings, Underpasses, Water
+from .terrain import Bridges, Ground, Hills, Slopes, Surroundings, Underpasses, Water
 from .trees import FindTrees, PlantTrees
 
-RULES = [Blocks, FindTrees, Ground, Water, Bridges, Underpasses, Slopes, Surroundings, Roads, Standing, PlantTrees, Rooms, Buildings, Scraps,
-         Backdrop]
+RULES = [Blocks, FindTrees, Ground, Water, Bridges, Underpasses, Hills, Slopes, Surroundings, Roads, Standing, PlantTrees, Rooms, Lost, Buildings,
+         Scraps, Backdrop]

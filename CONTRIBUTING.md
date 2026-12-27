@@ -13,7 +13,7 @@ You need a Mac with Apple's Command Line Tools (`xcode-select --install`), and P
 | [docs/MAP_STEPS.md](docs/MAP_STEPS.md) | Checking and changing maps from a script, without the game |
 | [docs/BLOCKS_AND_LAND.md](docs/BLOCKS_AND_LAND.md) | Block tools on land, land tools on blocks, and tunnels |
 | [docs/SLOPED_BLOCKS.md](docs/SLOPED_BLOCKS.md) | Options for smooth slopes that travel with blocks. Nothing of it is built |
-| [docs/MINECRAFT_LAYERS.md](docs/MINECRAFT_LAYERS.md) | Minecraft worlds with tunnels and places over each other: what is lost today, and a proposal. Nothing of it is built |
+| [docs/MINECRAFT_LAYERS.md](docs/MINECRAFT_LAYERS.md) | Minecraft worlds with tunnels and places over each other: what the converter keeps, and what is lost |
 | [docs/REARCHITECTURE.md](docs/REARCHITECTURE.md) | Why the code is being restructured, and how far that should go |
 | [docs/FINDINGS.md](docs/FINDINGS.md) | Known problems, and what has and has not been checked |
 | [docs/CONTRIBUTORS.md](docs/CONTRIBUTORS.md) | Who contributed what, and how to credit work from elsewhere |
@@ -146,6 +146,8 @@ cd .. && python3 tests/android.py --headless
 | Anything that other players see, or the network | `tests/run.sh asan`, which ends with `tests/net.sh asan`; then `tests/run.sh`: `tests/net.sh release` alone would play a harness built before the change | All `ok` |
 
 Every `tests/run.sh` begins with three quick checks. `tests/headers.sh` fails if a layer header no longer compiles alone. `tests/layers.py` fails if a file uses something from a layer above its own; a new section needs an entry at the top of that script. `tests/ownership.py` fails if code outside `Hero`, `Police` and `Player` changes the player's state directly, or if gameplay draws or uses the recorder, the replay or a camera. The top of that file says what to use instead.
+
+`tests/minecraft.py` is for the converter in `tools/minecraft/`: it converts a small made-up world and looks what became of its tunnels, hills and bridges. It needs numpy and scipy, takes a few seconds, and is not part of `tests/run.sh`. Run it when you change a rule.
 
 `calls` rings the police and checks which car is sent.
 

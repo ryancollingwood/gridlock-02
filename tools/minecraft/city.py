@@ -32,6 +32,9 @@ class Cover(enum.IntEnum):
     STONE = 8
 
 
+SOIL = Cover.GRASS, Cover.DIRT, Cover.STONE  # a deck of these is the roof of a tunnel to the game, and no bridge: CellMap::soil
+
+
 class Side(enum.IntEnum):
     LEFT = 0
     RIGHT = 1
@@ -85,7 +88,8 @@ class City:
     """
     # what widen() puts into the cells it adds
     MAPS = dict(inside=False, reached=False, floor=0, land=np.nan, cover=Cover.NONE, river=False,
-                deck=False, deck_height=0.)
+                deck=False, deck_height=0., roof=Cover.NONE, lap=False, bottom=np.nan, sill=np.nan,
+                over=False)
     VOLUMES = dict(blocks=0, kind=Kind.AIR, solid=False, tree=False)
 
     def __init__(self, spec, names, blocks):
@@ -100,7 +104,7 @@ class City:
         # FindTrees
         self.tree = None  # wood and leaves of trees
         self.solid = None  # what is solid; from Standing on without the ground, from Rooms on with rooms filled in
-        # Ground, Water, Bridges, Underpasses, Slopes, Surroundings
+        # Ground, Water, Bridges, Underpasses, Hills, Slopes, Surroundings
         self.street = None  # height of the roads near by
         self.open = None  # places under the open sky, or not far from it
         self.reached = None  # ground one can walk to from the roads
@@ -113,6 +117,13 @@ class City:
         self.deck = None  # where there is a second layer: bridges and the ground over tunnels
         self.under_deck = None  # height of the ground below the deck; nan is water
         self.deck_height = None
+        self.roof = None  # Cover of the decks that are roofs of tunnels, out of SOIL; NONE elsewhere
+        self.lap = None  # ground beside such a way, over which the deck reaches: the wall of the way rises within these cells
+        self.bottom = None  # height of the floor below a deck as it was built, nan where Slopes has left it alone
+        self.sill = None  # height of the block floors that end in a cell of land, nan elsewhere: there one steps from the one onto the other
+        self.over = None  # where a way of blocks leads over the ground, such as a footbridge
+        self.spans = None  # the decks that Bridges has found
+        self.halls = None  # places x, z (in blocks) and y of floors below the street, which may lie above each other
         self.outside = None  # the made-up surroundings
         # Roads
         self.nodes = {}  # name -> place, in blocks

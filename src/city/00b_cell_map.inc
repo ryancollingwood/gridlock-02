@@ -139,8 +139,8 @@ struct CellMap {
   bool deckAt(int i, int j) const { return i >= bx && j >= bz && i < bx + bw && j < bz + bh && over[(j - bz) * bw + i - bx]; }
   float deckY(int i, int j) const { return dy[(j - bz) * bw + i - bx]; }
   int deckCover(int i, int j) const { return over[(j - bz) * bw + i - bx]; }
-  // A deck out of grass, earth or stone is no bridge but the roof of a tunnel: it belongs to the land, and trees grow on it. Maps that came from elsewhere have
-  // only streets, tracks and footways on their decks.
+  // A deck out of grass, earth or stone is no bridge but the roof of a tunnel: it belongs to the land, and trees grow on it. The converter in
+  // tools/minecraft makes such roofs, too. Melbourne has only streets, tracks and footways on its decks.
   static bool soil(int c) { return c == MC_GRASS || c == MC_DIRT || c == MC_STONE; }
   bool roofAt(int i, int j) const { return deckAt(i, j) && soil(deckCover(i, j)); }
   float grows(float x, float z) const { return roofAt(cx(x), cz(z)) ? deck(x, z) : land(x, z); }  // where a tree stands

@@ -1,69 +1,63 @@
 # Minecraft worlds: tunnels, and places that lie over each other
 
-How the converter in `tools/minecraft/` treats them today, what gets lost, and what could be done. **Nothing of the proposal is built.** Two trials were made outside the project to see whether it can work.
+How the converter in `tools/minecraft/` treats them, what it cannot keep, and how to find out what a world has lost.
 
 ## Why it is difficult
 
-A Minecraft world is full in all three directions. The land of a map is not: each cell has **one height of ground, and at most one deck over it**. A deck is a bridge, a street over an underpass, or since [the tunnel tool](BLOCKS_AND_LAND.md) the grass over a tunnel.
+A Minecraft world is full in all three directions. The land of a map is not: each cell has **one height of ground, and at most one deck over it**. A deck is a bridge, a street over an underpass, or the grass over [a tunnel](BLOCKS_AND_LAND.md).
 
-There is a second place to put things, though: **blocks**. A cell can have any number of runs of them, one above the other, and one can stand on them. So a third floor does not have to be land.
+There is a second place to put things: **blocks**. A cell can have any number of runs of them, one above the other, and one can stand on them. So a third floor need not be land.
 
-## What was measured
+## What the converter does
 
-A small world was made up with six situations side by side. The number says how much of the floor that one can walk to in Minecraft is still there after converting. *Usual* is with the usual settings. *Tuned* has `roof` and `steep` under `[ground]` set for the hills, and the street marked `low`.
+| In the world | On the map | Rule |
+| --- | --- | --- |
+| A hill of grass or earth, as high as 60 m | Land, with smooth sides | `Ground`, setting `hills` |
+| A tunnel through it | The floor of the tunnel is the land, the hill above it a deck that keeps its grass. Trees stand on it | `Hills` |
+| A street through a hill, or over one with a tunnel | It goes on at the height at which it comes to the hill, so `low` is not needed for that | `Roads.follow` |
+| Ways below the street | Land. The street, or the grass, above is a deck | `Underpasses` |
+| Several floors below the street | The **lowest** is the land. Those between it and the street stay as blocks, with the air above them. A street goes before a lower floor | `Underpasses`, setting `lowest` |
+| Stairs between such floors | Land that is evened out. The game lets nobody up a slope of 45 degrees, and that is how steep stairs are in Minecraft | `Underpasses.stairs`, `Slopes`, setting `below` |
+| A footbridge over a street | Blocks. It stays whole if there are 4.6 m below it | `Standing`, setting `clearance_below` |
 
-| | Situation | Where | Usual | Tuned | With both trials |
-| --- | --- | --- | --- | --- | --- |
-| A | A street through a hill | In the tunnel | 100% | 100% | 100% |
-| | | On the hill | 99%, as blocks | 99%, as blocks over the tunnel | 99%, as **grass** |
-| B | A footpath through a hill | In the tunnel | **0%** | 100% | 100% |
-| | | On the hill | 100%, as blocks | 93%, as blocks over the tunnel | 93%, as **grass** |
-| C | A street over a street | Below, above | 98%, 76% | 98%, 76% | 98%, 76% |
-| D | A passage under a street, with stairs | Below, street | 100%, 100% | 100%, 100% | 100%, 100% |
-| E | A station: a hall, and a platform below it | Hall | 100% | 100% | 100%, as blocks |
-| | | Platform | **1%** | **1%** | **100%** |
-| F | A footbridge over a street over a passage | Below, street, above | 100%, 100%, 68% | the same | the same |
+Where land and a deck, or land and a floor of blocks, lie side by side, one of them reaches a cell further than it has to. Otherwise there would be a ditch, because the height of land goes over from one cell to the next evenly (`Hills.overlap`, `Underpasses.find_sills`).
 
-- It counts whether there is a floor at that height with room above it. It does not say that one can walk from one floor to the next, or how it looks.
-- The game's own code reads the files of both trials and finds 962 cells of tunnel roof. Nobody has walked there in the game yet.
-- **Melbourne was not converted again.** Its Minecraft world is not in the repository.
+**Melbourne has all of this switched off** in `tools/melbourne/city.toml`, so that it stays as it is. Converting it with these rules would change its picture and `worldSum`, and that is a decision of its own.
 
-## What goes wrong, and why
+## What was lost
 
-1. **A hill with a tunnel is no hill.** `Ground` finds one height for each cell. Where it finds the tunnel, the hill above stays a heap of blocks: in steps, without grass, and trees and streets cannot be put on it. Beside the tunnel the same hill is smooth land.
-2. **High hills are not even looked at.** What reaches more than 7 m above the street counts as a roof (`roof` under `[ground]`), and what rises more than 2.6 m as no ground (`rise`). Both can be set by hand, but one has to know it.
-3. **A tunnel for walkers through a hill gets lost without a word.** `Underpasses` looks for ways that lie at least 2.5 m below the street (`depth`), or below ground that was found. A tunnel at the height of the street, under a hill that was not found, is neither.
-4. **Of several floors below the street only the highest stays.** The others are filled in.
-5. **Every deck is paved.** `Roads.pave` gives all that is not a street the cover of a footway, also where grass lies over an underpass.
-6. **Nothing says what was left out.** The log counts what was found. One has to go and look.
+`Lost` walks through the Minecraft world from the streets and looks which floors are still there. The log of the converter then says, for example:
 
-## The proposal
+```
+lost  97.9% of 116946 cells one can walk on are still there
+    lost: 1848 cells below the street, about x 119, z 278, level 16
+    lost: 260 cells under a hill, about x 129, z 92, level 30
+```
 
-Each step is of use without the next one.
+Places are in blocks, as in `city.toml`; the level is the y of the floor. Smaller places than `size` (20 cells) are left out, and so are rooms at street level and above, which are filled in on purpose. What `Buildings` and `Scraps` take away later is not in the list. The number says whether one can stand there, not whether one can walk there from the next floor.
 
-### 1. Say what is lost
+## Measured
 
-After the last rule the converter walks through the Minecraft world once more, from the streets, and compares: which floors can one still stand on? It lists the places that are missing, by size, with their coordinates. This is the measurement from above, for any world. It takes a few seconds for a small world; for one as large as Melbourne that has not been measured.
+`tests/minecraft.py` makes a small world with six places side by side and converts it, with these rules and without:
 
-### 2. Hills over tunnels become land
+| | Without | With |
+| --- | --- | --- |
+| A street through a hill | The hill is a heap of blocks in steps | Grass, and one can walk over it |
+| A footpath through a hill | The tunnel is filled in | It is there, and the hill is grass |
+| A station: hall, and platform below it | The platform is filled in | Both, and one can walk from the street down to the platform and up again |
+| A footbridge, 6 m above the street | The middle is missing | Whole |
+| A street over a street; a passage below a street | Right | Right, and there is grass over the passage where there was |
 
-Trial 1, a new rule between `Underpasses` and `Slopes`. It walks on from the known ground to floors under the open sky. Where one lies over ground that was found already, the lower one stays the land and the upper one becomes a deck. A deck of grass, earth or stone keeps its cover, so the game takes it for the roof of a tunnel. Trees can stand on it, and streets can be drawn over it.
+In the game somebody walked through and over all of these but the footbridge. That was the test program with the real rules for walking, not a person.
 
-The rule finds hills by itself, but only beside ground that was found. So `roof` and `rise` also need better defaults, or have to follow from what a cell is covered with.
+A world as large as Melbourne, made of copies of the small one, took 128 s instead of 98 s. It needs 10 GB of memory either way.
 
-### 3. More than one floor below the street
+## What it still cannot do
 
-Trial 2. The **lowest** floor becomes the land, and the floors between it and the street stay as blocks, with the air above them. No change to the map format, the game or the network is needed.
-
-- **Against:** floors out of blocks are flat, and stairs between them are steps. Stairs of half a metre are too high to walk up in the game, one has to jump: see [SLOPED_BLOCKS.md](SLOPED_BLOCKS.md). Cars, passers-by and the police know only the land and the deck.
-- So a street below the ground has to win over a lower floor for walkers, and be the land.
-
-### 4. Streets on more than two levels: not now
-
-Crossings with three streets above each other would need a list of any number of floors for each cell. That changes `CellMap`, `World::groundMel`, streets, traffic, drawing, all tools of the editor, the map file and the network. No map needs it so far. A footbridge as the third level works today, as blocks.
-
-## What to watch
-
-- **Melbourne must not change by accident.** The new rules have to be off for a city that does not ask for them. If Melbourne is converted again, its picture and `worldSum` change, and that is a decision of its own.
-- `world.py` reads only the older Bedrock format. Worlds from Java and from newer Bedrock versions cannot be converted at all. For most people who want to bring a world of their own that matters more than any of the steps above.
-- The converter has no tests. The made-up world with its six situations is small enough to become one.
+- **Stairs above the ground stay blocks,** as at a footbridge. They are too steep to walk up: one gets up only by jumping. See [SLOPED_BLOCKS.md](SLOPED_BLOCKS.md).
+- **Floors out of blocks are for people on foot only.** Cars, passers-by and the police know the land and the deck.
+- **Three streets above each other** need a list of any number of floors for each cell. That would change `CellMap`, `World::groundMel`, streets, traffic, drawing, all tools of the editor, the map file and the network.
+- **Hills of bare stone** are not found, because buildings are of stone, too. `steep` and `roof` under `[ground]` help there.
+- **A little of the lowest floor goes** where stairs come down: 46 cells in the test.
+- On the slope of a hill one sees a thin seam along the tunnel, as with the tunnel tool of the editor.
+- `world.py` reads only the older Bedrock format. Java worlds and newer Bedrock worlds cannot be converted.
