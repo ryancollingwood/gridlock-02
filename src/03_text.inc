@@ -127,7 +127,8 @@ struct Atlas {  // pages of a texture array. A UV's page is the whole part of it
   }
   void begin() { turn(); }
   // Paints a w x h pixel picture (at most 2040 each way) and returns its UVs as (left, bottom, right, top). Similar heights in a row pack best.
-  vec4 add(int w, int h, const std::function<void(Paint &)> &fn) {
+  // again: runs instead of fn when the picture is there from an earlier start, for what has to be new every time.
+  vec4 add(int w, int h, const std::function<void(Paint &)> &fn, const std::function<void(Paint &)> &again = nullptr) {
     if (cx + w + 4 > N) {
       cx = 4;
       cy += rowH + 8;
@@ -137,15 +138,15 @@ struct Atlas {  // pages of a texture array. A UV's page is the whole part of it
     float pg = (float)page.size() - 1;
     spot.push_back({(int32_t)page.size() - 1, cx, cy, w, h});
     if (!kept.empty() && (spot.size() > kept.size() || !(kept[spot.size() - 1] == spot.back()))) forget();
-    if (kept.empty()) {
+    if (kept.empty() || again) {
       CGContextRef g = ctx.back();
       CGContextSaveGState(g);
       CGContextTranslateCTM(g, cx, cy);
       CGContextClipToRect(g, CGRectMake(0, 0, w, h));
       Paint p{g, (float)w, (float)h};
-      fn(p);
+      (kept.empty() ? fn : again)(p);
       CGContextRestoreGState(g);
-      painted++;
+      painted += kept.empty();
     }
     float o = .5f;
     vec4 r{pg + (cx + o) / N, (N - cy - o) / N, pg + (cx + w - o) / N, (N - cy - h + o) / N};
@@ -153,13 +154,15 @@ struct Atlas {  // pages of a texture array. A UV's page is the whole part of it
     rowH = std::max(rowH, h);
     return r;
   }
+  // Makes a part of the page in use empty.
+  void wipe(int x, int y, int w, int h) {
+    for (int k = y; k < y + h; k++) memset(page.back() + ((size_t)(N - 1 - k) * N + x) * 4, 0, (size_t)w * 4);  // the first row of the memory is the uppermost
+  }
   // What was kept ends here: from this place on the pages are empty again.
   void forget() {
     kept.clear();
-    for (int y = cy; y < N; y++) {  // the first row of the memory is the uppermost
-      const int from = y < cy + rowH ? cx : 0;
-      memset(page.back() + ((size_t)(N - 1 - y) * N + from) * 4, 0, (size_t)(N - from) * 4);
-    }
+    wipe(cx, cy, N - cx, rowH);
+    wipe(0, cy + rowH, N, N - cy - rowH);
     for (size_t k = page.size(); k < stock.size(); k++) givePages(stock[k], BYTES);
     stock.resize(std::min(stock.size(), page.size()));
   }

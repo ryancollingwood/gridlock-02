@@ -1,8 +1,9 @@
 // ---- painted pictures, kept for the next start ----
 // Painting all signs, posters and decals takes most of the time of a start, and gives the same pictures every time. So the pages of the atlas are kept in a
-// file as soon as they have been painted. It is good for this very program, these fonts and this city; otherwise everything is painted again and the file
-// replaced. The layout is worked out at each start all the same, and compared picture by picture: see Atlas::add. There is one file for each city, and one
-// for maps of one's own, 10 MB each. Nothing is lost when somebody deletes them.
+// file as soon as they have been painted. It is good for this very program, these fonts and this look of a city; otherwise everything is painted again and
+// the file replaced. The layout is worked out at each start all the same, and compared picture by picture: see Atlas::add. The few pictures with the name of
+// the city in them are painted every time, so maps of one's own share a file with the city that they look like. There are three files at most, 10 MB each.
+// Nothing is lost when somebody deletes them.
 //
 //   head: Head, then a Spot for each picture, then for each page its packed size and the crc32 of its packed bytes, both 32 bits
 //   the pages, packed as in a map file
@@ -17,7 +18,7 @@ struct PictureCache {
   static const int SPOTS = 20000, PAGES = 100, MOST = 1 << 30;
 
   static std::string file() {
-    return dir + (gCity == NEW_YORK ? "/pictures-newyork.bin" : gCity == MELBOURNE ? "/pictures-melbourne.bin" : "/pictures-own.bin");
+    return dir + (cityDef().look == LOOK_MELBOURNE ? "/pictures-melbourne.bin" : cellLand() ? "/pictures-own.bin" : "/pictures-newyork.bin");
   }
   static bool read(const std::string &f, std::string &s) {
     bool plain = false;
@@ -31,11 +32,11 @@ struct PictureCache {
     return all;
   }
   static uint32_t crc(const std::string &s) { return crc32((const uint8_t *)s.data(), s.size()); }
-  // Everything that decides how the pictures look. 0: nobody can tell, so nothing is kept.
+  // Everything that decides how the pictures look, but for the names in some: see Sheet::add. 0: nobody can tell, so nothing is kept.
   static uint32_t print() {
     std::string s;
     if (!read(disk::program(), s)) return 0;
-    std::string all = fmt("%08x %d %d ", crc(s), (int)cityDef().look, (int)cellLand()) + cityDef().caps + "|" + cityDef().nick;
+    std::string all = fmt("%08x %d %d ", crc(s), (int)cityDef().look, (int)cellLand());
     for (const char *font : {F_COND, F_HELV, F_MARK, F_IMPACT, F_FUTURA, F_COPPER, F_BRUSH, F_ROCK, F_CHALK, F_VCR}) {  // another one may have been installed
       CFStringRef name = CFStringCreateWithCString(nullptr, font, kCFStringEncodingUTF8);
       CTFontRef f = CTFontCreateWithName(name, 200, nullptr);

@@ -121,7 +121,7 @@ Measured with `TIME=1 harness exemplar` on one Mac with Apple silicon, optimised
 
 **Recommendation:** no step of compiling for whoever makes a level. Instead, in this order:
 
-1. **Keep the painted pictures on disk** after the first start. **Done:** the example now starts in 1.6 seconds instead of 4.4. The first start of each new version, and of each city, still paints, and takes 0.2 seconds longer than before. See `src/05_world/47a_picture_cache.inc`.
+1. **Keep the painted pictures on disk** after the first start. **Done:** the example now starts in 1.6 seconds instead of 4.4. The first start of each new version, and of each look of a city, still paints, and takes 0.2 seconds longer than before. Maps of your own share the pictures of the city that they look like. See `src/05_world/47a_picture_cache.inc`.
 2. **A check before passing on,** in the editor: what is in vain, which job cannot be finished, which tiles are slow, how near the limits are. Most of it exists and only has to be shown in one place.
 3. **Only if large maps stutter:** keep finished tiles on disk for the slowest ones, made while playing and never part of the level.
 
