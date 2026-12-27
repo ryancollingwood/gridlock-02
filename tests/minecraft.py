@@ -6,7 +6,7 @@
 
 The world has six places side by side, from north to south, each beside a street in the west that joins them:
 a street and a footpath through a hill; a street over a street; a passage under a street; a station with a hall and a platform below it; and a footbridge over
-a street over a passage.
+a street over a passage. South of the first one there is a terrace as well.
 """
 import contextlib
 import io
@@ -31,6 +31,7 @@ NAMES = ['air', 'stone', 'grass', 'concretePowder|color=gray', 'stonebrick', 'qu
 AIR, STONE, GRASS, STREET, BRICK, QUARTZ, LOG, LEAVES = range(len(NAMES))
 WIDE, DEEP, GROUND = 260, 420, 30  # the block of the ground: one stands at 31
 HILL, PATH, CROSS, PASSAGE, STATION, BRIDGE = (30 + 62 * i for i in range(6))  # z of the middle of each place
+TERRACE = 185, 215, 48, 76  # west, east, north, south
 
 SETTINGS = '''
 [map]
@@ -75,7 +76,7 @@ E1 = [235, 278.5]
 F0 = [14, 340.5]
 F1 = [235, 340.5]
 '''
-OFF = 'hills = 0\n[underpasses]\nlowest = false\n[hills]\non = false\n[slopes]\nbelow = false\n'  # as for Melbourne
+OFF = 'hills = 0\n[underpasses]\nlowest = false\n[hills]\non = false\n[slopes]\nbelow = false\n'
 
 
 def world():
@@ -111,6 +112,13 @@ def world():
     dig(80, 180, PATH - 2, PATH + 3, GROUND, 4, BRICK)
     v[130, PATH, GROUND + 15:GROUND + 20] = LOG  # a tree on the hill, right over the tunnel
     v[127:134, PATH - 3:PATH + 4, GROUND + 20:GROUND + 23] = LEAVES
+
+    west, east, north, south = TERRACE  # a lawn 6 m up, with a wall around it, and a parapet in the north and west; steps lead up in the east
+    v[west:east, north:south, GROUND + 1:GROUND + 6] = STONE
+    v[west:east, north:south, GROUND + 6] = GRASS
+    v[west:east, north, GROUND + 1:GROUND + 9] = v[west, north:south, GROUND + 1:GROUND + 9] = BRICK
+    for i in range(5):
+        v[east + i, north + 4:south - 4, GROUND + 1:GROUND + 6 - i] = GRASS
 
     street(CROSS)
     for x in range(60, 190):  # ramps, and between them a bridge
@@ -193,6 +201,12 @@ def main():
         check(not any(at.blocks[k] for at in side for k in range(GROUND + 15, GROUND + 18)), f'nothing comes through the grass over the {name}')
     check(any(abs(x + city.west - 130) < 2 and abs(z + city.north - PATH) < 2 and 6 < height < 9 for x, z, height, _ in city.trees),
           'the tree on the hill has its height from the hill')
+    west, east, north, south = TERRACE
+    for z, inwards, name in ((north, 1, 'with a parapet'), (south - 1, -1, 'without one')):
+        lawn = [Look(city, 200, z + inwards * i) for i in range(1, 6)]
+        check(all(near(max(at.land, at.deck or 0), GROUND + 7, .6) for at in lawn), f'the terrace is a lawn right up to its wall {name}')
+        wall = Look(city, 200, z)
+        check(wall.land < GROUND + 1.6 and wall.blocks[GROUND + 2:GROUND + 7].all(), f'the wall {name} is of blocks, and no land comes through it')
     at = Look(city, 124, CROSS)
     check(near(at.land, GROUND + 1) and near(at.deck, GROUND + 8), 'a street crosses over another one')
     at = Look(city, 100, PASSAGE)

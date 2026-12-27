@@ -16,7 +16,8 @@ class Standing(Rule):
     """Takes the ground out of what is solid, and whatever stands in the way on a road."""
     table: ClassVar[str] = 'standing'
     clearance: float = 6.  # above a road
-    clearance_below: float = 4.6  # above a road under a deck, or under a footbridge
+    clearance_below: float = 4.6  # above a road under a deck
+    clearance_bridge: float = 4.3  # above a road under a footbridge
 
     def apply(self, city):
         y = city.layers
@@ -31,7 +32,7 @@ class Standing(Rule):
         city.level = np.where(city.deck, city.deck_height, city.land)
         level = city.level[..., None]
         above = (city.roof == 0) | np.isin(city.deck_cover, (Cover.ROAD, Cover.TRACK))  # not where the road runs through a hill
-        room = (y > level - 1.2) & (y < level + np.where(city.over, self.clearance_below, self.clearance)[..., None]) & above[..., None]
+        room = (y > level - 1.2) & (y < level + np.where(city.over, self.clearance_bridge, self.clearance)[..., None]) & above[..., None]
         room |= (y > land - 1.2) & (y < land + self.clearance_below) & (city.deck & city.paved)[..., None]
         city.passage = city.road[..., None] & room  # trams of the model go too: the game puts up its own
         free = ~city.buried & ~city.passage

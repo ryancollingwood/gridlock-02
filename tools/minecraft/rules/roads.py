@@ -168,7 +168,7 @@ class Roads(Rule):
                 city.tramway[near] |= on_road & (distance < self.track)
 
         dry = (city.cover != Cover.WET) & (city.cover != Cover.NONE)
-        city.land = self.bend(city.land, land, dry | city.outside)
+        city.land = self.bend(city.land, land, dry | city.outside, city.raised)
         city.deck_height = self.bend(city.deck_height, deck, city.deck)
         self.pave(city, land.used, deck.used)
 
@@ -179,11 +179,12 @@ class Roads(Rule):
         high = city.nearest_cell(*(line.max(0) + reach + 1))
         return slice(low[0], high[0] + 1), slice(low[1], high[1] + 1)
 
-    def bend(self, height, road, beside):
-        """Puts the roads at their height, and moves the footways beside them along."""
+    def bend(self, height, road, beside, terrace=False):
+        """Puts the roads at their height, and moves the footways beside them along, but not a terrace high above them."""
         target = road.mean()
         change = np.where(road.used, target - height, 0)
         distance, index = ndi.distance_transform_edt(~road.used, return_indices=True)
+        beside = beside & ~(terrace & (height - target[tuple(index)] > 2))
         change = np.clip(change[tuple(index)], -1.5, 1.5) * np.clip(1 - (distance - 1) / self.verge, 0, 1)
         return np.where(road.used, target, height + np.where(beside, change, 0))
 
@@ -193,7 +194,7 @@ class Roads(Rule):
         city.cover = np.where(city.outside & (cover == Cover.NONE), Cover.WALK, cover)
         roadway = np.where(city.tramway, Cover.TRACK, Cover.ROAD)
         city.deck_cover = np.where(city.deck, np.where(on_deck, roadway, np.where(city.roof > 0, city.roof, Cover.WALK)), Cover.NONE)
-        raised = ~city.paved & (city.cover != Cover.WET) & (grids.distance_to(city.road) < self.verge)
+        raised = ~city.paved & ~city.raised & (city.cover != Cover.WET) & (grids.distance_to(city.road) < self.verge)
         city.land = np.where(raised, city.land + self.kerb, city.land)
         lifted = city.deck & ~on_deck & ((city.roof == 0) & ~city.lap | (grids.distance_to(city.road) < self.verge))
         city.deck_height = np.where(lifted, city.deck_height + self.kerb, city.deck_height)

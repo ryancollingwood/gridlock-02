@@ -56,6 +56,7 @@ class Ground(Rule):
         rise = np.full(city.size, self.rise)
         for steep in self.steep:
             rise[grids.in_boxes(city.x, city.z, [steep.box])] = steep.rise
+        usual, hill = rise.copy(), np.zeros(city.size, bool)
         low = roof < street + self.roof
         if self.hills:
             hill = np.isin(np.take_along_axis(cover, roof[..., None], 2)[..., 0], (Cover.GRASS, Cover.DIRT)) & (roof < top) & city.inside
@@ -69,6 +70,7 @@ class Ground(Rule):
         standing[:, :, top:] = False
         self.spread(city, standing, np.where(start, road, -1), street, rise, open_sky)
 
+        city.raised = hill & city.reached & (city.land - street >= usual)
         here = np.take_along_axis(cover, city.floor[..., None].astype(int), 2)[..., 0]
         city.cover = np.where(city.reached, here, Cover.NONE).astype(np.uint8)
         return f'reached {int(city.reached.sum())} of {int(city.inside.sum())} cells'
@@ -487,3 +489,41 @@ class Surroundings(Rule):
         if self.floor is not None:
             city.land = np.where(city.outside, np.maximum(city.land, city.height_of(self.floor)), city.land)
         return f'{city.size[0]} by {city.size[1]} cells'
+
+
+@dataclasses.dataclass
+class Walls(Rule):
+    """A lawn on a terrace ends in a wall. The land would come through that as a steep bank, so it stays low there, and the wall stands on it as blocks.
+
+    After Roads, because a road may cut into a terrace.
+    """
+    table: ClassVar[str] = 'walls'
+    drop: float = 2.  # metres; where less is between the two sides the land just slopes
+    gap: int = 4  # cells: a footbridge that ends so near a terrace goes on to it, over a road that cuts into that
+    thick: int = 3  # cells: so far into what one cannot walk on the land is that of the lower side
+
+    def apply(self, city):
+        high = city.raised & ~city.road
+        if not high.any():
+            return 'none'
+        joined = ndi.binary_closing(np.pad(city.over | high, self.gap), np.ones((3, 3)), self.gap)[(slice(self.gap, -self.gap),) * 2]
+        joined &= (city.raised | ~city.reached) & city.road & (grids.distance_to(city.over) <= 2 * self.gap) & city.over.any()
+        city.over |= joined
+        low = city.road | (city.reached & ~city.raised & (city.cover != Cover.WET))
+        beside = ndi.minimum_filter(np.where(low, city.land, np.inf), 3)
+        edge = high & ~city.deck & (city.land - beside > self.drop)
+        foot = grids.nearest(low)
+        top = ndi.maximum_filter(np.where(high, city.land, -np.inf), 2 * self.thick + 1)
+        closed = ~city.reached & city.inside & ~low & (top - city.land[foot] > self.drop) & (grids.distance_to(low | edge) <= self.thick)
+        behind = ndi.binary_dilation(edge | closed, np.ones((3, 3))) & high & ~edge & ~city.deck  # the deck covers the ditch between wall and lawn
+
+        soil = np.isin(city.cover, SOIL)
+        city.roof = np.where(behind & soil, city.cover, city.roof).astype(np.uint8)
+        city.deck_cover = np.where(behind, np.where(soil, city.cover, Cover.WALK), city.deck_cover)
+        city.deck_height = np.where(behind, city.land, city.deck_height)
+        city.cover = np.where(behind, Cover.WALK, np.where(edge, city.cover[foot], city.cover))
+        city.land = np.where(behind, city.land - Slopes.lap, np.where(edge | closed, city.land[foot], city.land))
+        city.reached &= ~(edge | joined & city.raised)
+        city.deck |= behind
+        city.lap |= behind
+        return f'{int(edge.sum() + closed.sum())} cells of wall'
