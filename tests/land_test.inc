@@ -274,7 +274,7 @@ struct LandTest : TouchTest {
     const int h = BlockPart::ground(m(), std::max(0, std::min(m().GX - 1, m().cx(p.x))), std::max(0, std::min(m().GZ - 1, m().cz(p.y))));
     MapStep s;
     s.p = {p};
-    switch (kind < 0 ? r.i(17) : kind) {
+    switch (kind < 0 ? r.i(24) : kind) {
       case 0:
       case 1:
       case 2: {
@@ -323,6 +323,35 @@ struct LandTest : TouchTest {
         Put t;
         t.x = m().cx(p.x), t.z = m().cz(p.y), t.y = LandPart::fine(m().Y0 + h * .5f + r.r(-1, 1)), t.soft = r.i(20), t.turn = r.i(4), t.mirror = r.chance(.5f), t.cover = r.chance(.5f);
         return MapStep::lay(l.sum(), t);
+      }
+      case 16:  // through whatever hill is there, so most of them are refused
+      case 17: {
+        const vec2 a = p + norm(q - p) * std::min(150.f, len(q - p));
+        const float y = floorf(std::min(m().land(p.x, p.y), m().land(a.x, a.y)) * 4) / 4 - r.r(0, 7);
+        return MapStep::tunnel({p.x, y, p.y}, {a.x, y + r.r(-1, 1), a.y}, r.r(1.5f, 12), r.chance(.5f) ? MC_PLAZA : MC_STONE);
+      }
+      case 18:
+      case 19: {
+        static const int COVER[] = {MC_GRASS, MC_DIRT, MC_PLAZA, MC_STONE};
+        Earth::Job t;
+        const float y = m().land(p.x, p.y);
+        t.work = r.i(Earth::WORKS), t.cover = COVER[r.i(4)], t.from = COVER[r.i(4)], t.lift = r.r(-2, 2), t.at = p;
+        if (t.work < Earth::PAINT && r.chance(.5f)) t.cover = 0;
+        t.q.round = r.chance(.5f), t.q.at = p, t.q.half = {r.r(1, 20), r.r(1, 20)}, t.q.yaw = r.chance(.5f) ? 0 : r.r(-3, 3), t.q.hi = 1;
+        t.lo = y - r.r(0, 5), t.hi = y + r.r(.5f, 6);
+        for (int k = 1 + r.i(MapStep::POINTS - 1); k > 0; k--) t.cell.push_back(p + vec2{(float)r.i(20), (float)r.i(20)});
+        return MapStep::earth(t, t.work == Earth::CELLS ? n / 3 : 0);
+      }
+      case 20:
+      case 21: {
+        static const int TOOL[] = {Stroke::RAISE, Stroke::LEVEL, Stroke::SMOOTH, Stroke::RAMP};
+        Stroke d;
+        const int up = BlockStrokes::top(m(), std::max(0, std::min(m().GX - 1, m().cx(p.x))), std::max(0, std::min(m().GZ - 1, m().cz(p.y))));
+        d.tool = TOOL[r.i(4)], d.p = {p.x, m().Y0 + (up >= 0 ? up : h) * .5f, p.y}, d.q = {p.x + r.r(3, 12), d.p.y + r.r(-3, 6), p.y + r.r(-9, 9)},
+            d.R = r.r(1.5f, 9);
+        d.amount = .5f * (1 + r.i(3)) * (r.chance(.4f) ? -1.f : 1.f);
+        if (r.chance(.3f)) d.till = d.p.y + 1;
+        return MapStep::mould(d, 1 + r.i(MM_COUNT - 1), n / 3);
       }
       default: return ReshapeTest::anyBlocks(r, n);
     }
@@ -383,14 +412,15 @@ struct LandTest : TouchTest {
     for (int n = 0; n < 200; n++)
       if (const std::string t = StepLines::text(m(), any(n)); !t.empty()) good.push_back(t.substr(0, t.find('\n')));
     static const char *const W[] = {"stroke", "raise", "ramp", "road", "street", "high-road", "set", "land", "fill", "old-town", "add", "brick", "box", "round", "wide", "from", "to", "at", "whole",
-                                    "half", "pull", "copy", "put", "lay", "soft", "turn", "tree", "house", "high", "deck", "swap", "1", "2", "-3", "0.5", "7", "4000", "1e9", "nan", "", "#", "sum"};
+                                    "half", "pull", "copy", "put", "lay", "soft", "turn", "tree", "house", "high", "deck",
+                                    "tunnel", "blocks", "earth", "cells", "fill-pit", "dye", "cut", "swap", "1", "2", "-3", "0.5", "7", "4000", "1e9", "nan", "", "#", "sum"};
     int took = 0;
     for (int n = 0; n < 40000; n++) {
       Level::Words w(good[(size_t)r.i((int)good.size())], StepLines::WORDS);
       for (int k = r.i(4); k > 0; k--) {
         const size_t at = (size_t)r.i((int)w.w.size());
-        if (r.chance(.6f)) w.w[at] = W[r.i(42)];
-        else if (r.chance(.5f)) w.w.insert(w.w.begin() + (long)at, W[r.i(42)]);
+        if (r.chance(.6f)) w.w[at] = W[r.i((int)(sizeof W / sizeof *W))];
+        else if (r.chance(.5f)) w.w.insert(w.w.begin() + (long)at, W[r.i((int)(sizeof W / sizeof *W))]);
         else if (w.w.size() > 1) w.w.erase(w.w.begin() + (long)at);
       }
       const std::string l = w.rest();

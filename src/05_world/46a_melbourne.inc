@@ -531,7 +531,7 @@
         if (!l.deckAt(i + 1, j)) m.quad({x + 1, y - T, z + 1}, {x + 1, y - T, z}, {x + 1, y, z}, {x + 1, y, z + 1});
         if (!l.deckAt(i, j - 1)) m.quad({x + 1, y - T, z}, {x, y - T, z}, {x, y, z}, {x + 1, y, z});
         if (!l.deckAt(i, j + 1)) m.quad({x, y - T, z + 1}, {x + 1, y - T, z + 1}, {x + 1, y, z + 1}, {x, y, z + 1});
-        if (!tiers) continue;
+        if (!tiers && !l.roofAt(i, j)) continue;
         // One passes below such a road all the time, and would see the sky through the step at its kerb.
         auto up = [&](int a, int b) { return l.deckAt(a, b) && l.deckY(a, b) > y + .02f ? l.deckY(a, b) - T : -1e9f; };
         if (const float h = up(i - 1, j); h > -100) m.quad({x, y - T, z}, {x, y - T, z + 1}, {x, h, z + 1}, {x, h, z});
@@ -957,7 +957,7 @@
     for (auto &t : l.tree) {
       id++;
       if (t.gone() || t.x < x0 || t.x >= x1 || t.z < z0 || t.z >= z1 || Lying::drowned(l, t.x, t.z)) continue;
-      melTree(id - 1, t.x, l.land(t.x, t.z), t.z, t.size(), true);
+      melTree(id - 1, t.x, l.grows(t.x, t.z), t.z, t.size(), true);
     }
     for (auto &b : l.box)
       if (b.x >= x0 && b.x < x1 && b.z >= z0 && b.z < z1) solid(SOL_BOX, {b.x, 0, b.z}, {b.hx, 0, b.hz}, b.yaw, b.y - 8, b.y + b.h, b.y + b.h, SF_CONCRETE);
@@ -978,7 +978,7 @@
     for (auto &t : l.tree) {
       id++;
       if (t.gone() || t.x < x0 || t.x >= x1 || t.z < z0 || t.z >= z1 || Lying::drowned(l, t.x, t.z)) continue;
-      melTree(id - 1, t.x, l.land(t.x, t.z), t.z, t.size(), false);
+      melTree(id - 1, t.x, l.grows(t.x, t.z), t.z, t.size(), false);
     }
   }
   // The river, the land around the model and the made-up city on it.

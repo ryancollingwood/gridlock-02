@@ -139,6 +139,11 @@ struct CellMap {
   bool deckAt(int i, int j) const { return i >= bx && j >= bz && i < bx + bw && j < bz + bh && over[(j - bz) * bw + i - bx]; }
   float deckY(int i, int j) const { return dy[(j - bz) * bw + i - bx]; }
   int deckCover(int i, int j) const { return over[(j - bz) * bw + i - bx]; }
+  // A deck out of grass, earth or stone is no bridge but the roof of a tunnel: it belongs to the land, and trees grow on it. Maps that came from elsewhere have
+  // only streets, tracks and footways on their decks.
+  static bool soil(int c) { return c == MC_GRASS || c == MC_DIRT || c == MC_STONE; }
+  bool roofAt(int i, int j) const { return deckAt(i, j) && soil(deckCover(i, j)); }
+  float grows(float x, float z) const { return roofAt(cx(x), cz(z)) ? deck(x, z) : land(x, z); }  // where a tree stands
   // Height of the deck at a point, or far below when there is none.
   float deck(float x, float z) const { return deckAt(cx(x), cz(z)) ? tri(dy, bw, bh, x - X0 - bx - .5f, z - Z0 - bz - .5f) : -1e9f; }
   // The surface a road or a path at height h runs on: the deck where it is about that high, the land below it otherwise.

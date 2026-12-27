@@ -268,11 +268,16 @@ struct Blocks {
     bool operator==(const Spot &o) const { return i == o.i && j == o.j && lo == o.lo; }
   };
   struct Job {
-    enum Work { ADD, RUB, TINT, SWAP };  // TINT: another material for what is there. SWAP: for all of one material, wherever it is
+    // TINT: another material for what is there. SWAP: for all of one material, wherever it is. MOULD: what is in shift
+    enum Work { ADD, RUB, TINT, SWAP, MOULD };
+    struct Shift {
+      int i, j, a, b, m;  // filled with that material, or cleared if it is 0
+    };
     int work = ADD, to = 0, from = 0;    // the material, and for SWAP the one that goes
     bool boxed = false;      // what is in q; otherwise the spots, each so many half metres high
     Region q;
     std::vector<Spot> spot;
+    std::vector<Shift> shift;  // cell by cell, in the order of the map
     int tall = 2;
   };
   // Some columns as they were, and as they are after the job.
@@ -306,7 +311,7 @@ struct Blocks {
     const float lo = m.Y0 + a * .5f, hi = m.Y0 + b * .5f, land = m.y[(size_t)j * m.GX + i];
     auto over = [](int c) { return c == MC_ROAD || c == MC_TRACK ? OVER_ROAD : c == MC_WALK ? OVER_WALK : 0.f; };
     if (m.deckAt(i, j)) {
-      const float y = m.deckY(i, j);
+      const float y = m.deckY(i, j) - (m.roofAt(i, j) ? .5f : 0.f);  // on a hill with a tunnel in it they may begin a little in the ground, as anywhere
       if (hi > y - CellMap::DECK && lo < y + over(m.deckCover(i, j))) return "a bridge is there";
     }
     if (const float room = over(m.coverAt(i, j)); room > 0 && hi > land && lo < land + room) return "a street has to stay free";
@@ -349,6 +354,8 @@ struct Blocks {
           if (any) todo.push_back({i, j, 0, CellMap::HIGHEST});
         }
       if (todo.empty()) return no("there is none of that material");
+    } else if (t.work == Job::MOULD) {
+      for (const Job::Shift &s : t.shift) todo.push_back({s.i, s.j, s.a, s.b});
     } else if (t.boxed) {
       if (const char *s = t.q.no()) return no(s);
       const CellRect r = t.q.cells(m);
@@ -375,7 +382,8 @@ struct Blocks {
       size_t changed = 0;
       for (; n < todo.size() && todo[n].i == i && todo[n].j == j; n++) {
         const Range &q = todo[n];
-        if (t.work == Job::RUB) {
+        const int with = t.work == Job::MOULD ? t.shift[n].m : t.to;
+        if (t.work == Job::RUB || !with) {
           for (auto &v : a.run) {
             std::vector<CellMap::Run> left;
             for (const CellMap::Run &r : v) changed += (size_t)without(r, q.a, q.b, left);
@@ -418,7 +426,7 @@ struct Blocks {
             o.spared = s;
             continue;
           }
-          v.push_back({{(int16_t)e.a, (int16_t)e.b, (uint8_t)t.to}, true});
+          v.push_back({{(int16_t)e.a, (int16_t)e.b, (uint8_t)with}, true});
           o.full.push_back(e), changed += (size_t)(e.b - e.a);
         }
         std::sort(v.begin(), v.end(), [](const Piece &x, const Piece &y) { return x.run.a < y.run.a; });
@@ -428,8 +436,9 @@ struct Blocks {
       o.blocks += changed, had += before, has += a.run[0].size() + a.run[1].size();
       now.push_back({at, std::move(a)});
     }
-    if (!o.blocks) return no(o.spared ? o.spared : t.work == Job::RUB ? "nothing out of blocks stands there" : paint ? "no block there needs that material" : "there is no air to be filled");
-    return finish(k, now, had, has, t.work == Job::RUB, o), o;
+    if (!o.blocks) return no(o.spared ? o.spared : t.work == Job::RUB ? "nothing out of blocks stands there" : t.work == Job::MOULD
+        ? "it is like that already" : paint ? "no block there needs that material" : "there is no air to be filled");
+    return finish(k, now, had, has, t.work == Job::RUB || t.work == Job::MOULD, o), o;
   }
   struct One {  // a column as it will be
     std::vector<CellMap::Run> run[2];

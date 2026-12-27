@@ -4,7 +4,7 @@ The editor can shape land and build with blocks, but only inside the running gam
 
 **Built: all four steps,** on 2026-12-27. What came out differently is below. The rest of the page is the plan as it was before, so "now" and "today" in it mean the time before that.
 
-What comes next, block tools on land and land tools on blocks, is in [BLOCKS_AND_LAND.md](BLOCKS_AND_LAND.md).
+What came next, block tools on land and land tools on blocks, is in [BLOCKS_AND_LAND.md](BLOCKS_AND_LAND.md).
 
 ## What was built
 

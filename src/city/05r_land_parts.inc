@@ -138,7 +138,7 @@ struct LandPart {
   static bool open(const Shaping &k, int i, int j) {
     if (!k.bare(i, j)) return false;
     const int c = (k.m.under.empty() ? k.m.flag : k.m.under)[(size_t)j * k.m.GX + i] & 15;
-    return c != MC_ROAD && c != MC_TRACK && c != MC_WALK && c != MC_WET && !k.needed(k.mid(i), k.mid(j, true));
+    return c != MC_ROAD && c != MC_TRACK && c != MC_WALK && c != MC_WET && !k.needed(k.mid(i), k.mid(j, true)) && !k.roofed(i, j);
   }
   // This is the part as it was turned already. f(i, j, height, cover or -1) for each cell that changes. Returns how many of the others there are.
   template <class F>

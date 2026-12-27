@@ -118,8 +118,9 @@ struct Chart {
         const int a = i * S, b = j * S, c = b * l.GX + a;
         float top = 0;
         for (uint32_t n = l.stand.first[c]; n < l.stand.first[c + 1]; n++) top = std::max(top, l.Y0 + l.stand.run[n].b * .5f - l.y[c]);
-        const int v = l.coverAt(a, b);
-        k[j * NX + i] = (uint8_t)(l.deckAt(a, b)                            ? (l.deckCover(a, b) == MC_ROAD || l.deckCover(a, b) == MC_TRACK ? ROAD_ : WALK_)
+        const bool roof = l.roofAt(a, b);  // of a tunnel: from above it is land
+        const int v = roof ? l.deckCover(a, b) : l.coverAt(a, b);
+        k[j * NX + i] = (uint8_t)(l.deckAt(a, b) && !roof                   ? (l.deckCover(a, b) == MC_ROAD || l.deckCover(a, b) == MC_TRACK ? ROAD_ : WALK_)
                                   : v == MC_WET                             ? WET
                                   : l.outsideAt(a, b)                       ? OUT
                                   : top > 3                                 ? (top > 70 ? B2 : top > 28 ? B1 : B0)

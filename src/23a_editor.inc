@@ -56,7 +56,8 @@ struct Editor {
       if (MapRoom::can())
         for (int k = 0; k < (int)MapTool::tools().size(); k++) {
           const MapTool::Tool &t = MapTool::tools()[(size_t)k];
-          o[t.kind == MapTool::LINE || t.kind == MapTool::DECK ? ROADS : t.kind >= MapTool::BLOCK && t.kind != MapTool::GROUND ? BLOCKS : LAND].push_back({ED_HOUSE, k, t.name});
+          o[t.kind == MapTool::LINE || t.kind == MapTool::DECK ? ROADS : t.kind >= MapTool::BLOCK && t.kind != MapTool::GROUND && t.kind != MapTool::TUNNEL
+              ? BLOCKS : LAND].push_back({ED_HOUSE, k, t.name});
         }
       else
         for (int u : HouseTool::uses()) o[HOUSES].push_back({ED_HOUSE, u, HouseTool::name(u)});
@@ -1215,7 +1216,8 @@ struct Editor {
     AskS q;
     q.what = WANT_MAP, q.step = s;
     if (quiet && gGuest) return building.ask(std::move(q));  // he sees what comes of it
-    building.ask(std::move(q), [this, quiet, line = s.what == MapStep::ROAD || s.what == MapStep::HIGH_ROAD || s.what == MapStep::PATH](int id,
+    building.ask(std::move(q), [this, quiet, line = s.what == MapStep::ROAD || s.what == MapStep::HIGH_ROAD || s.what == MapStep::PATH || map.slope()
+        || map.bores()](int id,
         const std::string &why) {
       if (!id) return refuse(why);
       if (quiet) return;
@@ -1563,7 +1565,8 @@ struct Editor {
     if (map.now().kind == MapTool::HOME) return homeKeys(in, dt);
     if (map.now().kind == MapTool::DECK) return deckKeys(in, dt);
     if (map.now().kind == MapTool::GROUND) return landKeys(in, dt);
-    auto ask = [this](const MapStep &s) { shapeMap(s, !s.spot.empty() || (s.what == MapStep::STROKES && s.dab.size() && s.dab[0].tool != Stroke::RAMP)); };
+    auto ask = [this](const MapStep &s) { shapeMap(s, !s.spot.empty() || (s.what == MapStep::EARTH && s.type == Earth::CELLS) || (s.what == MapStep::MOULD
+        && s.dab[0].tool != Stroke::RAMP) || (s.what == MapStep::STROKES && s.dab.size() && s.dab[0].tool != Stroke::RAMP)); };
     auto hit_ = [&](Key k) {
       const bool h = in.hit[k];
       in.hit[k] = false;
@@ -1571,7 +1574,15 @@ struct Editor {
     };
     if (map.hand.on) return partKeys(in, dt);
     if (map.now().kind == MapTool::FLOAT) looseKeys(in);
-    if (map.single()) {
+    if (map.single() && map.earthy()) {
+      if (!map.rowOn) map.half = in.down[K_MANUAL];
+      const int was = map.pull;
+      const char *no = map.cells(in.down[K_FIRE], in.down[K_X] && !map.paints(), hit, at, dt, ask);
+      if (map.pull != was && !no) snd.play(SX_LAND, .3f);
+      if (no) no[0] < 'a' ? tell(no) : refuse(no);
+      in.hit[K_FIRE] = false;
+      if (!map.paints()) in.hit[K_X] = false;
+    } else if (map.single()) {
       map.half = map.pullOf.on ? map.pullOf.tall == 1 : in.down[K_MANUAL];
       const int was = map.pull;
       const char *no = map.lay(in.down[K_FIRE], in.down[K_X] && !map.paints(), dt, ask);
@@ -1598,7 +1609,7 @@ struct Editor {
     if (wide || strong) light(wide ? PK_LONG : PK_HIGH);
     if (hit_(K_OLLIE)) {
       if (!map.locks())
-        tell("Level, Raise and Dig can be locked to a height, and Water and roads.");
+        tell("Level, Raise and Dig can be locked to a height, and Water, tunnels and roads.");
       else if (!hit && !map.locked)
         tell("Point to the ground that has the height.");
       else
@@ -1613,10 +1624,19 @@ struct Editor {
     map.wiping = map.puddles() && in.down[K_X] && !map.over.kind;
     if (map.wiping) in.hit[K_X] = false;
     map.brush(in.down[K_FIRE] || map.wiping, hit, at, dt, ask);
+    if (map.molds() && !map.slope()) {
+      if (hit && in.hit[K_FIRE] && !map.target.block) tell("Point to blocks. ; goes back to the land.");
+      map.mold(in.down[K_FIRE], hit, at, dt, ask);
+    }
     const char *no = hit && in.hit[K_FIRE] ? map.spared(at) : nullptr;
     if (hit_(K_FIRE) && (map.line() || map.now().kind >= MapTool::BLOCK))
       no = hit || (map.roads() && map.locked) || (map.set && map.boxy()) || map.swapping || !map.hole.none() ? map.click(at, ask) : "Point to the ground.";
-    if (map.stuffed() && hit_(K_ENTER)) no = map.pick(), light(PK_INK);
+    if (map.earthy() && hit_(K_ENTER)) {
+      const int c = hit ? MapTool::groundAt(at) : 0;
+      if (!c) no = "Point to grass, earth, paving or stone.";
+      else while (map.cover() != c) map.nextSoil(1);
+      light(PK_INK);
+    } else if ((map.stuffed() || map.molds()) && hit_(K_ENTER)) no = map.pick(), light(PK_INK);
     else if (const int id = map.city(hit, at); id >= 0 && hit_(K_ENTER)) {
       MapStep s;
       s.what = MapStep::ADOPT, s.id = id, s.p = {{at.x, at.z}};
@@ -1936,6 +1956,7 @@ struct Editor {
       }
       snd.play(SX_CLICK, .3f, 0, 1.6f);
     }
+    if (!mapping()) map.turned = false;
     if (mapping()) {
       point();
       mapKeys(in, dt);
@@ -2073,6 +2094,15 @@ struct Editor {
       if (form ? fronts.form(d) : fronts.trade(d)) light(form ? PK_INK : PK_FADE);
       return true;
     }
+    if (mapping() && !sheet.open && !tray.open && !naming.open && e.kind == DeskEvent::KEY_DOWN && !e.cmd) {
+      if (map.lays() && (e.code == 33 || e.code == 30)) return map.nextSoil(e.code == 33 ? -1 : 1), light(PK_INK), true;
+      if (map.molds() && (e.code == 33 || e.code == 30)) return map.nextStuff(e.code == 33 ? -1 : 1), light(PK_INK), true;
+      if (e.code == 41 && !e.again && !map.hand.on && !map.land_.on) {  // ;
+        if (const char *no = map.turnRound()) return tell(no), true;
+        snd.play(SX_CLICK, .4f, 0, map.turned ? 1.4f : 1.f);
+        return light(PK_EDGE), true;
+      }
+    }
     if (mapping() && group == BLOCKS && map.stuffed() && !sheet.open && !tray.open && e.kind == DeskEvent::KEY_DOWN && !e.cmd && (e.code == 33 || e.code == 30))
       return map.nextStuff(e.code == 33 ? -1 : 1), light(PK_INK), true;
     if (mapping() && map.now().kind == MapTool::HOME && !sheet.open && !tray.open && e.kind == DeskEvent::KEY_DOWN && !e.cmd && (e.code == 33 || e.code == 30))
@@ -2125,9 +2155,32 @@ struct Editor {
         row(PK_INK, "Material", Blocks::name(map.stuff), -1, "[", "]");
         row(-1, "It looks like", "", -1, nullptr, nullptr), o.row.back().paint = colourOf(map.stuff);
       };
+      auto soil = [&](const char *name) { row(PK_INK, name, MapTool::soilName(map.cover()), -1, "[", "]"); };
+      auto area = [&](const Earth::Plan &q, const char *name) {  // how much of the land that is, or why nothing can be done
+        if (!q.no) row(-1, name, fmt("%d m2", (int)q.cells.size()), -1, nullptr, nullptr);
+        o.bad = q.no;
+        if (q.no) o.worry = std::string("Nothing: ") + q.no + ".";
+        else if (q.left) o.worry = fmt("%d m2 stay as they are: water, blocks, streets, tunnels.", (int)q.left);
+      };
+      if (map.crosses()) row(PK_EDGE, "Works on", map.earthy() || (t.kind == MapTool::BRUSH && !map.turned) ? "Land" : "Blocks", -1, nullptr, ";");
       const float wide = part(logf(map.R), logf(Stroke::LEAST), logf(Stroke::MOST));
       if (map.line()) {
-        o.about = map.p.empty() ? "Click where it begins" : map.slope() ? "Click where it ends" : "Click where it goes on";
+        o.about = map.p.empty() ? "Click where it begins" : map.slope() || map.bores() ? "Click where it ends" : "Click where it goes on";
+        if (map.bores()) {
+          const float most = Tunnel::MOST, R = std::min(map.R, most);
+          if (map.p.empty()) o.about = "Click where its floor begins";
+          row(PK_LONG, "Width", fmt("%.0f m", R * 2), part(logf(R), logf(Stroke::LEAST), logf(most)), "U", "O"), soil("Floor");
+          if (hit || map.locked) row(PK_LIFT, map.locked ? "Locked height" : "Height", fmt("%.2f m", map.end(at).y), -1, map.locked ? "G" : nullptr,
+              map.locked ? "H" : nullptr);
+          if (!map.p.empty() && hit) {
+            const Tunnel::Plan &q = map.boring(at);
+            o.bad = q.no;
+            if (q.no) o.worry = std::string("Not like that: ") + q.no + ".";
+            else row(-1, "Below the ground", fmt("%.0f m", q.length), -1, nullptr, nullptr);
+          }
+          key("SPACE", map.locked ? "Follow the ground" : "Lock the height");
+        }
+        if (map.slope() && map.molds()) stuff();
         if (map.slope()) row(PK_LONG, "Width", fmt("%.0f m", map.R * 2), wide, "U", "O");
         if (map.footways()) row(-1, "Footways", map.walks ? "Unlocked" : "Locked", -1, nullptr, "V");
         if (!map.p.empty()) row(-1, "Points", fmt("%d", (int)map.p.size()), -1, nullptr, nullptr);
@@ -2159,6 +2212,25 @@ struct Editor {
         o.about = "Fills the block with houses";
         row(PK_TURN, "Houses", fmt("no. %d", map.seed), -1, "J", "L");
         key("CLICK", "Fill the block");
+      } else if (map.earthy() && !map.boxy()) {
+        const bool one = map.single(), pit = t.kind == MapTool::HOLE;
+        o.about = one ? map.paints() ? "One metre of ground at a time" : map.half ? "Half a metre up or down" : "1 m up or down, with SHIFT half of it"
+                  : pit ? "A pit is filled up to its rim" : t.kind == MapTool::SWAP ? "One kind of ground for another" : "All ground of one kind that touches";
+        soil(pit || (one && !map.paints()) ? "Ground" : "New ground");
+        if (map.swapping) {
+          row(-1, "Instead of", MapTool::soilName(map.swapping), -1, nullptr, nullptr);
+          o.worry = fmt("All %s on the map becomes %s. Click again to do it.", MapTool::soilName(map.swapping), MapTool::soilName(map.cover()));
+        } else if (hit)
+          row(-1, "At the cross", MapTool::groundAt(at) ? MapTool::soilName(MapTool::groundAt(at)) : "None of these", -1, nullptr, nullptr);
+        if (pit && hit) {
+          area(map.bed(at), "To fill");
+          if (!map.bed(at).no) row(-1, "Up to", fmt("%.2f m", map.bed(at).up), -1, nullptr, nullptr);
+        }
+        if (one && map.rowOn) row(-1, "Changed", fmt("%d", (int)map.row.size()), -1, nullptr, nullptr);
+        key("CLICK", one ? map.paints() ? "Hold to paint" : "Hold to raise" : pit ? "Fill it" : t.kind == MapTool::SWAP ? map.swapping ? "Do it"
+            : "Change this ground" : "Paint all of it");
+        if (one && !map.paints()) key("X", "Hold to lower");
+        key(map.swapping ? "RMB" : "F", map.swapping ? "Leave it" : "This ground");
       } else if (map.single()) {
         o.about = map.half ? "Half a metre high" : "1 m high, with SHIFT half of it";
         stuff();
@@ -2256,21 +2328,24 @@ struct Editor {
       } else if (map.boxy()) {
         const bool cut = t.kind == MapTool::CUT, takes = t.kind == MapTool::PART;
         o.about = map.set ? "Stays here" : "At the cross";
-        if (map.stuffed()) stuff();
+        if (map.earthy()) soil(map.paints() ? "New ground" : "Ground");
+        else if (map.stuffed()) stuff();
         const bool even = fabsf(map.cut.x - map.cut.z) < .01f;
         const float most = Blocks::Region::MOST * 2;
         row(PK_LONG, even ? "Across" : "Length and width", metres(map.cut.x), sqrtf(part(map.cut.x, 1, most)), "U", "O");
-        row(PK_HIGH, "Height", metres(map.cut.y), sqrtf(part(map.cut.y, .5f, 200)), "K", "I");
+        row(PK_HIGH, map.earthy() && cut ? "Depth" : "Height", metres(map.cut.y), sqrtf(part(map.cut.y, .5f, 200)), "K", "I");
         row(PK_WIDE, "Width alone", metres(map.cut.z), sqrtf(part(map.cut.z, 1, most)), "N", "M");
         row(PK_LIFT, "Begins above the cross", metres(map.cutLift), part(map.cutLift, -100, 60), "G", "H");
         row(PK_TURN, "Direction", fmt("%d deg", degrees(map.cutYaw)), degrees(map.cutYaw) / 360.f, "J", "L");
-        if (map.stuffed() && (hit || map.set)) {
+        if (map.earthy() && (hit || map.set)) area(map.bed(at), map.paints() ? "To paint" : cut ? "To dig" : "To fill");
+        else if (map.stuffed() && (hit || map.set)) {
           const MapTool::Tally &q = map.tally(at);
           row(-1, map.paints() ? "To paint (0.5 m)" : "New blocks (0.5 m)", fmt("%d", (int)q.blocks), -1, nullptr, nullptr);
           o.bad = q.no;
           if (q.no || q.spared) o.worry = q.no ? std::string("Nothing: ") + q.no + "." : std::string("A part stays free: ") + q.spared + ".";
         }
-        key("CLICK", cut ? "Cut it out" : takes ? "Take a copy of it" : map.paints() ? "Paint what is in it" : "Fill the air in it");
+        key("CLICK", map.earthy() ? cut ? "Dig it out" : map.paints() ? "Paint the ground in it" : "Fill it up" : cut ? "Cut it out" : takes
+            ? "Take a copy of it" : map.paints() ? "Paint what is in it" : "Fill the air in it");
         key("SPACE", map.set ? "Move it with the mouse" : "Keep it here");
       } else if (t.kind == MapTool::HOME) {
         const bool old = home.chosen(), house = map.over.kind == Structure::HOUSE;
@@ -2294,7 +2369,9 @@ struct Editor {
       } else {
         o.about = t.kind == MapTool::PAINT ? "Hold the button to paint" : "Hold the button to shape";
         row(PK_LONG, "Width", fmt("%.0f m", map.R * 2), wide, "U", "O");
-        if (t.kind == MapTool::BRUSH) row(PK_HIGH, "Strength", fmt("%.1f", map.power), part(logf(map.power), logf(.25f), logf(40)), "K", "I");
+        if (map.molds()) o.about = "Half a metre at a time", stuff();
+        if (t.kind == MapTool::BRUSH && !(map.molds() && t.type == Stroke::LEVEL)) row(PK_HIGH, "Strength", fmt("%.1f", map.power), part(logf(map.power),
+            logf(.25f), logf(40)), "K", "I");
         if (t.kind == MapTool::BRUSH && (hit || map.toLock()))
           map.toLock() ? row(PK_LIFT, "Locked height", fmt("%.2f m", map.height(at)), -1, "G", "H")
                        : row(PK_LIFT, "Height", fmt("%.2f m", map.height(at)), -1, nullptr, nullptr);
@@ -2887,8 +2964,9 @@ struct Editor {
     } else if (mapping() && map.land_.on && (hit || map.land_.set)) {
       const bool no = map.land_.tally(map.land_.place(at)).no;
       map.lines(hit, at, [&](vec3 a, vec3 b, bool) { edge(l, a, b, 1.6f, Ink::C(no ? 0xff5a4a : 0x7dff9a, .9f)); });
-    } else if (mapping())
-      map.lines(hit, at, [&](vec3 a, vec3 b, bool faint) { edge(l, a, b, faint ? 1.2f : 2, Ink::C(faint ? Ink::PAPER : 0x7dff9a, faint ? .5f : .95f)); });
+    } else if (mapping())  // blue: a tool that works on the other one
+      map.lines(hit, at, [&](vec3 a, vec3 b, bool faint) { edge(l, a, b, faint ? 1.2f : 2, Ink::C(faint ? Ink::PAPER : map.turned ? 0x6ac8ff : 0x7dff9a,
+          faint ? .5f : .95f)); });
     if (mapping() && map.roads()) {
       const MapTool::Way w = map.route(hit, at);
       for (size_t i = 1; i < w.p.size(); i++)

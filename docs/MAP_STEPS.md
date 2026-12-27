@@ -39,6 +39,11 @@ copy 100.5 5 100.5 at 120 6 120 turn 1
 # land that somebody has kept, with a soft edge of 6 m
 hold hill.land
 lay at 60 7 -100 soft 6
+
+# another hill, and a street through it
+stroke level -170 14 0 wide 76 by 1
+tunnel -214 4 0 to -126 4 0 wide 24
+road street -225 0 -115 0
 ```
 
 ## How a line is written
@@ -62,6 +67,14 @@ lay at 60 7 -100 soft 6
 | --- | --- |
 | `stroke BRUSH X Y Z [to X Y Z] wide W ...` | One stroke of a brush, 3 to 80 m wide. `raise`, `level`, `smooth`, `ramp`, `paint` or `puddle` |
 | `lay at X Y Z [soft N] [turn N] [mirror] [bare]` | Puts down the land that is held. X and Z are its corner, Y is the height of its edge |
+| `tunnel X Y Z to X Y Z wide W [cover K]` | A way through a hill. X Y Z are the ends of its floor, W is 3 to 24 m. It needs 5.4 m of ground above it |
+| `cut land SHAPE [cover K]` | The ground in it goes down to the lower height |
+| `add land SHAPE [cover K]` | The ground in it comes up to the upper height |
+| `tint land K SHAPE` | It gets that kind of ground. This shape has no `from` and `to` |
+| `cells by N [cover K] at X Z ...` | Single cells go up by so many metres, or down below 0 |
+| `swap land K K` | All ground of the first kind becomes the second, on the whole map |
+| `dye land K X Z` | All ground that touches and is of the same kind gets this one |
+| `fill-pit X Z [cover K]` | The pit there is filled up to its rim |
 | `drain X Z` | Water goes |
 | `surface X Z Y` | Water stands at another height |
 
@@ -70,7 +83,10 @@ Behind a stroke, in any order: `by` metres to raise (below 0: to lower), `cover`
 - `and BRUSH ...` in the same line adds another stroke, up to 40. They are one step: `back` takes back all of them.
 - `soft` is how many metres at the edge fade into the land that is there, up to 60. `turn` counts quarters, clockwise. `bare` brings the heights alone and leaves grass and paving as they are.
 
-**Land that is laid leaves alone** water, cells with blocks on them, streets that came with the map, and places that every map needs. A street that somebody has drawn is laid out again on the new land.
+- K is `grass`, `earth`, `stone` or `paving`. Without `cover` the ground stays what it is.
+- Heights in these lines are metres above the sea and are not rounded to half metres.
+
+**Land that is laid, cut or filled leaves alone** water, tunnels, cells with blocks on them, streets that came with the map, and places that every map needs. A street that somebody has drawn is laid out again on the new land.
 
 ## Streets and houses
 
@@ -95,6 +111,7 @@ Behind a stroke, in any order: `by` metres to raise (below 0: to lower), `cover`
 | `add MATERIAL half\|whole at X Y Z ...` | Single blocks, up to 64. `half` is half a metre high |
 | `rub SHAPE`, `rub half\|whole at X Y Z ...` | Blocks go |
 | `tint MATERIAL SHAPE`, `tint MATERIAL half\|whole at X Y Z ...` | They get that material |
+| `stroke blocks MATERIAL BRUSH X Y Z ...` | `raise`, `level`, `smooth` or `ramp` on blocks, in steps of half a metre. The material is for places where there is none to go on with |
 | `swap MATERIAL MATERIAL` | All of the first become the second, on the whole map |
 | `cut SHAPE` | Everything in it goes |
 | `take X Y Z` | The structure at that point goes |

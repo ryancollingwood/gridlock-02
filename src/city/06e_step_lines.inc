@@ -92,6 +92,19 @@ struct StepLines {
       if (q.lo < 0 || q.hi > CellMap::HIGHEST) fail("that is higher or deeper than a map can be");
       return q;
     }
+    // The same shape on land, where heights are exact and may lie below the lowest block.
+    void shape(Earth::Job &t, bool high) {
+      t.q.round = is("round");
+      if (!take("round") && !take("box")) return void(fail("\"box\" or \"round\" is missing"));
+      t.q.at = flat(), need("wide"), t.q.lo = 0, t.q.hi = 1;
+      t.q.half.x = number(0, 2000) * .5f, t.q.half.y = number(0, 2000) * .5f;
+      if (high) need("from"), t.lo = number(-400, 400), need("to"), t.hi = number(-400, 400);
+      if (take("yaw")) t.q.yaw = number(-7, 7);
+    }
+    int ground() {
+      const int c = one("kind of ground", MC_COUNT, StepLines::cover);
+      return Earth::ground(c) || !no.empty() ? c : (fail("that kind of ground cannot be laid"), 0);
+    }
     // at X Y Z [turn N] [mirror]: the first cell of a part, and its height
     void put(BlockPart::Put &q) {
       need("at");
@@ -157,7 +170,45 @@ struct StepLines {
       if (s.dab.size() >= (size_t)MapStep::DABS) l.fail("those are too many strokes");
       s.dab.push_back(q);
     };
-    if (v == "stroke") {
+    if (v == "stroke" && l.take("blocks")) {  // MATERIAL and one stroke
+      const int k = l.material();
+      stroke(), s.what = MapStep::MOULD, s.type = k;
+      if (l.no.empty() && !BlockStrokes::can(s.dab[0].tool)) l.fail("that brush has no meaning for blocks");
+      pull(s.id);
+    } else if ((v == "cut" || v == "add" || v == "tint" || v == "swap" || v == "dye") && l.take("land")) {
+      Earth::Job t;
+      if (v == "swap") t.work = Earth::SWAP, t.from = l.ground(), t.cover = l.ground();
+      else if (v == "dye") t.work = Earth::TOUCH, t.cover = l.ground(), t.at = l.flat();
+      else {
+        t.work = v == "cut" ? Earth::CUT : v == "add" ? Earth::FILL : Earth::PAINT;
+        if (v == "tint") t.cover = l.ground();
+        l.shape(t, v != "tint");
+        if (v != "tint" && l.take("cover")) t.cover = l.ground();
+      }
+      s = MapStep::earth(t);
+    } else if (v == "fill-pit") {  // X Z [cover K]
+      Earth::Job t;
+      t.work = Earth::HOLE, t.at = l.flat();
+      if (l.take("cover")) t.cover = l.ground();
+      s = MapStep::earth(t);
+    } else if (v == "cells") {  // by N [cover K] [pull N] at X Z X Z ...
+      Earth::Job t;
+      t.work = Earth::CELLS;
+      l.need("by"), t.lift = l.number(-5, 5);
+      if (l.take("cover")) t.cover = l.ground();
+      int n = 0;
+      if (l.take("pull")) n = l.whole(0, 0xfffff);
+      l.need("at"), l.points(t.cell, MapStep::POINTS - 1);
+      if (t.cell.empty()) l.fail("it has no place");
+      s = MapStep::earth(t, n);
+    } else if (v == "tunnel") {  // X Y Z to X Y Z wide W [cover K]
+      const vec3 a = l.place();
+      l.need("to");
+      const vec3 b = l.place();
+      l.need("wide");
+      const float R = l.number(0, 200) * .5f;
+      s = MapStep::tunnel(a, b, R, l.take("cover") ? l.ground() : (int)MC_PLAZA);
+    } else if (v == "stroke") {
       s.what = MapStep::STROKES, stroke();
       while (l.no.empty() && l.take("and")) stroke();
       pull(s.id);
@@ -286,11 +337,39 @@ struct StepLines {
     };
     auto material = [&](int k) { word(key(Blocks::name(k))); };
     switch (s.what) {
+      case MapStep::TUNNEL:
+        if (s.p.size() != 4) return "";
+        word("tunnel"), put({s.p[0].x, s.p[2].x, s.p[0].y}), word("to"), put({s.p[1].x, s.p[2].y, s.p[1].y}), word("wide"), put({s.p[3].x * 2});
+        word("cover"), word(cover(s.type));
+        break;
+      case MapStep::EARTH: {
+        Earth::Job t;
+        if (!s.earthly(t)) return "";
+        static const char *const W[Earth::WORKS] = {"cut land", "add land", "tint land", "cells", "swap land", "dye land", "fill-pit"};
+        word(W[t.work]);
+        if (t.work == Earth::CELLS) word("by"), put({t.lift});
+        if (t.work == Earth::SWAP) word(cover(t.from));
+        if (t.work == Earth::SWAP || t.work == Earth::TOUCH || t.work == Earth::PAINT) word(cover(t.cover));
+        if (t.work == Earth::TOUCH || t.work == Earth::HOLE) put({t.at.x, t.at.y});
+        if (t.work <= Earth::PAINT) {
+          word(t.q.round ? "round" : "box"), put({t.q.at.x, t.q.at.y}), word("wide"), put({t.q.half.x * 2, t.q.half.y * 2});
+          if (t.work != Earth::PAINT) word("from"), put({t.lo}), word("to"), put({t.hi});
+          if (t.q.yaw != 0) word("yaw"), put({t.q.yaw});
+        }
+        if (t.cover && (t.work == Earth::CUT || t.work == Earth::FILL || t.work == Earth::CELLS || t.work == Earth::HOLE)) word("cover"), word(cover(t.cover));
+        if (t.work != Earth::CELLS) break;
+        pull(s.id >> 8), word("at");
+        for (vec2 q : t.cell) put({q.x, q.y});
+        break;
+      }
+      case MapStep::MOULD:
       case MapStep::STROKES:
-        if (s.dab.empty()) return "";
+        if (s.dab.empty() || (s.what == MapStep::MOULD && s.dab.size() != 1)) return "";
         for (const Stroke &q : s.dab) {
           static const Stroke NONE;
-          word(o.empty() ? "stroke" : "and"), word(tools()[q.tool]), put({q.p.x, q.p.y, q.p.z});
+          word(o.empty() ? "stroke" : "and");
+          if (s.what == MapStep::MOULD) word("blocks"), material(s.type);
+          word(tools()[q.tool]), put({q.p.x, q.p.y, q.p.z});
           if (q.q.x != q.p.x || q.q.y != q.p.y || q.q.z != q.p.z) word("to"), put({q.q.x, q.q.y, q.q.z});
           word("wide"), put({q.R * 2}), word("by"), put({q.amount});
           if (q.cover != NONE.cover) word("cover"), word(cover(q.cover));

@@ -1532,6 +1532,7 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #include "repair_test.inc"
 #include "touch_test.inc"
 #include "land_test.inc"
+#include "across_test.inc"
 #include "props_test.inc"
 #include "town_test.inc"
 #include "houses_test.inc"
@@ -1774,6 +1775,8 @@ int main(int c, char **v) {
     TouchTest::trees(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "land")  // land that is copied, and steps as text
     testLand(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "across")  // a tunnel, tools for blocks on land, and the other way round
+    testAcross(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "own")
     testOwn(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "decals")

@@ -17,9 +17,10 @@ struct MapStep {
   // COPY, MOVE: a BlockPart of the map, to another place. GIVE: a piece of one that comes from a file, for that seat; PUT: it is put down. LOOSE: what
   // hangs in the air at that place goes. TREE: a tree of the map, see tree(). HOUSE: one house, see home().
   // ADOPT: street id, which came with the map, is one of those drawn here from now on. DECK: of a bridge, see deck(). HIGH_ROAD: with heights, see high().
-  // LAY: a LandPart that was given before is put down, see lay().
+  // LAY: a LandPart that was given before is put down, see lay(). TUNNEL: a way through a hill, see tunnel(). EARTH: a tool for blocks on land, see earth().
+  // MOULD: a brush for land on blocks, see mould().
   enum What { STROKES, ROAD, RUB_ROAD, PATH, RUB_PATH, FILL, CLEAR, TAKE, CUT, DYE, DRAIN, SURFACE, ADD, RUB, TINT, SWAP,
-              COPY, MOVE, GIVE, PUT, LOOSE, TREE, HOUSE, ADOPT, DECK, HIGH_ROAD, LAY, BACK, AGAIN, FORGET, LAID, DROP, WHATS };
+              COPY, MOVE, GIVE, PUT, LOOSE, TREE, HOUSE, ADOPT, DECK, HIGH_ROAD, LAY, TUNNEL, EARTH, MOULD, BACK, AGAIN, FORGET, LAID, DROP, WHATS };
   static const int DABS = 40, POINTS = 60, SPOTS = 64, BYTES = 24000;
   int what = STROKES, id = 0, type = 0;  // id: STROKES that belong together, and are taken back together; which road goes; chance for the houses;
                                          // TAKE, DYE: how high the point is, in half metres above CellMap::Y0; CUT: from where to where, 10 bits each
@@ -107,6 +108,49 @@ struct MapStep {
     q.turn = type & 3, q.mirror = type >> 2 & 1, q.cover = type >> 3 & 1;
     return true;
   }
+  // p: the ends of its floor, their heights, half its width. type: the cover of the floor.
+  static MapStep tunnel(vec3 a, vec3 b, float R, int cover) {
+    MapStep s;
+    s.what = TUNNEL, s.type = cover, s.p = {{a.x, a.z}, {b.x, b.z}, {a.y, b.y}, {R, 0}};
+    return s;
+  }
+  Tunnel::Plan tunnel(const CellMap &m) const {
+    if (what != TUNNEL || p.size() != 4) return Tunnel::plan(m, {1e9f, 0, 0}, {}, 0, 0);
+    return Tunnel::plan(m, {p[0].x, p[2].x, p[0].y}, {p[1].x, p[2].y, p[1].y}, p[3].x, type);
+  }
+  // type: Earth::Work. id: the cover in its last 4 bits, the one that goes in the next 4, and above them, for CELLS, which pull of the brush it is. p: middle,
+  // half the size, direction and whether it is round, and both heights; or a point; or, for CELLS, by how many metres, and then a point in each of them.
+  static MapStep earth(const Earth::Job &t, int pull = 0) {
+    MapStep s;
+    s.what = EARTH, s.type = t.work, s.id = (t.cover & 15) | (t.from & 15) << 4 | (pull & 0xfffff) << 8;
+    if (t.work <= Earth::PAINT) s.p = {t.q.at, t.q.half, {t.q.yaw, (float)t.q.round}, t.work == Earth::PAINT ? vec2{0, 0} : vec2{t.lo, t.hi}};
+    else if (t.work == Earth::CELLS) s.p = {{t.lift, 0}}, s.p.insert(s.p.end(), t.cell.begin(), t.cell.end());
+    else if (t.work != Earth::SWAP) s.p = {t.at};
+    return s;
+  }
+  bool earthly(Earth::Job &t) const {  // false: it makes no sense
+    if (what != EARTH || type < 0 || type >= Earth::WORKS) return false;
+    const size_t n = p.size();
+    if (type <= Earth::PAINT ? n != 4 : type == Earth::CELLS ? n < 2 : type == Earth::SWAP ? n != 0 : n != 1) return false;
+    t.work = type, t.cover = id & 15, t.from = id >> 4 & 15;
+    if (type <= Earth::PAINT) {
+      if (p[2].y != 0 && p[2].y != 1) return false;
+      t.q.at = p[0], t.q.half = p[1], t.q.yaw = p[2].x, t.q.round = p[2].y != 0, t.q.lo = 0, t.q.hi = 1, t.lo = p[3].x, t.hi = p[3].y;
+    } else if (type == Earth::CELLS) t.lift = p[0].x, t.cell.assign(p.begin() + 1, p.end());
+    else if (n) t.at = p[0];
+    return true;
+  }
+  // One stroke with a brush for land, on blocks. type: the material where there is none to go on with; id: which pull of the brush it is.
+  static MapStep mould(const Stroke &q, int material, int pull) {
+    MapStep s;
+    s.what = MOULD, s.type = material, s.id = pull, s.dab = {q};
+    return s;
+  }
+  Blocks::Plan mould(const Shaping &k) const {
+    if (what == MOULD && dab.size() == 1) return BlockStrokes::plan(k, dab[0], type);
+    Blocks::Plan o;
+    return o.no = "that is no stroke of a brush", o;
+  }
   bool partly() const { return carries() || what == PUT || what == LOOSE; }
   // number: which one, from 1, or 0 for a new one; was: as it stood when he chose it; now: as it is to be, or nothing if it goes.
   static MapStep tree(int number, const CellMap::Tree &was, const CellMap::Tree *now) {
@@ -173,11 +217,12 @@ struct MapEdit {
     std::shared_ptr<const Trees::Change> tree;  // TREE: the same goes for that
     std::shared_ptr<const Homes::Change> home;  // HOUSE, if it was there before: and for that
     std::shared_ptr<const Decks::Change> deck;  // DECK: and for that
+    bool roof = false;                          // TUNNEL: cells and deck belong together, and go back together or not at all
     int H2 = 0;                                // CellMap::H2 before that
     long at0 = 0, at1 = 0;  // MapRoom::net before and after
     long at = 0;            // as Workshop::Step::at
   };
-  static const size_t KEEP = 60, BYTES = 64 << 20;  // steps that he can take back; and what blocks that were added or erased may take of the memory
+  static const size_t KEEP = 60, BYTES = 64 << 20;  // steps that he can take back; and what they may take of the memory
   std::vector<Past> done[HANDS], undone[HANDS];
   struct Given {
     std::string bytes;
@@ -252,18 +297,19 @@ struct MapEdit {
       if (!(fabsf(q.x) < 4000 && fabsf(q.y) < 4000)) return why = "that is outside the map", false;
     Shaping k(m);
     k.own();
-    const bool cells = s.what == MapStep::STROKES || s.what == MapStep::LAY || s.what == MapStep::DRAIN || s.what == MapStep::SURFACE;
+    const bool cells = s.what == MapStep::STROKES || s.what == MapStep::LAY || s.what == MapStep::EARTH || s.what == MapStep::TUNNEL
+        || s.what == MapStep::DRAIN || s.what == MapStep::SURFACE;
     const long was = net;
-    bool tall = s.what == MapStep::TAKE || s.what == MapStep::CUT || s.what == MapStep::DYE || s.blocky() || s.partly();
+    bool tall = s.what == MapStep::MOULD || s.what == MapStep::TAKE || s.what == MapStep::CUT || s.what == MapStep::DYE || s.blocky() || s.partly();
     if (s.what == MapStep::BACK || s.what == MapStep::AGAIN) {
       const auto &from = s.what == MapStep::AGAIN ? undone[seat] : done[seat];
       tall = !from.empty() && (from.back().s0 || from.back().kept);
       if (!back(k, seat, s.what == MapStep::AGAIN, at, to, why)) return false;
-    } else if (s.blocky() || s.partly()) {
-      Blocks::Plan q = s.blocky() ? Blocks::plan(k, s.job()) : partly(k, seat, s);
+    } else if (s.blocky() || s.partly() || s.what == MapStep::MOULD) {
+      Blocks::Plan q = s.what == MapStep::MOULD ? s.mould(k) : s.blocky() ? Blocks::plan(k, s.job()) : partly(k, seat, s);
       if (!q.no && inTheWay(q.full)) return why = "somebody stands there", false;
       Past p;
-      p.H2 = m.H2, p.at0 = p.at1 = net, p.at = at, p.pull = s.spot.empty() ? 0 : s.id, p.whole = s.what == MapStep::MOVE;
+      p.H2 = m.H2, p.at0 = p.at1 = net, p.at = at, p.pull = s.spot.empty() && s.what != MapStep::MOULD ? 0 : s.id, p.whole = s.what == MapStep::MOVE;
       if (!Blocks::run(k, q)) return why = k.why, false;
       auto &v = done[seat];
       if (p.pull && !v.empty() && v.back().kept && v.back().pull == p.pull)
@@ -312,14 +358,28 @@ struct MapEdit {
         if (g.sum < 0 || !g.ground || g.sum != s.id) return why = RESEND, false;
       }
       const LandPart land = s.what == MapStep::LAY ? g.land.turned(to_.turn, to_.mirror) : LandPart();
+      Tunnel::Plan way;
+      Earth::Plan work;
+      if (s.what == MapStep::TUNNEL) {
+        if (way = s.tunnel(m); way.no) return why = way.no, false;
+        if (inTheWay(way.roof)) return why = "somebody stands there", false;
+      }
+      if (s.what == MapStep::EARTH) {
+        Earth::Job t;
+        if (!s.earthly(t)) return why = "that is no work on land", false;
+        if (work = Earth::plan(k, t); work.no) return why = work.no, false;
+      }
       Past p;
-      p.r = s.what == MapStep::LAY ? land.box(m, to_) : reach(m, s);
+      p.r = s.what == MapStep::LAY ? land.box(m, to_) : s.what == MapStep::TUNNEL ? way.r : s.what == MapStep::EARTH ? work.r : reach(m, s);
       if (s.what == MapStep::LAY && p.r.none()) return why = "that is outside the map", false;  // before anything is cut out of the map there
       p.y0 = cut(m.base, m.GX, p.r), p.c0 = cut(m.under, m.GX, p.r), p.w0 = pools(m, p.r);
-      p.pull = s.what == MapStep::STROKES ? s.id : 0, p.at0 = net;
+      p.pull = s.what == MapStep::STROKES ? s.id : s.what == MapStep::EARTH ? -(s.id >> 8) : 0, p.at0 = net;
       if (!cells) p.n0 = std::make_shared<const Shaping::Net>(k.net());
       if (tall) p.s0 = columns(m, p.r);
-      if (s.what == MapStep::LAY ? !land.put(k, to_) : !run(k, s)) return why = k.why, false;
+      if (s.what == MapStep::LAY ? !land.put(k, to_) : s.what == MapStep::TUNNEL ? !Tunnel::run(k, way) : s.what == MapStep::EARTH ? !Earth::run(k, work)
+          : !run(k, s))
+        return why = k.why, false;
+      if (s.what == MapStep::TUNNEL) p.deck = std::make_shared<const Decks::Change>(std::move(way.roof)), p.roof = true;
       p.y1 = cut(m.base, m.GX, p.r), p.c1 = cut(m.under, m.GX, p.r), p.w1 = pools(m, p.r);
       if (!cells) p.n1 = std::make_shared<const Shaping::Net>(k.net()), net = ++nets;
       if (tall) p.s1 = columns(m, p.r);
@@ -333,7 +393,8 @@ struct MapEdit {
       undone[seat].clear();
     }
     to.changed = k.changed, to.net = net != was, to.tall = tall;
-    to.fills = s.what == MapStep::ADD || (s.partly() && s.what != MapStep::LOOSE) || (tall && (s.what == MapStep::BACK || s.what == MapStep::AGAIN));
+    to.fills = s.what == MapStep::ADD || s.what == MapStep::MOULD || (s.partly() && s.what != MapStep::LOOSE) || (tall && (s.what == MapStep::BACK
+        || s.what == MapStep::AGAIN));
     return true;
   }
   bool give(int seat, const MapStep &s, std::string &why) {  // id: which piece, and how many there are
@@ -374,7 +435,7 @@ struct MapEdit {
   static void room(std::vector<Past> &v) {  // forgets what is too long ago, but not the last one, however large that was
     if (v.size() > KEEP) v.erase(v.begin());
     size_t n = 0, all = 0;
-    for (n = v.size(); n > 0 && (all += v[n - 1].kept ? v[n - 1].kept->bytes() : 0) <= BYTES;) n--;
+    for (n = v.size(); n > 0 && (all += (v[n - 1].kept ? v[n - 1].kept->bytes() : 0) + v[n - 1].y0.size() * 14) <= BYTES;) n--;
     if (n > 0) v.erase(v.begin(), v.begin() + (long)std::min(n, v.size() - 1));
   }
   static bool run(Shaping &k, const MapStep &s) {
@@ -459,7 +520,7 @@ struct MapEdit {
       return why = "somebody has changed the roads or houses since", false;
     }
     CellMap &m = k.m;
-    if (p.tree || p.home || p.deck) {
+    if (p.tree || p.home || (p.deck && !p.roof)) {
       if (p.tree ? !Trees::back(k, *p.tree, again) : p.home ? !Homes::back(k, *p.home, again) : !Decks::back(k, *p.deck, again)) {
         done_.drop = true;
         return why = k.why, false;
@@ -484,6 +545,18 @@ struct MapEdit {
     const auto &y = again ? p.y1 : p.y0, &old = again ? p.y0 : p.y1;
     const auto &c = again ? p.c1 : p.c0, &had = again ? p.c0 : p.c1;
     const auto &w = again ? p.w1 : p.w0, &stood = again ? p.w0 : p.w1;
+    if (p.roof) {
+      bool all = Tunnel::same(m, *p.deck, again);
+      size_t e = 0;
+      for (int j = p.r.j0; j <= p.r.j1; j++)
+        for (int i = p.r.i0; i <= p.r.i1; i++, e++) all &= (y[e] == old[e] && c[e] == had[e]) || (m.base[(size_t)j * m.GX + i] == old[e]
+            && m.under[(size_t)j * m.GX + i] == had[e]);
+      if (!all) {
+        done_.drop = true;
+        return why = "somebody has changed the tunnel since", false;
+      }
+      Decks::set(k, *p.deck, !again);
+    }
     size_t n = 0;
     for (int j = p.r.j0; j <= p.r.j1; j++)
       for (int i = p.r.i0; i <= p.r.i1; i++, n++) {
