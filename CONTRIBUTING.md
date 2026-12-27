@@ -11,6 +11,7 @@ You need a Mac with Apple's Command Line Tools (`xcode-select --install`), and P
 | [docs/EDITOR_INTERFACE_PLAN.md](docs/EDITOR_INTERFACE_PLAN.md) | The plan for a calmer screen of the level editor |
 | [docs/LEVEL_DATA.md](docs/LEVEL_DATA.md) | What levels and maps hold, how they are stored, and what loading them costs; with the example level |
 | [docs/MAP_STEPS.md](docs/MAP_STEPS.md) | Checking and changing maps from a script, without the game |
+| [docs/BLOCKS_AND_LAND.md](docs/BLOCKS_AND_LAND.md) | The plan for using block tools on land, and land tools on blocks |
 | [docs/REARCHITECTURE.md](docs/REARCHITECTURE.md) | Why the code is being restructured, and how far that should go |
 | [docs/FINDINGS.md](docs/FINDINGS.md) | Known problems, and what has and has not been checked |
 | [docs/CONTRIBUTORS.md](docs/CONTRIBUTORS.md) | Who contributed what, and how to credit work from elsewhere |
