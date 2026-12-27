@@ -56,7 +56,7 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | Tab | Show all controls |
 | Esc | Pause |
 
-Progress is saved in `~/Library/Application Support/GRIDLOCK 02/save.txt`. The first start paints all signs and posters, and keeps them in `~/Library/Caches/GRIDLOCK 02` (about 10 MB for each city) so that later starts are faster. You can delete that folder at any time.
+Progress is saved in `~/Library/Application Support/GRIDLOCK 02/save.txt`. The first start paints all signs and posters, and keeps them in `~/Library/Caches/GRIDLOCK 02` (about 10 MB for each city; your own maps share them) so that later starts are faster. You can delete that folder at any time.
 
 ## Showing somebody a spot
 
