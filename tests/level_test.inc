@@ -556,10 +556,12 @@ struct EditTest {
   std::string shots;  // a folder for pictures, for somebody who wants to see it: LOOK=folder
   View v;
   std::string dir;
+  int since = 0;  // ticks after the last picture
   void frames(int n) {
     for (int i = 0; i < n; i++) {
       v = game.advance(1 / 60.f);
-      if (i % 20 == 0) game.draw(v, 1 / 60.f, fb, PW, PH, 1);
+      // Usually at every key, for that is one call or two. With --draw-every the ticks of all calls count, or each key would cost seconds.
+      if (drawEvery == 30 ? i % 20 == 0 : ++since >= drawEvery) game.draw(v, 1 / 60.f, fb, PW, PH, drawSize), since = 0;
     }
   }
   void tap(Key k) {

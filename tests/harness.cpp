@@ -69,7 +69,8 @@
 // MAP=file.map plays on the map in that file. A last argument `copy` plays on a copy of Melbourne, as somebody makes it for a level.
 //
 // After everything else, --draw-every=600 draws a picture only every 600 ticks while a scene is played, not every 30, and --draw-size=quarter
-// draws those pictures with a quarter of the width and height. Every tick is still played, and scenes that look at pictures draw their own, in full.
+// draws those pictures with a quarter of the width and height. So do the scenes that build with
+// the editor. Every tick is still played, and pictures that a scene looks at are drawn in full.
 // Both are for computers without a graphics chip, where a picture takes seconds. The game itself knows nothing of this.
 //
 // With MAP=1, Melbourne is written to a map file and read again before the scene begins. Everything has to be the same as without.
