@@ -227,6 +227,22 @@ struct ReshapeTest {
       s = MapStep(), s.what = MapStep::BACK;
       check(now(s), "and sinks again");
     }
+    // The deck of a bridge comes back where his legs are, as over a pond that is taken back. It lifts him, too.
+    CellMap &w = *gMapInUse.cells;
+    const float land = floorY(at.x, at.z, 50);
+    h = {at.x, land, at.z};
+    const MapRoom::Stands old = MapRoom::stands();
+    const auto box = std::make_tuple(w.bx, w.bz, w.bw, w.bh);
+    auto dy = w.dy;
+    auto over = w.over;
+    w.bx = w.cx(at.x) - 3, w.bz = w.cz(at.z) - 3, w.bw = w.bh = 7;
+    w.dy.assign(49, land + .97f), w.over.assign(49, 1);
+    CellRect r;
+    r.add(w.cx(at.x), w.cz(at.z));
+    MapRoom::lift(old, r);
+    check(fabsf(h.y - land - .97f) < .01f, fmt("a deck comes 0.97 m above the land, and he is %.2f m above it", h.y - land));
+    std::tie(w.bx, w.bz, w.bw, w.bh) = box;
+    w.dy.swap(dy), w.over.swap(over);
     h = was;
   }
 };

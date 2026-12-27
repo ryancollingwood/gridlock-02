@@ -370,15 +370,19 @@ struct MapRoom {
   static void lift(const Stands &o, const CellRect &r) {
     const CellMap &m = cellMap();
     auto in = [&](vec3 p) { return m.cx(p.x) >= r.i0 - 1 && m.cx(p.x) <= r.i1 + 1 && m.cz(p.z) >= r.j0 - 1 && m.cz(p.z) <= r.j1 + 1; };
+    // How far up it is out of the land, or onto a bridge that has come where his legs are.
+    auto out = [&](vec3 p) { return std::max(0.f, m.floor(p.x, p.z, p.y + 1) - p.y); };
     for (const auto &q : o.body)
       if (in(*q.p)) {
-        const float d = q.air ? std::max(0.f, m.floor(q.p->x, q.p->z, q.p->y + 1) - q.p->y) : m.level(q.p->x, q.p->z, q.h) - q.h;
+        float d = q.air ? 0 : m.level(q.p->x, q.p->z, q.h) - q.h;
+        d += out(*q.p + vec3{0, d, 0});
         q.p->y += d;
         if (q.floor) *q.floor += d;
       }
     for (const auto &q : o.fallen)
       if (Ragdoll &g = *q.first; in(g.p[J_PELVIS])) {
-        const float d = m.level(g.p[J_PELVIS].x, g.p[J_PELVIS].z, q.second) - q.second;
+        float d = m.level(g.p[J_PELVIS].x, g.p[J_PELVIS].z, q.second) - q.second;
+        d += out(g.p[J_PELVIS] + vec3{0, d, 0});
         for (int i = 0; i < J_N; i++) g.p[i].y += d, g.q[i].y += d, g.lie.j[i].y += d;
         g.foot.y += d;
       }
