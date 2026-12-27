@@ -80,6 +80,17 @@ struct MapStep {
     sum = carries() ? (int)v[-1].x | (int)v[-1].y << 11 : id;
     return true;
   }
+  // The bytes of a part, in pieces that go into a message each.
+  static std::vector<MapStep> give(const std::string &zip) {
+    const int n = (int)((zip.size() + BYTES - 1) / BYTES);
+    std::vector<MapStep> o;
+    for (int i = 0; i < n; i++) {
+      MapStep q;
+      q.what = GIVE, q.id = i | n << 10, q.bytes = zip.substr((size_t)i * BYTES, BYTES);
+      o.push_back(std::move(q));
+    }
+    return o;
+  }
   bool partly() const { return carries() || what == PUT || what == LOOSE; }
   // number: which one, from 1, or 0 for a new one; was: as it stood when he chose it; now: as it is to be, or nothing if it goes.
   static MapStep tree(int number, const CellMap::Tree &was, const CellMap::Tree *now) {

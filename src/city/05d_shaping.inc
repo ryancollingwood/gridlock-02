@@ -188,9 +188,9 @@ struct Shaping {
     return true;
   }
 
-  bool needed(float x, float z) const {  // beside a place that every map has: there must be land
+  bool needed(float x, float z, float far = 8) const {  // beside a place that every map has: there must be land
     const MapPlaces &q = m.place;
-    auto by = [&](vec3 p) { return fabsf(p.x - x) < 8 && fabsf(p.z - z) < 8; };
+    auto by = [&](vec3 p) { return fabsf(p.x - x) < far && fabsf(p.z - z) < far; };
     auto any = [&](const auto &v) { return std::any_of(v.begin(), v.end(), [&](const auto &k) { return by(k.p); }); };
     return by(q.home) || any(q.hospital) || any(q.police) || any(q.paint) || any(q.stall) || any(q.flat);
   }

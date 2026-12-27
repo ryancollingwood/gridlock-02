@@ -40,10 +40,7 @@ struct Trees {
     if (!k.bare(a, b)) return "something is built there";
     for (const MapHouse &h : m.house)
       if (Shaping::inside(h, p)) return "a house is there";
-    auto by = [&](vec3 q) { return fabsf(q.x - p.x) < 2 && fabsf(q.z - p.y) < 2; };
-    auto any = [&](const auto &v) { return std::any_of(v.begin(), v.end(), [&](const auto &q) { return by(q.p); }); };
-    const MapPlaces &q = m.place;
-    if (by(q.home) || any(q.hospital) || any(q.police) || any(q.paint) || any(q.stall) || any(q.flat)) return "a place that the map needs is there";
+    if (k.needed(p.x, p.y, 2)) return "a place that the map needs is there";
     for (size_t n = 0; n < m.tree.size(); n++)
       if (const Tree &t = m.tree[n]; (int)n != i && !t.gone() && len(vec2{t.x, t.z} - p) < APART) return "another tree is there";
     return nullptr;

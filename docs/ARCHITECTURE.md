@@ -322,6 +322,7 @@ The twelve jobs, New York's street races, Murray's Motors and the harbour.
 | Cutting and painting what came with a map out of blocks | `Blocks` in `city/05e_structures.inc`, the steps `CUT` and `DYE` of `MapStep` |
 | Adding, erasing and painting single blocks or an area | `Blocks::plan`, `run` and `back` there, the steps `ADD`, `RUB`, `TINT` and `SWAP`; the brush is `MapTool::lay` in `22e_map_tool.inc` |
 | Copying, moving, turning and keeping parts out of blocks | `BlockPart` in `city/05k_block_parts.inc`, the steps `COPY`, `MOVE`, `GIVE` and `PUT`; `PartHand` and `PartFiles` in `22k_block_parts.inc`, the keys in `Editor::partKeys` |
+| How a kept thing is written to a file | `KeptFile` in `city/05p_kept_files.inc`; the folder and its limits are `KeptFolder` in `22k_block_parts.inc` |
 | A new kind of `MapStep` | `MapStep` and `MapEdit` in `city/05q_map_steps.inc`, `pass` in `22a_session/01_messages.inc` |
 | Finding blocks that hang in the air, and closing holes | `LooseBlocks` and `BlockHole` in `city/05k_block_parts.inc`; `LooseList` in `22k_block_parts.inc` goes from one to the next |
 | The trees of a map, one at a time | `Trees` in `city/05l_trees.inc`, the step `TREE` of `MapStep`, `TreeTool` in `22l_tree_tool.inc`. How one looks depends on its place in `CellMap::tree`, so nothing in that list ever moves up |

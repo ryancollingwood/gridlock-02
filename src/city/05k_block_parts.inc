@@ -11,6 +11,7 @@
 struct BlockPart {
   static const int SIDE = 200, RUNS = 40000;                                 // cells each way; runs in it
   static const int RAW = SIDE * SIDE * 2 + RUNS * 4 + 64, ZIP = 256 * 1024;  // bytes of it, unpacked and packed
+  static constexpr const char *KIND = "part";                                // as a file, see KeptFile
   typedef CellMap::Run Run;
   int w = 0, d = 0;       // cells along x and z
   int foot = 0;           // how much of it was in the ground where it stood, in half metres
@@ -195,20 +196,25 @@ struct BlockPart {
     return true;
   }
   // As it is sent and kept: how many bytes it has unpacked, and those bytes packed.
-  std::string zip() const {
-    const std::vector<uint8_t> raw = pack(), z = Deflate(raw.data(), raw.size()).out;
+  static std::string zipped(const std::vector<uint8_t> &raw) {
+    const std::vector<uint8_t> z = Deflate(raw.data(), raw.size()).out;
     std::vector<uint8_t> o;
     CellMap::u32(o, (uint32_t)raw.size());
     o.insert(o.end(), z.begin(), z.end());
     return std::string(o.begin(), o.end());
   }
-  static bool unzip(const std::string &s, BlockPart &to) {
-    if (s.size() < 5 || s.size() > (size_t)ZIP) return false;
+  static bool unzipped(const std::string &s, size_t zip, uint32_t most, std::vector<uint8_t> &to) {  // the most bytes of it, packed and unpacked
+    if (s.size() < 5 || s.size() > zip) return false;
     const uint8_t *p = (const uint8_t *)s.data();
     const uint32_t raw = p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24;
-    if (raw > (uint32_t)RAW) return false;
+    if (raw > most) return false;
     const Inflate i(p + 4, s.size() - 4, raw);
-    return i.ok && unpack(i.out, to);
+    return to = i.out, i.ok;
+  }
+  std::string zip() const { return zipped(pack()); }
+  static bool unzip(const std::string &s, BlockPart &to) {
+    std::vector<uint8_t> raw;
+    return unzipped(s, ZIP, RAW, raw) && unpack(raw, to);
   }
   int sum() const {  // 22 bits: whether two people speak of the same part
     const std::vector<uint8_t> raw = pack();
@@ -264,14 +270,7 @@ struct BlockPart {
           for (int n = from->col[s].n[c]; n > 0; n--, e[s]++) {
             const Run g{(int16_t)(from->col[s].run[e[s]].a + at.lo), (int16_t)(from->col[s].run[e[s]].b + at.lo), 0};
             std::vector<Run> &v = column((uint32_t)(at.z + (int)c / from->w) * (uint32_t)m.GX + (uint32_t)(at.x + (int)c % from->w)).run[s], left;
-            for (const Run &r : v) {
-              if (r.b <= g.a || r.a >= g.b) {
-                left.push_back(r);
-                continue;
-              }
-              if (r.a < g.a) left.push_back({r.a, g.a, r.m});
-              if (r.b > g.b) left.push_back({g.b, r.b, r.m});
-            }
+            for (const Run &r : v) Blocks::without(r, g.a, g.b, left);
             v = std::move(left);
           }
     }

@@ -40,6 +40,7 @@
 #include "city/05c_map_file.inc"  // MapFile: a map as a file, written and read; useMap: takes one into use
 #include "city/05d_shaping.inc"  // Shaping: brushes, roads and blocks of houses of a map that somebody makes; freshMap
 #include "city/05e_structures.inc"  // Structure: what stands on a map out of blocks; to find one and take it away
+#include "city/05p_kept_files.inc"  // KeptFile: how a part of a map is written to a file, and read
 #include "city/05k_block_parts.inc"  // BlockPart: a part of what is made of blocks, to be copied, moved and kept; LooseBlocks, BlockHole: what a conversion leaves
 #include "city/05l_trees.inc"  // Trees: one tree of a map is moved, changed, added or taken away
 #include "city/05m_homes.inc"  // Homes: one house of a map is changed, or put down beside a street

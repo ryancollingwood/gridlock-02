@@ -214,6 +214,13 @@ struct Blocks {
     }
     bool has(const CellMap &m, int i, int j) const { return has(m.X0 + i + .5f, m.Z0 + j + .5f) && !m.outsideAt(i, j); }
   };
+  // What is left of a run without what lies between lo and hi, at the end of `to`. Returns how much of it goes, in half metres.
+  static int without(const CellMap::Run &r, int lo, int hi, std::vector<CellMap::Run> &to) {
+    if (r.b <= lo || r.a >= hi) return to.push_back(r), 0;
+    if (r.a < lo) to.push_back({r.a, (int16_t)lo, r.m});
+    if (r.b > hi) to.push_back({(int16_t)hi, r.b, r.m});
+    return std::min<int>(r.b, hi) - std::max<int>(r.a, lo);
+  }
   static bool cut(Shaping &k, const Region &q) {
     if (const char *no = q.no()) return k.no(no);
     CellMap &m = k.m;
@@ -229,13 +236,8 @@ struct Blocks {
         const bool in = i >= r.i0 && i <= r.i1 && j >= r.j0 && j <= r.j1 && q.has(m, i, j);
         for (uint32_t e = c->first[a]; e < c->first[a + 1]; e++) {
           const CellMap::Run &b = c->run[e];
-          if (!in || b.b <= q.lo || b.a >= q.hi) {
-            o.run.push_back(b);
-            continue;
-          }
-          n++;
-          if (b.a < q.lo) o.run.push_back({b.a, (int16_t)q.lo, b.m});
-          if (b.b > q.hi) o.run.push_back({(int16_t)q.hi, b.b, b.m});
+          if (!in) o.run.push_back(b);
+          else if (without(b, q.lo, q.hi, o.run)) n++;
         }
       }
       o.first.push_back((uint32_t)o.run.size());
@@ -376,15 +378,7 @@ struct Blocks {
         if (t.work == Job::RUB) {
           for (auto &v : a.run) {
             std::vector<CellMap::Run> left;
-            for (const CellMap::Run &r : v) {
-              if (r.b <= q.a || r.a >= q.b) {
-                left.push_back(r);
-                continue;
-              }
-              changed += (size_t)(std::min<int>(r.b, q.b) - std::max<int>(r.a, q.a));
-              if (r.a < q.a) left.push_back({r.a, (int16_t)q.a, r.m});
-              if (r.b > q.b) left.push_back({(int16_t)q.b, r.b, r.m});
-            }
+            for (const CellMap::Run &r : v) changed += (size_t)without(r, q.a, q.b, left);
             v = std::move(left);
           }
           continue;

@@ -499,7 +499,7 @@ struct ShapeLines {
 
 // The name of an object, while somebody types it.
 struct Naming {
-  bool open = false, part = false;  // part: for a BlockPart, not for an object
+  bool open = false, part = false;  // part: for a BlockPart or a LandPart, not for an object
   std::string text;
   void ask(const std::string &s, bool part_ = false) { open = true, text = s, part = part_; }
   bool event(const DeskEvent &e) {
@@ -519,20 +519,13 @@ struct Naming {
 
 // ---- objects for all levels ----
 // A small file for each, with the same lines as in a level. Putting one down copies it into the level, so a level never needs another file.
-struct ObjectFiles {
-  struct Kept {
-    std::string name;
-    std::vector<Edit> part;  // counted from its middle, all of object 1000
-  };
+struct KeptObject {
+  std::string name;
+  std::vector<Edit> part;  // counted from its middle, all of object 1000
+};
+struct ObjectFiles : KeptFolder<ObjectFiles, KeptObject> {
+  static constexpr const char *FOLDER = "/objects", *END = ".txt";
   static const int LARGEST = 1 << 18;  // of one file: 30 parts with all that can be on their sides
-  std::vector<Kept> all;
-  int version = 0, bad = 0;  // bad: files that are damaged
-  static std::string folder() { return saves.dir.empty() ? "" : saves.dir + "/objects"; }
-  static std::string file(const std::string &name) {
-    std::string s;
-    for (char c : name) s += isalnum((unsigned char)c) ? (char)tolower((unsigned char)c) : '-';
-    return s + ".txt";
-  }
   static std::string write(const std::string &name, const std::vector<Edit> &part) {
     std::string o = "gridlock-object 1\nobject 1000 " + name + "\n";
     int id = Level::OWN + 1;
@@ -577,20 +570,6 @@ struct ObjectFiles {
       if (const char *no = Level::check(e)) return why = no, false;
     to = std::move(k);
     return true;
-  }
-  void look() {
-    all.clear(), bad = 0, version++;
-    if (folder().empty()) return;
-    for (const std::string &f : disk::list(folder())) {
-      if (f.size() < 5 || f.compare(f.size() - 4, 4, ".txt") || f[0] == '.' || all.size() >= 200) continue;
-      std::string s, why;
-      Kept k;
-      if (readFile(folder() + "/" + f, LARGEST, s) && read(s, k, why))
-        all.push_back(std::move(k));
-      else
-        bad++;
-    }
-    std::sort(all.begin(), all.end(), [](const Kept &a, const Kept &b) { return a.name < b.name; });
   }
   // again: whatever there is of that name is replaced. Another object that would get the same file stays as it is.
   bool keep(const std::string &name, const std::vector<const Edit *> &part, bool again) {
