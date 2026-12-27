@@ -267,12 +267,14 @@ static bool openGL(GLuint &fb) {
   if (!w || !SDL_GL_CreateContext(w) || loadGL()) return false;
 #else
   const CGLPixelFormatAttribute at[] = {
-      kCGLPFAOpenGLProfile, (CGLPixelFormatAttribute)kCGLOGLPVersion_GL4_Core, kCGLPFAAccelerated, kCGLPFAColorSize, (CGLPixelFormatAttribute)24,
+      kCGLPFAOpenGLProfile, (CGLPixelFormatAttribute)kCGLOGLPVersion_GL4_Core, kCGLPFAColorSize, (CGLPixelFormatAttribute)24, kCGLPFAAccelerated,
       (CGLPixelFormatAttribute)0};
+  CGLPixelFormatAttribute any[5] = {at[0], at[1], at[2], at[3], (CGLPixelFormatAttribute)0};  // for a Mac without a graphics chip, as in CI
   CGLPixelFormatObj pf = nullptr;
   CGLContextObj cx = nullptr;
   GLint n = 0;
-  if (CGLChoosePixelFormat(at, &pf, &n) || !pf || CGLCreateContext(pf, nullptr, &cx)) return false;
+  if ((CGLChoosePixelFormat(at, &pf, &n) || !pf) && (CGLChoosePixelFormat(any, &pf, &n) || !pf)) return false;
+  if (CGLCreateContext(pf, nullptr, &cx)) return false;
   CGLDestroyPixelFormat(pf);
   CGLSetCurrentContext(cx);
 #endif
