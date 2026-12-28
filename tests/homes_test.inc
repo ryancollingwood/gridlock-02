@@ -215,7 +215,12 @@ void homeKeys_() {
   T.look("home-6-new-in-hand");
   T.tap(K_FIRE), settle(), wait(p);
   check(m().house.size() == had + 1, "a click puts it down: " + editor.say);
-  T.aim(p + vec3{0, 7, 0}, from + vec3{0, -2, 0});
+  if (m().house.size() == had + 1) {  // at its front, half way up: it can stand well behind p, on a quay above the street
+    const MapHouse &q = m().house.back();
+    const vec2 a{q.corner[0].x, q.corner[0].z}, b{q.corner[1].x, q.corner[1].z}, d{q.corner[2].x, q.corner[2].z}, out = norm(b - d);
+    const vec2 mid = (a + b) * .5f;
+    T.aim({mid.x, q.y + q.h * .5f, mid.y}, {out.x * 12, 9, out.y * 12});
+  }
   T.look("home-7-new");
   const int mine = m().house.back().id;
   check(m().house.size() == had + 1 && editor.map.over.kind == Structure::HOUSE && editor.map.over.house == mine, "the cross points to it");

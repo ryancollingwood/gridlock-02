@@ -217,6 +217,8 @@ static void testTaking(int seed) {
   auto wait = [&](vec3 p) {
     for (int i = 0; i < 3; i++) W.stream(p, {0, 0, 0}, true), T.frames(3);
   };
+  // Whether he points to blocks, and not to a deck that lies on them, such as a lawn: that stays when they go.
+  auto itself = [&] { return !m.deckAt(m.cx(editor.at.x), m.cz(editor.at.z)); };
   int seen_ = 0;
   const size_t runs0 = m.stand.run.size();
   for (size_t n = all.size() / 60; n < all.size() && seen_ < 3; n += all.size() / 60 + 1) {
@@ -230,10 +232,10 @@ static void testTaking(int seed) {
     for (int k = 0; k < 8; k++) {
       T.aim(at, turned(vec3{far, 16 + o.high * .4f, 0}, k * TAU / 8));
       const CellRect &q = editor.map.over.r;
-      if (editor.map.over.kind == Structure::BLOCKS && !editor.map.over.large && q.i0 == o.r.i0 && q.j0 == o.r.j0 && q.i1 == o.r.i1) break;
+      if (editor.map.over.kind == Structure::BLOCKS && !editor.map.over.large && q.i0 == o.r.i0 && q.j0 == o.r.j0 && q.i1 == o.r.i1 && itself()) break;
     }
     const Structure s = editor.map.over;
-    if (s.kind != Structure::BLOCKS || s.large || s.r.i0 != o.r.i0) continue;  // something else is in the way
+    if (s.kind != Structure::BLOCKS || s.large || s.r.i0 != o.r.i0 || !itself()) continue;  // something else is in the way
     seen_++;
     const vec3 hit = editor.at;
     check(!editor.map.edge.empty() && editor.map.about().find("Structure") == 0, "it is outlined and named: " + editor.map.about());
