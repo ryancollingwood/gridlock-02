@@ -26,6 +26,8 @@ class Standing(Rule):
         city.buried = np.where(city.deck[..., None], (y + .5 < land) | (y == floor) | (y + 1 <= city.bottom[..., None] + .01), buried)
         covers = (city.roof > 0) | city.lap  # what would come through the grass where Slopes has evened it out
         city.buried |= covers[..., None] & (y <= floor) & (y + 1 > city.deck_height[..., None] - .95)
+        hem = city.hem[..., None] & (y <= floor) & (y + 1 > land)  # half a block or a whole one
+        city.buried &= ~(hem & (y + np.where(city.table.half[city.blocks], .5, 1.) < city.deck_height[..., None] - .04))
         x, z = np.nonzero(~np.isnan(city.sill))
         city.buried[x, z, np.ceil(city.sill[x, z]).astype(int) - 1] = False
 

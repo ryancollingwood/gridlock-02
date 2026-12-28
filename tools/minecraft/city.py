@@ -89,7 +89,7 @@ class City:
     # what widen() puts into the cells it adds
     MAPS = dict(inside=False, reached=False, floor=0, land=np.nan, cover=Cover.NONE, river=False,
                 deck=False, deck_height=0., roof=Cover.NONE, lap=False, bottom=np.nan, sill=np.nan,
-                over=False, raised=False)
+                over=False, hem=False, raised=False)
     VOLUMES = dict(blocks=0, kind=Kind.AIR, solid=False, tree=False)
 
     def __init__(self, spec, names, blocks):
@@ -123,7 +123,9 @@ class City:
         self.raised = None  # ground higher above the roads than it might be if it were not grass or earth
         self.sill = None  # height of the block floors that end in a cell of land, nan elsewhere: there one steps from the one onto the other
         self.over = None  # where a way of blocks leads over the ground, such as a footbridge
+        self.hem = None  # the edge of a deck or of the land beside such a way: blocks go on below it, for the game cuts the corners of blocks
         self.spans = None  # the decks that Bridges has found
+        self.tunnel = self.guessed = None  # those of them over a tunnel; and where it was filled in without having found room below
         self.halls = None  # places x, z (in blocks) and y of floors below the street, which may lie above each other
         self.outside = None  # the made-up surroundings
         # Roads

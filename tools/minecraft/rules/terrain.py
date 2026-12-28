@@ -183,6 +183,7 @@ class Bridges(Rule):
         if tunnel.any():
             below = np.where(tunnel & np.isnan(below), below[grids.nearest(~np.isnan(below))], below)
         city.under_deck = below
+        city.tunnel, city.guessed = tunnel, tunnel & ~hollow
         return f'{int((city.deck & ~tunnel).sum())} cells of bridge, {int(tunnel.sum())} over tunnels'
 
     def look_below(self, city, where):
@@ -351,7 +352,8 @@ class Hills(Rule):
     headroom: int = 3  # between the two layers, at least
 
     def apply(self, city):
-        city.roof, city.lap, city.over = np.zeros(city.size, np.uint8), np.zeros(city.size, bool), np.zeros(city.size, bool)
+        city.roof = np.zeros(city.size, np.uint8)
+        city.lap, city.over, city.hem = (np.zeros(city.size, bool) for _ in range(3))
         if not self.on:
             return 'off'
         standing = Ground.standing_room(city.solid, city.kind) & city.inside[..., None]
@@ -365,6 +367,8 @@ class Hills(Rule):
         found = np.zeros(len(x), bool)
         found[order] = True
         higher = found & city.reached[x, z] & (y - city.floor[x, z] > self.headroom)
+        wrong = higher & city.guessed[x, z]  # Bridges took the road in a tunnel for its roof there
+        city.deck[x[wrong], z[wrong]] = False
         third = higher & city.deck[x, z]
         city.over[x[third], z[third]] = True
         over = np.flatnonzero(higher & ~city.deck[x, z])
@@ -376,24 +380,35 @@ class Hills(Rule):
             other = over[~hill[part]]
             city.over[x[other], z[other]] = True
             over = over[hill[part]]
+        blocks = np.full(city.size, np.nan)  # what stays one of blocks
+        rest = np.setdiff1d(np.flatnonzero(higher), over)
+        blocks[x[rest], z[rest]] = surface[rest]
         x, z, y, surface = x[over], z[over], y[over], surface[over]
         city.under_deck[x, z] = city.land[x, z]
         city.deck[x, z] = True
         Underpasses.lay(city, x, z, y, surface)
-        self.overlap(city)
+        self.overlap(city, blocks)
         city.roof = np.where(city.deck & ~np.isnan(city.under_deck) & np.isin(city.cover, SOIL), city.cover, Cover.NONE).astype(np.uint8)
         return f'{len(over)} cells of hill over other ground, {int((city.roof > 0).sum())} of grass and earth over ways'
 
-    def overlap(self, city):
-        """The land rises from the floor of a way to the ground beside it within one cell, which would be a ditch along the deck. So the deck covers it."""
-        deck = city.deck & ~city.spans & ~np.isnan(city.under_deck)
-        around = [np.pad(values, 1, constant_values=out) for values, out in ((deck, False), (city.land, np.nan), (city.under_deck, np.nan))]
+    def overlap(self, city, blocks):
+        """The land rises from the floor of a way to the ground beside it within one cell, which would be a ditch along the deck. So the deck covers it.
+
+        blocks: the height of a lawn or a way out of blocks above other ground, nan elsewhere. Beside those it is the same.
+        """
+        deck = city.deck & (~city.spans | city.tunnel) & ~np.isnan(city.under_deck)
+        heap = ~np.isnan(blocks) & ~city.deck
+        height, below = np.where(heap, blocks, city.land), np.where(heap, city.land, city.under_deck)
+        around = [np.pad(values, 1, constant_values=out) for values, out in ((deck | heap, False), (height, np.nan), (below, np.nan), (heap, False))]
         for i in range(3):
             for j in range(3):
-                beside, height, below = (values[i:i + city.size[0], j:j + city.size[1]] for values in around)
+                beside, height, below, heaped = (values[i:i + city.size[0], j:j + city.size[1]] for values in around)
                 with np.errstate(invalid='ignore'):  # nan is not near anything
-                    city.lap |= beside & (np.abs(height - city.land) <= self.step + .1) & (city.land - below > self.headroom)
-        city.lap &= city.reached & ~city.deck
+                    level = beside & (np.abs(height - city.land) <= self.step + .1)
+                    city.lap |= level & (city.land - below > self.headroom) & ~(heaped & city.raised)  # a raised lawn ends in a wall there: see Walls
+                    city.hem |= level & heaped
+        city.lap &= city.reached & ~city.deck & ~heap
+        city.hem &= city.deck | city.lap
         city.deck |= city.lap
         city.under_deck[city.lap] = city.land[city.lap]
 
@@ -436,7 +451,7 @@ class Slopes(Rule):
         land = np.where(np.isnan(land) & (city.river | deck), city.river_bed, land)
         city.land = np.where(np.isnan(land) & city.pond, city.water, land)
 
-        cover = np.where(deck, np.where(np.isnan(below), Cover.WET, Cover.WALK), city.cover)
+        cover = np.where(deck & ~(city.lap & np.isin(city.cover, SOIL)), np.where(np.isnan(below), Cover.WET, Cover.WALK), city.cover)
         city.cover = np.where((city.river & ~open_land) | city.pond, Cover.WET, cover)
         return ''
 
@@ -521,7 +536,7 @@ class Walls(Rule):
         city.roof = np.where(behind & soil, city.cover, city.roof).astype(np.uint8)
         city.deck_cover = np.where(behind, np.where(soil, city.cover, Cover.WALK), city.deck_cover)
         city.deck_height = np.where(behind, city.land, city.deck_height)
-        city.cover = np.where(behind, Cover.WALK, np.where(edge, city.cover[foot], city.cover))
+        city.cover = np.where(behind & ~soil, Cover.WALK, np.where(edge, city.cover[foot], city.cover))
         city.land = np.where(behind, city.land - Slopes.lap, np.where(edge | closed, city.land[foot], city.land))
         city.reached &= ~(edge | joined & city.raised)
         city.deck |= behind

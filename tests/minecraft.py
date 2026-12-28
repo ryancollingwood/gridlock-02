@@ -55,7 +55,7 @@ roads = [
   { name = "WEST", through = ["N", "A0", "C0", "D0", "E0", "F0", "S"], half_width = 4 },
   { name = "A", through = ["A0", "A1"], half_width = 4 },
   { name = "C", through = ["C0", "C1"], half_width = 4 },
-  { name = "CROSS", through = ["X0", "X1"], half_width = 4, low = true },
+  { name = "CROSS", through = ["X0", "X1"], half_width = 15, low = true },
   { name = "D", through = ["D0", "D1"], half_width = 4 },
   { name = "E", through = ["E0", "E1"], half_width = 4 },
   { name = "F", through = ["F0", "F1"], half_width = 4 },
@@ -208,7 +208,15 @@ def main():
         wall = Look(city, 200, z)
         check(wall.land < GROUND + 1.6 and wall.blocks[GROUND + 2:GROUND + 7].all(), f'the wall {name} is of blocks, and no land comes through it')
     at = Look(city, 124, CROSS)
+    top = np.where(city.deck, city.deck_height, city.land)
+    for a, b in ((np.s_[1:], np.s_[:-1]), (np.s_[:, 1:], np.s_[:, :-1])):
+        seam = (city.lap[a] & ~city.deck[b] | city.lap[b] & ~city.deck[a]) & (city.reached & ~city.road)[a] & (city.reached & ~city.road)[b]
+        step = np.abs(top[a] - top[b])[seam]
+        check(len(step) > 100 and step[step < .6].max() < .3, 'the ground goes on evenly from the land to the roof of a tunnel')  # what is higher is a wall
+    check((city.cover == city.roof)[city.lap & (city.roof > 0)].all(), 'under the edge of a lawn the land is a lawn too')
     check(near(at.land, GROUND + 1) and near(at.deck, GROUND + 8), 'a street crosses over another one')
+    beside = [Look(city, x, CROSS - 4) for x in range(136, 143)]  # the lower street is wider than its tunnel there
+    check(all(near(max(at.land, at.deck or 0), GROUND + 8, .7) for at in beside), 'the lower one digs no trench into it')
     at = Look(city, 100, PASSAGE)
     check(near(at.land, GROUND - 7) and near(at.deck, GROUND + 1), 'the passage is under the street')
     at = Look(city, 100, STATION)
