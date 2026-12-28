@@ -752,6 +752,106 @@ struct BlendTest : LandTest {
     for (const char *t : {"stroke blend 0 4 0 wide 6", "stroke paint 0 4 0 wide 6 edge fade", "stroke blend 0 4 0 wide 6 edge soft"})
       check(!StepLines::read(m(), t, s, part, why), t);
   }
+  // What edges look like comes along when land and blocks are copied, moved, turned and kept.
+  void carried(vec3 p) {
+    typedef PartsTest Parts;
+    const CellMap start = m();
+    mapRoom.forget();
+    const int i0 = m().cx(p.x) - 14, j0 = m().cz(p.z) - 6;
+    const CellRect from{i0, j0, i0 + 9, j0 + 6};
+    LandPart l, u;
+    int at = 0;
+    check(!LandPart::take(m(), from, l, at) && l.blend.empty(), "land without such edges has none");
+    const size_t plain = l.pack().size();
+    CellMap &map = *gMapInUse.cells;
+    auto paint = [&](int i, int j, int w, int d) {  // without any symmetry
+      for (int k = 0; k < w * d; k++) map.setBlend(cell(i + k % w, j + k / w), (uint8_t)((k * 7 + k / 5) % BLENDS));
+    };
+    paint(i0, j0, 10, 7);
+    check(!LandPart::take(m(), from, l, at) && l.blend.size() == 70 && l.pack().size() == plain + 70, "land takes the looks of its edges along");
+    check(LandPart::unzip(l.zip(), u) && u == l && u.sum() == l.sum(), "also as bytes");
+    LandPart t = l;
+    for (int k = 0; k < 4; k++) t = t.turned(1, false);
+    check(t == l && !(l.turned(1, false) == l) && l.turned(0, true).turned(0, true) == l && l.turned(1, false).blend[0] == l.blend[60], "and turned");
+    std::string name, why_;
+    check(KeptFile::read(KeptFile::write("EDGES", l), name, u, why_) && u == l, "and in a file");
+    std::vector<uint8_t> raw = l.pack();
+    raw.back() = BLENDS;
+    check(!LandPart::unpack(raw, u), "one that there is not is refused");
+    std::fill(raw.end() - 70, raw.end(), (uint8_t)0);
+    check(!LandPart::unpack(raw, u), "and so are bytes that say nothing");
+    raw = l.pack(), raw.pop_back();
+    check(!LandPart::unpack(raw, u), "and too few");
+    const uint32_t sum = MapRoom::sum();
+    for (int k = 0; k < 8; k++) {
+      Put q;
+      q.x = i0 + 14, q.z = j0, q.y = at, q.soft = 0, q.turn = k & 3, q.mirror = k > 3;
+      check(lay(l, q), "it is put down: " + why);
+      const LandPart w = l.turned(q.turn, q.mirror);
+      int bad = 0;
+      for (int c = 0; c < w.w * w.d; c++) bad += m().blendAt(q.x + c % w.w, q.z + c / w.w) != w.blend[(size_t)c];
+      check(!bad, fmt("with its edges, turned by %d: %d are wrong", k, bad));
+      const uint32_t put = MapRoom::sum();
+      check(now(undo) && MapRoom::sum() == sum && now(redo) && MapRoom::sum() == put && now(undo) && MapRoom::sum() == sum, "taken back, done again, taken back");
+      q.cover = false;
+      check(lay(l, q) && m().blendAt(q.x + 1, q.z) == start.blendAt(q.x + 1, q.z) && now(undo) && MapRoom::sum() == sum, "the heights alone leave edges as they are");
+    }
+    // Blocks: a platform with a tower in one corner.
+    check(mapRoom.replace(start), "the map as it was"), mapRoom.forget();
+    const int h = BlockPart::ground(m(), i0, j0);
+    std::vector<Blocks::Spot> v;
+    for (int k = 0; k < 15; k++) v.push_back({i0 + k % 5, j0 + k / 5, h});
+    for (int k = 1; k < 4; k++) v.push_back({i0, j0, h + 2 * k});
+    check(now(MapStep::blocks(MapStep::ADD, v, false, 9100, MM_BRICK)), "a platform: " + why);
+    const vec3 in{m().X0 + i0 + 2.5f, m().Y0 + h * .5f + .4f, m().Z0 + j0 + 1.5f};
+    BlockPart b, o;
+    BlockPart::Origin org{0, 0, 0};
+    const MapStep copy = Parts::source(MapStep::COPY, in), move = Parts::source(MapStep::MOVE, in);
+    check(!Parts::part(copy, b, org) && b.blend.empty(), "blocks without such edges have none");
+    const size_t bare = b.pack().size();
+    paint(i0, j0, 5, 3), map.setBlend(cell(i0, j0), BL_FADE);
+    check(!Parts::part(copy, b, org) && b.w == 5 && b.d == 3 && b.blend.size() == 15 && b.blend[0] == BL_FADE && b.pack().size() == bare + 19, "blocks take them along");
+    check(BlockPart::unzip(b.zip(), o) && o == b && o.sum() == b.sum(), "also as bytes");
+    check(KeptFile::read(KeptFile::write("EDGES", b), name, o, why_) && o == b, "and in a file");
+    raw = b.pack(), raw.back() = BLENDS;
+    check(!BlockPart::unpack(raw, o), "one that there is not is refused");
+    std::fill(raw.end() - 15, raw.end(), (uint8_t)0);
+    check(!BlockPart::unpack(raw, o), "and so are bytes that say nothing");
+    raw = b.pack(), raw.pop_back();
+    check(!BlockPart::unpack(raw, o), "and too few");
+    {  // the lowest metre: below the tower one sees nothing of it
+      Blocks::Region q;
+      q.at = {(float)(m().X0 + i0) + 2.5f, (float)(m().Z0 + j0) + 1.5f}, q.half = {2.5f, 1.5f}, q.lo = h, q.hi = h + 2;
+      check(!BlockPart::take(m(), q, o, org) && o.blend.size() == 15 && !o.blend[0] && o.blend[1] == b.blend[1], "but only what one sees from above");
+    }
+    check(!Parts::part(copy, b, org), "taken again");
+    const uint32_t built = MapRoom::sum();
+    auto has = [&](const BlockPart &w, int x, int z) {
+      int bad = 0;
+      for (int c = 0; c < w.w * w.d; c++) bad += m().blendAt(x + c % w.w, z + c / w.w) != w.blend[(size_t)c];
+      return !bad;
+    };
+    for (int k = 0; k < 8; k++) {
+      const BlockPart w = b.turned(k & 3, k > 3);
+      const BlockPart::Put q = Parts::to(i0 + 9, j0 + 1, h, k & 3, k > 3);
+      check(now(Parts::with(copy, q)) && has(w, q.x, q.z) && has(b, i0, j0), fmt("a copy has them too, turned by %d: ", k) + why);
+      const uint32_t put = MapRoom::sum();
+      check(now(undo) && MapRoom::sum() == built && now(redo) && MapRoom::sum() == put && now(undo) && MapRoom::sum() == built, "taken back, done again, taken back");
+      check(now(Parts::with(move, q)) && has(w, q.x, q.z), "and so has what is moved: " + why);
+      int left = 0;
+      for (int c = 0; c < 15; c++) left += m().blendAt(i0 + c % 5, j0 + c / 5) != BL_ANGULAR;
+      check(!left && now(undo) && MapRoom::sum() == built, "which leaves none behind");
+    }
+    BlockPart::Put row = Parts::to(i0, j0, h + 8);
+    row.times = 2, row.dy = 8;
+    check(now(Parts::with(copy, row)) && has(b, i0, j0) && now(undo) && MapRoom::sum() == built, "on top of each other: " + why);
+    // Somebody has painted an edge since: that stays.
+    check(now(Parts::with(copy, Parts::to(i0 + 9, j0 + 1, h))), "a copy: " + why);
+    const int mine = b.blend[1] == BL_MERGE ? BL_EDGING : BL_MERGE;
+    map.setBlend(cell(i0 + 10, j0 + 1), (uint8_t)mine);
+    check(now(undo) && m().blendAt(i0 + 10, j0 + 1) == mine && m().blendAt(i0 + 11, j0 + 1) == BL_ANGULAR, "what somebody has painted since stays");
+    check(mapRoom.replace(start), "the map as it was"), mapRoom.forget();
+  }
   // Earth in a square of 12 cells, on level ground.
   void drawn(vec3 p) {
     CellMap &map = *gMapInUse.cells;
@@ -896,6 +996,7 @@ static void testBlend(int seed) {
   B.startMap = cellMap();
   const vec3 p = BlocksTest::open(gSeat->hero.p, 16);
   B.cells(p), check(MapRoom::sum() == sum, "the map is as it was");
+  B.carried(p), check(MapRoom::sum() == sum, "and after copying");
   B.drawn(p), check(MapRoom::sum() == sum, "and after drawing");
   B.keys(p);
   B.end();

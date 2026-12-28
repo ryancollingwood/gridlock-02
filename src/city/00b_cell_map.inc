@@ -187,6 +187,7 @@ struct CellMap {
     return pool.empty() || pool[c] == AS_BEFORE ? usual((base.empty() ? y : base)[c]) : pool[c];
   }
   int blendAt(int i, int j) const { return blend.empty() || !on(i, j) ? (int)BL_ANGULAR : blend[(size_t)j * GX + i]; }
+  static bool angular(const std::vector<uint8_t> &v) { return std::all_of(v.begin(), v.end(), [](uint8_t b) { return b == BL_ANGULAR; }); }
   void setBlend(size_t c, uint8_t v) {
     if (blend.empty() && v != BL_ANGULAR) blend.assign(y.size(), BL_ANGULAR);
     if (!blend.empty()) blend[c] = v;
@@ -444,7 +445,7 @@ struct CellMap {
     return any ? o : std::vector<uint8_t>();
   }
   std::vector<uint8_t> packBlend() const {  // nothing if every edge looks as it always did
-    return std::any_of(blend.begin(), blend.end(), [](uint8_t v) { return v != BL_ANGULAR; }) ? blend : std::vector<uint8_t>();
+    return angular(blend) ? std::vector<uint8_t>() : blend;
   }
   std::vector<uint8_t> pack() const {
     std::vector<uint8_t> o;

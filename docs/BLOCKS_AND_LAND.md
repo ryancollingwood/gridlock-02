@@ -71,7 +71,9 @@ Six brushes under **5**, below the paints. They go over the edge between two gro
 | **Stepped edge** | Every cell keeps its corners |
 
 - **Only the picture changes.** Steps, wheels and sounds follow the cells as before.
-- **It belongs to the place,** and not to what lies there. So it can be painted first, and it stays when the paint changes. It does not come along with *Copy land* or *Copy a box*.
+- **It belongs to the place,** and not to what lies there. So it can be painted first, and it stays when the paint changes.
+- **It comes along** when land or blocks are copied, moved, turned or kept for other maps. Land brings it with its grass and paving, and replaces what was chosen there; *the heights alone* leave it. Blocks bring it where their top is in the piece, and add it to what is there. What is moved leaves none behind.
+- **Kept files:** those from before can still be read. A file of a piece with such edges is damaged to programs from before.
 - **On blocks** it is about the tops that one walks on. *Fade*, *Merge* and *Edging* need both sides to be nearly level, with a lip of at most 30 cm. A flush edge looks best, because a lip still shows its side.
 - **Not** on water, glass, lamps, steep banks, or the floor below a deck or a tunnel. *Curved* and *Stepped edge* work on such a floor.
 - **From far away,** where whole tiles are drawn more coarsely, and in mirrors, edges are hard.
@@ -121,7 +123,7 @@ Six brushes under **5**, below the paints. They go over the edge between two gro
 | Block tools on land | `Earth` in `city/05t_earthworks.inc` |
 | Land tools on blocks | `BlockStrokes` in `city/05u_block_strokes.inc`, which makes a `Blocks::Job` of the kind `MOULD` |
 | How two paints meet | `BlendKind` and `CellMap::blend` in `city/00b_cell_map.inc`, `Stroke::BLEND`; drawn by `melCurve` and `melBlends`, and `P_BLEND` in the shader |
-| The steps | `TUNNEL`, `EARTH` and `MOULD` of `MapStep`, `NET_VERSION` 21; `Stroke::BLEND` 22 |
+| The steps | `TUNNEL`, `EARTH` and `MOULD` of `MapStep`, `NET_VERSION` 21; `Stroke::BLEND` 22; edges in `LandPart` and `BlockPart` 23 |
 | As text | [MAP_STEPS.md](MAP_STEPS.md) |
 | The switch, the outline, the inspector | `MapTool::turned`, `earthy`, `molds` and `bores` in `22e_map_tool.inc`; `Editor::mapKeys`, `event`, `panel` |
 | Tests | `harness across`, `harness blend`, and `harness land` by chance |

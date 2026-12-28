@@ -10,12 +10,13 @@
 // ============================================================================
 struct BlockPart {
   static const int SIDE = 200, RUNS = 40000;                                 // cells each way; runs in it
-  static const int RAW = SIDE * SIDE * 2 + RUNS * 4 + 64, ZIP = 256 * 1024;  // bytes of it, unpacked and packed
+  static const int RAW = SIDE * SIDE * 3 + RUNS * 4 + 64, ZIP = 256 * 1024;  // bytes of it, unpacked and packed
   static constexpr const char *KIND = "part";                                // as a file, see KeptFile
   typedef CellMap::Run Run;
   int w = 0, d = 0;       // cells along x and z
   int foot = 0;           // how much of it was in the ground where it stood, in half metres
   Structure::Cut col[2];  // row by row, counted from its lowest block: what stands, and what is thin
+  std::vector<uint8_t> blend;  // BlendKind of each cell whose top is in it; empty if every edge is angular
   bool none() const { return col[0].run.empty() && col[1].run.empty(); }
   int high() const {
     int h = 0;
@@ -33,7 +34,7 @@ struct BlockPart {
     return a.n == b.n && std::equal(a.run.begin(), a.run.end(), b.run.begin(), b.run.end(),
                                       [](const Run &p, const Run &q) { return p.a == q.a && p.b == q.b && p.m == q.m; });
   }
-  bool operator==(const BlockPart &o) const { return w == o.w && d == o.d && foot == o.foot && same(col[0], o.col[0]) && same(col[1], o.col[1]); }
+  bool operator==(const BlockPart &o) const { return w == o.w && d == o.d && foot == o.foot && same(col[0], o.col[0]) && same(col[1], o.col[1]) && blend == o.blend; }
 
   // ---- taking it from the map ----
   struct Origin {
@@ -70,8 +71,20 @@ struct BlockPart {
         deep |= m.Y0 + b.r.a * .5f < m.y[(size_t)b.j * m.GX + b.i] + .6f;
       }
     }
+    if (!m.blend.empty()) {  // it is about what one sees from above, so nothing of it comes along with a piece out of the middle of a wall
+      o.blend.assign((size_t)o.w * o.d, BL_ANGULAR);
+      for (const Bit &b : v)
+        if (b.r.b == top(m, b.i, b.j)) o.blend[(size_t)(b.j - r.j0) * o.w + (b.i - r.i0)] = (uint8_t)m.blendAt(b.i, b.j);
+      if (CellMap::angular(o.blend)) o.blend.clear();
+    }
     if (deep) o.foot = std::max(0, std::min((int)CellMap::HIGHEST, ground(m, r.i0 + o.w / 2, r.j0 + o.d / 2) - lo));
     return nullptr;
+  }
+  static int top(const CellMap &m, int i, int j) {  // of the highest block there, in half metres; 0: there is none
+    int h = 0;
+    for (const CellMap::Columns *c : {&m.stand, &m.thin})
+      for (uint32_t n = c->first[j * m.GX + i]; n < c->first[j * m.GX + i + 1]; n++) h = std::max(h, (int)c->run[n].b);
+    return h;
   }
   static int ground(const CellMap &m, int i, int j) { return (int)floorf((m.y[(size_t)j * m.GX + i] - m.Y0) * 2 + .02f); }
   static const char *take(const CellMap &m, const Blocks::Region &q, BlockPart &o, Origin &at) {
@@ -128,6 +141,9 @@ struct BlockPart {
             q.col[s].run.insert(q.col[s].run.end(), p.col[s].run.begin() + (long)at[c], p.col[s].run.begin() + (long)at[c + 1]);
           }
       }
+      if (!p.blend.empty())
+        for (int j = 0; j < d; j++)
+          for (int i = 0; i < w; i++) q.blend.push_back(p.blend[from(i, j)]);
       return q;
     };
     if (mirror) o = to(o, w, d, [&](int i, int j) { return (size_t)j * w + (w - 1 - i); });
@@ -154,6 +170,7 @@ struct BlockPart {
       }
       for (const auto *v : {&n, &gap, &len, &m}) CellMap::part(o, *v);
     }
+    if (!blend.empty()) CellMap::part(o, blend);  // only if it has any, so that all others are the bytes that they always were
     return o;
   }
   // Anybody may have written it, so there is one way only to say the same: it begins at its edges and at 0, and what could be one run is one.
@@ -190,6 +207,15 @@ struct BlockPart {
           c.n.push_back((uint16_t)k);
         }
       if (!n.done() || !gap.done() || !len.done() || !m.done()) return false;
+    }
+    if (!in.done()) {
+      CellMap::Bytes e = in.part();
+      if (!in.ok || e.left() != (size_t)o.w * o.d) return false;
+      for (size_t c = 0; c < (size_t)o.w * o.d; c++) {
+        o.blend.push_back(e.byte());
+        if (o.blend[c] >= BLENDS || (o.blend[c] && !o.col[0].n[c] && !o.col[1].n[c])) return false;
+      }
+      if (CellMap::angular(o.blend)) return false;
     }
     if (!in.done() || lo || r.i0 || r.j0 || r.i1 != o.w - 1 || r.j1 != o.d - 1 || o.col[0].run.size() + o.col[1].run.size() > (size_t)RUNS) return false;
     to = std::move(o);
@@ -265,6 +291,8 @@ struct BlockPart {
     };
     if (from) {
       size_t e[2] = {0, 0};
+      for (size_t c = 0; c < from->blend.size(); c++)  // the looks of its edges go with it
+        if (from->blend[c]) o.blend[(uint32_t)(at.z + (int)c / from->w) * (uint32_t)m.GX + (uint32_t)(at.x + (int)c % from->w)] = BL_ANGULAR;
       for (size_t c = 0; c < from->col[0].n.size(); c++)
         for (int s = 0; s < 2; s++)
           for (int n = from->col[s].n[c]; n > 0; n--, e[s]++) {
@@ -319,6 +347,12 @@ struct BlockPart {
         for (int s = 0; s < 2; s++) {
           std::sort(v[s].begin(), v[s].end(), [](const Blocks::Piece &a, const Blocks::Piece &b) { return a.run.a < b.run.a; });
           to.run[s].clear(), Blocks::join(v[s], to.run[s]);
+        }
+        if (!t.blend.empty() && t.blend[c]) {  // if it is what one sees there from above
+          int top = 0, mine = 0;
+          for (const auto &l : v)
+            for (const Blocks::Piece &p : l) top = std::max(top, (int)p.run.b), mine = p.fresh ? std::max(mine, (int)p.run.b) : mine;
+          if (mine == top) o.blend[(uint32_t)j * (uint32_t)m.GX + (uint32_t)i] = t.blend[c];
         }
       }
     }

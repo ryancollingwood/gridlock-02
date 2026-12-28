@@ -9,14 +9,15 @@
 // ============================================================================
 struct LandPart {
   static const int LEAST = 2, SIDE = 200, SOFT = 60;                 // cells each way; the widest edge that fades
-  static const int RAW = SIDE * SIDE * 4 + 64, ZIP = 256 * 1024;     // bytes of it, unpacked and packed
+  static const int RAW = SIDE * SIDE * 5 + 64, ZIP = 256 * 1024;     // bytes of it, unpacked and packed
   static const int HIGH = 224 * 32;                                  // the largest height, up or down: from the lowest land to the highest
   static constexpr const char *KIND = "land";                        // as a file, see KeptFile
   int w = 0, d = 0;       // cells along x and z
   std::vector<int16_t> h;  // row by row, in 1/32 m, which is what Shaping::grain() keeps. Counted from the land along its edge, so that a hill stays a hill
   std::vector<uint8_t> c;  // its LandCover; MC_WET: water was there, and that cell is left as it is
+  std::vector<uint8_t> blend;  // its BlendKind; empty if every edge is angular
   bool none() const { return std::all_of(c.begin(), c.end(), [](uint8_t k) { return k == MC_WET; }); }
-  bool operator==(const LandPart &o) const { return w == o.w && d == o.d && h == o.h && c == o.c; }
+  bool operator==(const LandPart &o) const { return w == o.w && d == o.d && h == o.h && c == o.c && blend == o.blend; }
   bool edge(int i, int j) const { return !i || !j || i == w - 1 || j == d - 1; }
   // Streets, footways and ground that nobody has seen become paving.
   static int plain(int cover) { return cover == MC_GRASS || cover == MC_DIRT || cover == MC_STONE || cover == MC_WET ? cover : (int)MC_PLAZA; }
@@ -50,6 +51,11 @@ struct LandPart {
         o.h.push_back((int16_t)std::max(-HIGH / 2, std::min(HIGH / 2, fine(y[k]) - 90 * 32)));  // half way up a map, so that it fits
       }
     if (o.none()) return "there is only water";
+    if (!m.blend.empty()) {
+      for (int j = r.j0, k = 0; j <= r.j1; j++)
+        for (int i = r.i0; i <= r.i1; i++, k++) o.blend.push_back(o.c[(size_t)k] == MC_WET ? (uint8_t)BL_ANGULAR : (uint8_t)m.blendAt(i, j));
+      if (CellMap::angular(o.blend)) o.blend.clear();
+    }
     const int mid = o.level();
     for (size_t k = 0; k < o.h.size(); k++) o.h[k] = o.c[k] == MC_WET ? 0 : (int16_t)(o.h[k] - mid);
     at = mid + 90 * 32;
@@ -62,7 +68,11 @@ struct LandPart {
       LandPart q;
       q.w = w, q.d = d;
       for (int j = 0; j < d; j++)
-        for (int i = 0; i < w; i++) q.h.push_back(p.h[from(i, j)]), q.c.push_back(p.c[from(i, j)]);
+        for (int i = 0; i < w; i++) {
+          const size_t k = from(i, j);
+          q.h.push_back(p.h[k]), q.c.push_back(p.c[k]);
+          if (!p.blend.empty()) q.blend.push_back(p.blend[k]);
+        }
       return q;
     };
     if (mirror) o = to(o, w, d, [&](int i, int j) { return (size_t)j * w + (w - 1 - i); });
@@ -82,6 +92,7 @@ struct LandPart {
       o.push_back((uint8_t)s), o.push_back((uint8_t)(s >> 8)), was = v;
     }
     o.insert(o.end(), c.begin(), c.end());
+    o.insert(o.end(), blend.begin(), blend.end());  // only if it has any, so that all others are the bytes that they always were
     return o;
   }
   // Anybody may have written it, so there is one way only to say the same.
@@ -90,13 +101,19 @@ struct LandPart {
     LandPart o;
     o.w = raw[0], o.d = raw[1];
     const size_t n = (size_t)o.w * o.d;
-    if (o.w < LEAST || o.d < LEAST || o.w > SIDE || o.d > SIDE || raw.size() != 2 + n * 3) return false;
+    if (o.w < LEAST || o.d < LEAST || o.w > SIDE || o.d > SIDE || (raw.size() != 2 + n * 3 && raw.size() != 2 + n * 4)) return false;
     int was = 0;
     for (size_t k = 0; k < n; k++) {
       was = (int16_t)(uint16_t)(was + (raw[2 + k * 2] | raw[3 + k * 2] << 8));
       const uint8_t cover = raw[2 + n * 2 + k];
       if (abs(was) > HIGH || cover >= MC_COUNT || plain(cover) != cover || (cover == MC_WET && was)) return false;
       o.h.push_back((int16_t)was), o.c.push_back(cover);
+    }
+    if (raw.size() != 2 + n * 3) {
+      o.blend.assign(raw.begin() + (long)(2 + n * 3), raw.end());
+      for (size_t k = 0; k < n; k++)
+        if (o.blend[k] >= BLENDS || (o.blend[k] && o.c[k] == MC_WET)) return false;
+      if (CellMap::angular(o.blend)) return false;
     }
     if (o.none() || o.level()) return false;
     to = std::move(o);
@@ -118,7 +135,7 @@ struct LandPart {
     int y = 0;             // how high its edge is to lie, in 1/32 m
     int soft = 8;          // over so many cells it fades into the land that is there
     int turn = 0;
-    bool mirror = false, cover = true;  // cover: grass, earth, stone and paving come along, and not only the heights
+    bool mirror = false, cover = true;  // cover: grass, earth, stone and paving come along, with the looks of their edges, and not only the heights
     const char *no() const {
       if (x < -SIDE || z < -SIDE || x > CellMap::MOST || z > CellMap::MOST) return "that is outside the map";
       if (y < -20 * 32 || y > 200 * 32) return "that is too high or too low";
@@ -168,7 +185,10 @@ struct LandPart {
     if (all.empty()) return k.no("there is no land that could change");
     for (const auto &e : all) {
       k.m.base[e.first] = e.second.first;
-      if (e.second.second >= 0) k.m.under[e.first] = (uint8_t)((k.m.under[e.first] & ~15) | e.second.second);
+      if (e.second.second < 0) continue;
+      k.m.under[e.first] = (uint8_t)((k.m.under[e.first] & ~15) | e.second.second);
+      const size_t i = e.first % (size_t)k.m.GX - (size_t)q.x, j = e.first / (size_t)k.m.GX - (size_t)q.z;
+      k.m.setBlend(e.first, blend.empty() ? (uint8_t)BL_ANGULAR : blend[j * (size_t)w + i]);
     }
     k.derive(r);
     return true;

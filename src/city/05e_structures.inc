@@ -284,7 +284,7 @@ struct Blocks {
   struct Kept {
     struct Side {
       Structure::Cut col[2];       // of what stands, and of what is thin
-      std::vector<uint8_t> under;  // CellMap::under
+      std::vector<uint8_t> under, blend;  // CellMap::under and CellMap::blend
     };
     std::vector<uint32_t> cell;  // in order
     Side was, is;
@@ -292,7 +292,7 @@ struct Blocks {
     CellRect r;
     size_t bytes() const {
       const size_t runs = was.col[0].run.size() + was.col[1].run.size() + is.col[0].run.size() + is.col[1].run.size();
-      return cell.size() * (sizeof(uint32_t) + 4 * sizeof(uint16_t) + 3) + runs * sizeof(CellMap::Run);
+      return cell.size() * (sizeof(uint32_t) + 4 * sizeof(uint16_t) + 5) + runs * sizeof(CellMap::Run);
     }
   };
   struct Range {
@@ -302,6 +302,7 @@ struct Blocks {
     Kept kept;
     size_t blocks = 0;        // how many change, each half a metre high
     std::vector<Range> full;  // where there was air
+    std::unordered_map<uint32_t, uint8_t> blend;  // cells whose edges are to look different: some of those that change, see BlockPart::plan
     const char *no = nullptr, *spared = nullptr;  // why nothing can be done; why a part of it stays as it is
   };
   // Why nothing can be built there, or nullptr.
@@ -477,6 +478,9 @@ struct Blocks {
       }
       const auto p = paved.find(at);
       q.was.under.push_back(under[at]), q.is.under.push_back(p == paved.end() ? under[at] : p->second);
+      const uint8_t edge = m.blend.empty() ? (uint8_t)BL_ANGULAR : m.blend[at];
+      const auto e = o.blend.find(at);
+      q.was.blend.push_back(edge), q.is.blend.push_back(e == o.blend.end() ? edge : e->second);
     };
     auto p = paved.begin();
     for (const auto &q : now) {
@@ -525,6 +529,7 @@ struct Blocks {
     put(m.stand, q.cell, q.is.col[0]), put(m.thin, q.cell, q.is.col[1]);
     highest(m, q.is.col[0]), highest(m, q.is.col[1]);
     ground(k, q.cell, q.is.under);
+    for (size_t n = 0; n < q.cell.size(); n++) m.setBlend(q.cell[n], q.is.blend[n]);
     for (uint32_t c : q.cell) q.flag.push_back(m.flag[c]);
     k.changed.add(q.r);
     return true;
@@ -560,6 +565,8 @@ struct Blocks {
       }
       if (same) {
         o.cell.push_back(at), o.is.under.push_back(m.under[at] == now.under[n] ? to.under[n] : m.under[at]);
+        const uint8_t edge = m.blend.empty() ? (uint8_t)BL_ANGULAR : m.blend[at];
+        o.is.blend.push_back(edge == now.blend[n] ? to.blend[n] : edge);
         for (int s = 0; s < 2; s++) {
           const auto from = to.col[s].run.begin() + (long)y[s];
           o.is.col[s].n.push_back(to.col[s].n[n]), o.is.col[s].run.insert(o.is.col[s].run.end(), from, from + to.col[s].n[n]);
@@ -571,6 +578,7 @@ struct Blocks {
     put(m.stand, o.cell, o.is.col[0]), put(m.thin, o.cell, o.is.col[1]);
     highest(m, o.is.col[0]), highest(m, o.is.col[1]);
     ground(k, o.cell, o.is.under);
+    for (size_t n = 0; n < o.cell.size(); n++) m.setBlend(o.cell[n], o.is.blend[n]);
     k.changed.add(q.r);
     return true;
   }
@@ -584,7 +592,7 @@ struct Blocks {
         const auto r = from.col[s].run.begin() + (long)at[s];
         to.col[s].n.push_back(from.col[s].n[cell]), to.col[s].run.insert(to.col[s].run.end(), r, r + from.col[s].n[cell]);
       }
-      to.under.push_back(from.under[cell]);
+      to.under.push_back(from.under[cell]), to.blend.push_back(from.blend[cell]);
     };
     while (n[0] < a.cell.size() || n[1] < b.cell.size()) {
       const bool A = n[0] < a.cell.size() && (n[1] == b.cell.size() || a.cell[n[0]] <= b.cell[n[1]]);
