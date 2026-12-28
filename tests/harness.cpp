@@ -1656,6 +1656,11 @@ static void testLooks(bool write) {
 }
 
 int main(int c, char **v) {
+  // The threads that load tiles have to end before anything global is taken down. ~World comes too late for that: a map that was made at its first use, such as
+  // Melbourne, is gone by then, and a thread that still reads its roads never comes back. The game does the same in Window::leave.
+  struct Loaders {
+    ~Loaders() { W.shut(); }
+  } loaders;
   if (const char *d = getenv("PICTURES")) PictureCache::dir = d;  // a folder: painted pictures are kept there, as the game does it
 #ifdef _WIN32
   setvbuf(stdout, nullptr, _IONBF, 0);  // it cannot wait for the end of a line only

@@ -432,7 +432,7 @@ struct World {
     for (auto &t : pool) t.join();
     pool.clear();
   }
-  ~World() { shut(); }  // whichever way the program ends
+  ~World() { shut(); }  // the last resort, and late: what the threads read can be gone by then. So call shut() before main ends
   template <class F>
   static void parallel(int n, F &&f) {
     int k = std::max(1, (int)std::thread::hardware_concurrency());
