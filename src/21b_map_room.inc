@@ -81,8 +81,9 @@ struct MapRoom : MapEdit {
   static uint32_t sum() {
     const CellMap &m = cellMap();
     const std::string t = MapFile::text(m);
-    const std::vector<uint8_t> c = m.pack(), b = m.base.empty() ? std::vector<uint8_t>() : m.packBase(), w = m.packPool();
-    return crc32((const uint8_t *)t.data(), t.size()) ^ crc32(c.data(), c.size()) * 3 ^ crc32(b.data(), b.size()) * 5 ^ crc32(w.data(), w.size()) * 7;
+    const std::vector<uint8_t> c = m.pack(), b = m.base.empty() ? std::vector<uint8_t>() : m.packBase(), w = m.packPool(), e = m.packBlend();
+    return crc32((const uint8_t *)t.data(), t.size()) ^ crc32(c.data(), c.size()) * 3 ^ crc32(b.data(), b.size()) * 5 ^ crc32(w.data(), w.size()) * 7 ^
+           crc32(e.data(), e.size()) * 9;
   }
   // Another state of the map in use, from the host. False if it is not that map.
   bool replace(CellMap to) {

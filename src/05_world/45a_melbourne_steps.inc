@@ -94,10 +94,21 @@
   // Where two covers or materials meet in such steps the border is drawn as that line: see melGround and melWalls. Only the picture knows it. Feet and wheels
   // feel the cover of the cell, which is half a metre off at most.
   static constexpr int MEL_STEP = 12;                 // cells: a side of such steps, longer than on walls, because streets run at flat angles
-  static constexpr int MEL_BORDER = 3 * MEL_STEP + 1;  // so far away a change can still move a border: three sides, and the corner itself
+  static constexpr int MEL_CURVE = 4;                 // so many metres of a border to each side count for a round corner
+  static constexpr int MEL_BORDER = 3 * MEL_STEP + 1 + MEL_CURVE;  // so far away a change can still move a border: three sides, and the corner itself
   static constexpr float MEL_ROOF = 8;                // metres above the land; higher up tops of blocks are roofs
-  // How far the corner a, b moves. of: what lies on a cell; 0: nothing, and less than that: never moved, but the outline of others may follow it.
-  template <class Of> static vec2 melBorder(const Of &of, int a, int b) {
+  // How the border looks at that corner, see BlendKind: whatever somebody has chosen for one of the cells round it, and what lies over the other goes first.
+  static int melBlend(int a, int b) {
+    const CellMap &l = cellMap();
+    int o = BL_ANGULAR;
+    if (!l.blend.empty())
+      for (int k = 0; k < 4; k++) o = std::max(o, l.blendAt(a - (k & 1), b - (k >> 1)));
+    return o;
+  }
+  static bool melStays(int blend) { return blend == BL_STEPS || blend >= BL_FADE; }  // corners stay where they are
+  // How far the corner a, b moves, as a straight line wants it.
+  // of: what lies on a cell; 0: nothing, and less than that: never moved, but the outline of others may follow it.
+  template <class Of> static vec2 melSlant(const Of &of, int a, int b) {
     const int q[4] = {of(a - 1, b - 1), of(a, b - 1), of(a - 1, b), of(a, b)};
     int other = q[0];
     for (int c : q) {
@@ -116,6 +127,50 @@
       if (MelSteps<decltype(in)>{in, 1, 1, 1, (float)MEL_STEP}.move(a, b, o)) sum = sum + o, n++;
     }
     return n ? sum * (1.f / n) : sum;
+  }
+  // The same with a round corner: the middle of what comes before and after it along the border, where near corners count more.
+  template <class Of> static vec2 melCurve(const Of &of, int a, int b) {
+    // Which ways the border leaves a corner, as bits: 0 +a, 1 +b, 2 -a, 3 -b.
+    auto ways = [&](int i, int j) {
+      const int p = of(i - 1, j - 1), q = of(i, j - 1), r = of(i - 1, j), s = of(i, j);
+      return p <= 0 || q <= 0 || r <= 0 || s <= 0 ? 0 : (q != s) | (r != s) << 1 | (p != r) << 2 | (p != q) << 3;
+    };
+    auto first = [](int w) { return w & 1 ? 0 : w & 2 ? 1 : w & 4 ? 2 : 3; };
+    auto two = [](int w) { return w && (w & (w - 1)) && !(w & (w - 1) & ((w & (w - 1)) - 1)); };
+    auto turn = [](int from, int to) { return ((to - from + 5) & 3) - 1; };  // 1 to one side, -1 to the other
+    auto spot = [&](int i, int j) { return vec2{(float)(i - a), (float)(j - b)} + melSlant(of, i, j); };
+    const int w = ways(a, b);
+    if (!two(w)) return {};
+    struct End {
+      int i, j, d;
+    } end[2];
+    end[0] = {a, b, first(w)}, end[1] = {a, b, first(w & (w - 1))};
+    int turns = turn(end[1].d ^ 2, end[0].d);
+    vec2 sum = spot(a, b) * (MEL_CURVE + 1.f);
+    float all = MEL_CURVE + 1;
+    for (int n = 1; n <= MEL_CURVE; n++) {  // as far to one side as to the other, so that the end of a border stays where it is
+      vec2 both;
+      bool last = false;
+      for (int s = 0; s < 2; s++) {
+        End &e = end[s];
+        e.i += e.d == 0 ? 1 : e.d == 2 ? -1 : 0, e.j += e.d == 1 ? 1 : e.d == 3 ? -1 : 0;
+        both = both + spot(e.i, e.j);
+        const int o = ways(e.i, e.j);
+        if (!two(o) || !(o >> (e.d ^ 2) & 1)) {
+          last = true;
+          continue;
+        }
+        const int to = first(o & ~(1 << (e.d ^ 2)));
+        turns += turn(e.d, to) * (s ? -1 : 1), e.d = to;
+      }
+      sum = sum + both * (float)(MEL_CURVE + 1 - n), all += 2.f * (MEL_CURVE + 1 - n);
+      if (last || abs(turns) > 2) break;  // it goes round something small: more of it would shrink that to nothing
+    }
+    return sum * (1 / all);
+  }
+  template <class Of> static vec2 melBorder(const Of &of, int a, int b) {
+    const int how = melBlend(a, b);
+    return melStays(how) ? vec2{} : how == BL_CURVED ? melCurve(of, a, b) : melSlant(of, a, b);
   }
   static bool melGlass(int m) { return m >= MM_DARK && m <= MM_GREEN; }
   // What one sees of the top of the blocks that end at height y (in half metres), as material + 1. High up it is a roof, and those stay as they are.

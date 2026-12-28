@@ -25,14 +25,14 @@ struct CellRect {
 
 // One dab of the brush, or one pull of the ramp.
 struct Stroke {
-  enum Tool { RAISE, LEVEL, SMOOTH, RAMP, PAINT, PUDDLE, TOOLS };
+  enum Tool { RAISE, LEVEL, SMOOTH, RAMP, PAINT, PUDDLE, BLEND, TOOLS };
   static constexpr float LEAST = 1.5f, MOST = 40, FAR = 200;  // radius; length of a ramp
   static constexpr float FREE = 1000;                         // for till: no limit
   int tool = RAISE;
   vec3 p, q;           // q: the other end of a ramp
   float R = 8;         // of the brush; half the width of a ramp
   float amount = .5f;  // metres up or down; how much of the way for LEVEL and SMOOTH; below 0 PUDDLE wipes puddles away
-  int cover = MC_GRASS;
+  int cover = MC_GRASS;  // for BLEND a BlendKind
   bool walks = false;  // footways that came with the map change, too; its roads and tram tracks never do
   float till = FREE;   // the height at which RAISE stops, up or down
   static constexpr float SHALLOW = .3f, DEEP = 10;
@@ -104,7 +104,9 @@ struct Shaping {
     auto fine = [](vec3 p) { return fabsf(p.x) < 4000 && fabsf(p.z) < 4000 && p.y >= CellMap::LOW && p.y <= CellMap::HIGH; };
     return s.tool >= 0 && s.tool < Stroke::TOOLS && fine(s.p) && fine(s.q) && s.R >= Stroke::LEAST && s.R <= Stroke::MOST && fabsf(s.amount) <= 5 &&
            fabsf(s.till) <= Stroke::FREE && s.depth >= Stroke::SHALLOW && s.depth <= Stroke::DEEP &&
-           (s.cover == MC_GRASS || s.cover == MC_DIRT || s.cover == MC_WET || s.cover == MC_PLAZA || s.cover == MC_STONE) && (s.tool != Stroke::RAMP || (len(flat(s.q - s.p)) >= 2 && len(flat(s.q - s.p)) <= Stroke::FAR));
+           (s.tool == Stroke::BLEND ? s.cover >= 0 && s.cover < BLENDS
+                                    : s.cover == MC_GRASS || s.cover == MC_DIRT || s.cover == MC_WET || s.cover == MC_PLAZA || s.cover == MC_STONE) &&
+           (s.tool != Stroke::RAMP || (len(flat(s.q - s.p)) >= 2 && len(flat(s.q - s.p)) <= Stroke::FAR));
   }
   static CellRect reach(const CellMap &m, const Stroke &s) {
     CellRect r;
@@ -135,6 +137,10 @@ struct Shaping {
     const float L = len(way);
     for (int j = r.j0; j <= r.j1; j++)
       for (int i = r.i0; i <= r.i1; i++) {
+        if (s.tool == Stroke::BLEND) {  // anywhere: only the picture changes
+          if (!m.outsideAt(i, j) && len(vec2{mid(i) - s.p.x, mid(j, true) - s.p.z}) <= s.R) m.setBlend((size_t)j * m.GX + i, (uint8_t)s.cover);
+          continue;
+        }
         if (above(i, j, s.p.y)) continue;  // the ground there is the roof of a tunnel, and what lies below is its floor
         if (s.tool == Stroke::PUDDLE) {  // also on the streets of the city: no height changes
           uint8_t &u = m.under[j * m.GX + i];

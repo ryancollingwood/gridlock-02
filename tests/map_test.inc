@@ -16,6 +16,7 @@ static void sameMap(const CellMap &a, const CellMap &b, const std::string &what)
   bytes(a.deckBase.dy, b.deckBase.dy, "heights of decks without its roads");
   bytes(a.deckBase.over, b.deckBase.over, "cover of decks without its roads");
   bytes(a.packPool(), b.packPool(), "heights of water");
+  bytes(a.packBlend(), b.packBlend(), "looks of edges");
   const CellMap::Decks &p = a.deckBase, &q = b.deckBase;
   check(a.made == b.made && p.bx == q.bx && p.bz == q.bz && p.bw == q.bw && p.bh == q.bh, what + ": the same beginnings");
   auto made = [&](const auto &x, const auto &y, const char *n) {

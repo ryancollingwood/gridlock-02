@@ -283,7 +283,7 @@ struct LandTest : TouchTest {
           Stroke d;
           static const int COVER[] = {MC_GRASS, MC_DIRT, MC_WET, MC_PLAZA, MC_STONE};
           d.tool = r.i(Stroke::TOOLS), d.p = {p.x + k, m().Y0 + h * .5f + r.r(-1, 3), p.y}, d.q = {q.x, d.p.y + 1, q.y}, d.R = r.r(2, 14), d.amount = r.r(-2, 2);
-          d.cover = COVER[r.i(5)], d.walks = r.chance(.3f), d.fixed = r.chance(.3f), d.depth = r.r(.4f, 4);
+          d.cover = d.tool == Stroke::BLEND ? r.i(BLENDS) : COVER[r.i(5)], d.walks = r.chance(.3f), d.fixed = r.chance(.3f), d.depth = r.r(.4f, 4);
           if (r.chance(.3f)) d.till = d.p.y;
           s.dab.push_back(d);
         }
@@ -706,6 +706,200 @@ struct LandTest : TouchTest {
     }
   }
 };
+// ---- how two things meet: BlendKind ----
+struct BlendTest : LandTest {
+  using LandTest::LandTest;
+  static MapStep edge(vec3 at, float R, int kind, int pull) {
+    MapStep s;
+    Stroke q;
+    q.tool = Stroke::BLEND, q.p = q.q = at, q.R = R, q.cover = kind;
+    return s.what = MapStep::STROKES, s.id = pull, s.dab = {q}, s;
+  }
+  static int count(int kind) { return (int)std::count(m().blend.begin(), m().blend.end(), (uint8_t)kind); }
+  void cells(vec3 p) {
+    const uint32_t sum = MapRoom::sum();
+    const CellMap was = m();
+    for (int k = 1; k < BLENDS; k++) {
+      check(now(edge(p, 5, k, 700 + k)), "a brush for edges: " + why);
+      check(count(k) > 60 && m().y == was.y && m().flag == was.flag && m().base == was.base && m().under == was.under,
+            "it changes how edges look, and nothing else");
+      check(MapRoom::sum() != sum, "two computers would notice");
+      CellMap back;
+      const std::string file = MapFile::write(m());
+      check(MapFile::read(file, back, why) && back.blend == m().blend && MapFile::write(back) == file, "the file has it: " + why);
+      std::string line = StepLines::text(m(), edge(p, 5, k, 700 + k));
+      if (!line.empty()) line.pop_back();  // the end of the line
+      MapStep s;
+      int part = 0;
+      check(line.find(std::string("edge ") + BLEND_KEYS[k]) != std::string::npos && StepLines::read(m(), line, s, part, why) &&
+                StepLines::text(m(), s) == line + "\n" && s.dab[0].cover == k,
+            "and so has a line of text: " + line + " " + why);
+      check(now(undo) && MapRoom::sum() == sum, "taken back: " + why);
+      check(now(redo) && count(k) > 60 && now(undo) && MapRoom::sum() == sum, "and done again");
+    }
+    check(now(edge(p, 5, BL_FADE, 720)) && now(edge(p + vec3{3, 0, 0}, 5, BL_MERGE, 720)) && now(undo) && MapRoom::sum() == sum,
+          "one pull is taken back as one");
+    // Somebody paints there meanwhile: only what he has not touched goes back.
+    check(now(edge(p, 5, BL_FADE, 721)) && now(edge(p, 5, BL_ANGULAR, 722)) && MapRoom::sum() == sum && now(undo) && now(undo) && MapRoom::sum() == sum,
+          "angular is as it always was");
+    std::vector<uint8_t> raw(m().y.size(), BL_FADE);
+    CellMap o = m();
+    raw.back() = BLENDS;
+    check(!o.unpackBlend(raw, why) && (raw.pop_back(), !o.unpackBlend(raw, why)) && o.blend == m().blend, "a damaged one is refused");
+    for (int bad : {-1, (int)BLENDS}) check(!Shaping::sane(edge(p, 5, bad, 1).dab[0]), "there is no such edge");
+    MapStep s;
+    int part = 0;
+    for (const char *t : {"stroke blend 0 4 0 wide 6", "stroke paint 0 4 0 wide 6 edge fade", "stroke blend 0 4 0 wide 6 edge soft"})
+      check(!StepLines::read(m(), t, s, part, why), t);
+  }
+  // Earth in a square of 12 cells, on level ground.
+  void drawn(vec3 p) {
+    CellMap &map = *gMapInUse.cells;
+    const std::vector<uint8_t> flag = map.flag;
+    const std::vector<float> high = map.y;
+    const int i0 = m().cx(p.x) - 16, j0 = m().cz(p.z) - 16, R = 12;
+    auto in = [](int i, int j) { return i >= 10 && i < 22 && j >= 10 && j < 22; };
+    for (int j = -R; j < 32 + R; j++)
+      for (int i = -R; i < 32 + R; i++) {
+        const size_t c = cell(i0 + i, j0 + j);
+        map.y[c] = p.y, map.flag[c] = (uint8_t)((map.flag[c] & ~15) | (in(i, j) ? MC_DIRT : MC_GRASS));
+      }
+    auto of = [](int i, int j) {
+      float y = 0;
+      return Kit::melLayer(i, j, y) == 1 ? m().flag[cell(i, j)] & 15 : 0;
+    };
+    auto layers = [&](int a, int b, int n) {
+      Kit kit;
+      kit.melBlends(i0 + a, j0 + b, n);
+      return kit.mesh;
+    };
+    check(layers(0, 0, 32).v.empty(), "without such an edge nothing is added");
+    auto all = [&](int kind) {
+      map.blend.clear();
+      for (int j = 0; j < 32; j++)
+        for (int i = 0; i < 32; i++) map.setBlend(cell(i0 + i, j0 + j), (uint8_t)kind);
+    };
+    all(BL_CURVED);
+    const vec2 c = Kit::melBorder(of, i0 + 10, j0 + 10), side = Kit::melBorder(of, i0 + 16, j0 + 10), next = Kit::melBorder(of, i0 + 11, j0 + 10);
+    check(fabsf(c.x - .8f) < .01f && fabsf(c.y - .8f) < .01f && len(side) < .001f,
+          fmt("a corner becomes round: %.2f %.2f, and the side stays: %.3f", c.x, c.y, len(side)));
+    check(next.y > .3f && next.y < .5f, fmt("so does what is beside it: %.2f", next.y));
+    check(layers(0, 0, 32).v.empty(), "that needs no layer");
+    {
+      const Seen s(i0, j0, false, 0);
+      int hole = 0;
+      for (int n = 0; n < 6000; n++) hole += s.at(r.r(1, 31), r.r(1, 31)) == -1;
+      check(!hole && s.at(10.5f, 10.5f) == ink(Kit::melCover(MC_GRASS)) && s.at(16, 10.4f) == ink(Kit::melCover(MC_DIRT)),
+            fmt("the picture has a round corner and %d holes", hole));
+    }
+    // Steps stay steps.
+    auto slant = [&](int i, int j) { return j * 3 > i; };
+    for (int j = -R; j < 32 + R; j++)
+      for (int i = -R; i < 32 + R; i++)
+        if (uint8_t &f = map.flag[cell(i0 + i, j0 + j)]; true) f = (uint8_t)((f & ~15) | (slant(i, j) ? MC_DIRT : MC_GRASS));
+    auto wrong = [&] {
+      const Seen s(i0, j0, false, 0);
+      int n = 0;
+      for (int k = 0; k < 4000; k++) {
+        const float u = r.r(4, 28), v = r.r(4, 28);
+        if (fabsf(u - roundf(u)) > .01f && fabsf(v - roundf(v)) > .01f) n += (s.at(u, v) == ink(Kit::melCover(MC_DIRT))) != slant((int)u, (int)v);
+      }
+      return n;
+    };
+    all(BL_STEPS);
+    const int steps = wrong();
+    map.blend.clear();
+    check(!steps && wrong() > 10, fmt("steps stay steps if somebody wants them: %d points", steps));
+    // One layer on each side of the edge. What one shows there, the other does not, and at the end of the layers there is nothing left of them.
+    for (int kind : {BL_FADE, BL_MERGE, BL_EDGING}) {
+      all(kind);
+      check(!wrong(), "below the layers cells are whole");
+      const Mesh a = layers(0, 0, 16), b = layers(16, 0, 16), w = layers(0, 0, 32);
+      check(!w.v.empty(), "there are layers");
+      std::map<std::pair<int, int>, std::array<int, 2>> share;  // at every half metre: how much of the one and of the other
+      int far = 0, code = 0;
+      auto take = [&](const Mesh &q) {
+        for (const Vtx &v : q.v) {
+          if (v.m[2] == 5) continue;  // the row of stone
+          const bool dirt = (v.c[0] << 16 | v.c[1] << 8 | v.c[2]) == ink(Kit::melCover(MC_DIRT));
+          const std::pair<int, int> at{(int)lroundf((v.p.x - m().X0 - i0) * 2), (int)lroundf((v.p.z - m().Z0 - j0) * 2)};
+          auto [e, fresh] = share.insert({at, {-1, -1}});
+          int &to = e->second[dirt];
+          far += to >= 0 && abs(to - v.c[3]) > 1, to = v.c[3], code |= 1 << v.m[2];
+          far += fabsf(v.p.y - p.y) > .002f || v.c[3] > BLENT;
+        }
+      };
+      take(a), take(b), take(w);
+      int pairs = 0, off = 0;
+      for (const auto &[at, s] : share)
+        if (s[0] >= 0 && s[1] >= 0) pairs++, off += abs(s[0] + s[1] - BLENT) > 1;
+      check(pairs > 60 && !off && !far, fmt("both sides of the edge show the same: %d points, %d do not, %d differ between tiles", pairs, off, far));
+      check(code == (kind == BL_FADE ? 1 << 1 : kind == BL_MERGE ? 1 << 2 | 1 << 3 : 1 << 4), fmt("each begins in its own way: %x", code));
+    }
+    // Where the brush ends, so do the layers.
+    map.blend.clear();
+    for (int j = 1; j < 9; j++)
+      for (int i = 8; i < 16; i++) map.setBlend(cell(i0 + i, j0 + j), BL_FADE);
+    int open = 0, points = 0;
+    for (const Vtx &v : layers(0, 0, 32).v) {
+      const float u = v.p.x - m().X0 - i0, w = v.p.z - m().Z0 - j0;
+      if (u > 8 && u < 16 && w > 1 && w < 9) continue;
+      const int i = (int)roundf(u), j = (int)roundf(w);
+      if (fabsf(u - i) > .1f || fabsf(w - j) > .1f) continue;
+      bool same = true;  // away from the edge itself, which goes on beyond the brush
+      for (int k = 0; k < 9; k++) same &= slant(i - 2 + k % 3, j - 2 + k / 3) == slant(i, j) && slant(i - 1 + k % 3, j - 1 + k / 3) == slant(i, j);
+      points += same, open += same && v.c[3] != 0 && v.c[3] != BLENT;
+    }
+    check(points > 2 && !open, fmt("at its end the picture goes on without a break: %d of %d points", open, points));
+    map.blend.clear(), map.flag = flag, map.y = high;
+  }
+  // With the brush in the hand of a player, and what it looks like.
+  void keys(vec3 p) {
+    mapRoom.forget();
+    const uint32_t sum = MapRoom::sum();
+    stand(p), wait(p);
+    T.swap();
+    ware(Editor::LAND, "Paving");
+    const vec3 at{p.x, p.y, p.z};
+    T.aim(at, {-9, 11, 4}), T.hold(K_FIRE, 14), settle();
+    const uint32_t bare = MapRoom::sum();
+    check(bare != sum, "a round of paving");
+    wait(p), T.look("blend-angular");
+    static const struct {
+      const char *name;
+      int kind;
+    } KINDS[] = {{"Curved edge", BL_CURVED}, {"Fade", BL_FADE}, {"Merge", BL_MERGE}, {"Edging", BL_EDGING}, {"Stepped edge", BL_STEPS}};
+    for (const auto &k : KINDS) {
+      ware(Editor::LAND, k.name);
+      check(editor.map.edges() && !editor.map.footways(), std::string("there is a brush: ") + k.name);
+      const float had = editor.map.R;
+      editor.map.R = 14;
+      T.aim(at, {-9, 11, 4}), T.hold(K_FIRE, 14), settle();
+      check(count(k.kind) > 300 && MapRoom::sum() != bare, fmt("%s paints %d cells", k.name, count(k.kind)));
+      wait(p), T.look((std::string("blend-") + BLEND_KEYS[k.kind]).c_str());
+      editor.map.R = 20;
+      T.aim(at, {-9, 11, 4}), T.hold(K_X, 14), settle();
+      check(MapRoom::sum() == bare, std::string("X makes it angular again: ") + k.name);
+      editor.map.R = had;
+    }
+    check(glGetError() == GL_NO_ERROR, "no OpenGL error");
+    T.tap(K_T), settle(), T.tap(K_T), settle();
+    check(count(BL_STEPS) > 300 || MapRoom::sum() == bare, "T takes back a stroke");
+    while (now(undo)) {}
+    check(MapRoom::sum() == sum, "all of it is taken back");
+  }
+};
+static void testBlend(int seed) {
+  BlendTest B(seed);
+  if (!B.begin(seed, "BLEND")) return;
+  const uint32_t sum = MapRoom::sum();
+  B.startMap = cellMap();
+  const vec3 p = BlocksTest::open(gSeat->hero.p, 16);
+  B.cells(p), check(MapRoom::sum() == sum, "the map is as it was");
+  B.drawn(p), check(MapRoom::sum() == sum, "and after drawing");
+  B.keys(p);
+  B.end();
+}
 static void testLand(int seed) {
   LandTest B(seed);
   if (!B.begin(seed, "LAND")) return;

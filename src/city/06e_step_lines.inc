@@ -18,7 +18,7 @@ struct StepLines {
     return o;
   }
   static const char *const *tools() {
-    static const char *const T[Stroke::TOOLS] = {"raise", "level", "smooth", "ramp", "paint", "puddle"};
+    static const char *const T[Stroke::TOOLS] = {"raise", "level", "smooth", "ramp", "paint", "puddle", "blend"};
     return T;
   }
   static const char *cover(int c) {
@@ -157,15 +157,18 @@ struct StepLines {
       q.p = q.q = l.place();
       if (l.take("to")) q.q = l.place();
       l.need("wide"), q.R = l.number(Stroke::LEAST * 2, Stroke::MOST * 2) * .5f;
+      bool edge = false;
       for (bool more = true; more && l.no.empty();) {
         if (l.take("by")) q.amount = l.number(-5, 5);
         else if (l.take("cover")) q.cover = l.one("cover", MC_COUNT, cover);
+        else if (l.take("edge")) q.cover = l.one("kind of edge", BLENDS, [](int i) { return BLEND_KEYS[i]; }), edge = true;
         else if (l.take("till")) q.till = l.number(-Stroke::FREE, Stroke::FREE);
         else if (l.take("depth")) q.depth = l.number(Stroke::SHALLOW, Stroke::DEEP);
         else if (l.take("walks")) q.walks = true;
         else if (l.take("fixed")) q.fixed = true;
         else more = false;
       }
+      if (l.no.empty() && edge != (q.tool == Stroke::BLEND)) l.fail(edge ? "only \"blend\" has an edge" : "\"edge\" is missing");
       if (l.no.empty() && !Shaping::sane(q)) l.fail("that is no stroke of a brush");
       if (s.dab.size() >= (size_t)MapStep::DABS) l.fail("those are too many strokes");
       s.dab.push_back(q);
@@ -371,8 +374,10 @@ struct StepLines {
           if (s.what == MapStep::MOULD) word("blocks"), material(s.type);
           word(tools()[q.tool]), put({q.p.x, q.p.y, q.p.z});
           if (q.q.x != q.p.x || q.q.y != q.p.y || q.q.z != q.p.z) word("to"), put({q.q.x, q.q.y, q.q.z});
-          word("wide"), put({q.R * 2}), word("by"), put({q.amount});
-          if (q.cover != NONE.cover) word("cover"), word(cover(q.cover));
+          word("wide"), put({q.R * 2});
+          if (q.tool != Stroke::BLEND || q.amount != NONE.amount) word("by"), put({q.amount});
+          if (q.tool == Stroke::BLEND) word("edge"), word(BLEND_KEYS[q.cover]);
+          else if (q.cover != NONE.cover) word("cover"), word(cover(q.cover));
           if (q.till != NONE.till) word("till"), put({q.till});
           if (q.depth != NONE.depth) word("depth"), put({q.depth});
           if (q.walks) word("walks");

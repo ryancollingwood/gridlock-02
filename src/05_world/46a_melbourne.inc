@@ -305,6 +305,9 @@
                   by = {o.x, 0, o.y};
                   border |= dot(o, o) > 1e-6f;
                 }
+                if (const MelCorner *q = fine ? &seam[Z * (g.nx + 1) + X] : nullptr;
+                    q && q->mixed && (H == q->top || H == q->top - 1) && melStays(melBlend(i0 + X, j0 + Z)))
+                  by = {};  // it keeps its corners, as the land round it does
                 if (fine)  // the upper edge, and the lower one with it, so that the side stays upright
                   if (const MelCorner &q = seam[Z * (g.nx + 1) + X]; dot(q.by, q.by) > 1e-6f && (H == q.top || H == q.top - 1))
                     by = {q.by.x, 0, q.by.y}, border = true;
@@ -564,7 +567,8 @@
                     hi = std::max({high(a, b), high(a + 1, b), high(a, b + 1), high(a + 1, b + 1)});
         const bool bank = hi - lo > 1.1f && !road(c);
         if (bank) f = S(0x6a6a66, M_STONE, .9f, 0, .3f);  // banks as steep as that are walls
-        const bool walk = walks(c);
+        const bool over = l.blendAt(a, b) >= BL_FADE;  // melBlends lies on it, and wants whole cells below
+        const bool walk = walks(c) && !over;
         const vec2 *to[2] = {&shifted(i, j), &shifted(i, j + 1)};
         vec2 at[2][2], middle;
         bool moved = false, flat = true;
@@ -581,7 +585,8 @@
         }
         auto cut = [&](int k) {  // both neighbours at this corner alike: the border runs across it, not round it
           const int dx = k & 1 ? 1 : -1, dz = k & 2 ? 1 : -1, o = cls(a + dx, b);
-          return !bank && o && c && o != c && o == cls(a, b + dz) && cls(a + dx, b + dz) == o && !(road(o) && road(c));
+          return !bank && !melStays(melBlend(a + (k & 1), b + (k >> 1))) && o && c && o != c &&
+                 o == cls(a, b + dz) && cls(a + dx, b + dz) == o && !(road(o) && road(c));
         };
         if (moved) {
           Part whole;
@@ -616,6 +621,106 @@
             half(u, v, .5f, dx, dz, false, own);
           } else
             put(u, v, .5f, own);
+        }
+      }
+  }
+  // Edges that fade, or grow into each other: on every cell of such an edge what lies beside it once more.
+  // The shader lets it show by how much of it is near.
+  // Here c[3] says how much that is at a point, and the emissive how it begins, see P_BLEND. Only on what one walks on, and not below a deck.
+  void melBlends(int i0, int j0, int n) {
+    const CellMap &l = cellMap();
+    if (l.blend.empty()) return;
+    static constexpr int R = 2, B = R + 1;  // cells to each side of a corner that count; so many more all round the tile
+    const int w = n + 2 * B;
+    struct Top {
+      int look = 0;  // see melLook
+      float y = 0;
+      bool block = false;
+    };
+    std::vector<Top> top;
+    auto at = [&](int i, int j) -> const Top & { return top[(size_t)(j - j0 + B) * w + (i - i0 + B)]; };
+    MB m = mb();
+    for (int j = j0; j < j0 + n; j++)
+      for (int i = i0; i < i0 + n; i++) {
+        const int how = l.blendAt(i, j);
+        if (how < BL_FADE) continue;
+        if (top.empty()) {
+          top.resize((size_t)w * w);
+          for (int b = 0; b < w; b++)
+            for (int a = 0; a < w; a++) {
+              Top &t = top[(size_t)b * w + a];
+              const int c = melLayer(i0 - B + a, j0 - B + b, t.y);
+              t.block = abs(c) == 3, t.look = c > 0 ? melLook(i0 - B + a, j0 - B + b, t.y) : -1;
+            }
+        }
+        const Top me = at(i, j);
+        if (me.look <= 0) continue;
+        const bool deck = !me.block && l.deckAt(i, j);
+        auto high = [&](float u, float v) {
+          return me.block ? me.y : deck ? CellMap::tri(l.dy, l.bw, l.bh, u - l.bx - .5f, v - l.bz - .5f) : CellMap::tri(l.y, l.GX, l.GZ, u - .5f, v - .5f);
+        };
+        const float h[4] = {high((float)i, (float)j), high(i + 1.f, (float)j), high((float)i, j + 1.f), high(i + 1.f, j + 1.f)};
+        if (*std::max_element(h, h + 4) - *std::min_element(h, h + 4) > 1.1f) continue;  // a bank of stone, see melGround
+        auto counts = [&](int a, int b) {  // a step up or down is an edge of its own
+          const Top &t = at(a, b);
+          const float lip = MEL_LIP + (me.block || t.block ? 0.f : .5f * std::max(abs(a - i), abs(b - j)));
+          return t.look > 0 && fabsf(t.y - me.y) <= lip;
+        };
+        int look[8], looks = 0;
+        for (int b = j - R; b <= j + R; b++)
+          for (int a = i - R; a <= i + R; a++)
+            if (const int k = at(a, b).look; k != me.look && counts(a, b) && looks < 8 && std::find(look, look + looks, k) == look + looks) look[looks++] = k;
+        if (!looks) continue;
+        std::sort(look, look + looks);  // the same order on both sides of the edge
+        float share[4][8] = {}, own[4] = {};
+        for (int k = 0; k < 4; k++) {
+          const int a = i + (k & 1), b = j + (k >> 1);
+          // Where such cells end, only what lies beyond counts: there the picture has to go on without a break.
+          int out = 0;
+          for (int q = 0; q < 4; q++) out += l.blendAt(a - (q & 1), b - (q >> 1)) < BL_FADE;
+          const int far = out ? 1 : R;
+          float all = 0;
+          for (int d = b - far; d < b + far; d++)
+            for (int c = a - far; c < a + far; c++) {
+              if ((out && l.blendAt(c, d) >= BL_FADE) || !counts(c, d)) continue;
+              const int q = at(c, d).look;
+              all++;
+              if (q == me.look) own[k]++;
+              else if (const int *e = std::find(look, look + looks, q); e < look + looks) share[k][e - look]++;
+            }
+          if (all == 0) own[k] = all = 1;
+          own[k] /= all;
+          for (int q = 0; q < looks; q++) share[k][q] /= all;
+        }
+        // One layer over the other: each hides so much of those below it that all of them come out with their share.
+        float below[4] = {own[0], own[1], own[2], own[3]};
+        for (int q = 0; q < looks; q++) {
+          float part[4], most = 0;
+          for (int k = 0; k < 4; k++) {
+            below[k] += share[k][q];
+            part[k] = below[k] > 1e-4f ? share[k][q] / below[k] : 0;
+            most = std::max(most, part[k]);
+          }
+          if (most <= 0) continue;
+          const bool wins = look[q] > me.look;
+          auto layer = [&](Finish f, int code) {
+            m.st = f, m.st.emis = 0;
+            uint32_t v[9];
+            for (int k = 0; k < 9; k++) {
+              const float s = (k % 3) * .5f, t = (k / 3) * .5f, a = i + s, b = j + t, e = .5f;
+              const vec3 nn = me.block ? vec3{0, 1, 0} : vec3{high(a - e, b) - high(a + e, b), 2 * e, high(a, b - e) - high(a, b + e)};
+              v[k] = m.vert({l.X0 + a, high(a, b), l.Z0 + b}, nn, {l.X0 + a, l.Z0 + b});
+              const float p = (part[0] * (1 - s) + part[1] * s) * (1 - t) + (part[2] * (1 - s) + part[3] * s) * t;
+              m.out->v[v[k]].c[3] = (uint8_t)lroundf(p * BLENT), m.out->v[v[k]].m[2] = (uint8_t)code;
+            }
+            for (int k = 0; k < 4; k++) {
+              const uint32_t a = v[k + (k >> 1)], b = v[k + (k >> 1) + 1], c = v[k + (k >> 1) + 3], e = v[k + (k >> 1) + 4];
+              m.tri(a, e, b), m.tri(a, c, e);  // bends where the land bends
+            }
+          };
+          const Finish f = look[q] >= 100 ? melFinish(look[q] - 100) : melCover(look[q]);
+          layer(f, how == BL_FADE ? 1 : how == BL_MERGE ? wins ? 2 : 3 : 4);
+          if (how == BL_EDGING) layer(melCover(0, true), 5);
         }
       }
   }
@@ -1060,6 +1165,7 @@
     melLanterns(g);
     melGround(i0, j0, n, 1, false);
     melGround(i0, j0, n, 1, true);
+    melBlends(i0, j0, n);
     melDeckBody(i0, j0, n);
     melPonds(i0, j0, n);
     melWaters(i0, j0, n, true);

@@ -66,6 +66,11 @@ static const char *kept(const std::string &s) {
   return all.insert(s).first->c_str();
 }
 
+// How the picture draws the edge where what lies on a cell meets something else beside it. Nobody walks or drives any differently for it.
+// ANGULAR: steps become straight lines, which is what everybody gets who has not asked for anything else. STEPS: cells stay cells. CURVED: as ANGULAR, with
+// round corners. From FADE on the two lie over each other: they fade, they grow into each other in patches, or a row of stone runs between them.
+enum BlendKind : uint8_t { BL_ANGULAR, BL_STEPS, BL_CURVED, BL_FADE, BL_MERGE, BL_EDGING, BLENDS };
+static const char *const BLEND_KEYS[BLENDS] = {"angular", "steps", "curved", "fade", "merge", "edging"};
 struct CellMap {
   static const int LEAST = 64, MOST = 2048, HIGHEST = 512;  // cells along a side; half metres that something may reach above Y0
   static constexpr float LOW = -100, HIGH = 500;            // where land can be, in metres
@@ -112,6 +117,7 @@ struct CellMap {
   std::vector<uint8_t> under;
   Decks deckBase;
   std::vector<int16_t> pool;  // how high the water of a cell stands, as AS_BEFORE or in steps of 1 / WET m. Empty until somebody gives water a height of its own
+  std::vector<uint8_t> blend;  // BlendKind of every cell: of the land, a deck and blocks there alike. Empty until somebody has chosen one
   MapPlaces place;
 
   template <class T>
@@ -179,6 +185,11 @@ struct CellMap {
   bool own(size_t c) const { return !pool.empty() && pool[c] != AS_BEFORE; }  // a height of its own
   int surface(size_t c) const {  // of a cell of water, on the land without roads
     return pool.empty() || pool[c] == AS_BEFORE ? usual((base.empty() ? y : base)[c]) : pool[c];
+  }
+  int blendAt(int i, int j) const { return blend.empty() || !on(i, j) ? (int)BL_ANGULAR : blend[(size_t)j * GX + i]; }
+  void setBlend(size_t c, uint8_t v) {
+    if (blend.empty() && v != BL_ANGULAR) blend.assign(y.size(), BL_ANGULAR);
+    if (!blend.empty()) blend[c] = v;
   }
   void setPool(size_t c, int16_t v) {
     if (pool.empty() && v != AS_BEFORE) pool.assign(y.size(), AS_BEFORE);
@@ -380,6 +391,12 @@ struct CellMap {
     }
     return (p.done() && any) || no("the water is damaged");
   }
+  // One byte for every cell, once the land is there.
+  bool unpackBlend(const std::vector<uint8_t> &raw, std::string &why) {
+    if (raw.size() != y.size() || std::any_of(raw.begin(), raw.end(), [](uint8_t v) { return v >= BLENDS; }))
+      return why = "how its edges look is damaged", false;
+    return blend = raw, true;
+  }
   static void u32(std::vector<uint8_t> &to, uint32_t v) {
     for (int s = 0; s < 32; s += 8) to.push_back((uint8_t)(v >> s));
   }
@@ -425,6 +442,9 @@ struct CellMap {
         var(o, (d < 0 ? (uint32_t)-d * 2 - 1 : (uint32_t)d * 2) + 1), last = pool[i], any = true;
     }
     return any ? o : std::vector<uint8_t>();
+  }
+  std::vector<uint8_t> packBlend() const {  // nothing if every edge looks as it always did
+    return std::any_of(blend.begin(), blend.end(), [](uint8_t v) { return v != BL_ANGULAR; }) ? blend : std::vector<uint8_t>();
   }
   std::vector<uint8_t> pack() const {
     std::vector<uint8_t> o;

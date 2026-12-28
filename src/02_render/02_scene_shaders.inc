@@ -81,6 +81,9 @@ uniform mat4 uVP; uniform sampler2D uDef; uniform float uGust;
 #ifdef P_DECAL
 uniform vec4 uGone; uniform int uGoneId; uniform vec3 uCam;
 #endif
+#ifdef P_BLEND
+uniform vec3 uCam; out float vMix;
+#endif
 #ifdef MIRROR
 uniform float uPlane;
 #ifdef CLIP_BY_HAND
@@ -114,6 +117,9 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
   if(m==31){ vec3 e=uCam-w.xyz; vec4 q=uVP*vec4(w.xyz+e*min(.04/max(length(e),1e-3),.5),1.); gl_Position.z=(q.z/q.w-1.5e-6)*gl_Position.w;      // and a decal over those: as if it were 4 cm nearer, because what the city has painted on its walls stands out so far
     if(uGone.w>0.&&int(aC.a*255.+.5)==uGoneId&&distance(w.xyz,uGone.xyz)<uGone.w) gl_Position=vec4(2.,2.,2.,1.); }      // but not the one that somebody is changing
 #endif
+#endif
+#ifdef P_BLEND
+  { vec3 e=uCam-w.xyz; vec4 q=uVP*vec4(w.xyz+e*min(.02/max(length(e),1e-3),.5),1.); gl_Position.z=(q.z/q.w-1e-6)*gl_Position.w; vMix=aC.a*255./250.; }  // it lies on the ground, as if it were 2 cm nearer
 #endif
 #if defined(P_BASE)&&defined(COLOUR)
   vB=aP; vK=sq;
@@ -152,6 +158,9 @@ in vec3 vB; in vec3 vK;                           // cars: the point on the unda
 float fold(float x){ x=abs(fract(x)-.5)*2.; return x*x*1.7+x*.3-1.; }
 vec4 folds(vec3 p){ float s=p.z*.9+p.y*1.15,w=sin(s*1.7+p.x*2.9)*.30+sin(p.x*4.7-s*3.1+1.)*.17,u=.5+.5*sin(p.x*2.3-s*3.7+w*3.),v=1.-.75*u; return vec4(fold(p.x*1.7+s*.95+w)*(.35+.65*u),fold(p.x*2.1-s*1.4-w*.8+.3)*v,fold(p.x*4.3+s*2.7+w*2.+.1)*(1.-abs(u*2.-1.)*.6),fold(s*2.3+p.x*.5+w)*(.4+.6*v)); }      // the same as in the vertex shader
 float crease(vec4 f,vec3 k){ return k.x*(.085*f.x+.075*f.y+.022*f.z)+k.y*(.085*f.w+.04*f.y)+k.z*(.03*f.x+.03*f.y); }
+#endif
+#ifdef P_BLEND
+in float vMix;                                    // how much of this lies here, 0 to 1
 #endif
 layout(location=0) out vec4 oC;                    // alpha: how strongly wet ground here mirrors the screen, picked up by the reflection pass
 uniform sampler2DArray uAtlas; uniform sampler2D uRefl,uWear,uWords; uniform sampler2DArrayShadow uShadow; uniform float uPlane;
@@ -344,6 +353,15 @@ void main(){
   int id=vId&255; float par=float((vId>>8)&255)/255.; vec3 alb=vC.rgb; float rough=vC.a, metal=0., em=float((vId>>16)&255)/255.*8.*uGain, alpha=1., spec=.04, clear=0., wrap=0.; vec3 emi=alb*em; vec2 uv=vUV; vec3 wet=vec3(0.),film=vec3(0.);
   vec2 f2=max(abs(dFdx(uv)),abs(dFdy(uv)))+1e-6, fp=max(abs(dFdx(vP.xz)),abs(dFdy(vP.xz))); float fw=max(f2.x,f2.y), fg=max(fp.x,fp.y);     // pixel footprint in uv and on the ground
   float close=1.-smoothstep(.008,.05,fw);
+#ifdef P_BLEND
+  { int code=(vId>>16)&255; float w=clamp(vMix,0.,1.),grow=length(vec2(dFdx(vMix),dFdy(vMix))); em=0.; emi=vec3(0.);
+    // see melBlends: 1 it fades, 2 and 3 patches, for the one and the other side of the same edge, 4 a line, 5 a row of stone along it
+    if(code==1) alpha=w*w*(3.-2.*w);
+    else if(code==5) alpha=1.-smoothstep(.14-fg*.7,.14+fg*.7,abs(w-.5)/max(grow,1e-5)*fg);
+    else { if(code==3) w=1.-w; float n=.5; if(code!=4) n=clamp((ns(vP.xz*.23)*.40+ns(vP.zx*.81+.3)*.35+texture(uNoise,vP.xz*2.7).b*.25-.5)*2.4+.5,0.,1.);
+      float s=clamp(max(grow*.7,.03),.001,.5); alpha=smoothstep(-s,s,w-mix(s,1.-s,n)); if(w<=0.) alpha=0.; if(w>=1.) alpha=1.; if(code==3) alpha=1.-alpha; }
+    if(alpha<.004) discard; }
+#endif
 
 #ifdef P_WALL
   bool lid=(id==29||id==28)&&abs(N.y)>.7,fac=id==29&&!lid,cur=id==28&&!lid,brick=id==1,stone=id==14; float open=0.,pane=0.,sh=-1.; vec3 glass=vec3(0.); int skin=MELB&&stone?int(abs(par*255.-3.)<.5)+3*int(abs(par*255.-4.)<.5):0;      // see WallSkin
@@ -597,7 +615,7 @@ void main(){
   c=mix(c,glass+ls*.5,pane);
 #endif
   c+=emi;
-#if defined(P_CUT)||defined(P_DECAL)
+#if defined(P_CUT)||defined(P_DECAL)||defined(P_BLEND)
   oC=out_(c,alpha);
 #else
   oC=out_(c,mw*(1.-hazeAmt(vP)));

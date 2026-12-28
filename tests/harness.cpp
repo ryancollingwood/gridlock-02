@@ -1775,6 +1775,8 @@ int main(int c, char **v) {
     TouchTest::trees(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "land")  // land that is copied, and steps as text
     testLand(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "blend")  // how two paints meet
+    testBlend(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "across")  // a tunnel, tools for blocks on land, and the other way round
     testAcross(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "own")

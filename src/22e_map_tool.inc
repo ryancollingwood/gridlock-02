@@ -10,7 +10,7 @@
 struct MapTool {
   // Kinds of tools. BLOCK: houses for one; from there on all but HOME, DECK, GROUND and TUNNEL are about blocks that stand on the land
   enum { BRUSH, PAINT, LINE, BLOCK, CUT, DYE, ADD, TINT, SWAP, PART, FLOAT, HOLE, HOME, DECK, GROUND, TUNNEL };
-  static const int PUDDLES = MC_COUNT;  // a PAINT that is no cover of its own
+  static const int PUDDLES = MC_COUNT, EDGES = PUDDLES + 1;  // a PAINT that is no cover of its own; from EDGES on a BlendKind
   struct Tool {
     const char *name;
     int kind, type;  // type: Stroke::Tool, LandCover, number in ROAD_TYPES or -1 for a path, Character (also HOME: one house), 1 for a round cut, MM_...
@@ -24,6 +24,9 @@ struct MapTool {
                              {"Grass", PAINT, MC_GRASS, 0},
                              {"Earth", PAINT, MC_DIRT, 0},         {"Paving", PAINT, MC_PLAZA, 0},     {"Stone", PAINT, MC_STONE, 0},
                              {"Water", PAINT, MC_WET, 0},          {"Puddle", PAINT, PUDDLES, 0},
+                             {"Angular edge", PAINT, EDGES + BL_ANGULAR, 0}, {"Curved edge", PAINT, EDGES + BL_CURVED, 0},
+                             {"Fade", PAINT, EDGES + BL_FADE, 0},  {"Merge", PAINT, EDGES + BL_MERGE, 0},
+                             {"Edging", PAINT, EDGES + BL_EDGING, 0}, {"Stepped edge", PAINT, EDGES + BL_STEPS, 0},
                              {"Copy land", GROUND, 0, 0},          {"Kept land", GROUND, 1, 0}};
       for (int i = 0; i < ROAD_TYPE_N; i++) o.push_back({ROAD_TYPES[i].name, LINE, i, 0});
       o.push_back({"Footpath", LINE, -1, 0});
@@ -62,13 +65,15 @@ struct MapTool {
   bool bores() const { return now().kind == TUNNEL; }
   bool line() const { return now().kind == LINE || slope() || bores(); }
   bool pours() const { return now().kind == PAINT && now().type == MC_WET; }
+  static bool atEdge(const Tool &t) { return t.kind == PAINT && t.type >= EDGES; }
+  bool edges() const { return atEdge(now()); }  // how two things meet, on land and on blocks alike
   bool puddles() const { return now().kind == PAINT && now().type == PUDDLES; }
   float depth() const { return clampf(roundf(deep * 10) / 10, Stroke::SHALLOW, Stroke::DEEP); }
   bool roads() const { return now().kind == LINE && now().type >= 0; }
   bool locks() const { return pours() || roads() || bores() || now().kind == DECK || now().kind == BRUSH && (now().type == Stroke::LEVEL
       || now().type == Stroke::RAISE); }
   // A map that was begun in the editor has no footways but those of its roads, and they follow the road.
-  bool footways() const { return now().kind <= PAINT && !molds() && !puddles() && !cellMap().made; }
+  bool footways() const { return now().kind <= PAINT && !molds() && !puddles() && !edges() && !cellMap().made; }
   bool toLock() const { return locked && locks(); }
 
   // ---- a tool for blocks on land, or one for land on blocks: see docs/BLOCKS_AND_LAND.md ----
@@ -80,7 +85,8 @@ struct MapTool {
   bool molds() const { return turned && now().kind == BRUSH; }                // it is one for land, and works on blocks
   const char *turnRound() {
     if (!crosses())
-      return now().kind == PAINT ? "Blocks have no grass or earth. Paint a round, under 7, gives them a material."
+      return edges() ? "This brush works on land and on blocks alike."
+             : now().kind == PAINT ? "Blocks have no grass or earth. Paint a round, under 7, gives them a material."
              : family(now().kind) ? "This tool has no meaning for the other one." : "This tool is neither about land nor about blocks.";
     turned = !turned, p.clear(), pullOf = Pull(), swapping = 0, set = false, pulling = false, rowOn = false;
     return nullptr;
@@ -574,8 +580,8 @@ struct MapTool {
     if (pulling && down && hit)
       for (dabT -= dt; dabT <= 0; dabT += PACE) {
         Stroke s;
-        s.tool = puddles() ? (int)Stroke::PUDDLE : now().kind == PAINT ? (int)Stroke::PAINT : now().type;
-        s.cover = now().kind == PAINT && !puddles() ? now().type : (int)MC_GRASS;
+        s.tool = edges() ? (int)Stroke::BLEND : puddles() ? (int)Stroke::PUDDLE : now().kind == PAINT ? (int)Stroke::PAINT : now().type;
+        s.cover = edges() ? wiping ? (int)BL_ANGULAR : now().type - EDGES : now().kind == PAINT && !puddles() ? now().type : (int)MC_GRASS;
         s.p = land(at), s.q = s.p, s.R = R, s.walks = walks;
         if (s.tool == Stroke::LEVEL) s.p.y = locked ? lock : level;
         if (s.tool == Stroke::RAISE && locked) s.till = lock;
@@ -739,7 +745,7 @@ struct MapTool {
     const CellMap &m = cellMap();
     const Shaping k(const_cast<CellMap &>(m));
     s = MapStep();
-    if (earthy() || molds()) return false;
+    if (earthy() || molds() || edges()) return false;
     if (now().kind == ADD) return s = MapStep::blocks(MapStep::RUB, region(at)), boxy();  // the same brush, the other way round
     if (paints() || repairs() || now().kind == GROUND) return false;
     s.p = {{at.x, at.z}};
@@ -828,7 +834,7 @@ struct MapTool {
   }
   // Why the brush does nothing here, or nullptr.
   const char *spared(vec3 at) const {
-    if (now().kind > PAINT || slope() || molds()) return nullptr;
+    if (now().kind > PAINT || slope() || molds() || edges()) return nullptr;
     const CellMap &m = cellMap();
     if (over.kind == Structure::BLOCKS) return "The brush leaves structures as they are. X takes this one away.";
     const int i = m.cx(at.x), j = m.cz(at.z), c = m.on(i, j) ? (m.under.empty() ? m.flag : m.under)[(size_t)j * m.GX + i] & 15 : (int)MC_GRASS;

@@ -1621,7 +1621,7 @@ struct Editor {
       tell(map.walks ? "The brushes change footways, too." : "Footways stay as they are.");
     }
     if (const int d = hit_(K_SHOVE) - hit_(K_KICK)) map.seed = 1 + (map.seed - 1 + d + 999) % 999;
-    map.wiping = map.puddles() && in.down[K_X] && !map.over.kind;
+    map.wiping = in.down[K_X] && (map.edges() || (map.puddles() && !map.over.kind));
     if (map.wiping) in.hit[K_X] = false;
     map.brush(in.down[K_FIRE] || map.wiping, hit, at, dt, ask);
     if (map.molds() && !map.slope()) {
@@ -1859,8 +1859,14 @@ struct Editor {
       if (w.kind == ED_MADE) g.head = "Jobs of your own";
       if (w.kind == ED_DECAL) g.decal = decals.last(w.what);
       if (w.kind == ED_DECAL && (!i || strcmp(::DECALS[w.what].group, ::DECALS[w.what - 1].group))) g.head = ::DECALS[w.what].group;
-      if (mapping() && group == LAND && (!i || MapTool::tools()[(size_t)w.what].kind != MapTool::tools()[(size_t)shelf(group)[(size_t)i - 1].what].kind))
-        g.head = MapTool::tools()[(size_t)w.what].kind == MapTool::PAINT ? "Paint" : MapTool::tools()[(size_t)w.what].kind == MapTool::GROUND ? "Copy" : "Shape";
+      if (mapping() && group == LAND) {
+        auto head = [&](int n) {
+          const MapTool::Tool &t = MapTool::tools()[(size_t)shelf(group)[(size_t)n].what];
+          return MapTool::atEdge(t) ? "Where two meet" : t.kind == MapTool::PAINT ? "Paint" : t.kind == MapTool::GROUND ? "Copy" : "Shape";
+        };
+        if (!i || strcmp(head(i), head(i - 1)) ||
+            MapTool::tools()[(size_t)w.what].kind != MapTool::tools()[(size_t)shelf(group)[(size_t)i - 1].what].kind) g.head = head(i);
+      }
       if (mapping() && group == BLOCKS && (!i || MapTool::tools()[(size_t)w.what].kind != MapTool::tools()[(size_t)shelf(group)[(size_t)i - 1].what].kind) &&
           MapTool::tools()[(size_t)w.what].kind != MapTool::SWAP && MapTool::tools()[(size_t)w.what].kind != MapTool::HOLE) {
         const int k = MapTool::tools()[(size_t)w.what].kind;
@@ -2385,7 +2391,13 @@ struct Editor {
           row(-1, "Water above it", fmt("%.1f m", waterY(at.x, at.z) - MapTool::land(at).y), -1, nullptr, nullptr);
         if (map.footways()) row(-1, "Footways", map.walks ? "Unlocked" : "Locked", -1, nullptr, "V");
         key("CLICK", t.kind == MapTool::PAINT ? "Hold to paint" : "Hold to shape");
+        if (map.edges()) {
+          static const char *const SAYS[BLENDS] = {"Steps are drawn as straight lines, as everywhere", "Every cell keeps its corners", "Lines with round corners",
+                                                   "One fades into the other", "They grow into each other in patches", "A row of stone runs between them"};
+          o.about = SAYS[t.type - MapTool::EDGES];
+        }
         if (map.puddles()) key("X", "Hold to wipe away");
+        if (map.edges() && t.type != MapTool::EDGES + BL_ANGULAR) key("X", "Hold for an angular edge");
         if (map.pours() && map.locked && hit && MapTool::wet(at)) key("F", "This pond to that height");
         if (map.locks()) key("SPACE", map.locked ? "Unlock the height" : "Lock the height");
       }

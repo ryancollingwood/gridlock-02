@@ -53,8 +53,29 @@ What both share already is in [SHARED_TOOLS_PLAN.md](SHARED_TOOLS_PLAN.md): step
 | **Smooth** | Evens out | Tops go towards those beside them, in steps of half a metre. Good for rocks out of blocks, bad for roofs | **Built** |
 | **Grass, Earth, Paving, Stone** | Another ground | *Paint a round* with a material does this. Blocks have no grass or earth | Built, as another tool |
 | **Water, Puddle** | | They lie on the ground | No meaning |
+| **Angular edge, Curved edge, Fade, Merge, Edging, Stepped edge** | How two paints meet | The same brush does both at once, and the seam between them | **Built** |
 | **Copy land, Kept land** | | *Copy a box*, *Kept parts* | **Built** |
 | **Roads, Footpath, Bridge deck** | | Roads and decks have heights of their own already | No meaning |
+
+## How two paints meet
+
+Six brushes under **5**, below the paints. They go over the edge between two grounds, two materials, or the one and the other. Hold the button to paint, hold **X** to make the edge angular again, **U O** changes the width.
+
+| Brush | What the edge looks like |
+| --- | --- |
+| **Angular edge** | Steps become straight lines, and right angles stay. Every edge is like that until somebody paints it |
+| **Curved edge** | The same with round corners, about 3 m wide |
+| **Fade** | One fades into the other over up to 4 m. A narrower brush gives a narrower one |
+| **Merge** | They grow into each other in patches, as grass does over old paving |
+| **Edging** | A row of dark stone, 28 cm wide, runs between them |
+| **Stepped edge** | Every cell keeps its corners |
+
+- **Only the picture changes.** Steps, wheels and sounds follow the cells as before.
+- **It belongs to the place,** and not to what lies there. So it can be painted first, and it stays when the paint changes. It does not come along with *Copy land* or *Copy a box*.
+- **On blocks** it is about the tops that one walks on. *Fade*, *Merge* and *Edging* need both sides to be nearly level, with a lip of at most 30 cm. A flush edge looks best, because a lip still shows its side.
+- **Not** on water, glass, lamps, steep banks, or the floor below a deck or a tunnel. *Curved* and *Stepped edge* work on such a floor.
+- **From far away,** where whole tiles are drawn more coarsely, and in mirrors, edges are hard.
+- **Programs from before** refuse a map that has any of these.
 
 ## Tunnels
 
@@ -99,7 +120,8 @@ What both share already is in [SHARED_TOOLS_PLAN.md](SHARED_TOOLS_PLAN.md): step
 | Tunnels | `Tunnel` in `city/05s_tunnels.inc`; `Shaping::roofed` and `above` |
 | Block tools on land | `Earth` in `city/05t_earthworks.inc` |
 | Land tools on blocks | `BlockStrokes` in `city/05u_block_strokes.inc`, which makes a `Blocks::Job` of the kind `MOULD` |
-| The steps | `TUNNEL`, `EARTH` and `MOULD` of `MapStep`, `NET_VERSION` 21 |
+| How two paints meet | `BlendKind` and `CellMap::blend` in `city/00b_cell_map.inc`, `Stroke::BLEND`; drawn by `melCurve` and `melBlends`, and `P_BLEND` in the shader |
+| The steps | `TUNNEL`, `EARTH` and `MOULD` of `MapStep`, `NET_VERSION` 21; `Stroke::BLEND` 22 |
 | As text | [MAP_STEPS.md](MAP_STEPS.md) |
 | The switch, the outline, the inspector | `MapTool::turned`, `earthy`, `molds` and `bores` in `22e_map_tool.inc`; `Editor::mapKeys`, `event`, `panel` |
-| Tests | `harness across`, and `harness land` by chance |
+| Tests | `harness across`, `harness blend`, and `harness land` by chance |

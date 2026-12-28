@@ -15,6 +15,9 @@ struct Vtx {
 static const uint8_t OWN_PATTERN = 254;
 // The same place, for small pieces that have to go on fitting together: cook neither leaves them out from a distance nor moves their points.
 static const uint8_t FITTED = 253;
+// Less than that, but for decals: a point of a layer that lets what is below it show, for edges between two paints. BLENT of it is all of the layer, and its
+// emissive says how it begins: see BlendKind and P_BLEND in the shader. Such points stay where they are, too.
+static const uint8_t BLENT = 250;
 struct Finish {
   vec3 col{.8f, .8f, .8f};
   Mat mat = M_PLAIN;

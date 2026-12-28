@@ -10,10 +10,12 @@
 //        ...
 //        base <bytes unpacked> <bytes packed>    only if somebody has drawn roads
 //        water <bytes unpacked> <bytes packed>   only if some water has a height of its own
+//        blend <bytes unpacked> <bytes packed>   only if somebody has chosen how an edge looks
 //        cells <bytes unpacked> <bytes packed>
 //        <raw deflate of the cells; what is in it: CellMap::unpack>
 //        <the same for base: CellMap::unpackBase>
 //        <the same for water: CellMap::unpackPool>
+//        <the same for the edges: CellMap::unpackBlend>
 //
 //      The lines in between are in MapFile::text, in the order in which they are
 //      written. A name always comes last and goes on to the end of its line.
@@ -119,10 +121,16 @@ struct MapFile {
       water = Deflate(w.data(), w.size()).out;
       o += "water " + std::to_string(w.size()) + " " + std::to_string(water.size()) + "\n";
     }
+    std::vector<uint8_t> edges;
+    if (const std::vector<uint8_t> w = m.packBlend(); !w.empty()) {
+      edges = Deflate(w.data(), w.size()).out;
+      o += "blend " + std::to_string(w.size()) + " " + std::to_string(edges.size()) + "\n";
+    }
     o += "cells " + std::to_string(raw.size()) + " " + std::to_string(zip.size()) + "\n";
     o.append((const char *)zip.data(), zip.size());
     o.append((const char *)base.data(), base.size());
     o.append((const char *)water.data(), water.size());
+    o.append((const char *)edges.data(), edges.size());
     return sealed(o);
   }
 
@@ -162,7 +170,7 @@ struct MapFile {
     if (!intact(s, at, why)) return false;
     CellMap m;
     Reader r(m);
-    size_t raw = 0, zip = 0, raw2 = 0, zip2 = 0, raw3 = 0, zip3 = 0;
+    size_t raw = 0, zip = 0, raw2 = 0, zip2 = 0, raw3 = 0, zip3 = 0, raw4 = 0, zip4 = 0;
     for (int line = 2; !zip; line++) {
       const size_t from = ++at;
       at = s.find('\n', from);
@@ -177,6 +185,10 @@ struct MapFile {
         raw3 = (size_t)w.whole(1, RAW);
         zip3 = (size_t)w.whole(1, SIZE);
         if (!w.done()) return no("line " + std::to_string(line) + ": the size of the water is damaged");
+      } else if (verb == "blend" && !zip4) {
+        raw4 = (size_t)w.whole(1, RAW);
+        zip4 = (size_t)w.whole(1, SIZE);
+        if (!w.done()) return no("line " + std::to_string(line) + ": the size of its edges is damaged");
       } else if (verb == "cells") {
         raw = (size_t)w.whole(1, RAW);
         zip = (size_t)w.whole(1, SIZE);
@@ -184,7 +196,7 @@ struct MapFile {
       } else if (const char *what = r.line(verb, w))
         return no("line " + std::to_string(line) + " (" + shown(verb) + "): " + what);
     }
-    if (s.size() - at - 1 != zip + zip2 + zip3) return no("the land is not complete");
+    if (s.size() - at - 1 != zip + zip2 + zip3 + zip4) return no("the land is not complete");
     {
       const Inflate i((const uint8_t *)s.data() + at + 1, zip, raw);
       if (!i.ok) return no("the land is damaged");
@@ -199,6 +211,11 @@ struct MapFile {
       const Inflate i((const uint8_t *)s.data() + at + 1 + zip + zip2, zip3, raw3);
       if (!i.ok) return no("the water is damaged");
       if (!m.unpackPool(i.out, why)) return false;
+    }
+    if (zip4) {
+      const Inflate i((const uint8_t *)s.data() + at + 1 + zip + zip2 + zip3, zip4, raw4);
+      if (!i.ok) return no("how its edges look is damaged");
+      if (!m.unpackBlend(i.out, why)) return false;
     }
     if (const char *what = r.whole()) return no(what);
     to = std::move(m);

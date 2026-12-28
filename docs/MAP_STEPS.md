@@ -65,7 +65,7 @@ road street -225 0 -115 0
 
 | Line | What it does |
 | --- | --- |
-| `stroke BRUSH X Y Z [to X Y Z] wide W ...` | One stroke of a brush, 3 to 80 m wide. `raise`, `level`, `smooth`, `ramp`, `paint` or `puddle` |
+| `stroke BRUSH X Y Z [to X Y Z] wide W ...` | One stroke of a brush, 3 to 80 m wide. `raise`, `level`, `smooth`, `ramp`, `paint`, `puddle` or `blend` |
 | `lay at X Y Z [soft N] [turn N] [mirror] [bare]` | Puts down the land that is held. X and Z are its corner, Y is the height of its edge |
 | `tunnel X Y Z to X Y Z wide W [cover K]` | A way through a hill. X Y Z are the ends of its floor, W is 3 to 24 m. It needs 5.4 m of ground above it |
 | `cut land SHAPE [cover K]` | The ground in it goes down to the lower height |
@@ -78,7 +78,7 @@ road street -225 0 -115 0
 | `drain X Z` | Water goes |
 | `surface X Z Y` | Water stands at another height |
 
-Behind a stroke, in any order: `by` metres to raise (below 0: to lower), `cover` and a kind of ground for `paint`, `depth` for water, `till` a height that it may reach, `walks` to change footways of a copied city too, `fixed` to keep the height at which it began.
+Behind a stroke, in any order: `by` metres to raise (below 0: to lower), `cover` and a kind of ground for `paint`, `depth` for water, `till` a height that it may reach, `walks` to change footways of a copied city too, `fixed` to keep the height at which it began. `blend` always has `edge` and one of `angular`, `steps`, `curved`, `fade`, `merge` or `edging`: how what lies there meets what lies beside it.
 
 - `and BRUSH ...` in the same line adds another stroke, up to 40. They are one step: `back` takes back all of them.
 - `soft` is how many metres at the edge fade into the land that is there, up to 60. `turn` counts quarters, clockwise. `bare` brings the heights alone and leaves grass and paving as they are.

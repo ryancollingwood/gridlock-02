@@ -210,6 +210,7 @@ struct MapEdit {
     std::vector<float> y0, y1;
     std::vector<uint8_t> c0, c1;
     std::vector<int16_t> w0, w1;  // CellMap::pool
+    std::vector<uint8_t> b0, b1;  // CellMap::blend
     std::shared_ptr<const Shaping::Net> n0, n1;
     std::shared_ptr<const std::array<Structure::Cut, 2>> s0, s1;  // the columns in r, if some of them were taken away: what stands, and what is thin
     bool whole = false;                         // it was moved: either all of it goes back or nothing
@@ -282,6 +283,9 @@ struct MapEdit {
   }
   static std::vector<int16_t> pools(const CellMap &m, const CellRect &r) {
     return m.pool.empty() ? std::vector<int16_t>(r.cells(), CellMap::AS_BEFORE) : cut(m.pool, m.GX, r);
+  }
+  static std::vector<uint8_t> blends(const CellMap &m, const CellRect &r) {
+    return m.blend.empty() ? std::vector<uint8_t>(r.cells(), BL_ANGULAR) : cut(m.blend, m.GX, r);
   }
   // Does a step of that hand (a player, for the game) on the map m. `to` says what has come of it, also when it could not be done.
   bool change(CellMap &m, int seat, const MapStep &s, long at, Done &to, std::string &why) {
@@ -372,7 +376,7 @@ struct MapEdit {
       Past p;
       p.r = s.what == MapStep::LAY ? land.box(m, to_) : s.what == MapStep::TUNNEL ? way.r : s.what == MapStep::EARTH ? work.r : reach(m, s);
       if (s.what == MapStep::LAY && p.r.none()) return why = "that is outside the map", false;  // before anything is cut out of the map there
-      p.y0 = cut(m.base, m.GX, p.r), p.c0 = cut(m.under, m.GX, p.r), p.w0 = pools(m, p.r);
+      p.y0 = cut(m.base, m.GX, p.r), p.c0 = cut(m.under, m.GX, p.r), p.w0 = pools(m, p.r), p.b0 = blends(m, p.r);
       p.pull = s.what == MapStep::STROKES ? s.id : s.what == MapStep::EARTH ? -(s.id >> 8) : 0, p.at0 = net;
       if (!cells) p.n0 = std::make_shared<const Shaping::Net>(k.net());
       if (tall) p.s0 = columns(m, p.r);
@@ -380,7 +384,7 @@ struct MapEdit {
           : !run(k, s))
         return why = k.why, false;
       if (s.what == MapStep::TUNNEL) p.deck = std::make_shared<const Decks::Change>(std::move(way.roof)), p.roof = true;
-      p.y1 = cut(m.base, m.GX, p.r), p.c1 = cut(m.under, m.GX, p.r), p.w1 = pools(m, p.r);
+      p.y1 = cut(m.base, m.GX, p.r), p.c1 = cut(m.under, m.GX, p.r), p.w1 = pools(m, p.r), p.b1 = blends(m, p.r);
       if (!cells) p.n1 = std::make_shared<const Shaping::Net>(k.net()), net = ++nets;
       if (tall) p.s1 = columns(m, p.r);
       p.at1 = net, p.at = at;
@@ -435,7 +439,7 @@ struct MapEdit {
   static void room(std::vector<Past> &v) {  // forgets what is too long ago, but not the last one, however large that was
     if (v.size() > KEEP) v.erase(v.begin());
     size_t n = 0, all = 0;
-    for (n = v.size(); n > 0 && (all += (v[n - 1].kept ? v[n - 1].kept->bytes() : 0) + v[n - 1].y0.size() * 14) <= BYTES;) n--;
+    for (n = v.size(); n > 0 && (all += (v[n - 1].kept ? v[n - 1].kept->bytes() : 0) + v[n - 1].y0.size() * 16) <= BYTES;) n--;
     if (n > 0) v.erase(v.begin(), v.begin() + (long)std::min(n, v.size() - 1));
   }
   static bool run(Shaping &k, const MapStep &s) {
@@ -473,14 +477,14 @@ struct MapEdit {
     o.r = a.r, o.r.add(b.r);
     const int w = o.r.i1 - o.r.i0 + 1, aw = a.r.i1 - a.r.i0 + 1, bw = b.r.i1 - b.r.i0 + 1;
     o.y0.resize(o.r.cells()), o.y1.resize(o.r.cells()), o.c0.assign(o.r.cells(), 255), o.c1.assign(o.r.cells(), 255);  // 255: neither has touched it
-    o.w0.resize(o.r.cells()), o.w1.resize(o.r.cells());
+    o.w0.resize(o.r.cells()), o.w1.resize(o.r.cells()), o.b0.resize(o.r.cells()), o.b1.resize(o.r.cells());
     auto put = [&](const Past &q, int qw, bool first) {
       for (int j = q.r.j0; j <= q.r.j1; j++)
         for (int i = q.r.i0; i <= q.r.i1; i++) {
           const size_t c = (size_t)(j - q.r.j0) * qw + (i - q.r.i0), d = (size_t)(j - o.r.j0) * w + (i - o.r.i0);
           if (q.c0[c] == 255) continue;
-          if (first || o.c0[d] == 255) o.y0[d] = q.y0[c], o.c0[d] = q.c0[c], o.w0[d] = q.w0[c];
-          o.y1[d] = q.y1[c], o.c1[d] = q.c1[c], o.w1[d] = q.w1[c];
+          if (first || o.c0[d] == 255) o.y0[d] = q.y0[c], o.c0[d] = q.c0[c], o.w0[d] = q.w0[c], o.b0[d] = q.b0[c];
+          o.y1[d] = q.y1[c], o.c1[d] = q.c1[c], o.w1[d] = q.w1[c], o.b1[d] = q.b1[c];
         }
     };
     put(a, aw, true), put(b, bw, false);
@@ -545,6 +549,7 @@ struct MapEdit {
     const auto &y = again ? p.y1 : p.y0, &old = again ? p.y0 : p.y1;
     const auto &c = again ? p.c1 : p.c0, &had = again ? p.c0 : p.c1;
     const auto &w = again ? p.w1 : p.w0, &stood = again ? p.w0 : p.w1;
+    const auto &edge = again ? p.b1 : p.b0, &looked = again ? p.b0 : p.b1;
     if (p.roof) {
       bool all = Tunnel::same(m, *p.deck, again);
       size_t e = 0;
@@ -563,6 +568,7 @@ struct MapEdit {
         const size_t q = (size_t)j * m.GX + i;
         if (c[n] == 255 || m.base[q] != old[n] || m.under[q] != had[n] || (m.pool.empty() ? CellMap::AS_BEFORE : m.pool[q]) != stood[n]) continue;
         m.base[q] = y[n], m.under[q] = c[n], m.setPool(q, w[n]);
+        if ((m.blend.empty() ? (uint8_t)BL_ANGULAR : m.blend[q]) == looked[n]) m.setBlend(q, edge[n]);
       }
     if (p.s0) {  // nothing has been built there meanwhile, or the net would be another one
       restore(m, p.r, *(again ? p.s0 : p.s1), *(again ? p.s1 : p.s0));
