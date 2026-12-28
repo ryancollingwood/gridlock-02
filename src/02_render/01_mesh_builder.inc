@@ -13,6 +13,8 @@ struct Vtx {
 };  // m = material, roughness, emissive, parameter
 // As Vtx::c[3], which is 255 otherwise: cook joins such points only where their pattern goes on. For shapes of a level.
 static const uint8_t OWN_PATTERN = 254;
+// The same place, for small pieces that have to go on fitting together: cook neither leaves them out from a distance nor moves their points.
+static const uint8_t FITTED = 253;
 struct Finish {
   vec3 col{.8f, .8f, .8f};
   Mat mat = M_PLAIN;

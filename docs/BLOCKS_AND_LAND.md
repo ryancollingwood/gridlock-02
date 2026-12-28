@@ -88,6 +88,7 @@ What both share already is in [SHARED_TOOLS_PLAN.md](SHARED_TOOLS_PLAN.md): step
 ## What was tried
 
 - **A slope of blocks looks smooth and is not.** The picture evens it out. On foot, half a metre is too high for a step: somebody who walks against it stays below, and gets up by jumping. For riding, use *Slope* on land or a sloping shape. [SLOPED_BLOCKS.md](SLOPED_BLOCKS.md) has ways to change that.
+- **A slanting edge between two paints looks straight.** Paint it in steps, on land or on the tops of blocks, and the picture draws the line through them, also at flat angles, as long as no step is longer than 12 m. Steps of 2 x 2 cells or more stay steps. What one hears and rides on still follows the cells.
 - **A hard edge of land looks right.** A steep side is drawn as rock.
 - Not tried by anybody: the real window, keyboard and mouse.
 

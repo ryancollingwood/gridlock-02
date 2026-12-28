@@ -271,7 +271,7 @@ struct MapRoom : MapEdit {
     lift(old, q.changed);
     if (q.fills) free(q.changed);
     places.stand();
-    const CellRect r = q.changed.wider(q.tall ? 44 : 2);  // walls are rounded by what is built within 21 cells of the coarser picture: see MelRound
+    const CellRect r = q.changed.wider(q.tall ? 44 : Kit::MEL_BORDER + 1);  // walls: 21 cells of the coarser picture, see MelRound
     const float x0 = (float)m.X0 + r.i0, x1 = (float)m.X0 + r.i1 + 1, z0 = (float)m.Z0 + r.j0, z1 = (float)m.Z0 + r.j1 + 1;
     if (!r.none()) W.reland(x0, x1, z0, z1);
     if (!r.none() && !q.net) life.net.follow(x0, x1, z0, z1);

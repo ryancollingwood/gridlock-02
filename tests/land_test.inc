@@ -540,6 +540,132 @@ struct LandTest : TouchTest {
     for (const std::string &o : disk::list(dir)) disk::drop(dir + "/" + o);
     remove(dir.c_str());
   }
+  // Steps between two covers or materials are drawn as the line they stand for. No gap opens, the land stays as high as it is, and patterns stay sharp.
+  struct Seen {  // the picture of 32 x 32 cells from above, drawn as four tiles
+    static constexpr int N = 32;
+    std::vector<Mesh> tile;
+    float x0, z0;
+    bool blocks;
+    float y = 0;  // of the tops of the blocks
+    Seen(int i, int j, bool on, float top) : x0((float)m().X0 + i), z0((float)m().Z0 + j), blocks(on), y(top) {
+      for (int k = 0; k < 4; k++) {
+        Kit kit;
+        const int a = i + (k & 1) * N / 2, b = j + (k >> 1) * N / 2;
+        if (on) {
+          Kit::MelGrid g(a, b, N / 2, 1, 1);
+          kit.melWalls(g, true, a, b);
+        } else
+          kit.melGround(a, b, N / 2, 1, false);
+        tile.push_back(kit.mesh);
+      }
+    }
+    // The colour at a point, counted in cells from the corner; -1: a hole.
+    int at(float u, float v) const {
+      const int own = (u >= N / 2) + 2 * (v >= N / 2);
+      int c = -1;
+      for (int k = 0; k < 4 && c < 0; k++) c = in(tile[(size_t)(own ^ k)], x0 + u, z0 + v);  // a cell with a moved corner reaches into the next tile
+      return c;
+    }
+    int in(const Mesh &q, float x, float z) const {
+      for (size_t t = 0; t + 2 < q.i.size(); t += 3) {
+        const Vtx &a = q.v[q.i[t]], &b = q.v[q.i[t + 1]], &c = q.v[q.i[t + 2]];
+        if (blocks && (fabsf(a.p.y - y) > .01f || fabsf(b.p.y - y) > .01f || fabsf(c.p.y - y) > .01f)) continue;
+        auto side = [&](const Vtx &p, const Vtx &o) { return (o.p.x - p.p.x) * (z - p.p.z) - (o.p.z - p.p.z) * (x - p.p.x); };
+        const float A = side(a, b), B = side(b, c), C = side(c, a);
+        if ((A >= 0 && B >= 0 && C >= 0) || (A <= 0 && B <= 0 && C <= 0)) return a.c[0] << 16 | a.c[1] << 8 | a.c[2];
+      }
+      return -1;
+    }
+  };
+  static int ink(const Finish &f) { return MB::b8(f.col.x) << 16 | MB::b8(f.col.y) << 8 | MB::b8(f.col.z); }
+  void borders(vec3 p) {
+    typedef std::function<bool(int, int)> Fn;
+    CellMap &map = *gMapInUse.cells;
+    const int i0 = m().cx(p.x) - 16, j0 = m().cz(p.z) - 16, R = 28;  // R: painted all round, so that nothing else has a say
+    const Fn stairs[] = {[](int i, int j) { return j * 3 > i; }, [](int i, int j) { return j * 2 < 40 - i; }, [](int i, int j) { return j > i; },
+                         [](int i, int j) { return i * 5 > j + 40; }};
+    const Fn sharp[] = {[](int i, int j) { return ((i ^ j) & 1) != 0; }, [](int i, int j) { return (((i >> 1) ^ (j >> 1)) & 1) != 0; },
+                        [](int i, int) { return i % 5 == 0; }};
+    // where the line runs, as its distance from a point: through the middle of the treads of those steps
+    const std::function<float(float, float)> line[] = {[](float u, float v) { return (v - u / 3 - .5f) / 1.054f; }, nullptr,
+                                                       [](float u, float v) { return (v - u - .5f) / 1.414f; }, nullptr};
+    auto look = [&](const Seen &s, const Fn &f, int yes, int no, bool steps, const std::function<float(float, float)> &way, const std::string &what) {
+      int hole = 0, odd = 0, off = 0, moved = 0;
+      for (int n = 0; n < 6000; n++) {
+        const float u = r.r(1, Seen::N - 1), v = r.r(1, Seen::N - 1);
+        const int c = s.at(u, v), i = (int)u, j = (int)v;
+        if (fabsf(u - roundf(u)) < .004f || fabsf(v - roundf(v)) < .004f) continue;  // cut cells lie 3 mm over the next ones
+        hole += c == -1, odd += c != -1 && c != yes && c != no;
+        const bool own = (c == yes) == f(i, j);
+        moved += !own;
+        if (!own) {  // half a cell at most
+          bool near = false;
+          for (int k = 0; k < 9; k++) near |= f((int)floorf(u + (k % 3 - 1) * .51f), (int)floorf(v + (k / 3 - 1) * .51f)) != f(i, j);
+          off += !near;
+        }
+        if (way) {
+          const float d = way(u, v);
+          if (fabsf(d) > .12f) off += (c == yes) != (d > 0);
+        }
+      }
+      check(!hole && !odd, what + fmt(": %d holes and %d other colours in 6000 points", hole, odd));
+      check(!off, what + fmt(": %d points are on the wrong side", off));
+      check(steps ? moved > 25 : !moved, what + fmt(": the border has moved over %d points", moved));
+    };
+    const std::vector<uint8_t> flag = map.flag;
+    auto paint = [&](const Fn &f, int yes, int no) {
+      for (int j = -R; j < Seen::N + R; j++)
+        for (int i = -R; i < Seen::N + R; i++)
+          if (uint8_t &c = map.flag[cell(i0 + i, j0 + j)]; true) c = (uint8_t)((c & ~15) | (f(i, j) ? yes : no));
+    };
+    for (int k = 0; k < 4; k++) {
+      paint(stairs[k], MC_DIRT, MC_GRASS);
+      const Seen s(i0, j0, false, 0);
+      look(s, stairs[k], ink(Kit::melCover(MC_DIRT)), ink(Kit::melCover(MC_GRASS)), true, line[k], fmt("steps %d on land", k));
+      float worst = 0;
+      for (const Mesh &q : s.tile)
+        for (const Vtx &v : q.v) worst = std::max(worst, fabsf(v.p.y - m().land(v.p.x, v.p.z)));
+      check(worst < .002f, fmt("the land is drawn as high as it is: %.4f", worst));
+    }
+    for (int k = 0; k < 3; k++) {
+      paint(sharp[k], MC_DIRT, MC_GRASS);
+      look(Seen(i0, j0, false, 0), sharp[k], ink(Kit::melCover(MC_DIRT)), ink(Kit::melCover(MC_GRASS)), false, nullptr, fmt("pattern %d on land", k));
+    }
+    // Along a road the kerb follows the line, as wide as anywhere else.
+    paint(stairs[0], MC_WALK, MC_ROAD);
+    {
+      const Seen s(i0, j0, false, 0);
+      const int kerb = ink(Kit::melCover(MC_WALK, true));
+      int in = 0, wrong = 0;
+      for (int n = 0; n < 6000; n++) {
+        const float u = r.r(1, Seen::N - 1), d = r.r(-.8f, 1.3f), v = u / 3 + .5f + d * 1.054f;
+        if (v < 1 || v > Seen::N - 1 || fabsf(d) < .08f || fabsf(d - .5f) < .08f) continue;
+        in++, wrong += (s.at(u, v) == kerb) != (d > 0 && d < .5f);
+      }
+      check(in > 1000 && !wrong, fmt("the kerb is a strip along the line: %d of %d points are wrong", wrong, in));
+    }
+    map.flag = flag;
+    // The tops of blocks.
+    Blocks::Region q;
+    q.at = {m().X0 + i0 + 16.f, m().Z0 + j0 + 16.f}, q.half = {16, 16}, q.lo = (int)floorf((p.y - m().Y0) * 2), q.hi = q.lo + 6;
+    check(now(MapStep::blocks(MapStep::ADD, q, MM_BRICK)), "a platform: " + why);
+    for (int k = 0; k < 4; k++) {
+      const Fn &f = k < 3 ? stairs[k] : sharp[0];
+      std::vector<Blocks::Spot> v;
+      for (int j = 0; j < 32; j++)
+        for (int i = 0; i < 32; i++)
+          if (f(i, j)) v.push_back({i0 + i, j0 + j, q.hi - 1});
+      int steps = 0;
+      for (size_t a = 0; a < v.size(); a += MapStep::SPOTS, steps++) {
+        const std::vector<Blocks::Spot> part(v.begin() + (long)a, v.begin() + (long)std::min(v.size(), a + MapStep::SPOTS));
+        check(now(MapStep::blocks(MapStep::TINT, part, true, 900 + k * 40 + steps, MM_CREAM)), "painted: " + why);
+      }
+      look(Seen(i0, j0, true, m().Y0 + q.hi * .5f), f, ink(Kit::melFinish(MM_CREAM)), ink(Kit::melFinish(MM_BRICK)), k < 3, nullptr,
+           fmt("steps %d on blocks", k));
+      for (; steps; steps--) now(undo);
+    }
+    now(undo);
+  }
 };
 static void testLand(int seed) {
   LandTest B(seed);
@@ -548,6 +674,7 @@ static void testLand(int seed) {
   B.startMap = cellMap();
   const vec3 p = BlocksTest::open(gSeat->hero.p, 16);
   auto end = [&](const char *what) { check(MapRoom::sum() == sum, std::string("after ") + what + " the map is as it was"); };
+  B.borders(p), end("steps in borders");
   B.turns(), end("turning");
   B.rules(p), end("the rules");
   B.street(), end("a street");
