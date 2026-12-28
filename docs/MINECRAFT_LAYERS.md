@@ -19,9 +19,10 @@ There is a second place to put things: **blocks**. A cell can have any number of
 | Ways below the street | Land. The street, or the grass, above is a deck | `Underpasses` |
 | Several floors below the street | The **lowest** is the land. Those between it and the street stay as blocks, with the air above them. A street goes before a lower floor | `Underpasses`, setting `lowest` |
 | Stairs between such floors | Land that is evened out. The game lets nobody up a slope of 45 degrees, and that is how steep stairs are in Minecraft | `Underpasses.stairs`, `Slopes`, setting `below` |
+| A `low` road through a tunnel | It looks for its middle on the lower level only, and leaves ground alone that is 2.5 m or more above it. If it did not, it would dig a trench where it is wider than its tunnel | `Roads.offsets`, setting `dig` |
 | A footbridge over a street | Blocks. It stays whole if there are 4.3 m below it, and goes on to the lawn at its end | `Standing`, setting `clearance_bridge`; `Walls`, setting `gap` |
 
-Where land and a deck, or land and a floor of blocks, lie side by side, one of them reaches a cell further than it has to. Otherwise there would be a ditch, because the height of land goes over from one cell to the next evenly (`Hills.overlap`, `Underpasses.find_sills`).
+Where land and a deck, or land and a floor of blocks, lie side by side, one of them reaches a cell further than it has to. Otherwise there would be a ditch, because the height of land goes over from one cell to the next evenly (`Hills.overlap`, `Underpasses.find_sills`). `Roads.sew` takes care that both have the same height there after the roads have been put in.
 
 To switch it all off for a world, set `hills = 0` under `[ground]`, `lowest = false` under `[underpasses]`, `on = false` under `[hills]` and `below = false` under `[slopes]`.
 
@@ -58,10 +59,10 @@ A world as large as Melbourne, made of copies of the small one, took 128 s inste
 Mini-Melbourne is converted with these rules. What has changed:
 
 - The lawns behind the National Gallery and the Arts Centre are land at 7.8 m. They were a heap of blocks on land at 1.6 m.
-- Over Alexandra Avenue there is grass, and the lawn goes on without a step.
+- Over Alexandra Avenue there is grass, and the lawn goes on with steps of 17 cm at most. Alexandra Avenue runs in the middle of its tunnel; it lay up to 10 m beside it, and cut a trench into St Kilda Road.
 - The footbridge over Sturt Street to the Arts Centre is there. It was taken away to keep the road clear.
 - Stairs to the platforms of Flinders Street Station are slopes.
-- 99.6% of 338,701 cells are kept; it was 99.5%. There is little below the street in this world, so little could be gained.
+- 99.8% of 338,701 cells are kept; it was 99.5%. There is little below the street in this world, so little could be gained.
 
 `National Gallery and its garden` in `city.toml` reaches 15 m further west, or the game would put a house of its own at the corner of the lawn.
 
