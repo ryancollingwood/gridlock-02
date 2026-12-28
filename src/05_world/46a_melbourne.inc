@@ -499,7 +499,8 @@
         Finish f = melCover(c);
         const float lo = std::min({high(a, b), high(a + 1, b), high(a, b + 1), high(a + 1, b + 1)}),
                     hi = std::max({high(a, b), high(a + 1, b), high(a, b + 1), high(a + 1, b + 1)});
-        if (hi - lo > 1.1f && !road(c)) f = S(0x6a6a66, M_STONE, .9f, 0, .3f);  // banks as steep as that are walls
+        const bool bank = hi - lo > 1.1f && !road(c);
+        if (bank) f = S(0x6a6a66, M_STONE, .9f, 0, .3f);  // banks as steep as that are walls
         const bool walk = c == MC_WALK || c == MC_PLAZA || c == MC_STONE;
         for (int k = 0; k < 4; k++) {
           const int dx = k & 1 ? 1 : -1, dz = k & 2 ? 1 : -1;
@@ -507,7 +508,7 @@
           const Finish own = kerb ? melCover(c, true) : f;
           const float u = a + (k & 1) * .5f, v = b + (k >> 1) * .5f;
           const int o = cls(a + dx, b);  // both neighbours at this corner alike: the border runs across it, not round it
-          if (o && c && o != c && o == cls(a, b + dz) && cls(a + dx, b + dz) == o && !(o == MC_TRACK && c == MC_ROAD) && !(o == MC_ROAD && c == MC_TRACK)) {
+          if (!bank && o && c && o != c && o == cls(a, b + dz) && cls(a + dx, b + dz) == o && !(o == MC_TRACK && c == MC_ROAD) && !(o == MC_ROAD && c == MC_TRACK)) {
             half(u, v, .5f, dx, dz, true, melCover(o));
             half(u, v, .5f, dx, dz, false, own);
           } else
