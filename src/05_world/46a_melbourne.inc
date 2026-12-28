@@ -272,6 +272,8 @@
     const float U = .5f * g.h;
     std::vector<uint8_t> mask;
     auto Y = [&](int y) { return g.y0 + y * U; };
+    std::vector<MelCorner> seam(fine ? (g.nx + 1) * (g.nz + 1) : 0);
+    for (size_t k = 0; k < seam.size(); k++) seam[k] = melCorner(i0 + (int)k % (g.nx + 1), j0 + (int)k / (g.nx + 1));
     // face: 0 -x, 1 +x, 2 -z, 3 +z, 4 down, 5 up; a, b run along the face, c is its layer
     for (int face = 0; face < 6; face++) {
       const int ax = face >> 1, sd = face & 1 ? 1 : -1, nc = ax == 0 ? g.nx : ax == 1 ? g.nz : g.ny, na = ax == 0 ? g.nz : g.nx, nb = ax == 2 ? g.nz : g.ny;
@@ -303,6 +305,9 @@
                   by = {o.x, 0, o.y};
                   border |= dot(o, o) > 1e-6f;
                 }
+                if (fine)  // the upper edge, and the lower one with it, so that the side stays upright
+                  if (const MelCorner &q = seam[Z * (g.nx + 1) + X]; dot(q.by, q.by) > 1e-6f && (H == q.top || H == q.top - 1))
+                    by = {q.by.x, 0, q.by.y}, border = true;
                 on |= dot(by, by) > 1e-6f;
                 P[i] += by;
                 at[i][0] = X, at[i][1] = Z, at[i][2] = H;
@@ -421,7 +426,12 @@
     for (int j = -1; j <= n + 1; j++)
       for (int i = -1; i <= n + 1; i++) {
         const int a = i0 + i, b = j0 + j;
-        const vec2 o = melBorder(kind, a, b);
+        const MelCorner q = melCorner(a, b);
+        if (q.mixed) {
+          shifted(i, j) = q.by;
+          continue;
+        }
+        const vec2 o = q.layer == (deck ? 2 : 1) ? q.by : melBorder(kind, a, b);
         if (dot(o, o) > 1e-6f && !steep(a - 1, b - 1) && !steep(a, b - 1) && !steep(a - 1, b) && !steep(a, b)) shifted(i, j) = o;
       }
     struct Part {
@@ -620,11 +630,20 @@
       for (int i = i0; i < i0 + n; i++) {
         if (!l.deckAt(i, j)) continue;
         const float x = (float)l.X0 + i, z = (float)l.Z0 + j, y = l.deckY(i, j);
-        m.quad({x, y - T, z}, {x + 1, y - T, z}, {x + 1, y - T, z + 1}, {x, y - T, z + 1});
-        if (!l.deckAt(i - 1, j)) m.quad({x, y - T, z}, {x, y - T, z + 1}, {x, y, z + 1}, {x, y, z});
-        if (!l.deckAt(i + 1, j)) m.quad({x + 1, y - T, z + 1}, {x + 1, y - T, z}, {x + 1, y, z}, {x + 1, y, z + 1});
-        if (!l.deckAt(i, j - 1)) m.quad({x + 1, y - T, z}, {x, y - T, z}, {x, y, z}, {x + 1, y, z});
-        if (!l.deckAt(i, j + 1)) m.quad({x, y - T, z + 1}, {x + 1, y - T, z + 1}, {x + 1, y, z + 1}, {x, y, z + 1});
+        vec3 p[4];  // the corners, round it, moved as melGround moves them
+        for (int k = 0; k < 4; k++) {
+          const int a = i + (k == 1 || k == 2), b = j + (k > 1);
+          const MelCorner c = melCorner(a, b);
+          const vec2 o = c.mixed ? c.by : vec2{};
+          p[k] = {(float)l.X0 + a + o.x, y, (float)l.Z0 + b + o.y};
+        }
+        const vec3 down{0, T, 0};
+        m.quad(p[0] - down, p[1] - down, p[2] - down, p[3] - down);
+        auto side = [&](int a, int b) { m.quad(p[a] - down, p[b] - down, p[b], p[a]); };
+        if (!l.deckAt(i - 1, j)) side(0, 3);
+        if (!l.deckAt(i + 1, j)) side(2, 1);
+        if (!l.deckAt(i, j - 1)) side(1, 0);
+        if (!l.deckAt(i, j + 1)) side(3, 2);
         if (!tiers && !l.roofAt(i, j)) continue;
         // One passes below such a road all the time, and would see the sky through the step at its kerb.
         auto up = [&](int a, int b) { return l.deckAt(a, b) && l.deckY(a, b) > y + .02f ? l.deckY(a, b) - T : -1e9f; };

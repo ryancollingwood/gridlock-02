@@ -133,3 +133,66 @@
     }
     return 0;
   }
+  // ---- Seams: where the land, a deck and the tops of blocks meet at nearly the same height ----
+  // Which of them one walks on there, and how high it is: 1 the land, 2 a deck, 3 blocks; less than 0: blocks that keep their corners, 0: outside the map.
+  static int melLayer(int i, int j, float &y) {
+    const CellMap &l = cellMap();
+    if (!l.on(i, j)) return 0;
+    const int c = j * l.GX + i;
+    const bool deck = l.deckAt(i, j);
+    y = deck ? l.deckY(i, j) : l.y[c];
+    if (l.stand.first[c + 1] > l.stand.first[c]) {
+      const auto &r = l.stand.run[l.stand.first[c + 1] - 1];
+      if (const float top = l.Y0 + r.b * .5f; top > y - .02f) return y = top, r.m <= MM_SHOP || melGlass(r.m) || r.m == MM_LAMP ? -3 : 3;
+    }
+    return deck ? 2 : 1;
+  }
+  // What one sees there near height h: the material of blocks, or the cover of the deck or the land. Other than in melGround it goes on from one to the next.
+  static int melLook(int i, int j, float h) {
+    float y = 0;
+    const int c = melLayer(i, j, y);
+    if (!c) return 0;
+    if (abs(c) == 3 && fabsf(y - h) <= .5f) return c < 0 ? -1 : 100 + cellMap().stand.run[cellMap().stand.first[j * cellMap().GX + i + 1] - 1].m;
+    const CellMap &l = cellMap();
+    const int k = l.deckAt(i, j) && fabsf(l.deckY(i, j) - h) < 3 ? l.deckCover(i, j) : l.flag[j * l.GX + i] & 15;
+    return k == MC_TRACK ? (int)MC_ROAD : k == MC_WET ? -1 : k;
+  }
+  static constexpr float MEL_LIP = .3f;  // a higher edge is a step or a wall, and MelRound sees to those
+  struct MelCorner {
+    int layer = 0;       // the corner is in plain sight on the land (1) or a deck (2): by is what counts there, and not what that layer alone would say
+    bool mixed = false;  // on a seam: everything that is drawn there has to follow, or it gapes
+    vec2 by;             // how far it moves
+    int top = -1;        // how high the blocks there are, in half metres
+  };
+  static MelCorner melCorner(int a, int b) {
+    const CellMap &l = cellMap();
+    MelCorner o;
+    float lo = 1e9f, hi = -1e9f, block = -1e9f;
+    int kinds = 0;
+    for (int k = 0; k < 4; k++) {
+      const int i = a - (k & 1), j = b - (k >> 1);
+      float y = 0;
+      const int c = melLayer(i, j, y);
+      if (c <= 0) return o;
+      kinds |= 1 << c;
+      if (c == 3) {
+        if (block > -1e8f && block != y) return o;
+        block = y;
+      } else
+        y = c == 2 ? CellMap::tri(l.dy, l.bw, l.bh, a - l.bx - .5f, b - l.bz - .5f) : CellMap::tri(l.y, l.GX, l.GZ, a - .5f, b - .5f);
+      lo = std::min(lo, y), hi = std::max(hi, y);
+    }
+    if (kinds == 1 << 3 || hi - lo > MEL_LIP) return o;
+    o.mixed = (kinds & (kinds - 1)) != 0, o.layer = o.mixed ? 0 : kinds >> 1;
+    if (block > -1e8f) o.top = (int)lroundf((block - l.Y0) * 2);
+    auto look = [&](int i, int j) { return melLook(i, j, hi); };
+    const int c = look(a, b);
+    if (look(a - 1, b) != c || look(a, b - 1) != c || look(a - 1, b - 1) != c)
+      o.by = melBorder(look, a, b);
+    else if (o.mixed)  // it looks alike on both sides, but there is a lip between them
+      o.by = melBorder([](int i, int j) {
+        float y;
+        return melLayer(i, j, y);
+      }, a, b);
+    return o;
+  }

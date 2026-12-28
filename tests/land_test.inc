@@ -589,10 +589,11 @@ struct LandTest : TouchTest {
     // where the line runs, as its distance from a point: through the middle of the treads of those steps
     const std::function<float(float, float)> line[] = {[](float u, float v) { return (v - u / 3 - .5f) / 1.054f; }, nullptr,
                                                        [](float u, float v) { return (v - u - .5f) / 1.414f; }, nullptr};
-    auto look = [&](const Seen &s, const Fn &f, int yes, int no, bool steps, const std::function<float(float, float)> &way, const std::string &what) {
+    auto look = [&](const auto &s, const Fn &f, int yes, int no, bool steps, const std::function<float(float, float)> &way, const std::string &what,
+                    float rim = 1) {  // rim: so much at the edge is not looked at
       int hole = 0, odd = 0, off = 0, moved = 0;
       for (int n = 0; n < 6000; n++) {
-        const float u = r.r(1, Seen::N - 1), v = r.r(1, Seen::N - 1);
+        const float u = r.r(rim, Seen::N - rim), v = r.r(rim > 1 ? 0 : 1, Seen::N - 1);
         const int c = s.at(u, v), i = (int)u, j = (int)v;
         if (fabsf(u - roundf(u)) < .004f || fabsf(v - roundf(v)) < .004f) continue;  // cut cells lie 3 mm over the next ones
         hole += c == -1, odd += c != -1 && c != yes && c != no;
@@ -665,6 +666,44 @@ struct LandTest : TouchTest {
       for (; steps; steps--) now(undo);
     }
     now(undo);
+    // A seam: blocks that lie a little higher than the land around them. Both follow the line, and the land goes on below.
+    struct Both {
+      const Seen &on, &below;
+      int at(float u, float v) const {
+        const int c = on.at(u, v), g = below.at(u, v);
+        return g == -1 || c == -1 ? g : c;
+      }
+    };
+    const std::vector<float> high = map.y;
+    const int lo = (int)floorf((p.y - m().Y0) * 2);
+    for (const float lip : {.1f, .45f}) {  // the second one is a step, and the land does not follow
+      for (int j = 0; j < Seen::N; j++)
+        for (int i = 0; i < Seen::N; i++) {
+          const size_t c = cell(i0 + i, j0 + j);
+          map.y[c] = m().Y0 + (lo + 1) * .5f - lip, map.flag[c] = (uint8_t)((map.flag[c] & ~15) | MC_DIRT);
+        }
+      const Fn &f = stairs[0];
+      std::vector<Blocks::Spot> v;
+      for (int j = 0; j < Seen::N; j++)
+        for (int i = 0; i < Seen::N; i++)
+          if (f(i, j)) v.push_back({i0 + i, j0 + j, lo});
+      int steps = 0;
+      bool ok = true;
+      for (size_t a = 0; a < v.size() && ok; a += MapStep::SPOTS, steps += ok) {
+        const std::vector<Blocks::Spot> part(v.begin() + (long)a, v.begin() + (long)std::min(v.size(), a + MapStep::SPOTS));
+        ok = now(MapStep::blocks(MapStep::ADD, part, true, 1900 + steps + (lip > .3f ? 400 : 0), MM_CREAM));
+      }
+      check(ok, "a floor of blocks: " + why);
+      const Seen on(i0, j0, true, m().Y0 + (lo + 1) * .5f), below(i0, j0, false, 0);
+      if (lip < .3f)
+        look(Both{on, below}, f, ink(Kit::melFinish(MM_CREAM)), ink(Kit::melCover(MC_DIRT)), true, line[0], "a seam", 8);
+      int moved = 0;
+      for (int b = 0; b <= Seen::N; b++)
+        for (int a = 0; a <= Seen::N; a++) moved += Kit::melCorner(i0 + a, j0 + b).mixed;
+      check(lip < .3f ? moved > 20 : !moved, fmt("%d corners on a seam with a lip of %.2f", moved, lip));
+      for (; steps; steps--) now(undo);
+      map.y = high, map.flag = flag;
+    }
   }
 };
 static void testLand(int seed) {
