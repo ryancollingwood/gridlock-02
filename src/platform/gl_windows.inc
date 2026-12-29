@@ -20,7 +20,7 @@
   X(glLinkProgram, GLLINKPROGRAM) X(glMultiDrawArrays, GLMULTIDRAWARRAYS) \
   X(glRenderbufferStorageMultisample, GLRENDERBUFFERSTORAGEMULTISAMPLE) X(glSampleMaski, GLSAMPLEMASKI) X(glShaderSource, GLSHADERSOURCE) \
   X(glTexImage2DMultisample, GLTEXIMAGE2DMULTISAMPLE) X(glUniform1f, GLUNIFORM1F) X(glUniform1i, GLUNIFORM1I) X(glUniform2f, GLUNIFORM2F) \
-  X(glUniform3f, GLUNIFORM3F) X(glUniform4fv, GLUNIFORM4FV) X(glUniformBlockBinding, GLUNIFORMBLOCKBINDING) \
+  X(glUniform3f, GLUNIFORM3F) X(glUniform4f, GLUNIFORM4F) X(glUniform4fv, GLUNIFORM4FV) X(glUniformBlockBinding, GLUNIFORMBLOCKBINDING) \
   X(glUniformMatrix4fv, GLUNIFORMMATRIX4FV) X(glUseProgram, GLUSEPROGRAM) X(glVertexAttrib1f, GLVERTEXATTRIB1F) \
   X(glVertexAttrib4f, GLVERTEXATTRIB4F) X(glVertexAttribDivisor, GLVERTEXATTRIBDIVISOR) X(glVertexAttribPointer, GLVERTEXATTRIBPOINTER) \
   X(glActiveTexture, GLACTIVETEXTURE) X(glTexImage3D, GLTEXIMAGE3D) X(glTexSubImage3D, GLTEXSUBIMAGE3D)
