@@ -381,8 +381,8 @@ static void testShapeKeys(int seed) {
   const std::vector<float> start = m.y;
   others(15);
   check(MapFiles::open(T.dir + "/maps", 77, there, why) && there.y == start && m.y != start, "the picture does not stop while they are at it " + why);
+  settle();  // first: the land has to rest for four seconds, and on a busy computer the last strokes come late
   T.frames(5 * 60);
-  settle();
   check(!mapRoom.dirty && there_(), "the land is in its file soon after: " + why);
   const std::vector<float> then = there.y;
   others(63);
