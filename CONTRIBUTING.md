@@ -178,7 +178,7 @@ Only one of `tests/run.sh`, `tests/net.sh` and `tests/compare.sh` runs at a time
 
 ### Without a Mac, and on GitHub
 
-`tests/units.sh` checks `core`, `city`, `snapshot` and `net` alone, with clang on Linux or a Mac: maths and chance, damaged and lost packets, sockets, the tape of the replay, the roads of both cities, and damaged level and map files. It uses the address and undefined-behaviour sanitizers; `tests/units.sh release` does without. A single part runs with, for example, `cd tests && build/units-asan net 2`; the number is the seed. The parts `maps`, `shaping` and `solids` are the same tests as the scenes of those names. A new test that needs nothing above these layers belongs into one of the `tests/units_*.inc` files, or into a file of its own that `tests/units.cpp` includes.
+`tests/units.sh` checks `core`, `city`, `snapshot` and `net` alone, with clang on Linux, Windows (Git Bash) or a Mac: maths and chance, damaged and lost packets, sockets, the tape of the replay, the roads of both cities, and damaged level and map files. It uses the address and undefined-behaviour sanitizers; `tests/units.sh release` does without. A single part runs with, for example, `cd tests && build/units-asan net 2`; the number is the seed. The parts `maps`, `shaping` and `solids` are the same tests as the scenes of those names. A new test that needs nothing above these layers belongs into one of the `tests/units_*.inc` files, or into a file of its own that `tests/units.cpp` includes.
 
 [`.github/workflows/tests.yml`](.github/workflows/tests.yml) runs after every push, for pull requests from forks, and by hand from the *Actions* page, all of it on Linux:
 
@@ -192,6 +192,8 @@ Only one of `tests/run.sh`, `tests/net.sh` and `tests/compare.sh` runs at a time
 - `--steady` loads the city in a fixed order, so a scene goes the same way every time and a failure there can be repeated: run the same scene with the same options. Without it, as in a run of your own, every run is a little different; that finds more, but a bot can get stuck by chance.
 - `NO_NET=1` leaves out the network tests there: they run in real time and need about eight cores. **Run them yourself** after changing the network or what other players see.
 - Nothing there runs on a Mac: neither Cocoa, Core Audio and Core Text, nor the graphics driver of Apple. `tests/compare.sh`, `asan` and `tsan` for the whole game, Windows and Android are not run there either.
+
+On Windows the harness creates each temporary test directory exclusively, with a unique name, so reused process IDs and files left by a failed run cannot contaminate another fixture. The layer-unit script locates the sanitizer DLLs itself.
 
 ### Comparing two versions
 

@@ -39,7 +39,11 @@ static bool near(vec3 a, vec3 b, float by = 1e-4f) { return len(a - b) <= by; }
 #include "solids_test.inc"
 
 int main(int c, char **v) {
+#ifdef _WIN32
+  setvbuf(stdout, nullptr, _IONBF, 0);  // the Windows CRT rejects line buffering, as in harness.cpp
+#else
   setvbuf(stdout, nullptr, _IOLBF, 0);
+#endif
   const std::string mode = c > 1 ? v[1] : "";
   const int seed = c > 2 ? atoi(v[2]) : 1;
   if (mode == "core")

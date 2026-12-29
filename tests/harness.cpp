@@ -101,6 +101,35 @@ static void check(bool ok, const std::string &what) {
   if (++failures <= 20) printf("FAIL: %s\n", what.c_str());
 }
 
+static std::string testFolder() {
+#ifdef _WIN32
+  wchar_t temp[32768];
+  const DWORD n = GetTempPathW((DWORD)std::size(temp), temp);
+  if (!n || n >= std::size(temp)) return "";
+  // PIDs are reused, and previous failures leave folders behind. Create exclusively; never reopen somebody else's fixture.
+  const std::wstring prefix = std::wstring(temp, n) + L"gridlock-test-" + std::to_wstring(disk::self()) + L"-" +
+                              std::to_wstring(std::chrono::steady_clock::now().time_since_epoch().count()) + L"-";
+  for (int attempt = 0; attempt < 1024; attempt++) {
+    const std::wstring path = prefix + std::to_wstring(attempt);
+    if (!CreateDirectoryW(path.c_str(), nullptr)) {
+      if (GetLastError() == ERROR_ALREADY_EXISTS) continue;
+      return "";
+    }
+    const int bytes = WideCharToMultiByte(CP_UTF8, 0, path.data(), (int)path.size(), nullptr, 0, nullptr, nullptr);
+    if (!bytes) return "";
+    std::string out((size_t)bytes, 0);
+    if (!WideCharToMultiByte(CP_UTF8, 0, path.data(), (int)path.size(), &out[0], bytes, nullptr, nullptr)) return "";
+    for (char &c : out)
+      if (c == '\\') c = '/';
+    return out;
+  }
+  return "";
+#else
+  char temp[] = "/tmp/gridlock-test-XXXXXX";
+  return mkdtemp(temp) ? temp : "";
+#endif
+}
+
 // ---- saves -------------------------------------------------------------------
 static std::string slurp(const std::string &path) {
   std::string s;
@@ -188,20 +217,23 @@ static void testSaves() {
           fmt("corrupted save %d stays in range", n));
   }
 
+  const std::string tmp = testFolder();
 #ifdef _WIN32
-  std::string tmp = std::string(getenv("TEMP")) + "/gridlock-test-" + std::to_string(disk::self());
-  for (char &ch : tmp)
-    if (ch == '\\') ch = '/';
   const char *const nowhere = "?/nowhere";  // no name may have a question mark in it
-  if (!CreateDirectoryA(tmp.c_str(), nullptr)) {
 #else
-  char tmp[] = "/tmp/gridlock-test-XXXXXX";
   const char *const nowhere = "/dev/null/nowhere";
-  if (!mkdtemp(tmp)) {
 #endif
+  if (tmp.empty()) {
     check(false, "a temporary folder can be made");
     return;
   }
+  const std::string other = testFolder();
+  check(!other.empty() && other != tmp, "test folders are separate even in the same process");
+#ifdef _WIN32
+  if (!other.empty() && other != tmp) RemoveDirectoryW(disk::wide(other).c_str());
+#else
+  if (!other.empty() && other != tmp) rmdir(other.c_str());
+#endif
 #ifdef GRIDLOCK_CITIES
   const std::string name = Saves::file(), aside = Saves::damaged();
 #else
@@ -226,9 +258,9 @@ static void testSaves() {
   disk::drop(file);
   disk::drop(bad);
 #ifdef _WIN32
-  RemoveDirectoryA(tmp.c_str());
+  RemoveDirectoryW(disk::wide(tmp).c_str());
 #else
-  rmdir(tmp);
+  rmdir(tmp.c_str());
 #endif
 }
 
