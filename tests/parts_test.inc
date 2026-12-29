@@ -454,6 +454,9 @@ struct PartsTest : BlocksTest {
 #if defined(__has_feature)
 #if __has_feature(thread_sanitizer) || __has_feature(address_sanitizer)
     slower = 10;
+#ifdef _WIN32
+    slower = 25;  // its sanitizer slows this some 45 times: 1.1 s alone, 2 s beside eight other scenes
+#endif
 #endif
 #endif
     check(a < 200 * slower && b < 200 * slower, "soon enough for whoever holds it");
