@@ -1555,6 +1555,8 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #include "parts_test.inc"
 #include "repair_test.inc"
 #include "touch_test.inc"
+#include "land_test.inc"
+#include "across_test.inc"
 #include "props_test.inc"
 #include "town_test.inc"
 #include "houses_test.inc"
@@ -1678,6 +1680,10 @@ static void testLooks(bool write) {
 }
 
 int main(int c, char **v) {
+  // Workers must stop before function-local static maps and other globals are destroyed.
+  struct Loaders {
+    ~Loaders() { W.shut(); }
+  } loaders;
   for (; c > 1 && !strncmp(v[c - 1], "--", 2); c--) {  // the rest is told apart by its place, so these go first
     const std::string o = v[c - 1];
     if (o.rfind("--draw-every=", 0) == 0 && atoi(o.c_str() + 13) > 0)
@@ -1806,6 +1812,12 @@ int main(int c, char **v) {
     TouchTest::homes(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "trees")
     TouchTest::trees(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "land")  // land that is copied, and steps as text
+    testLand(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "blend")  // how two paints meet
+    testBlend(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "across")  // a tunnel, tools for blocks on land, and the other way round
+    testAcross(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "own")
     testOwn(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "decals")

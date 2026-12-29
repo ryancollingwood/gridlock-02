@@ -77,8 +77,13 @@ struct Renderer {
   }  // farther away lampGlow in the shaders takes over
 
   void init(const std::function<void(float)> &show) {  // show: told now and then how far it has come, 0 .. 1 of the whole start
-    static const char *fam[FM_N] = {"P_BASE", "P_GROUND", "P_WALL", "P_RICH", "P_CUT", "P_PANE", "P_DECAL"};
+    static const char *fam[FM_N] = {"P_BASE", "P_GROUND", "P_WALL", "P_RICH", "P_CUT", "P_PANE", "P_DECAL", "P_BLEND"};
     for (int f = 0; f < FM_N; f++) {
+      if (f == FM_BLEND) {  // all that can lie on the ground, in one; only a map made of cells has such edges, and mirrors do without
+        if (cellLand()) scene[f] = makeProg(fam[f], VS_SCENE, FS_SCENE,
+                                             "#define COLOUR\n#define P_BLEND\n#define P_BASE\n#define P_GROUND\n#define P_WALL\n#define P_RICH\n");
+        continue;
+      }
       std::string d = std::string("#define COLOUR\n#define ") + fam[f] + "\n" + (f == FM_CUT ? LEAF_GLSL : "");
       scene[f] = makeProg(fam[f], VS_SCENE, FS_SCENE, d);
       if (f != FM_PANE) low[f] = makeProg(fam[f], VS_SCENE, FS_SCENE, d + "#define LOW\n#define MIRROR\n");

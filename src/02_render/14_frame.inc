@@ -331,6 +331,21 @@
       see(view, {}, v.eye, px);
       opaque(scene, VP, v.eye, fw, fh, b);
     });
+    if (cellLand()) {  // edges between two paints: on the ground, and below the decals
+      see(view, all, v.eye, px, 0, 1e9f, &veil);
+      if (!runs[FM_BLEND].empty()) {
+        Prog &p = scene[FM_BLEND];
+        glEnable(GL_BLEND);
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+        glDepthMask(GL_FALSE);
+        common(p, v.eye, fw, fh);
+        p.m("uVP", VP);
+        p.f("uPlane", plane);
+        play(FM_BLEND);
+        glDepthMask(GL_TRUE);
+        glDisable(GL_BLEND);
+      }
+    }
     decals(scene[FM_DECAL], VP, v.eye, fw, fh, px, &veil, false);
     drawSky(VP, v.eye, fw, fh);
     glEnable(GL_BLEND);

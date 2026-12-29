@@ -18,7 +18,7 @@ struct TreeTool {
 
   static const std::vector<Tree> &all() { return cellMap().tree; }
   bool there() const { return over >= 0 && over < (int)all().size() && !all()[(size_t)over].gone(); }
-  static float land(const Tree &t) { return cellMap().land(t.x, t.z); }
+  static float land(const Tree &t) { return cellMap().grows(t.x, t.z); }
   // The nearest tree along a look, closer than best. The trunk comes before everything else; the crown, through which one sees, only counts if crown is set.
   void look(vec3 o, vec3 d, float best, bool crown) {
     const CellMap &m = cellMap();

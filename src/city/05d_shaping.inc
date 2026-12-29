@@ -25,14 +25,14 @@ struct CellRect {
 
 // One dab of the brush, or one pull of the ramp.
 struct Stroke {
-  enum Tool { RAISE, LEVEL, SMOOTH, RAMP, PAINT, PUDDLE, TOOLS };
+  enum Tool { RAISE, LEVEL, SMOOTH, RAMP, PAINT, PUDDLE, BLEND, TOOLS };
   static constexpr float LEAST = 1.5f, MOST = 40, FAR = 200;  // radius; length of a ramp
   static constexpr float FREE = 1000;                         // for till: no limit
   int tool = RAISE;
   vec3 p, q;           // q: the other end of a ramp
   float R = 8;         // of the brush; half the width of a ramp
   float amount = .5f;  // metres up or down; how much of the way for LEVEL and SMOOTH; below 0 PUDDLE wipes puddles away
-  int cover = MC_GRASS;
+  int cover = MC_GRASS;  // for BLEND a BlendKind
   bool walks = false;  // footways that came with the map change, too; its roads and tram tracks never do
   float till = FREE;   // the height at which RAISE stops, up or down
   static constexpr float SHALLOW = .3f, DEEP = 10;
@@ -77,6 +77,22 @@ struct Shaping {
   float mid(int i, bool z = false) const { return (z ? m.Z0 : m.X0) + i + .5f; }
   float ground(float x, float z) const { return CellMap::tri(m.base.empty() ? m.y : m.base, m.GX, m.GZ, x - m.X0 - .5f, z - m.Z0 - .5f); }
 
+  // Whether the roof of a tunnel is there, and how high. Of the map without its drawn roads, as base.
+  bool roofed(int i, int j, float *y = nullptr) const {
+    const bool own_ = !m.base.empty();
+    const int a = i - (own_ ? m.deckBase.bx : m.bx), b = j - (own_ ? m.deckBase.bz : m.bz), w = own_ ? m.deckBase.bw : m.bw, h = own_ ? m.deckBase.bh : m.bh;
+    if (a < 0 || b < 0 || a >= w || b >= h) return false;
+    const size_t c = (size_t)b * w + a;
+    if (!CellMap::soil((own_ ? m.deckBase.over : m.over)[c])) return false;
+    if (y) *y = (own_ ? m.deckBase.dy : m.dy)[c];
+    return true;
+  }
+  // Somebody at height y works on top of a tunnel there, and not in it.
+  bool above(int i, int j, float y) const {
+    float up;
+    return roofed(i, j, &up) && fabsf(up - y) < fabsf((m.base.empty() ? m.y : m.base)[(size_t)j * m.GX + i] - y);
+  }
+
   float ownWater(float x, float z) const {  // the surface there, if it is one with a height of its own, or far below
     const int i = m.cx(x), j = m.cz(z);
     const size_t c = (size_t)j * m.GX + i;
@@ -88,7 +104,9 @@ struct Shaping {
     auto fine = [](vec3 p) { return fabsf(p.x) < 4000 && fabsf(p.z) < 4000 && p.y >= CellMap::LOW && p.y <= CellMap::HIGH; };
     return s.tool >= 0 && s.tool < Stroke::TOOLS && fine(s.p) && fine(s.q) && s.R >= Stroke::LEAST && s.R <= Stroke::MOST && fabsf(s.amount) <= 5 &&
            fabsf(s.till) <= Stroke::FREE && s.depth >= Stroke::SHALLOW && s.depth <= Stroke::DEEP &&
-           (s.cover == MC_GRASS || s.cover == MC_DIRT || s.cover == MC_WET || s.cover == MC_PLAZA || s.cover == MC_STONE) && (s.tool != Stroke::RAMP || (len(flat(s.q - s.p)) >= 2 && len(flat(s.q - s.p)) <= Stroke::FAR));
+           (s.tool == Stroke::BLEND ? s.cover >= 0 && s.cover < BLENDS
+                                    : s.cover == MC_GRASS || s.cover == MC_DIRT || s.cover == MC_WET || s.cover == MC_PLAZA || s.cover == MC_STONE) &&
+           (s.tool != Stroke::RAMP || (len(flat(s.q - s.p)) >= 2 && len(flat(s.q - s.p)) <= Stroke::FAR));
   }
   static CellRect reach(const CellMap &m, const Stroke &s) {
     CellRect r;
@@ -119,6 +137,11 @@ struct Shaping {
     const float L = len(way);
     for (int j = r.j0; j <= r.j1; j++)
       for (int i = r.i0; i <= r.i1; i++) {
+        if (s.tool == Stroke::BLEND) {  // anywhere: only the picture changes
+          if (!m.outsideAt(i, j) && len(vec2{mid(i) - s.p.x, mid(j, true) - s.p.z}) <= s.R) m.setBlend((size_t)j * m.GX + i, (uint8_t)s.cover);
+          continue;
+        }
+        if (above(i, j, s.p.y)) continue;  // the ground there is the roof of a tunnel, and what lies below is its floor
         if (s.tool == Stroke::PUDDLE) {  // also on the streets of the city: no height changes
           uint8_t &u = m.under[j * m.GX + i];
           if (bare(i, j) && (u & 15) != MC_WET && len(vec2{mid(i) - s.p.x, mid(j, true) - s.p.z}) <= s.R)
@@ -188,9 +211,9 @@ struct Shaping {
     return true;
   }
 
-  bool needed(float x, float z) const {  // beside a place that every map has: there must be land
+  bool needed(float x, float z, float far = 8) const {  // beside a place that every map has: there must be land
     const MapPlaces &q = m.place;
-    auto by = [&](vec3 p) { return fabsf(p.x - x) < 8 && fabsf(p.z - z) < 8; };
+    auto by = [&](vec3 p) { return fabsf(p.x - x) < far && fabsf(p.z - z) < far; };
     auto any = [&](const auto &v) { return std::any_of(v.begin(), v.end(), [&](const auto &k) { return by(k.p); }); };
     return by(q.home) || any(q.hospital) || any(q.police) || any(q.paint) || any(q.stall) || any(q.flat);
   }
@@ -257,6 +280,7 @@ struct Shaping {
       const float walk = walkOf(q);
       std::vector<vec2> best;  // for this road alone: distance, height
       best.assign(at.size(), {1e9f, 0});
+      std::vector<uint8_t> below(at.size(), 0);  // the road runs through a tunnel there
       const float out = REACH + q.hw;
       for (size_t k = 1; k < q.p.size(); k++) {
         const vec3 a = q.p[k - 1], e = q.p[k] - a;
@@ -268,7 +292,10 @@ struct Shaping {
           for (int i = i0; i <= i1; i++) {
             const float x = mid(i) - a.x, z = mid(j, true) - a.z, t = sat((x * e.x + z * e.z) / L2), dx = x - e.x * t, dz = z - e.z * t, d = dx * dx + dz * dz;
             vec2 &o = best[(size_t)(j - r.j0) * W + (i - r.i0)];
-            if (d < o.x) o = {d, a.y + e.y * t};
+            if (d >= o.x) continue;
+            o = {d, a.y + e.y * t};
+            float up;
+            below[(size_t)(j - r.j0) * W + (i - r.i0)] = roofed(m.cx(a.x + e.x * t), m.cz(a.z + e.z * t), &up) && up - o.y > TALL;
           }
       }
       vec3 round[2];  // cars turn where a road ends
@@ -277,7 +304,12 @@ struct Shaping {
       if (ways(q.b) == 1) round[rounds++] = q.p.back();
       for (size_t c = 0; c < at.size(); c++) {
         if (best[c].x > out * out) continue;
+        // The walls of a tunnel, and the hill behind them, are no bank of the road in it.
+        if (below[c] && m.base[(size_t)(r.j0 + (int)(c / (size_t)W)) * m.GX + (size_t)(r.i0 + (int)(c % (size_t)W))] - best[c].y > TALL) continue;
         const float d = sqrtf(best[c].x), w = 1 / ((best[c].x + .05f) * (best[c].x + .05f));
+        // And the other way round: a road over a tunnel has no bank on its floor.
+        if (const int i = r.i0 + (int)(c % (size_t)W), j = r.j0 + (int)(c / (size_t)W); d - q.hw - walk > 0
+            && best[c].y - m.base[(size_t)j * m.GX + i] > TALL && roofed(i, j)) continue;
         Near &n = at[c];
         n.w += w;
         n.h += w * best[c].y;
@@ -605,6 +637,9 @@ struct Shaping {
     std::vector<uint8_t> wet(n, 0);
     for (size_t k = 0; k < n; k++)
       p[k].y = ground(p[k].x, p[k].z), wet[k] = m.on(m.cx(p[k].x), m.cz(p[k].z)) && (m.under[m.cz(p[k].z) * m.GX + m.cx(p[k].x)] & 15) == MC_WET;
+    // Where there is a tunnel the road goes on at the height that it comes from: through it, or over its roof.
+    for (size_t k = 0; k < n; k++)
+      if (float up; roofed(m.cx(p[k].x), m.cz(p[k].z), &up) && fabsf(up - (k ? p[k - 1].y : ya)) < fabsf(p[k].y - (k ? p[k - 1].y : ya))) p[k].y = up;
     p[0].y = ya, p[n - 1].y = yb, wet[0] = wet[n - 1] = 0;
     for (size_t k = 0; k < n; k++)
       if (wet[k]) {
@@ -744,6 +779,11 @@ struct Shaping {
       const vec3 f = norm(flat(r.p[std::min(k + 1, r.p.size() - 1)] - r.p[k ? k - 1 : 0])), side_{-f.z, 0, f.x};
       for (float o = -edge; r.made && o <= edge; o += 1)
         if (!bare(m.cx(p.x + side_.x * o), m.cz(p.z + side_.z * o))) return no("something is in the way");
+      if (float up; r.made && roofed(m.cx(p.x), m.cz(p.z), &up) && up - p.y > TALL)
+        for (float o = -r.hw; o <= r.hw; o += .5f) {
+          const int i = m.cx(p.x + side_.x * o), j = m.cz(p.z + side_.z * o);
+          if (m.on(i, j) && m.base[(size_t)j * m.GX + i] - p.y > TALL) return no("a tunnel is in the way, or too narrow for that street");
+        }
       for (const MapRoad &q : m.road) {
         if (q.id == r.id || q.high || r.high || (!q.made && !r.made)) continue;
         const bool a = q.a == r.a || q.b == r.a, b = q.a == r.b || q.b == r.b;

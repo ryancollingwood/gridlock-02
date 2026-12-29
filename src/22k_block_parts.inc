@@ -5,76 +5,67 @@
 //      way from one leftover of a conversion to the next. MapTool has the
 //      tools for it, the editor the keys.
 // ============================================================================
-// ---- parts for all maps ----
-// A small file for each, beside the objects. Anybody may have written it: it is read as strictly as a map, and refused as a whole.
-struct PartFiles {
-  struct Kept {
-    std::string name;
-    BlockPart part;
-  };
-  std::vector<Kept> all;
+// ---- what is kept for all maps, or all levels ----
+// A folder with a small file for each: parts out of blocks, land, and the objects of 22h_shape_tool.inc. Of is the struct that is made of this; it says how one
+// is read, and has END, the ending of the files, and LARGEST, the most bytes of one. K is one that is kept, and has a name.
+template <class Of, class K>
+struct KeptFolder {
+  typedef K Kept;
+  static const int MOST = 200;
+  std::vector<K> all;
   int version = 0, bad = 0;  // bad: files that are damaged
-  static std::string folder() { return saves.dir.empty() ? "" : saves.dir + "/parts"; }
-  static std::string file(const std::string &name) {
-    std::string s;
-    for (char c : name) s += isalnum((unsigned char)c) ? (char)tolower((unsigned char)c) : '-';
-    return s + ".part";
-  }
-  static bool named(const std::string &s) {
-    return !s.empty() && s.size() <= 32 && s[0] != ' ' &&
-           std::all_of(s.begin(), s.end(), [](char c) { return isupper((unsigned char)c) || isdigit((unsigned char)c) || strchr(" '-.,!&", c); });
-  }
-  static std::string write(const std::string &name, const BlockPart &p) {
-    const std::string all = "name " + name + "\n" + p.zip();
-    return fmt("gridlock-part 1 %08x\n", (unsigned)crc32((const uint8_t *)all.data(), all.size())) + all;
-  }
-  static bool read(const std::string &s, Kept &to, std::string &why) {
-    auto no = [&](const char *t) { return why = t, false; };
-    const size_t a = s.find('\n');
-    if (a == std::string::npos || s.compare(0, 16, "gridlock-part 1 ")) return no("this is no part");
-    if (s.substr(16, a - 16) != fmt("%08x", (unsigned)crc32((const uint8_t *)s.data() + a + 1, s.size() - a - 1))) return no("it is damaged");
-    const size_t b = s.find('\n', a + 1);
-    if (b == std::string::npos || s.compare(a + 1, 5, "name ")) return no("it has no name");
-    Kept k;
-    k.name = s.substr(a + 6, b - a - 6);
-    if (!named(k.name)) return no("it has no name");
-    if (!BlockPart::unzip(s.substr(b + 1), k.part)) return no("the blocks are damaged");
-    to = std::move(k);
-    return true;
-  }
+  static std::string folder() { return saves.dir.empty() ? "" : saves.dir + Of::FOLDER; }
+  static std::string file(const std::string &name) { return KeptFile::file(name) + Of::END; }
   void look() {
     all.clear(), bad = 0, version++;
     if (folder().empty()) return;
+    const std::string end = Of::END;
     for (const std::string &f : disk::list(folder())) {
-      if (f.size() < 6 || f.compare(f.size() - 5, 5, ".part") || f[0] == '.' || all.size() >= 200) continue;
+      if (f.size() <= end.size() || f.compare(f.size() - end.size(), end.size(), end) || f[0] == '.' || all.size() >= (size_t)MOST) continue;
       std::string s, why;
-      Kept k;
-      if (readFile(folder() + "/" + f, BlockPart::ZIP + 256, s) && read(s, k, why))
+      K k;
+      if (readFile(folder() + "/" + f, Of::LARGEST, s) && Of::read(s, k, why))
         all.push_back(std::move(k));
       else
         bad++;
     }
-    std::sort(all.begin(), all.end(), [](const Kept &a, const Kept &b) { return a.name < b.name; });
+    std::sort(all.begin(), all.end(), [](const K &a, const K &b) { return a.name < b.name; });
   }
+};
+// A part of a map. T: BlockPart, or whatever else KeptFile can write.
+template <class T>
+struct KeptPart {
+  std::string name;
+  T part;
+};
+template <class Of, class T>
+struct MapPartFiles : KeptFolder<Of, KeptPart<T>> {
+  typedef KeptFolder<Of, KeptPart<T>> Folder;
+  static const int LARGEST = T::ZIP + 256;
+  static bool read(const std::string &s, KeptPart<T> &to, std::string &why) { return KeptFile::read(s, to.name, to.part, why); }
   // Returns why it was not kept, or nullptr. What has that file already stays as it is.
-  const char *keep(const std::string &name, const BlockPart &p) {
-    if (folder().empty()) return "there is no folder for it";
-    if (!named(name)) return "it needs a name";
+  const char *keep(const std::string &name, const T &p) {
+    const std::string dir = Folder::folder(), f = Folder::file(name);
+    if (dir.empty()) return "there is no folder for it";
+    if (!KeptFile::named(name)) return "it needs a name";
     bool plain = false;
     long long size = 0;
-    if (disk::find(folder() + "/" + file(name), plain, size)) return "there is a part of that name already";
-    if (all.size() >= 200) return "there are 200 parts already";
-    if (p.zip().size() > (size_t)BlockPart::ZIP) return "it is too large to be kept";
-    if (!Saves::write(folder(), file(name), write(name, p))) return "it cannot be written to the disk";
-    look();
+    if (disk::find(dir + "/" + f, plain, size)) return "there is a part of that name already";
+    if (this->all.size() >= (size_t)Folder::MOST) return "there are 200 parts already";
+    if (p.zip().size() > (size_t)T::ZIP) return "it is too large to be kept";
+    if (!Saves::write(dir, f, KeptFile::write(name, p))) return "it cannot be written to the disk";
+    this->look();
     return nullptr;
   }
   std::string fresh() const {
     for (int n = 1;; n++) {
-      const std::string s = fmt("PART %d", n);
-      if (std::none_of(all.begin(), all.end(), [&](const Kept &k) { return file(k.name) == file(s); })) return s;
+      const std::string s = fmt("%s %d", Of::FRESH, n);
+      if (std::none_of(this->all.begin(), this->all.end(), [&](const KeptPart<T> &k) { return Folder::file(k.name) == Folder::file(s); })) return s;
     }
   }
+};
+struct PartFiles : MapPartFiles<PartFiles, BlockPart> {
+  static constexpr const char *FOLDER = "/parts", *END = ".part", *FRESH = "PART";
 };
 static PartFiles partFiles;
 
@@ -179,17 +170,7 @@ struct PartHand {
   bool moves() const { return kept < 0 && times == 1 && !pieces; }
   static BlockPart::Put alone(BlockPart::Put q) { return q.pieces = false, q.times = 1, q.dx = q.dz = q.dy = 0, q; }
   // The part itself, for a PUT: in pieces that go into a message each.
-  std::vector<MapStep> give() const {
-    const std::string s = part.zip();
-    const int n = (int)((s.size() + MapStep::BYTES - 1) / MapStep::BYTES);
-    std::vector<MapStep> o;
-    for (int i = 0; i < n; i++) {
-      MapStep q;
-      q.what = MapStep::GIVE, q.id = i | n << 10, q.bytes = s.substr((size_t)i * MapStep::BYTES, MapStep::BYTES);
-      o.push_back(std::move(q));
-    }
-    return o;
-  }
+  std::vector<MapStep> give() const { return MapStep::give(part.zip()); }
   MapStep step(int what, const BlockPart::Put &q) const {
     MapStep s;
     if (what != MapStep::PUT) s = from;

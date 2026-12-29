@@ -15,12 +15,12 @@ struct TouchTest {
     mapRoom.flush();
     return done;
   }
-  bool begin(int seed, const char *name) {
+  bool begin(int seed, const char *name, bool fresh = false) {
     if (const char *l = getenv("LOOK")) T.shots = l;
     T.dir = testFolder();
     saves.dir = T.dir;
-    const uint64_t id = MapFiles::copy(MELBOURNE, 0, name, why);
-    check(id, "Melbourne can be copied: " + why);
+    const uint64_t id = fresh ? MapFiles::create(name) : MapFiles::copy(MELBOURNE, 0, name, why);
+    check(id, "there is a map of its own: " + why);
     Level first;
     first.id = 0x7a71, first.name = name, first.city = OWN_MAP, first.map = id;
     const std::string path = T.dir + "/levels/touch.txt";
@@ -79,7 +79,10 @@ struct TouchTest {
       StepS q;
       pass(in, q);
       check(!in.bad, "the step arrives");
-      mapRoom.ask(q.seat, q.step, [&](bool ok, const std::string &) { failed += !ok; });
+      mapRoom.ask(q.seat, q.step, [&](bool ok, const std::string &no) {
+        if (!ok && !failed++) printf("refused: %s: %s\n", StepLines::text(m(), q.step).c_str(), no.c_str());
+      });
+      if (failed == 1) mapRoom.flush();
     }
     mapRoom.flush();
     printf("%d steps repeated on a second map\n", (int)sent.size());

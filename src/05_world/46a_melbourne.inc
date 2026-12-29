@@ -16,7 +16,6 @@
         S(0x47602c, M_GRASS, .95f),            S(0x55585c, M_STONE, .85f, 0, .2f),     S(0xcab888, M_STONE, .95f, 0, .3f)};
     return f[m < MM_COUNT ? m : 0];
   }
-  static bool melGlass(int m) { return m >= MM_DARK && m <= MM_GREEN; }
   // What covers the ground, as a finish. part: the strip of a footway along the road is its bluestone kerb.
   static Finish melCover(int c, bool kerb = false) {
     if (kerb) return S(0x4c5054, M_STONE, .85f, 0, .1f);
@@ -91,12 +90,6 @@
   // middle of every tread and riser, and everything else stays as sharp as it was.
   struct MelRound {
     static const int E = 21;             // cells known all round the tile, so that both sides of its border come to the same answer
-    static constexpr float LONG = 6, SHORT = 1.6f;  // of two sides that meet on steps neither is longer than the first, and one is no longer than the second, in cells
-    struct Turn {
-      vec2 p;
-      int kind = 0;  // cells filled of the four around it: 1 an outer corner, 3 an inner one, 0 none
-      float len = 0;  // of the side that leads to it
-    };
     int nx, nz, ny = 0;
     float s, u;
     std::vector<uint8_t> f;
@@ -133,91 +126,6 @@
       seen.assign((size_t)(nx + 5) * (nz + 5) * (ny + 1), -1);
       twice.assign(seen.size(), 0);
     }
-    // One slice, square to the axis w (0 x, 1 y, 2 z), through the cells of layer c; the corners in it count along a and b.
-    struct Slice {
-      const MelRound &m;
-      int w, c;
-      float sa, sb;
-      bool at(int a, int b) const { return w == 0 ? m.full(c, a, b) : w == 1 ? m.full(a, b, c) : m.full(a, c, b); }
-      int kind(int a, int b) const { return at(a - 1, b - 1) + at(a, b - 1) + at(a - 1, b) + at(a, b); }
-      // Whether the outline leaves a corner in direction d (0 +a, 1 +b, 2 -a, 3 -b) with the filled side on the left, or on the right.
-      bool edge(int a, int b, int d, bool left) const {
-        const bool L = d == 0 ? at(a, b) : d == 1 ? at(a - 1, b) : d == 2 ? at(a - 1, b - 1) : at(a, b - 1),
-                   R = d == 0 ? at(a, b - 1) : d == 1 ? at(a, b) : d == 2 ? at(a - 1, b) : at(a - 1, b - 1);
-        return left ? L && !R : R && !L;
-      }
-      // The next three corners of the outline that way.
-      void walk(int a, int b, int d, bool left, Turn *t) const {
-        for (int n = 0; n < 3; n++) {
-          float len = 0;
-          for (;;) {
-            a += d == 0 ? 1 : d == 2 ? -1 : 0;
-            b += d == 1 ? 1 : d == 3 ? -1 : 0;
-            len += d & 1 ? sb : sa;
-            if (len > LONG * m.s) return;
-            const int k = kind(a, b);
-            if (k & 1) {
-              t[n] = {{a * sa, b * sb}, k, len};
-              d = edge(a, b, (d + 1) & 3, left) ? (d + 1) & 3 : (d + 3) & 3;
-              break;
-            }
-            if (!edge(a, b, d, left) || !edge(a, b, d ^ 2, !left)) return;  // two outlines touch here
-          }
-        }
-      }
-      // How far the corner a, b has to move to lie on the slope. False when it is not on steps.
-      bool move(int a, int b, vec2 &o) const {
-        const int k = kind(a, b);
-        if (k == 0 || k == 4) return false;
-        int fwd = -1, back = -1;
-        for (int d = 0; d < 4; d++) {
-          if (edge(a, b, d, true)) {
-            if (fwd >= 0) return false;
-            fwd = d;
-          }
-          if (edge(a, b, d, false)) back = d;
-        }
-        if (fwd < 0 || back < 0) return false;
-        Turn F[4], B[4];  // [1] and on: the corners each way
-        walk(a, b, fwd, true, F + 1);
-        walk(a, b, back, false, B + 1);
-        const vec2 p{a * sa, b * sb};
-        auto step = [&](const Turn &x, const Turn &y, const Turn &z) {  // y is a corner of the steps, not their end
-          return x.kind && y.kind && z.kind && x.kind != y.kind && y.kind != z.kind && std::min(len(y.p - x.p), len(z.p - y.p)) <= SHORT * m.s;
-        };
-        struct Node {
-          vec2 p;
-          float d;
-        };
-        // The point of the slope next to corner y: the middle of the side y z, or z itself where the steps end there. d: the way to it from y.
-        auto node = [&](const Turn &y, const Turn &z, const Turn &after) {
-          const float L = len(z.p - y.p);
-          return step(y, z, after) ? Node{(y.p + z.p) * .5f, L * .5f} : Node{z.p, L};
-        };
-        Node n, q;
-        if (k & 1) {
-          const Turn me{p, k, 0};
-          if (!step(B[1], me, F[1])) return false;
-          n = node(me, F[1], F[2]);
-          q = node(me, B[1], B[2]);
-        } else {
-          if (!F[1].kind || !B[1].kind || F[1].kind == B[1].kind || (fwd ^ back) != 2) return false;
-          const bool x = step(B[1], F[1], F[2]), y = step(F[1], B[1], B[2]);
-          if (!x && !y) return false;
-          const float f = F[1].len, b = B[1].len;
-          n = {F[1].p, f};
-          q = {B[1].p, b};
-          if (x && (!y || f <= b)) n = node(F[1], F[2], F[3]), n.d += f;
-          if (y && (!x || b < f)) q = node(B[1], B[2], B[3]), q.d += b;
-          if (x && y) {
-            const Node mid{(F[1].p + B[1].p) * .5f, fabsf(f - b) * .5f};
-            (f <= b ? q : n) = mid;
-          }
-        }
-        o = q.p + (n.p - q.p) * (q.d / std::max(1e-3f, q.d + n.d)) - p;
-        return true;
-      }
-    };
     size_t id(int x, int z, int y) const { return ((size_t)(z + 2) * (nx + 5) + x + 2) * (ny + 1) + y; }
     bool inside(int x, int z, int y) const { return ny && y >= 1 && y <= ny && x >= -2 && z >= -2 && x <= nx + 2 && z <= nz + 2; }
     // How far the corner of a cell has to move. Where the surface slants two ways at once, half of the way is that of its neighbours: slices alone leave dimples.
@@ -252,7 +160,9 @@
         int n = 0;
         for (int side = 0; side < 2; side++) {
           vec2 o;
-          const Slice c{*this, w, (w == 0 ? x : w == 1 ? y : z) - side, s, w == 1 ? s : u};
+          const int c0 = (w == 0 ? x : w == 1 ? y : z) - side;  // one slice, square to the axis w (0 x, 1 y, 2 z), through the cells of layer c0
+          auto in = [&](int a, int b) { return w == 0 ? full(c0, a, b) : w == 1 ? full(a, b, c0) : full(a, c0, b); };
+          const MelSteps<decltype(in)> c{in, s, s, w == 1 ? s : u};
           if (c.move(w == 0 ? z : x, w == 1 ? z : y, o)) q = q + o, n++;
         }
         if (!n) continue;
@@ -355,13 +265,15 @@
       m.tri(a + 1, a + 2, a + 3);
     }
   }
-  // Every face of the grid that has air in front of it, stepped slopes made smooth.
+  // Every face of the grid that has air in front of it, stepped slopes made smooth, and stepped borders on what one walks on.
   void melWalls(MelGrid &g, bool fine, int i0, int j0) {
     MB m = mb();
     MelRound round(i0, j0, g);
     const float U = .5f * g.h;
     std::vector<uint8_t> mask;
     auto Y = [&](int y) { return g.y0 + y * U; };
+    std::vector<MelCorner> seam(fine ? (g.nx + 1) * (g.nz + 1) : 0);
+    for (size_t k = 0; k < seam.size(); k++) seam[k] = melCorner(i0 + (int)k % (g.nx + 1), j0 + (int)k / (g.nx + 1));
     // face: 0 -x, 1 +x, 2 -z, 3 +z, 4 down, 5 up; a, b run along the face, c is its layer
     for (int face = 0; face < 6; face++) {
       const int ax = face >> 1, sd = face & 1 ? 1 : -1, nc = ax == 0 ? g.nx : ax == 1 ? g.nz : g.ny, na = ax == 0 ? g.nz : g.nx, nb = ax == 2 ? g.nz : g.ny;
@@ -381,13 +293,24 @@
               const float low = g.floor(x, z);
               vec3 P[4];
               int at[4][3];
-              bool on = false;
+              bool on = false, border = false;
               for (int i = 0; i < 4; i++) {
                 const int e = (i == 1 || i == 2) == (ax == 2 || t), o = ax == 2 ? (i < 2) == t : i > 1;
                 const int X = ax == 0 ? k : a + e, Z = ax == 0 ? a + e : ax == 1 ? k : b + o, H = ax == 2 ? k : b + o;
                 P[i] = {g.x0 + X * (float)g.s, Y(H), g.z0 + Z * (float)g.s};
                 vec3 by = round.move(X, Z, H);
                 if (std::max({g.floor(X - 1, Z - 1), g.floor(X, Z - 1), g.floor(X - 1, Z), g.floor(X, Z)}) > P[i].y - 3) by.y = 0;  // what can be walked on stays where the feet expect it
+                if (fine && face == 5 && dot(by, by) < 1e-6f) {
+                  const vec2 o = melBorder([&](int i, int j) { return melTop(i, j, H); }, i0 + X, j0 + Z);
+                  by = {o.x, 0, o.y};
+                  border |= dot(o, o) > 1e-6f;
+                }
+                if (const MelCorner *q = fine ? &seam[Z * (g.nx + 1) + X] : nullptr;
+                    q && q->mixed && (H == q->top || H == q->top - 1) && melStays(melBlend(i0 + X, j0 + Z)))
+                  by = {};  // it keeps its corners, as the land round it does
+                if (fine)  // the upper edge, and the lower one with it, so that the side stays upright
+                  if (const MelCorner &q = seam[Z * (g.nx + 1) + X]; dot(q.by, q.by) > 1e-6f && (H == q.top || H == q.top - 1))
+                    by = {q.by.x, 0, q.by.y}, border = true;
                 on |= dot(by, by) > 1e-6f;
                 P[i] += by;
                 at[i][0] = X, at[i][1] = Z, at[i][2] = H;
@@ -396,7 +319,9 @@
                 int mat = v - 1;
                 for (int i = 0; i < 27 && mat == MM_CORE; i++)  // the filling shows between the steps: it takes after what lies on it
                   if (const int o = g.at(std::max(-1, std::min(g.nx, x + i % 3 - 1)), std::max(-1, std::min(g.nz, z + i / 9 - 1)), y + i / 3 % 3 - 1); o > 1) mat = o - 1;
+                const size_t had = m.out->v.size();
                 melSlope(m, round, P, at, mat, low);
+                for (size_t i = had; border && i < m.out->v.size(); i++) m.out->v[i].c[3] = FITTED;
                 continue;
               }
             }
@@ -423,7 +348,7 @@
               const float y = g.y0 + k, X0 = g.x0 + a0, X1 = g.x0 + a1, Z0 = g.z0 + b * s, Z1 = g.z0 + (b + h) * s;
               if (melGlass(mat) || mat <= MM_SHOP)
                 m.st = S(0x6a7076, M_ROOF, .8f);
-              else if (sd > 0 && mat != MM_HEDGE && mat != MM_WOOD && w * h * s * s > 30 && y > g.floor(a, b) + 6)
+              else if (sd > 0 && mat != MM_HEDGE && mat != MM_WOOD && w * h * s * s > 30 && y > g.floor(a, b) + MEL_ROOF)
                 m.st = S(m.st.col * .82f, M_ROOF, .9f);
               if (sd > 0)
                 m.quad({X0, y, Z1}, {X1, y, Z1}, {X1, y, Z0}, {X0, y, Z0});
@@ -490,6 +415,147 @@
         }
       return;
     }
+    auto steep = [&](int i, int j) {
+      const float p = high((float)i, (float)j), q = high(i + 1.f, (float)j), r = high((float)i, j + 1.f), t = high(i + 1.f, j + 1.f);
+      return std::max({p, q, r, t}) - std::min({p, q, r, t}) > 1.1f;
+    };
+    auto kind = [&](int i, int j) {  // water is drawn cell by cell, so its bed is, too
+      const int c = cls(i, j);
+      return c == MC_TRACK ? (int)MC_ROAD : c == MC_WET ? -1 : c;
+    };
+    const int nc = n + 3;  // corners along one side, with one more all round for the kerbs
+    std::vector<vec2> shift(nc * nc);
+    auto shifted = [&](int i, int j) -> vec2 & { return shift[(j + 1) * nc + i + 1]; };
+    for (int j = -1; j <= n + 1; j++)
+      for (int i = -1; i <= n + 1; i++) {
+        const int a = i0 + i, b = j0 + j;
+        const MelCorner q = melCorner(a, b);
+        if (q.mixed) {
+          shifted(i, j) = q.by;
+          continue;
+        }
+        const vec2 o = q.layer == (deck ? 2 : 1) ? q.by : melBorder(kind, a, b);
+        if (dot(o, o) > 1e-6f && !steep(a - 1, b - 1) && !steep(a, b - 1) && !steep(a - 1, b) && !steep(a, b)) shifted(i, j) = o;
+      }
+    struct Part {
+      vec2 v[32];
+      int n = 0;
+    };
+    auto keep = [](const Part &c, float x, float y, float d) {  // where x * u + y * v >= d
+      Part o;
+      for (int i = 0; i < c.n; i++) {
+        const vec2 a = c.v[i], b = c.v[(i + 1) % c.n];
+        const float A = a.x * x + a.y * y - d, B = b.x * x + b.y * y - d;
+        if (A >= 0) o.v[o.n++] = a;
+        if ((A > 0 && B < 0) || (A < 0 && B > 0)) o.v[o.n++] = a + (b - a) * (A / (A - B));
+      }
+      return o;
+    };
+    // A part of a cell with a moved corner. The land bends along lines of its own, so it is cut there: it has to stay exactly as high as the wheels feel it.
+    auto lay = [&](const Part &all, bool flat, const Finish &f) {
+      if (all.n < 3) return;
+      m.st = f;
+      auto twice = [](vec2 p, vec2 q, vec2 r) { return (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x); };  // the area
+      auto fan = [&](const Part &c) {
+        Part o;
+        for (int i = 0; i < c.n; i++)
+          if (len(c.v[i] - c.v[(i + 1) % c.n]) > 1e-3f) o.v[o.n++] = c.v[i];
+        float area = 0, across = 0;
+        vec2 mid;
+        for (int i = 0; i < o.n; i++) {
+          if (i > 1) area += fabsf(twice(o.v[0], o.v[i - 1], o.v[i]));
+          for (int k = 0; k < i; k++) across = std::max(across, len(o.v[i] - o.v[k]));
+          mid = mid + o.v[i] * (1.f / o.n);
+        }
+        if (area < .002f * across) return;  // slivers of 2 mm sparkle, and what lies next to them covers them: see below
+        uint32_t k[32];
+        for (int i = 0; i < o.n; i++) {
+          const vec2 out = o.v[i] - mid;
+          o.v[i] = o.v[i] + out * (.003f / std::max(.003f, len(out)));  // 3 mm over the next: cuts never meet exactly, and light would get through
+          const float e = .5f, a = o.v[i].x, b = o.v[i].y;
+          k[i] = m.vert({l.X0 + a, high(a, b), l.Z0 + b}, {high(a - e, b) - high(a + e, b), 2 * e, high(a, b - e) - high(a, b + e)}, {l.X0 + a, l.Z0 + b});
+          m.out->v[k[i]].c[3] = FITTED;
+        }
+        for (int i = 2; i < o.n; i++)
+          if (fabsf(twice(o.v[0], o.v[i - 1], o.v[i])) > 1e-5f) m.tri(k[0], k[i - 1], k[i]);
+      };
+      if (flat) return fan(all);
+      vec2 lo = all.v[0], hi = lo;
+      for (int i = 1; i < all.n; i++) {
+        const vec2 q = all.v[i];
+        lo = {std::min(lo.x, q.x), std::min(lo.y, q.y)}, hi = {std::max(hi.x, q.x), std::max(hi.y, q.y)};
+      }
+      for (int j = (int)floorf(lo.y - .5f); j + .5f < hi.y; j++)
+        for (int i = (int)floorf(lo.x - .5f); i + .5f < hi.x; i++) {
+          const Part c = keep(keep(keep(keep(all, 1, 0, i + .5f), -1, 0, -i - 1.5f), 0, 1, j + .5f), 0, -1, -j - 1.5f);
+          fan(keep(c, 1, -1, (float)(i - j)));
+          fan(keep(c, -1, 1, (float)(j - i)));
+        }
+    };
+    // Where the border of the road was moved, the kerb is a strip along it and not a row of quarters of cells.
+    struct Side {
+      vec2 p, d;       // where it begins, its direction
+      float from, to;  // how far it reaches along that
+    };
+    std::vector<Side> side;
+    bool bent = false;
+    auto walks = [](int c) { return c == MC_WALK || c == MC_PLAZA || c == MC_STONE; };
+    auto sides = [&](int i, int j) {  // of the road, within a cell of this one
+      side.clear(), bent = false;
+      auto add = [&](int x, int z, int dx, int dz) {
+        const vec2 s = shifted(x, z), e = shifted(x + dx, z + dz), p = vec2{(float)(i0 + x), (float)(j0 + z)} + s,
+                   q = vec2{(float)(i0 + x + dx), (float)(j0 + z + dz)} + e;
+        const float L = len(q - p);
+        const bool sm = s.x != 0 || s.y != 0, em = e.x != 0 || e.y != 0;
+        bent |= sm || em;
+        if (L < 1e-3f) return;
+        const vec2 d = (q - p) * (1 / L);
+        const float lo = sm ? -.15f : 0, hi = L + (em ? .15f : 0);  // a little longer at a bend, so that no wedge stays open
+        for (Side &o : side) {  // most of them go on in one line: every cut that is not made is one less seam
+          const vec2 w = p - o.p;
+          const float t = dot(w, o.d), turn = dot(d, o.d);
+          if (fabsf(turn) < .9995f || fabsf(w.x * o.d.y - w.y * o.d.x) > .02f) continue;
+          const float a = t + std::min(lo * turn, hi * turn), b = t + std::max(lo * turn, hi * turn);
+          if (a > o.to + .01f || b < o.from - .01f) continue;
+          o.from = std::min(o.from, a), o.to = std::max(o.to, b);
+          return;
+        }
+        side.push_back({p, d, lo, hi});
+      };
+      auto kerb = [&](int a, int b) { return (road(a) && walks(b)) || (road(b) && walks(a)); };
+      for (int z = j - 1; z <= j + 1; z++)
+        for (int x = i - 1; x <= i + 1; x++) {
+          const int c = cls(i0 + x, j0 + z);
+          if (x <= i && kerb(c, cls(i0 + x + 1, j0 + z))) add(x + 1, z, 0, 1);
+          if (z <= j && kerb(c, cls(i0 + x, j0 + z + 1))) add(x, z + 1, 1, 0);
+        }
+    };
+    std::vector<Part> rest, next;
+    auto part = [&](const Part &all, bool flat, const Finish &f, int c) {  // c: the footway whose kerb it may have, or 0
+      rest.assign(1, all);
+      if (c)
+        for (const Side &s : side) {
+          const float nx = -s.d.y, ny = s.d.x, o = nx * s.p.x + ny * s.p.y, t = s.d.x * s.p.x + s.d.y * s.p.y;
+          const float cut[4][3] = {{nx, ny, o + .5f}, {-nx, -ny, .5f - o}, {s.d.x, s.d.y, t + s.to}, {-s.d.x, -s.d.y, -t - s.from}};
+          next.clear();
+          for (Part x : rest) {
+            for (const auto &k : cut) {  // what lies outside the strip goes on to the next one
+              const Part out = keep(x, k[0], k[1], k[2]);
+              if (out.n > 2) next.push_back(out);
+              x = keep(x, -k[0], -k[1], -k[2]);
+            }
+            lay(x, flat, melCover(c, true));
+          }
+          rest.swap(next);
+        }
+      for (const Part &x : rest) lay(x, flat, f);
+    };
+    auto piece = [&](vec2 p, vec2 q, vec2 r, bool flat, const Finish &f, int c) {
+      if ((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x) > 0) std::swap(q, r);
+      Part o;
+      o.n = 3, o.v[0] = p, o.v[1] = q, o.v[2] = r;
+      part(o, flat, f, c);
+    };
     for (int j = 0; j < n; j++)
       for (int i = 0; i < n; i++) {
         const int a = i0 + i, b = j0 + j, c = cls(a, b);
@@ -499,19 +565,162 @@
         Finish f = melCover(c);
         const float lo = std::min({high(a, b), high(a + 1, b), high(a, b + 1), high(a + 1, b + 1)}),
                     hi = std::max({high(a, b), high(a + 1, b), high(a, b + 1), high(a + 1, b + 1)});
-        if (hi - lo > 1.1f && !road(c)) f = S(0x6a6a66, M_STONE, .9f, 0, .3f);  // banks as steep as that are walls
-        const bool walk = c == MC_WALK || c == MC_PLAZA || c == MC_STONE;
+        const bool bank = hi - lo > 1.1f && !road(c);
+        if (bank) f = S(0x6a6a66, M_STONE, .9f, 0, .3f);  // banks as steep as that are walls
+        const bool over = l.blendAt(a, b) >= BL_FADE;  // melBlends lies on it, and wants whole cells below
+        const bool walk = walks(c) && !over;
+        const vec2 *to[2] = {&shifted(i, j), &shifted(i, j + 1)};
+        vec2 at[2][2], middle;
+        bool moved = false, flat = true;
+        for (int k = 0; k < 4; k++) {
+          const vec2 o = to[k >> 1][k & 1];
+          moved |= o.x != 0 || o.y != 0;
+          at[k >> 1][k & 1] = vec2{(float)(a + (k & 1)), (float)(b + (k >> 1))} + o;
+          middle = middle + at[k >> 1][k & 1] * .25f;
+        }
+        if (walk) sides(i, j), moved |= bent;
+        if (moved) {
+          const float h = high(a + .5f, b + .5f), x = high(a + 1.5f, b + .5f) - h, z = high(a + .5f, b + 1.5f) - h;
+          for (int k = 0; k < 9; k++) flat &= fabsf(high(a - .5f + k % 3, b - .5f + k / 3) - h - x * (k % 3 - 1) - z * (k / 3 - 1)) < .003f;
+        }
+        auto cut = [&](int k) {  // both neighbours at this corner alike: the border runs across it, not round it
+          const int dx = k & 1 ? 1 : -1, dz = k & 2 ? 1 : -1, o = cls(a + dx, b);
+          return !bank && !melStays(melBlend(a + (k & 1), b + (k >> 1))) && o && c && o != c &&
+                 o == cls(a, b + dz) && cls(a + dx, b + dz) == o && !(road(o) && road(c));
+        };
+        if (moved) {
+          Part whole;
+          whole.n = 4, whole.v[0] = at[0][0], whole.v[1] = at[1][0], whole.v[2] = at[1][1], whole.v[3] = at[0][1];
+          bool one = true;
+          for (int k = 0; k < 4; k++) {
+            const vec2 p = whole.v[k], q = whole.v[(k + 1) & 3], r = whole.v[(k + 2) & 3], by = to[k >> 1][k & 1];
+            one &= (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x) <= 0 && !(cut(k) && by.x == 0 && by.y == 0);
+          }
+          if (one) {
+            part(whole, flat, f, walk ? c : 0);
+            continue;
+          }
+        }
         for (int k = 0; k < 4; k++) {
           const int dx = k & 1 ? 1 : -1, dz = k & 2 ? 1 : -1;
           const bool kerb = walk && (road(cls(a + dx, b)) || road(cls(a, b + dz)));
           const Finish own = kerb ? melCover(c, true) : f;
           const float u = a + (k & 1) * .5f, v = b + (k >> 1) * .5f;
-          const int o = cls(a + dx, b);  // both neighbours at this corner alike: the border runs across it, not round it
-          if (o && c && o != c && o == cls(a, b + dz) && cls(a + dx, b + dz) == o && !(o == MC_TRACK && c == MC_ROAD) && !(o == MC_ROAD && c == MC_TRACK)) {
+          const int o = cls(a + dx, b);
+          if (moved) {
+            const vec2 p = at[k >> 1][k & 1], q = (p + at[k >> 1][~k & 1]) * .5f, r = (p + at[~k >> 1 & 1][k & 1]) * .5f, by = to[k >> 1][k & 1];
+            if (cut(k) && by.x == 0 && by.y == 0) {
+              piece(p, q, r, flat, melCover(o), 0);
+              piece(middle, q, r, flat, f, walk ? c : 0);
+            } else {
+              piece(middle, p, q, flat, f, walk ? c : 0);
+              piece(middle, p, r, flat, f, walk ? c : 0);
+            }
+          } else if (cut(k)) {
             half(u, v, .5f, dx, dz, true, melCover(o));
             half(u, v, .5f, dx, dz, false, own);
           } else
             put(u, v, .5f, own);
+        }
+      }
+  }
+  // Edges that fade, or grow into each other: on every cell of such an edge what lies beside it once more.
+  // The shader lets it show by how much of it is near.
+  // Here c[3] says how much that is at a point, and the emissive how it begins, see P_BLEND. Only on what one walks on, and not below a deck.
+  void melBlends(int i0, int j0, int n) {
+    const CellMap &l = cellMap();
+    if (l.blend.empty()) return;
+    static constexpr int R = 2, B = R + 1;  // cells to each side of a corner that count; so many more all round the tile
+    const int w = n + 2 * B;
+    struct Top {
+      int look = 0;  // see melLook
+      float y = 0;
+      bool block = false;
+    };
+    std::vector<Top> top;
+    auto at = [&](int i, int j) -> const Top & { return top[(size_t)(j - j0 + B) * w + (i - i0 + B)]; };
+    MB m = mb();
+    for (int j = j0; j < j0 + n; j++)
+      for (int i = i0; i < i0 + n; i++) {
+        const int how = l.blendAt(i, j);
+        if (how < BL_FADE) continue;
+        if (top.empty()) {
+          top.resize((size_t)w * w);
+          for (int b = 0; b < w; b++)
+            for (int a = 0; a < w; a++) {
+              Top &t = top[(size_t)b * w + a];
+              const int c = melLayer(i0 - B + a, j0 - B + b, t.y);
+              t.block = abs(c) == 3, t.look = c > 0 ? melLook(i0 - B + a, j0 - B + b, t.y) : -1;
+            }
+        }
+        const Top me = at(i, j);
+        if (me.look <= 0) continue;
+        const bool deck = !me.block && l.deckAt(i, j);
+        auto high = [&](float u, float v) {
+          return me.block ? me.y : deck ? CellMap::tri(l.dy, l.bw, l.bh, u - l.bx - .5f, v - l.bz - .5f) : CellMap::tri(l.y, l.GX, l.GZ, u - .5f, v - .5f);
+        };
+        const float h[4] = {high((float)i, (float)j), high(i + 1.f, (float)j), high((float)i, j + 1.f), high(i + 1.f, j + 1.f)};
+        if (*std::max_element(h, h + 4) - *std::min_element(h, h + 4) > 1.1f) continue;  // a bank of stone, see melGround
+        auto counts = [&](int a, int b) {  // a step up or down is an edge of its own
+          const Top &t = at(a, b);
+          const float lip = MEL_LIP + (me.block || t.block ? 0.f : .5f * std::max(abs(a - i), abs(b - j)));
+          return t.look > 0 && fabsf(t.y - me.y) <= lip;
+        };
+        int look[8], looks = 0;
+        for (int b = j - R; b <= j + R; b++)
+          for (int a = i - R; a <= i + R; a++)
+            if (const int k = at(a, b).look; k != me.look && counts(a, b) && looks < 8 && std::find(look, look + looks, k) == look + looks) look[looks++] = k;
+        if (!looks) continue;
+        std::sort(look, look + looks);  // the same order on both sides of the edge
+        float share[4][8] = {}, own[4] = {};
+        for (int k = 0; k < 4; k++) {
+          const int a = i + (k & 1), b = j + (k >> 1);
+          // Where such cells end, only what lies beyond counts: there the picture has to go on without a break.
+          int out = 0;
+          for (int q = 0; q < 4; q++) out += l.blendAt(a - (q & 1), b - (q >> 1)) < BL_FADE;
+          const int far = out ? 1 : R;
+          float all = 0;
+          for (int d = b - far; d < b + far; d++)
+            for (int c = a - far; c < a + far; c++) {
+              if ((out && l.blendAt(c, d) >= BL_FADE) || !counts(c, d)) continue;
+              const int q = at(c, d).look;
+              all++;
+              if (q == me.look) own[k]++;
+              else if (const int *e = std::find(look, look + looks, q); e < look + looks) share[k][e - look]++;
+            }
+          if (all == 0) own[k] = all = 1;
+          own[k] /= all;
+          for (int q = 0; q < looks; q++) share[k][q] /= all;
+        }
+        // One layer over the other: each hides so much of those below it that all of them come out with their share.
+        float below[4] = {own[0], own[1], own[2], own[3]};
+        for (int q = 0; q < looks; q++) {
+          float part[4], most = 0;
+          for (int k = 0; k < 4; k++) {
+            below[k] += share[k][q];
+            part[k] = below[k] > 1e-4f ? share[k][q] / below[k] : 0;
+            most = std::max(most, part[k]);
+          }
+          if (most <= 0) continue;
+          const bool wins = look[q] > me.look;
+          auto layer = [&](Finish f, int code) {
+            m.st = f, m.st.emis = 0;
+            uint32_t v[9];
+            for (int k = 0; k < 9; k++) {
+              const float s = (k % 3) * .5f, t = (k / 3) * .5f, a = i + s, b = j + t, e = .5f;
+              const vec3 nn = me.block ? vec3{0, 1, 0} : vec3{high(a - e, b) - high(a + e, b), 2 * e, high(a, b - e) - high(a, b + e)};
+              v[k] = m.vert({l.X0 + a, high(a, b), l.Z0 + b}, nn, {l.X0 + a, l.Z0 + b});
+              const float p = (part[0] * (1 - s) + part[1] * s) * (1 - t) + (part[2] * (1 - s) + part[3] * s) * t;
+              m.out->v[v[k]].c[3] = (uint8_t)lroundf(p * BLENT), m.out->v[v[k]].m[2] = (uint8_t)code;
+            }
+            for (int k = 0; k < 4; k++) {
+              const uint32_t a = v[k + (k >> 1)], b = v[k + (k >> 1) + 1], c = v[k + (k >> 1) + 3], e = v[k + (k >> 1) + 4];
+              m.tri(a, e, b), m.tri(a, c, e);  // bends where the land bends
+            }
+          };
+          const Finish f = look[q] >= 100 ? melFinish(look[q] - 100) : melCover(look[q]);
+          layer(f, how == BL_FADE ? 1 : how == BL_MERGE ? wins ? 2 : 3 : 4);
+          if (how == BL_EDGING) layer(melCover(0, true), 5);
         }
       }
   }
@@ -526,12 +735,21 @@
       for (int i = i0; i < i0 + n; i++) {
         if (!l.deckAt(i, j)) continue;
         const float x = (float)l.X0 + i, z = (float)l.Z0 + j, y = l.deckY(i, j);
-        m.quad({x, y - T, z}, {x + 1, y - T, z}, {x + 1, y - T, z + 1}, {x, y - T, z + 1});
-        if (!l.deckAt(i - 1, j)) m.quad({x, y - T, z}, {x, y - T, z + 1}, {x, y, z + 1}, {x, y, z});
-        if (!l.deckAt(i + 1, j)) m.quad({x + 1, y - T, z + 1}, {x + 1, y - T, z}, {x + 1, y, z}, {x + 1, y, z + 1});
-        if (!l.deckAt(i, j - 1)) m.quad({x + 1, y - T, z}, {x, y - T, z}, {x, y, z}, {x + 1, y, z});
-        if (!l.deckAt(i, j + 1)) m.quad({x, y - T, z + 1}, {x + 1, y - T, z + 1}, {x + 1, y, z + 1}, {x, y, z + 1});
-        if (!tiers) continue;
+        vec3 p[4];  // the corners, round it, moved as melGround moves them
+        for (int k = 0; k < 4; k++) {
+          const int a = i + (k == 1 || k == 2), b = j + (k > 1);
+          const MelCorner c = melCorner(a, b);
+          const vec2 o = c.mixed ? c.by : vec2{};
+          p[k] = {(float)l.X0 + a + o.x, y, (float)l.Z0 + b + o.y};
+        }
+        const vec3 down{0, T, 0};
+        m.quad(p[0] - down, p[1] - down, p[2] - down, p[3] - down);
+        auto side = [&](int a, int b) { m.quad(p[a] - down, p[b] - down, p[b], p[a]); };
+        if (!l.deckAt(i - 1, j)) side(0, 3);
+        if (!l.deckAt(i + 1, j)) side(2, 1);
+        if (!l.deckAt(i, j - 1)) side(1, 0);
+        if (!l.deckAt(i, j + 1)) side(3, 2);
+        if (!tiers && !l.roofAt(i, j)) continue;
         // One passes below such a road all the time, and would see the sky through the step at its kerb.
         auto up = [&](int a, int b) { return l.deckAt(a, b) && l.deckY(a, b) > y + .02f ? l.deckY(a, b) - T : -1e9f; };
         if (const float h = up(i - 1, j); h > -100) m.quad({x, y - T, z}, {x, y - T, z + 1}, {x, h, z + 1}, {x, h, z});
@@ -947,6 +1165,7 @@
     melLanterns(g);
     melGround(i0, j0, n, 1, false);
     melGround(i0, j0, n, 1, true);
+    melBlends(i0, j0, n);
     melDeckBody(i0, j0, n);
     melPonds(i0, j0, n);
     melWaters(i0, j0, n, true);
@@ -957,7 +1176,7 @@
     for (auto &t : l.tree) {
       id++;
       if (t.gone() || t.x < x0 || t.x >= x1 || t.z < z0 || t.z >= z1 || Lying::drowned(l, t.x, t.z)) continue;
-      melTree(id - 1, t.x, l.land(t.x, t.z), t.z, t.size(), true);
+      melTree(id - 1, t.x, l.grows(t.x, t.z), t.z, t.size(), true);
     }
     for (auto &b : l.box)
       if (b.x >= x0 && b.x < x1 && b.z >= z0 && b.z < z1) solid(SOL_BOX, {b.x, 0, b.z}, {b.hx, 0, b.hz}, b.yaw, b.y - 8, b.y + b.h, b.y + b.h, SF_CONCRETE);
@@ -978,7 +1197,7 @@
     for (auto &t : l.tree) {
       id++;
       if (t.gone() || t.x < x0 || t.x >= x1 || t.z < z0 || t.z >= z1 || Lying::drowned(l, t.x, t.z)) continue;
-      melTree(id - 1, t.x, l.land(t.x, t.z), t.z, t.size(), false);
+      melTree(id - 1, t.x, l.grows(t.x, t.z), t.z, t.size(), false);
     }
   }
   // The river, the land around the model and the made-up city on it.

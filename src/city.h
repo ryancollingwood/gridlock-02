@@ -40,16 +40,23 @@
 #include "city/05c_map_file.inc"  // MapFile: a map as a file, written and read; useMap: takes one into use
 #include "city/05d_shaping.inc"  // Shaping: brushes, roads and blocks of houses of a map that somebody makes; freshMap
 #include "city/05e_structures.inc"  // Structure: what stands on a map out of blocks; to find one and take it away
+#include "city/05p_kept_files.inc"  // KeptFile: how a part of a map is written to a file, and read
 #include "city/05k_block_parts.inc"  // BlockPart: a part of what is made of blocks, to be copied, moved and kept; LooseBlocks, BlockHole: what a conversion leaves
 #include "city/05l_trees.inc"  // Trees: one tree of a map is moved, changed, added or taken away
 #include "city/05m_homes.inc"  // Homes: one house of a map is changed, or put down beside a street
 #include "city/05n_streets.inc"  // Decks and Adopt: decks of bridges, and streets that came with a map
 #include "city/05h_water.inc"  // Pond: all water of one surface, to take it away or to change its height
+#include "city/05r_land_parts.inc"  // LandPart: a rectangle of land, to be put down somewhere else
+#include "city/05s_tunnels.inc"  // Tunnel: a way through a hill, with a deck for its roof
+#include "city/05t_earthworks.inc"  // Earth: what the tools for blocks do to land
+#include "city/05u_block_strokes.inc"  // BlockStrokes: what the brushes for land do to blocks
+#include "city/05q_map_steps.inc"  // MapStep: one change of a map as data; MapEdit: does it and takes it back
 #include "city/05o_dressing.inc"  // what is on the sides of a shape: how its texture lies, FRONTS: shops and doors of the city
 #include "city/05f_shapes.inc"  // Shape: an outline and a profile; ShapeBody: its rings of points, and the solids that they make
 #include "city/05i_decals.inc"  // DECALS: what is flat and can be stuck to something; which way up it is there
 #include "city/05g_ambient.inc"  // AMBIENTS: the effects, animals, people and sounds that a level can add
 #include "city/06a_level.inc"  // struct Level gLevel: what somebody has added to the city, its limits and its file
+#include "city/06e_step_lines.inc"  // StepLines: a MapStep as a line of text; MapScript: a list of them, carried out on a map
 #include "city/06b_houses.inc"  // struct Houses: the buildings that a level can change, what an edit makes of one
 #include "city/06c_level_ambient.inc"  // what an ambient edit leaves in the city, and which effect of the city another one hides
 #include "city/06d_dress_up.inc"  // DressUp: a shape dressed like a building, in one go

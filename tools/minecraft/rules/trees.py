@@ -43,11 +43,13 @@ class PlantTrees(Rule):
     radius: tuple[float, float] = (1.5, 8.)
 
     def apply(self, city):
+        foot = np.where(city.roof > 0, city.level, city.land)  # trees grow on the roof of a tunnel, but not on a bridge
+        barred = city.deck & (city.roof == 0)
         leaves = city.tree & (city.kind == Kind.LEAF) & ~city.buried
         top = grids.highest(leaves, -1) + 1
         crown = np.argwhere(leaves.any(2))
-        places = self.trunks(city)
-        self.add_missing(city, places, crown, top)
+        places = self.trunks(city, foot, barred)
+        self.add_missing(city, places, crown, top, foot, barred)
         if places:
             distance, owner = cKDTree(np.array(places)).query(crown)
         else:
@@ -56,21 +58,21 @@ class PlantTrees(Rule):
             own = crown[(owner == i) & (distance < self.reach)]
             if len(own) < 4:
                 continue
-            height = top[own[:, 0], own[:, 1]].max() - city.land[int(x), int(z)]
+            height = top[own[:, 0], own[:, 1]].max() - foot[int(x), int(z)]
             if height > self.height[0]:
                 city.trees.append((x, z, min(height, self.height[1]), np.clip(np.sqrt(len(own) / np.pi), *self.radius)))
         self.keep_hedges(city, crown[distance < self.reach + 1])
         return f'{len(city.trees)} trees, {int(city.hedge.sum())} blocks of hedge'
 
-    def trunks(self, city):
+    def trunks(self, city, ground, barred):
         """The middle of the foot of every trunk."""
         trunk = city.tree & (city.kind == Kind.LOG) & ~city.buried
         lowest = np.where(trunk.any(2), np.argmax(trunk, 2), np.inf)
-        foot = (lowest - city.land < self.trunk_gap) & (city.reached | city.outside) & ~city.road & ~city.deck
+        foot = (lowest - ground < self.trunk_gap) & (city.reached | city.outside) & ~city.road & ~barred
         labels, count = ndi.label(foot, np.ones((3, 3)))
         return [tuple(place) for place in ndi.center_of_mass(foot, labels, range(1, count + 1))] if count else []
 
-    def add_missing(self, city, places, crown, top):
+    def add_missing(self, city, places, crown, top, ground, barred):
         if places:
             crown = crown[cKDTree(np.array(places)).query(crown)[0] > self.spacing - .5]
         taken = np.array(places).reshape(-1, 2)
@@ -78,8 +80,8 @@ class PlantTrees(Rule):
         for x, z in highest_first:
             if ((taken - (x, z)) ** 2).sum(1).min(initial=np.inf) <= self.spacing ** 2:
                 continue
-            free = (city.reached[x, z] or city.outside[x, z]) and not city.road[x, z] and not city.deck[x, z]
-            if free and city.cover[x, z] != Cover.WET and top[x, z] - city.land[x, z] > self.lowest_crown:
+            free = (city.reached[x, z] or city.outside[x, z]) and not city.road[x, z] and not barred[x, z]
+            if free and city.cover[x, z] != Cover.WET and top[x, z] - ground[x, z] > self.lowest_crown:
                 places.append((float(x), float(z)))
                 taken = np.vstack([taken, places[-1]])
 

@@ -214,6 +214,13 @@ struct Blocks {
     }
     bool has(const CellMap &m, int i, int j) const { return has(m.X0 + i + .5f, m.Z0 + j + .5f) && !m.outsideAt(i, j); }
   };
+  // What is left of a run without what lies between lo and hi, at the end of `to`. Returns how much of it goes, in half metres.
+  static int without(const CellMap::Run &r, int lo, int hi, std::vector<CellMap::Run> &to) {
+    if (r.b <= lo || r.a >= hi) return to.push_back(r), 0;
+    if (r.a < lo) to.push_back({r.a, (int16_t)lo, r.m});
+    if (r.b > hi) to.push_back({(int16_t)hi, r.b, r.m});
+    return std::min<int>(r.b, hi) - std::max<int>(r.a, lo);
+  }
   static bool cut(Shaping &k, const Region &q) {
     if (const char *no = q.no()) return k.no(no);
     CellMap &m = k.m;
@@ -229,13 +236,8 @@ struct Blocks {
         const bool in = i >= r.i0 && i <= r.i1 && j >= r.j0 && j <= r.j1 && q.has(m, i, j);
         for (uint32_t e = c->first[a]; e < c->first[a + 1]; e++) {
           const CellMap::Run &b = c->run[e];
-          if (!in || b.b <= q.lo || b.a >= q.hi) {
-            o.run.push_back(b);
-            continue;
-          }
-          n++;
-          if (b.a < q.lo) o.run.push_back({b.a, (int16_t)q.lo, b.m});
-          if (b.b > q.hi) o.run.push_back({(int16_t)q.hi, b.b, b.m});
+          if (!in) o.run.push_back(b);
+          else if (without(b, q.lo, q.hi, o.run)) n++;
         }
       }
       o.first.push_back((uint32_t)o.run.size());
@@ -266,18 +268,23 @@ struct Blocks {
     bool operator==(const Spot &o) const { return i == o.i && j == o.j && lo == o.lo; }
   };
   struct Job {
-    enum Work { ADD, RUB, TINT, SWAP };  // TINT: another material for what is there. SWAP: for all of one material, wherever it is
+    // TINT: another material for what is there. SWAP: for all of one material, wherever it is. MOULD: what is in shift
+    enum Work { ADD, RUB, TINT, SWAP, MOULD };
+    struct Shift {
+      int i, j, a, b, m;  // filled with that material, or cleared if it is 0
+    };
     int work = ADD, to = 0, from = 0;    // the material, and for SWAP the one that goes
     bool boxed = false;      // what is in q; otherwise the spots, each so many half metres high
     Region q;
     std::vector<Spot> spot;
+    std::vector<Shift> shift;  // cell by cell, in the order of the map
     int tall = 2;
   };
   // Some columns as they were, and as they are after the job.
   struct Kept {
     struct Side {
       Structure::Cut col[2];       // of what stands, and of what is thin
-      std::vector<uint8_t> under;  // CellMap::under
+      std::vector<uint8_t> under, blend;  // CellMap::under and CellMap::blend
     };
     std::vector<uint32_t> cell;  // in order
     Side was, is;
@@ -285,7 +292,7 @@ struct Blocks {
     CellRect r;
     size_t bytes() const {
       const size_t runs = was.col[0].run.size() + was.col[1].run.size() + is.col[0].run.size() + is.col[1].run.size();
-      return cell.size() * (sizeof(uint32_t) + 4 * sizeof(uint16_t) + 3) + runs * sizeof(CellMap::Run);
+      return cell.size() * (sizeof(uint32_t) + 4 * sizeof(uint16_t) + 5) + runs * sizeof(CellMap::Run);
     }
   };
   struct Range {
@@ -295,6 +302,7 @@ struct Blocks {
     Kept kept;
     size_t blocks = 0;        // how many change, each half a metre high
     std::vector<Range> full;  // where there was air
+    std::unordered_map<uint32_t, uint8_t> blend;  // cells whose edges are to look different: some of those that change, see BlockPart::plan
     const char *no = nullptr, *spared = nullptr;  // why nothing can be done; why a part of it stays as it is
   };
   // Why nothing can be built there, or nullptr.
@@ -304,7 +312,7 @@ struct Blocks {
     const float lo = m.Y0 + a * .5f, hi = m.Y0 + b * .5f, land = m.y[(size_t)j * m.GX + i];
     auto over = [](int c) { return c == MC_ROAD || c == MC_TRACK ? OVER_ROAD : c == MC_WALK ? OVER_WALK : 0.f; };
     if (m.deckAt(i, j)) {
-      const float y = m.deckY(i, j);
+      const float y = m.deckY(i, j) - (m.roofAt(i, j) ? .5f : 0.f);  // on a hill with a tunnel in it they may begin a little in the ground, as anywhere
       if (hi > y - CellMap::DECK && lo < y + over(m.deckCover(i, j))) return "a bridge is there";
     }
     if (const float room = over(m.coverAt(i, j)); room > 0 && hi > land && lo < land + room) return "a street has to stay free";
@@ -347,6 +355,8 @@ struct Blocks {
           if (any) todo.push_back({i, j, 0, CellMap::HIGHEST});
         }
       if (todo.empty()) return no("there is none of that material");
+    } else if (t.work == Job::MOULD) {
+      for (const Job::Shift &s : t.shift) todo.push_back({s.i, s.j, s.a, s.b});
     } else if (t.boxed) {
       if (const char *s = t.q.no()) return no(s);
       const CellRect r = t.q.cells(m);
@@ -373,18 +383,11 @@ struct Blocks {
       size_t changed = 0;
       for (; n < todo.size() && todo[n].i == i && todo[n].j == j; n++) {
         const Range &q = todo[n];
-        if (t.work == Job::RUB) {
+        const int with = t.work == Job::MOULD ? t.shift[n].m : t.to;
+        if (t.work == Job::RUB || !with) {
           for (auto &v : a.run) {
             std::vector<CellMap::Run> left;
-            for (const CellMap::Run &r : v) {
-              if (r.b <= q.a || r.a >= q.b) {
-                left.push_back(r);
-                continue;
-              }
-              changed += (size_t)(std::min<int>(r.b, q.b) - std::max<int>(r.a, q.a));
-              if (r.a < q.a) left.push_back({r.a, (int16_t)q.a, r.m});
-              if (r.b > q.b) left.push_back({(int16_t)q.b, r.b, r.m});
-            }
+            for (const CellMap::Run &r : v) changed += (size_t)without(r, q.a, q.b, left);
             v = std::move(left);
           }
           continue;
@@ -424,7 +427,7 @@ struct Blocks {
             o.spared = s;
             continue;
           }
-          v.push_back({{(int16_t)e.a, (int16_t)e.b, (uint8_t)t.to}, true});
+          v.push_back({{(int16_t)e.a, (int16_t)e.b, (uint8_t)with}, true});
           o.full.push_back(e), changed += (size_t)(e.b - e.a);
         }
         std::sort(v.begin(), v.end(), [](const Piece &x, const Piece &y) { return x.run.a < y.run.a; });
@@ -434,8 +437,9 @@ struct Blocks {
       o.blocks += changed, had += before, has += a.run[0].size() + a.run[1].size();
       now.push_back({at, std::move(a)});
     }
-    if (!o.blocks) return no(o.spared ? o.spared : t.work == Job::RUB ? "nothing out of blocks stands there" : paint ? "no block there needs that material" : "there is no air to be filled");
-    return finish(k, now, had, has, t.work == Job::RUB, o), o;
+    if (!o.blocks) return no(o.spared ? o.spared : t.work == Job::RUB ? "nothing out of blocks stands there" : t.work == Job::MOULD
+        ? "it is like that already" : paint ? "no block there needs that material" : "there is no air to be filled");
+    return finish(k, now, had, has, t.work == Job::RUB || t.work == Job::MOULD, o), o;
   }
   struct One {  // a column as it will be
     std::vector<CellMap::Run> run[2];
@@ -474,6 +478,9 @@ struct Blocks {
       }
       const auto p = paved.find(at);
       q.was.under.push_back(under[at]), q.is.under.push_back(p == paved.end() ? under[at] : p->second);
+      const uint8_t edge = m.blend.empty() ? (uint8_t)BL_ANGULAR : m.blend[at];
+      const auto e = o.blend.find(at);
+      q.was.blend.push_back(edge), q.is.blend.push_back(e == o.blend.end() ? edge : e->second);
     };
     auto p = paved.begin();
     for (const auto &q : now) {
@@ -522,6 +529,7 @@ struct Blocks {
     put(m.stand, q.cell, q.is.col[0]), put(m.thin, q.cell, q.is.col[1]);
     highest(m, q.is.col[0]), highest(m, q.is.col[1]);
     ground(k, q.cell, q.is.under);
+    for (size_t n = 0; n < q.cell.size(); n++) m.setBlend(q.cell[n], q.is.blend[n]);
     for (uint32_t c : q.cell) q.flag.push_back(m.flag[c]);
     k.changed.add(q.r);
     return true;
@@ -557,6 +565,8 @@ struct Blocks {
       }
       if (same) {
         o.cell.push_back(at), o.is.under.push_back(m.under[at] == now.under[n] ? to.under[n] : m.under[at]);
+        const uint8_t edge = m.blend.empty() ? (uint8_t)BL_ANGULAR : m.blend[at];
+        o.is.blend.push_back(edge == now.blend[n] ? to.blend[n] : edge);
         for (int s = 0; s < 2; s++) {
           const auto from = to.col[s].run.begin() + (long)y[s];
           o.is.col[s].n.push_back(to.col[s].n[n]), o.is.col[s].run.insert(o.is.col[s].run.end(), from, from + to.col[s].n[n]);
@@ -568,6 +578,7 @@ struct Blocks {
     put(m.stand, o.cell, o.is.col[0]), put(m.thin, o.cell, o.is.col[1]);
     highest(m, o.is.col[0]), highest(m, o.is.col[1]);
     ground(k, o.cell, o.is.under);
+    for (size_t n = 0; n < o.cell.size(); n++) m.setBlend(o.cell[n], o.is.blend[n]);
     k.changed.add(q.r);
     return true;
   }
@@ -581,7 +592,7 @@ struct Blocks {
         const auto r = from.col[s].run.begin() + (long)at[s];
         to.col[s].n.push_back(from.col[s].n[cell]), to.col[s].run.insert(to.col[s].run.end(), r, r + from.col[s].n[cell]);
       }
-      to.under.push_back(from.under[cell]);
+      to.under.push_back(from.under[cell]), to.blend.push_back(from.blend[cell]);
     };
     while (n[0] < a.cell.size() || n[1] < b.cell.size()) {
       const bool A = n[0] < a.cell.size() && (n[1] == b.cell.size() || a.cell[n[0]] <= b.cell[n[1]]);

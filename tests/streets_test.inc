@@ -222,6 +222,18 @@ void deckRules() {
   mapRoom.replace(start), mapRoom.forget();
   check(deckText() == d0, "and they are as they were");
 }
+// Whether a deck there would be a bridge: the land lies well below it, and no wall or lintel stands in the way.
+static bool airy(vec3 p) {
+  for (int k = 0; k < 9; k++) {
+    const int i = m().cx(p.x) + k % 3 - 1, j = m().cz(p.z) + k / 3 - 1;
+    if (!m().on(i, j)) return false;
+    const size_t c = (size_t)j * m().GX + i;
+    if (p.y - m().y[c] < 4) return false;
+    for (uint32_t r = m().stand.first[c]; r < m().stand.first[c + 1]; r++)
+      if (m().Y0 + m().stand.run[r].b * .5f > p.y - 2 && m().Y0 + m().stand.run[r].a * .5f < p.y + 4) return false;
+  }
+  return true;
+}
 // A place beside a deck, where one more of that height can be laid, and the deck itself.
 bool besideDeck(vec3 &p, vec3 *out = nullptr) {  // out: there is room for 8 m more that way
   for (int n = 0; n < 3000; n++) {
@@ -231,6 +243,7 @@ bool besideDeck(vec3 &p, vec3 *out = nullptr) {  // out: there is room for 8 m m
     for (float d = 1; d < 14; d += 1) {
       const vec3 k = q + yawDir(a) * d;
       if (m().deckAt(m().cx(k.x), m().cz(k.z))) continue;
+      if (!airy(k)) break;
       const vec3 e = k + yawDir(a) * (out ? 8.f : 0.f);
       if (Decks::plan(m(), {k.x, k.z}, {e.x, e.z}, 3, q.y, false).cells.size() > (out ? 68 : 22)) return (out ? *out = yawDir(a) : p), p = {k.x, q.y, k.z}, true;
       break;

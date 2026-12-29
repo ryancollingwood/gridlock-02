@@ -17,16 +17,24 @@ class Standing(Rule):
     table: ClassVar[str] = 'standing'
     clearance: float = 6.  # above a road
     clearance_below: float = 4.6  # above a road under a deck
+    clearance_bridge: float = 4.3  # above a road under a footbridge
 
     def apply(self, city):
         y = city.layers
         land, floor = city.land[..., None], city.floor[..., None]
         buried = np.where(city.reached[..., None], y <= floor, y + 1 <= land + .01)
-        city.buried = np.where(city.deck[..., None], (y + .5 < land) | (y == floor), buried)
+        city.buried = np.where(city.deck[..., None], (y + .5 < land) | (y == floor) | (y + 1 <= city.bottom[..., None] + .01), buried)
+        covers = (city.roof > 0) | city.lap  # what would come through the grass where Slopes has evened it out
+        city.buried |= covers[..., None] & (y <= floor) & (y + 1 > city.deck_height[..., None] - .95)
+        hem = city.hem[..., None] & (y <= floor) & (y + 1 > land)  # half a block or a whole one
+        city.buried &= ~(hem & (y + np.where(city.table.half[city.blocks], .5, 1.) < city.deck_height[..., None] - .04))
+        x, z = np.nonzero(~np.isnan(city.sill))
+        city.buried[x, z, np.ceil(city.sill[x, z]).astype(int) - 1] = False
 
         city.level = np.where(city.deck, city.deck_height, city.land)
         level = city.level[..., None]
-        room = (y > level - 1.2) & (y < level + self.clearance)
+        above = (city.roof == 0) | np.isin(city.deck_cover, (Cover.ROAD, Cover.TRACK))  # not where the road runs through a hill
+        room = (y > level - 1.2) & (y < level + np.where(city.over, self.clearance_bridge, self.clearance)[..., None]) & above[..., None]
         room |= (y > land - 1.2) & (y < land + self.clearance_below) & (city.deck & city.paved)[..., None]
         city.passage = city.road[..., None] & room  # trams of the model go too: the game puts up its own
         free = ~city.buried & ~city.passage
@@ -57,6 +65,7 @@ class Rooms(Rule):
             ground = ground[..., None]
             ceiling = np.logical_or.accumulate(solid & (y + .5 > ground), 2)
             open_air |= air & (y + 1 > ground) & ~ceiling & there[..., None]
+        self.open_halls(city, air, open_air)
 
         # a floor where one can look down to ground that nobody can reach
         foot = np.clip(np.floor(city.land + .5), 0, len(y) - 1).astype(int)
@@ -76,6 +85,19 @@ class Rooms(Rule):
         city.solid = solid & (city.inside[..., None] | city.hedge)
         city.open_air = open_air | under_sky
         return f'{int(city.solid.sum())} solid blocks, {int(seen.sum())} of them seen; {int(bare.sum())} cells of floor laid'
+
+    @staticmethod
+    def open_halls(city, air, open_air):
+        """Floors below the street that lie above each other keep the air up to their ceilings."""
+        x, z, y = city.halls
+        x, z = x - city.west, z - city.north
+        while len(y):
+            y = y + 1
+            room = y < air.shape[2]
+            x, z, y = x[room], z[room], y[room]
+            room = air[x, z, y]
+            x, z, y = x[room], z[room], y[room]
+            open_air[x, z, y] = True
 
 
 @dataclasses.dataclass

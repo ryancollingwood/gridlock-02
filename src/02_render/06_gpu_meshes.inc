@@ -1,5 +1,6 @@
-// Families of materials, one shader each. Ground never casts shadows; panes are blended last, decals right after all that they can lie on.
-enum Fam : uint8_t { FM_BASE, FM_GROUND, FM_WALL, FM_RICH, FM_CUT, FM_PANE, FM_DECAL, FM_N };
+// Families of materials, one shader each. Ground never casts shadows; panes are blended last, decals right after all that they can lie on, and
+// before them edges between two paints, of any ground or wall material.
+enum Fam : uint8_t { FM_BASE, FM_GROUND, FM_WALL, FM_RICH, FM_CUT, FM_PANE, FM_DECAL, FM_BLEND, FM_N };
 static Fam famOf(uint8_t m) {
   switch (m) {
     case M_ASPHALT:
@@ -32,6 +33,7 @@ static Fam famOf(uint8_t m) {
       return FM_BASE;
   }
 }
+static Fam famOf(const Vtx &v) { return v.c[3] <= BLENT && v.m[0] != M_DECAL ? FM_BLEND : famOf(v.m[0]); }
 struct GVtx {
   vec3 p;
   uint32_t n;
@@ -115,7 +117,8 @@ static std::vector<uint8_t> partLevels(const Mesh &m) {
     float a = std::max(d.x, std::max(d.y, d.z)), c = std::min(d.x, std::min(d.y, d.z)), b = d.x + d.y + d.z - a - c, s = sqrtf(a * std::max(b, a * .02f));
     int k = LODS - 1;
     while (k > 0 && s < LOD_SIZE[k] * 1.5f) k--;
-    o[t] = famOf(m.v[m.i[t * 3]].m[0]) == FM_CUT ? LODS - 1 : (uint8_t)k;
+    const Vtx &v = m.v[m.i[t * 3]];
+    o[t] = famOf(v.m[0]) == FM_CUT || v.c[3] <= FITTED ? LODS - 1 : (uint8_t)k;
   }
   return o;  // leaves are small but make up a tree
 }
@@ -142,7 +145,7 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true) {
   std::vector<uint64_t> key(nt);
   for (size_t t = 0; t < nt; t++) {
     const Vtx &a = m.v[m.i[t * 3]];
-    key[t] = (uint64_t)((uint32_t)famOf(a.m[0]) << 20 | (grain > 0 ? cell(a.p.x) << 10 | cell(a.p.z) : 0)) << 32 | (uint32_t)t;
+    key[t] = (uint64_t)((uint32_t)famOf(a) << 20 | (grain > 0 ? cell(a.p.x) << 10 | cell(a.p.z) : 0)) << 32 | (uint32_t)t;
   }
   if (grain > 0)
     std::sort(key.begin(), key.end());
@@ -191,7 +194,9 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true) {
   auto lev = partLevels(m);
   const std::vector<uint32_t> full = o.i;
   o.i.reserve(nt * 6);
-  auto near_ = [&](uint32_t a, uint32_t b) {  // two house fronts share a corner but not their windows: there the texture coordinates have to agree too
+  auto near_ = [&](uint32_t a, uint32_t b) {
+    if ((m.v[a].c[3] <= FITTED) != (m.v[b].c[3] <= FITTED)) return false;
+    // two house fronts share a corner but not their windows: there the texture coordinates have to agree too
     const uint8_t k = m.v[a].m[0];
     if (m.v[a].c[3] == OWN_PATTERN || m.v[b].c[3] == OWN_PATTERN)
       if (const vec2 d = m.v[a].uv - m.v[b].uv; fabsf(d.x) > .8f || fabsf(d.y) > .8f) return false;
@@ -217,7 +222,7 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true) {
         if (lev[(uint32_t)key[k / 3]] < l) continue;
         uint32_t q[3] = {full[k], full[k + 1], full[k + 2]};
         if (c.fam != FM_CUT)
-          for (uint32_t &i : q) i = rep[i];
+          for (uint32_t &i : q) i = m.v[i].c[3] <= FITTED ? i : rep[i];
         else if (l > 1 && m.v[q[0]].m[0] == M_LEAF && (uint32_t)key[k / 3] / 2 * 2654435761u >> 24 > (l == 2 ? 190u : 130u))
           continue;
         if (q[0] == q[1] || q[1] == q[2] || q[0] == q[2]) continue;
