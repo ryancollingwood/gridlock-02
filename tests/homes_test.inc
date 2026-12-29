@@ -54,7 +54,7 @@ void homeRules() {
   check(did[0] + did[1] > 40 && did[2] > 15 && did[3] + did[4] > 15, "all of it happens");
   file();
   repeat(start);
-  mapRoom.replace(start), mapRoom.forget();
+  replaceMap(start), mapRoom.forget();
   check(MapRoom::sum() == sum0, "and it is as it was");
 }
 void homeLooks() {
@@ -114,7 +114,7 @@ void homeLooks() {
   check(now(undo, 0) && CellMap::find(m().house, fresh) < 0 && houseOf(one).h > h.h + 8, "the new one goes, and the other keeps its new height: " + why);
   check(!now(undo, 0), "what somebody has changed since does not go back: " + why);
   check(now(undo, 1) && fabsf(houseOf(one).h - h.h - 5) < .11f, "but his own does: " + why);
-  mapRoom.replace(m()), mapRoom.forget();
+  replaceMap(m()), mapRoom.forget();
   now(MapStep::home(one + 1, {0, 0}, {0, 0}, look(h.h)));
   mapRoom.forget();
 }

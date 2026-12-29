@@ -152,7 +152,7 @@ struct BlocksTest {
     while (now(undo)) taken++;
     check(taken == std::min(did[0] + did[1] + did[2], (int)MapRoom::KEEP), fmt("%d of them could be taken back", taken));
     check(MapRoom::sum() == sums[sums.size() - 1 - (size_t)taken], "which gives the map as it was before them");
-    if (taken < did[0] + did[1] + did[2]) mapRoom.replace(start);  // it does not keep more
+    if (taken < did[0] + did[1] + did[2]) replaceMap(start);  // it does not keep more
   }
 
   // Exactly as before, joined to what was there, refused where it must not be.
@@ -348,7 +348,7 @@ struct BlocksTest {
     mapRoom.told = nullptr;
     const uint32_t sum = MapRoom::sum();
     const CellMap end = m();
-    check(mapRoom.replace(start), "the map can be as it was");
+    check(replaceMap(start), "the map can be as it was");
     int failed = 0;
     for (const auto &b : sent) {
       Reader in(b.data(), b.size());
@@ -360,7 +360,7 @@ struct BlocksTest {
     mapRoom.flush();
     printf("%d steps repeated on a second map\n", (int)sent.size());
     check(!failed && MapRoom::sum() == sum && same(m().stand, end.stand), fmt("the same steps give the same map: %d of them failed", failed));
-    mapRoom.replace(start);
+    replaceMap(start);
   }
 
   // How long it takes, on a map as large as Melbourne.

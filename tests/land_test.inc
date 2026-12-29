@@ -162,7 +162,7 @@ struct LandTest : TouchTest {
     }
     check(!off, fmt("and lies on the land that was worked out for it: %d places do not", off));
     file();  // which makes everybody forget his steps
-    mapRoom.replace(startMap), mapRoom.forget();
+    replaceMap(startMap), mapRoom.forget();
     check(MapRoom::sum() == sum, "the map is as it was");
   }
   CellMap startMap;
@@ -369,7 +369,7 @@ struct LandTest : TouchTest {
     }
     check(laid > 4, fmt("%d pieces of land among them", laid));
     repeat(start);
-    mapRoom.replace(start), mapRoom.forget();
+    replaceMap(start), mapRoom.forget();
   }
   // One builder, and MapScript with the text of his steps on a map of its own, without the game: tools/mapedit.cpp runs the same.
   void text() {
@@ -434,7 +434,7 @@ struct LandTest : TouchTest {
     }
     printf("%d of 40000 lines of rubbish make sense\n", took);
     check(took > 1000 && took < 39000, "some of them are steps");
-    mapRoom.replace(start), mapRoom.forget();
+    replaceMap(start), mapRoom.forget();
   }
   LandPart landOf() {
     std::string name, no;
@@ -797,7 +797,7 @@ struct BlendTest : LandTest {
       check(lay(l, q) && m().blendAt(q.x + 1, q.z) == start.blendAt(q.x + 1, q.z) && now(undo) && MapRoom::sum() == sum, "the heights alone leave edges as they are");
     }
     // Blocks: a platform with a tower in one corner.
-    check(mapRoom.replace(start), "the map as it was"), mapRoom.forget();
+    check(replaceMap(start), "the map as it was"), mapRoom.forget();
     const int h = BlockPart::ground(m(), i0, j0);
     std::vector<Blocks::Spot> v;
     for (int k = 0; k < 15; k++) v.push_back({i0 + k % 5, j0 + k / 5, h});
@@ -850,7 +850,7 @@ struct BlendTest : LandTest {
     const int mine = b.blend[1] == BL_MERGE ? BL_EDGING : BL_MERGE;
     map.setBlend(cell(i0 + 10, j0 + 1), (uint8_t)mine);
     check(now(undo) && m().blendAt(i0 + 10, j0 + 1) == mine && m().blendAt(i0 + 11, j0 + 1) == BL_ANGULAR, "what somebody has painted since stays");
-    check(mapRoom.replace(start), "the map as it was"), mapRoom.forget();
+    check(replaceMap(start), "the map as it was"), mapRoom.forget();
   }
   // Earth in a square of 12 cells, on level ground.
   void drawn(vec3 p) {

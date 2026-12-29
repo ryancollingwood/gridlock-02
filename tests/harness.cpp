@@ -101,6 +101,15 @@ static void check(bool ok, const std::string &what) {
   if (++failures <= 20) printf("FAIL: %s\n", what.c_str());
 }
 
+// The map may be changed only while no thread builds a tile from it. The game waits for that (MapRoom::step); a test that goes past it has to as well.
+static void tilesBuilt() {
+  while (!W.still()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+}
+static bool replaceMap(CellMap to) {
+  tilesBuilt();
+  return mapRoom.replace(std::move(to));
+}
+
 static std::string testFolder() {
 #ifdef _WIN32
   wchar_t temp[32768];

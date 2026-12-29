@@ -183,7 +183,7 @@ struct PartsTest : BlocksTest {
     check(stuff() == now_ && stands(t, i + 8, j + 5, h), "and it stays whole where it is now");
     mapRoom.ask(1, undo, nullptr), mapRoom.flush();
     check(now(with(source(MapStep::MOVE, a + vec3{8, .4f, 5}), to(i, j, h))) && MapRoom::sum() == built, "it can be moved back by hand: " + why);
-    check(mapRoom.replace(start), "the map can be as it was");
+    check(replaceMap(start), "the map can be as it was");
   }
   // In a street, outside, above the sky and in a house.
   void limits(vec3 p) {
@@ -396,7 +396,7 @@ struct PartsTest : BlocksTest {
     mapRoom.told = nullptr;
     const uint32_t sum = MapRoom::sum();
     const CellMap end = m();
-    check(mapRoom.replace(start), "the map can be as it was");
+    check(replaceMap(start), "the map can be as it was");
     int failed = 0;
     for (const auto &b : sent) {
       Reader in(b.data(), b.size());
@@ -409,7 +409,7 @@ struct PartsTest : BlocksTest {
     printf("%d steps repeated on a second map: %d copies, %d moves, %d kept parts\n", (int)sent.size(), of[MapStep::COPY], of[MapStep::MOVE], of[MapStep::PUT]);
     check(!failed && MapRoom::sum() == sum && same(m().stand, end.stand) && same(m().thin, end.thin), fmt("the same steps give the same map: %d of them failed", failed));
     check(of[MapStep::COPY] > 3 && of[MapStep::MOVE] > 3 && of[MapStep::PUT] > 3, "with some of each");
-    mapRoom.replace(start);
+    replaceMap(start);
   }
 
   // ---- how long it takes ----

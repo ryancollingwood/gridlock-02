@@ -72,7 +72,7 @@ struct TouchTest {
     mapRoom.told = nullptr;
     const uint32_t sum = MapRoom::sum();
     const CellMap end = m();
-    check(mapRoom.replace(start), "the map can be as it was");
+    check(replaceMap(start), "the map can be as it was");
     int failed = 0;
     for (const auto &b : sent) {
       Reader in(b.data(), b.size());
@@ -87,7 +87,7 @@ struct TouchTest {
     mapRoom.flush();
     printf("%d steps repeated on a second map\n", (int)sent.size());
     check(!failed && MapRoom::sum() == sum, fmt("the same steps give the same map: %d of them failed", failed));
-    mapRoom.replace(end), mapRoom.forget();
+    replaceMap(end), mapRoom.forget();
   }
   // It is the same map after it has been written and read.
   void file() {
@@ -98,8 +98,8 @@ struct TouchTest {
     check(MapFile::text(back) == MapFile::text(m()) && back.pack() == m().pack() && back.packBase() == m().packBase(), "and is the same");
     back.id = m().id;
     const CellMap was = m();
-    check(mapRoom.replace(back) && MapRoom::sum() == sum, "also when it is in use");
-    mapRoom.replace(was), mapRoom.forget();
+    check(replaceMap(back) && MapRoom::sum() == sum, "also when it is in use");
+    replaceMap(was), mapRoom.forget();
   }
   void ware(int group, const std::string &name) {
     T.tool(group);

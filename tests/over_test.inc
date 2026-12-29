@@ -22,7 +22,7 @@ struct OverTest {
     // Ambient getaway chases turn into gunfights: bullets release lane-bound cars and make walkers flee, unrelated to the crossing geometry.
     police.crookT = 1e9f;
     if (T.fb) {
-      const bool ok = mapRoom.replace(flat_(seed));
+      const bool ok = replaceMap(flat_(seed));
       return mapRoom.forget(), Shaping(m()).own(), ok;
     }
     gLevel.on = true, gLevel.id = 0x0e52, gLevel.name = "OVER", gLevel.city = OWN_MAP;
@@ -369,7 +369,7 @@ struct OverTest {
     // How small an angle it may be.
     int passed = 0;
     for (float deg : {75.f, 50.f, 30.f, 20.f, 12.f}) {
-      check(mapRoom.replace(start) && (mapRoom.forget(), now(plain(1, {{-200, 0}, {200, 0}}))), "a street to cross");
+      check(replaceMap(start) && (mapRoom.forget(), now(plain(1, {{-200, 0}, {200, 0}}))), "a street to cross");
       const float t = deg * PI / 180;
       const vec2 u{cosf(t), sinf(t)};
       const bool ok = now(high(1, {{-u.x * 190, y, -u.y * 190}, {-u.x * 110, y + 6, -u.y * 110}, {u.x * 110, y + 6, u.y * 110}, {u.x * 190, y, u.y * 190}}));
@@ -378,7 +378,7 @@ struct OverTest {
       check(ok || deg < 35, fmt("%.0f degrees are possible", deg));
     }
     // A level line in the air alone is a bridge; low above the ground it is a bank.
-    check(mapRoom.replace(start), "from the start"), mapRoom.forget();
+    check(replaceMap(start), "from the start"), mapRoom.forget();
     check(now(high(1, {{-150, y + 2, 0}, {150, y + 2, 0}})) && m().deck(0, 0) < -100 && fabsf(m().land(0, 0) - y - 2) < .1f,
         fmt("2 m up is a bank: land %.2f, deck %.2f, ", m().land(0, 0), m().deck(0, 0)) + why);
     check(now(high(1, {{-150, y + 8, 60}, {150, y + 8, 60}})) && fabsf(m().deck(0, 60) - y - 8) < .1f && m().land(0, 60) < y + .1f,
@@ -409,7 +409,7 @@ struct OverTest {
       Rng r((uint32_t)(seed * 100 + n));
       CellMap from = n % 2 ? flat_(seed) : freshMap(300 + seed, "OVER", 512);  // the same map as far as its number goes
       from.id = m().id;
-      check(mapRoom.replace(from), "another beginning"), mapRoom.forget();
+      check(replaceMap(from), "another beginning"), mapRoom.forget();
       Shaping(m()).own();
       sent.clear();
       mapRoom.told = [this](int seat, const MapStep &s) {
@@ -445,7 +445,7 @@ struct OverTest {
       check(digest(back) == sum, "and is the same");
       for (int i = 0; i < did; i++) now(of(MapStep::BACK));
       check(did > 50 || alike(m(), begin_), "all of it can be taken back");  // no more than 50 are kept
-      check(mapRoom.replace(begin_), "a second player begins"), mapRoom.forget();
+      check(replaceMap(begin_), "a second player begins"), mapRoom.forget();
       int failed = 0;
       for (const auto &b : sent) {
         Reader in(b.data(), b.size());

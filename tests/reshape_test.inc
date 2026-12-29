@@ -254,7 +254,7 @@ struct ReshapeTest {
 static void testRepeat(Rng &r, const CellMap &before) {
   typedef ReshapeTest T;
   std::vector<std::pair<int, MapStep>> heard;
-  check(mapRoom.replace(before), "the map can be as it was");
+  check(replaceMap(before), "the map can be as it was");
   mapRoom.told = [&](int seat, const MapStep &s) { heard.push_back({seat, s}); };
   int refused = 0, failed = 0;
   for (int i = 0; i < 240; i++) {
@@ -268,7 +268,7 @@ static void testRepeat(Rng &r, const CellMap &before) {
   }
   mapRoom.told = nullptr;
   const uint32_t sum = MapRoom::sum();
-  mapRoom.replace(before);
+  replaceMap(before);
   for (const auto &q : heard) mapRoom.ask(q.first, q.second, [&](bool ok, const std::string &) { failed += !ok; });
   mapRoom.flush();
   printf("%d steps repeated, %d times it was too late to take something back\n", (int)heard.size(), refused);

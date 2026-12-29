@@ -38,7 +38,7 @@ void treeRules() {
   check(did[0] > 20 && did[1] > 20 && did[2] > 40 && did[3] > 40, "all of it happens");
   file();
   repeat(start);
-  mapRoom.replace(start), mapRoom.forget();
+  replaceMap(start), mapRoom.forget();
   check(MapRoom::sum() == sum0, "and it is as it was");
   // All that one has done, back and again.
   std::vector<uint32_t> sums{sum0};

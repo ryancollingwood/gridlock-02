@@ -170,7 +170,7 @@ void everyStreet() {
   check(ok == (int)all.size() && network() == net0, "every street can be taken over, and the network is still as it was");
   file();
   repeat(start);
-  mapRoom.replace(start), mapRoom.forget();
+  replaceMap(start), mapRoom.forget();
 }
 // ---- decks ----
 static std::string deckText() {
@@ -219,7 +219,7 @@ void deckRules() {
     }
   file();
   repeat(start);
-  mapRoom.replace(start), mapRoom.forget();
+  replaceMap(start), mapRoom.forget();
   check(deckText() == d0, "and they are as they were");
 }
 // Whether a deck there would be a bridge: the land lies well below it, and no wall or lintel stands in the way.
