@@ -119,7 +119,11 @@ static uint32_t oldMap(int n) {
   }
   const float x = m.X0 + 130.f + 17 * (n % 9), z = (float)m.Z0 + river;
   s.draw({{x, z - 20}, {x + 8, z + 60}}, n % ROAD_TYPE_N);
-  for (int k = 0; k < 12; k++) s.draw(ShapingTest::anyLine(r, m), r.i(ROAD_TYPE_N));
+  for (int k = 0; k < 12; k++) {
+    const auto line = ShapingTest::anyLine(r, m);
+    const int type = r.i(ROAD_TYPE_N);
+    s.draw(line, type);
+  }
   while (m.road.size() > 14 && r.i(3)) s.erase(m.road.back().id);
   for (auto *v : {&m.under, &m.flag})
     for (uint8_t &c : *v) c &= 63;  // which water is clear was not known then

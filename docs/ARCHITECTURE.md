@@ -118,6 +118,9 @@ In `24_game.inc`; `Desk` and `Speaker` are in `src/platform/`, once for Cocoa an
 
 ### Rules to keep when changing things
 
+- **Draw random values in a fixed order.** When arguments or overloaded vector operators use the same `Rng`, draw into local variables first, from left to right.
+  Windows can evaluate them in the reverse order. Keep each arithmetic expression intact so its rounding stays the same.
+
 - **`Snap` (`snapshot/03_world_snapshot.inc`) is the boundary between simulation and drawing.** Live view and replay both draw from it. Anything that moves and must appear in replays belongs there. `Recorder` static-asserts the order of its arrays.
 - **`gSeat->hero` is read by everybody and changed only by its owners.** Money, health and weapons change through functions of `Hero`, the wanted level through `Police`, place and direction through `Player`. `tests/ownership.py` checks this.
 - **Events last one tick.** Push with `gEvents.push`; read `gEvents.last`, never `now`. The queue drops events past 256 per tick.
