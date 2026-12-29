@@ -62,7 +62,9 @@ powershell -ExecutionPolicy Bypass -File tools\install-windows-deps.ps1 -CheckOn
 powershell -ExecutionPolicy Bypass -File tools\install-windows-deps.ps1 -SkipToolchain  # fetch/verify SDL 3 only
 ```
 
-If it says that `clang++` is not on `PATH`, do what it prints: the build command below needs it there.
+Setup adds LLVM to your user `PATH` when it is missing from the saved `PATH`, and makes it available inside the script immediately.
+Open a new terminal after setup so the build command below can find `clang++`: a script launched with `powershell -File` cannot update its calling shell.
+`-CheckOnly` leaves `PATH` unchanged and reports LLVM installed outside `PATH`.
 
 In PowerShell, with the version you have:
 

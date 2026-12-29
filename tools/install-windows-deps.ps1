@@ -68,6 +68,20 @@ function Test-ClangOnSavedPath {
 
 function Add-ClangResult {
   param([string]$Path, [string]$Status)
+  if (-not $CheckOnly) {
+    $clangDir = Split-Path -Parent $Path
+    if (-not (Test-ClangOnSavedPath)) {
+      # Keep the user's existing entries intact; machine PATH does not need administrator changes.
+      $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+      $separator = if ($userPath -and -not $userPath.EndsWith(";")) { ";" } else { "" }
+      [Environment]::SetEnvironmentVariable("Path", "$userPath$separator$clangDir", "User")
+      Write-Host "Added $clangDir to your user PATH. Open a new terminal to use it outside this script."
+    }
+    # Installers and saved PATH updates cannot change an already running process.
+    if (-not (Get-Command clang++ -ErrorAction SilentlyContinue)) {
+      $env:Path += ";$clangDir"
+    }
+  }
   if (Get-Command clang++ -ErrorAction SilentlyContinue) {
     Add-Result "LLVM Clang (clang++)" $Status $Path
   } elseif (Test-ClangOnSavedPath) {
