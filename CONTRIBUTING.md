@@ -195,6 +195,12 @@ Only one of `tests/run.sh`, `tests/net.sh` and `tests/compare.sh` runs at a time
 
 On Windows the harness creates each temporary test directory exclusively, with a unique name, so reused process IDs and files left by a failed run cannot contaminate another fixture. The layer-unit script locates the sanitizer DLLs itself.
 
+Full race scenarios (`race` with more than 1,000 seconds) allow every race its 600-second limit, joining attempts and the steps between races; they stop once all cases finish. Short race runs keep the requested duration. The overlapping-road fixture postpones ambient getaway chases so gunfire cannot masquerade as a road-geometry failure. Decal pixel checks wait for both tile workers and the near/far mesh fade. Network comparisons use the recorded host-loading delays for discrete state as well as positions; their numerical tolerances are unchanged.
+
+The `across` fixture waits for rebuilt tile solids before aiming at newly added or raised blocks, including with reduced drawing.
+Melbourne quest checks give each quest round the former scene allowance, with a watchdog for each round, so retries of an earlier quest cannot
+starve later quests. They still require every quest to finish twice.
+
 ### Comparing two versions
 
 `tests/compare.sh` compares your working copy with the last commit; `tests/compare.sh <commit>` compares it with any other. It builds both, plays the same eight scenes in each (skating and walking, driving, police chases and all jobs, in both cities), and compares fingerprints twice a second.

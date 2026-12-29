@@ -19,6 +19,8 @@ struct OverTest {
   }
   // The game runs only once, with one picture; from then on the map is changed below it.
   bool begin(int seed) {
+    // Ambient getaway chases turn into gunfights: bullets release lane-bound cars and make walkers flee, unrelated to the crossing geometry.
+    police.crookT = 1e9f;
     if (T.fb) {
       const bool ok = mapRoom.replace(flat_(seed));
       return mapRoom.forget(), Shaping(m()).own(), ok;

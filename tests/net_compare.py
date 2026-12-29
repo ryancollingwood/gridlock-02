@@ -51,6 +51,21 @@ def at(track, keys, t):
     return tuple(p + (q - p) * u for p, q in zip(a[1], b[1]))
 
 
+def lateness(t, moves):
+    return max((took + 0.15 for when, took in moves if -0.15 < t - when < 0.3 + took / 0.15), default=0)
+
+
+def state_error(track, keys, t, more, moves):
+    """Discrete state must be one the host had in the same loading-aware window as positions."""
+    late = lateness(t, moves)
+    if late:
+        near = track[bisect.bisect_left(keys, t - late):bisect.bisect_right(keys, t + 0.15)]
+    else:
+        i = bisect.bisect_left(keys, t)
+        near = track[max(0, i - 4):i + 4]
+    return bool(near) and not any(n[2][0] == more[0] and abs(n[2][1] - more[1]) < 0.02 and n[2][3] == more[3] for n in near)
+
+
 def error(track, keys, t, p, moves):
     """How far p is from where it really was at that moment, or None when that cannot be said.
 
@@ -58,7 +73,7 @@ def error(track, keys, t, p, moves):
     So for a while after a move p may be late by as long as the host was silent, but it must be a place where it really was. Without a move: exactly then."""
     q = at(track, keys, t)
     best = dist(p, q) if q else None
-    late = max((took + 0.15 for when, took in moves if -0.15 < t - when < 0.3 + took / 0.15), default=0)
+    late = lateness(t, moves)
     if late and (best is None or best > 0.1):
         # 0.15 s early: between two reports far apart the newer one counts at once
         around = track[bisect.bisect_left(keys, t - late):bisect.bisect_right(keys, t + 0.15)]
@@ -101,9 +116,7 @@ def main():
                 if e is not None:
                     off[k[0]].append(e)
                 if k[0] == "S":
-                    i = bisect.bisect_left(keys[h], t)
-                    near = host[h][max(0, i - 4):i + 4]
-                    money += bool(near) and not any(n[2][0] == more[0] and abs(n[2][1] - more[1]) < 0.02 and n[2][3] == more[3] for n in near)
+                    money += state_error(host[h], keys[h], t, more, moves)
         # what the host has near him and he does not see
         seen = defaultdict(set)
         for k, track in guest.items():
@@ -135,4 +148,5 @@ def main():
     sys.exit(bad > 0)
 
 
-main()
+if __name__ == "__main__":
+    main()

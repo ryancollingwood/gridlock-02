@@ -184,6 +184,7 @@ struct AcrossTest : TouchTest {
     int sum = 0;
     const std::string text = fmt("add brick box %.1f %.1f wide 8 8 from %.1f to %.1f", b.x, b.z, y0 + 12, y0 + 16);
     check(StepLines::read(m(), text, s, sum, no) && now(s), "there can be blocks: " + no + why), settle();
+    wait(b);  // Picking uses tile solids: the map change alone does not mean their rebuilt surfaces are ready.
     const int up = top(b);
     check(up > 0, "they stand there");
     ware(Editor::LAND, "Raise");
@@ -196,6 +197,7 @@ struct AcrossTest : TouchTest {
       T.aim(high, {-6, 5, 1});
       T.hold(K_FIRE, 30), T.frames(2), settle();
     });
+    wait(b);
     check(top(b) > up && top(b - vec3{3.5f, 0, 0}) == up, fmt("they are %d halves higher there, and only there", top(b) - up));
     T.aim({b.x, m().Y0 + top(b) * .5f, b.z}, {-9, 6, 5}), T.look("across-raised");
     ware(Editor::LAND, "Level");

@@ -565,10 +565,28 @@ struct QuestBot {
     if (still > 7 || c->wrecked) {  // wedged
       lifts[q][round]++;
       still = 0;
-      const vec3 p = missions.kerbSide(D > 60 ? c->p + norm(flat(g - c->p)) * 25 : g);
+      float yaw = c->yaw();
+      vec3 p;
+      if (ai.at + 1 < ai.path.size()) {  // A straight jump towards the goal can cross onto the opposing lane and send a bus back into the same jam.
+        p = ai.path[ai.at];
+        float left = 25;
+        for (size_t i = ai.at + 1; i < ai.path.size(); i++) {
+          const vec3 e = ai.path[i] - p;
+          const float L = len(flat(e));
+          if (L < .001f) continue;
+          yaw = atan2f(e.z, e.x);
+          if (L >= left) {
+            p += e * (left / L);
+            break;
+          }
+          p = ai.path[i], left -= L;
+        }
+      } else p = missions.kerbSide(g, &yaw);
       W.stream(p, {0, 0, 0}, true);
       c->p = {p.x, W.ground(p.x, p.z, p.y + .5f).y + .3f, p.z};
+      c->q = qaxis({0, 1, 0}, -yaw);  // A lifted bus cannot turn round in a narrow lane; put it along that lane, upright.
       c->v = c->w = {0, 0, 0};
+      was = c->p;
       ai.reset();
     }
   }
@@ -1345,7 +1363,12 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
   Print world, noise;
   std::vector<uint8_t> px(PW * PH * 4);
   const float F = 1 / 60.f;
-  const int per = std::max(1, (int)(seconds * 60)), frames = jobs ? per * DEF_N : quests ? per * 16 : per;
+  const int per = std::max(1, (int)(seconds * 60));
+  // Full race checks must reach every case: each race can take 600 s, plus up to eight 31 s invitations and the steps between them.
+  const int raceFrames = racing && seconds > 1000 ? std::max(per, (600 + 8 * 31 + 10) * RaceTest::count() * 60) : per;
+  // Retries of an earlier quest must not consume the time for an unrelated one. Keep the old scene limit as each round's watchdog.
+  const int questFrames = per * 16;
+  const int frames = jobs ? per * DEF_N : quests ? questFrames * 16 : racing ? raceFrames : per;
   bool started[DEF_N] = {};
   Rng r(seed);
   std::vector<float> L(4096), Rt(4096);
@@ -1445,6 +1468,10 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #ifdef GRIDLOCK_CITIES
     } else if (quests) {
       if (qbot.over()) break;
+      if (qbot.total > questFrames * F) {
+        check(false, fmt("quest %d round %d finishes within %.0f s", qbot.q, qbot.round + 1, questFrames * F));
+        break;
+      }
       for (Seat &s : seats())
         if (!s.front() && missions.invitation.m >= 0 && !(missions.invitation.yes >> s.no() & 1)) s.in.hit[K_T] = f % 4 == 0;
       const Turn turn(gSeats[QuestBot::running().cur >= 0 ? QuestBot::running().boss : 0]);  // the first player asks for the next one
@@ -1558,7 +1585,8 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
     std::sort(took.begin(), took.end());
     printf("one picture in a hundred took longer than %.1f ms, one in a thousand longer than %.1f ms\n", took[took.size() * 99 / 100], took[took.size() * 999 / 1000]);
   }
-  printf("%s seed %d: %d frames, update %.2f ms on average, %.1f ms at worst\n", mode.c_str(), seed, frames, sum / frames, worst);
+  const int played = (int)took.size();
+  printf("%s seed %d: %d frames, update %.2f ms on average, %.1f ms at worst\n", mode.c_str(), seed, played, played ? sum / played : 0, worst);
   snd.stop();
   W.shut();
 }
