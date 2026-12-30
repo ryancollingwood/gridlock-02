@@ -382,7 +382,14 @@
     MB m = mb();
     auto cls = [&](int i, int j) { return deck ? (l.deckAt(i, j) ? l.deckCover(i, j) : 0) : !l.on(i, j) ? (int)MC_GRASS : l.flag[j * l.GX + i] & 15; };
     auto high = [&](float u, float v) {  // u, v: in cells, .5 is the middle of the first one
-      return deck ? CellMap::tri(l.dy, l.bw, l.bh, u - l.bx - .5f, v - l.bz - .5f) : l.landAt(u - .5f, v - .5f);
+      if (deck) return CellMap::tri(l.dy, l.bw, l.bh, u - l.bx - .5f, v - l.bz - .5f);
+      const float y = l.landAt(u - .5f, v - .5f);
+      // Flat under the start of a bridge (CellMap::shore) the land would shimmer through the deck: draw it lower, but not where it meets the road.
+      const int i = (int)floorf(u), j = (int)floorf(v), i_ = (int)ceilf(u) - 1, j_ = (int)ceilf(v) - 1;
+      for (int b : {j, j_})
+        for (int a : {i, i_})
+          if (!l.deckAt(a, b) || l.roofAt(a, b)) return y;
+      return y > l.deckY(i, j) - .06f ? std::min(y, l.deckY(i, j) - .06f) : y;
     };
     auto road = [&](int c) { return c == MC_ROAD || c == MC_TRACK; };
     auto put = [&](float u, float v, float d, const Finish &f) {
@@ -565,8 +572,12 @@
         Finish f = melCover(c);
         const float lo = std::min({high(a, b), high(a + 1, b), high(a, b + 1), high(a + 1, b + 1)}),
                     hi = std::max({high(a, b), high(a + 1, b), high(a, b + 1), high(a + 1, b + 1)});
-        const bool bank = hi - lo > 1.1f && !road(c);
-        if (bank) f = S(0x6a6a66, M_STONE, .9f, 0, .3f);  // banks as steep as that are walls
+        // Where a bridge begins (CellMap::shore) the half of the first cell of the deck next to the road lies flat just under it. Painted as the wall that
+        // the other half is, it would shimmer through the deck.
+        const bool brink = !deck && l.on(a, b) && l.deckAt(a, b) && l.shore(a, b) != l.y[(size_t)b * l.GX + a];
+        const bool bank = hi - lo > 1.1f && !road(c) && !brink;
+        const Finish wall = S(0x6a6a66, M_STONE, .9f, 0, .3f);
+        if (bank) f = wall;  // banks as steep as that are walls
         const bool over = l.blendAt(a, b) >= BL_FADE;  // melBlends lies on it, and wants whole cells below
         const bool walk = walks(c) && !over;
         const vec2 *to[2] = {&shifted(i, j), &shifted(i, j + 1)};
@@ -604,8 +615,10 @@
         for (int k = 0; k < 4; k++) {
           const int dx = k & 1 ? 1 : -1, dz = k & 2 ? 1 : -1;
           const bool kerb = walk && (road(cls(a + dx, b)) || road(cls(a, b + dz)));
-          const Finish own = kerb ? melCover(c, true) : f;
           const float u = a + (k & 1) * .5f, v = b + (k >> 1) * .5f;
+          const float q0 = high(u, v), q1 = high(u + .5f, v), q2 = high(u, v + .5f), q3 = high(u + .5f, v + .5f);
+          const bool drops = brink && std::max({q0, q1, q2, q3}) - std::min({q0, q1, q2, q3}) > .55f;
+          const Finish own = drops ? wall : kerb ? melCover(c, true) : f;
           const int o = cls(a + dx, b);
           if (moved) {
             const vec2 p = at[k >> 1][k & 1], q = (p + at[k >> 1][~k & 1]) * .5f, r = (p + at[~k >> 1 & 1][k & 1]) * .5f, by = to[k >> 1][k & 1];

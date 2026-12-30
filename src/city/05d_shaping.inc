@@ -93,6 +93,13 @@ struct Shaping {
     return roofed(i, j, &up) && fabsf(up - y) < fabsf((m.base.empty() ? m.y : m.base)[(size_t)j * m.GX + i] - y);
   }
 
+  // Somebody at height y works on top of a bridge there, and does not see the land far below its deck: at the end of a road that is the river bed.
+  bool hidden(int i, int j, float y) const {
+    if (!m.deckAt(i, j) || m.roofAt(i, j)) return false;
+    const float up = m.deckY(i, j), low = (m.base.empty() ? m.y : m.base)[(size_t)j * m.GX + i];
+    return up - low >= 1.5f && fabsf(up - y) < fabsf(low - y);
+  }
+
   float ownWater(float x, float z) const {  // the surface there, if it is one with a height of its own, or far below
     const int i = m.cx(x), j = m.cz(z);
     const size_t c = (size_t)j * m.GX + i;
@@ -158,6 +165,7 @@ struct Shaping {
           d = len(at - way * t);
         }
         if (d > s.R) continue;
+        if (s.tool == Stroke::SMOOTH && hidden(i, j, s.p.y)) continue;
         const bool wet = (m.under[c] & 15) == MC_WET;
         const float k = 1 - d / s.R, soft = k * k * (3 - 2 * k);
         float h = y[c];
@@ -179,7 +187,7 @@ struct Shaping {
             int n = 0;
             for (int b = std::max(0, j - 1); b <= std::min(m.GZ - 1, j + 1); b++)
               for (int a = std::max(0, i - 1); a <= std::min(m.GX - 1, i + 1); a++)
-                if ((m.under[b * m.GX + a] & 15) != MC_WET || wet) sum += was[b * m.GX + a], n++;
+                if (((m.under[b * m.GX + a] & 15) != MC_WET || wet) && !hidden(a, b, s.p.y)) sum += was[b * m.GX + a], n++;
             h += (sum / n - h) * sat(s.amount * soft * 2);
             break;
           }

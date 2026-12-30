@@ -143,8 +143,9 @@ struct CellMap {
   int cx(float x) const { return (int)floorf(x - X0); }
   int cz(float z) const { return (int)floorf(z - Z0); }
   // The height of the land that counts for a cell. Where a bridge begins, the next cell is under its deck, with the river bed or the lower road for land:
-  // blended with that, the last half metre of the road would dip towards it. So the first cell of the deck counts as level with the road, a little below
-  // the deck so that the two do not flicker. Not under a roof: that is the side of a tunnel.
+  // blended with that, the last half metre of the road would dip towards it. So the first cell of the deck counts as level with the road, at most a
+  // centimetre below the deck: enough that the two do not flicker, too little to show as a step. A road whose end has been raised or dug is followed, as
+  // long as it is nearer to the deck than to what lies hidden under it. Not under a roof: that is the side of a tunnel.
   float shore(int i, int j) const {
     const float own = y[j * GX + i];
     if (!deckAt(i, j) || roofAt(i, j) || deckY(i, j) - own < 1.5f) return own;
@@ -153,9 +154,9 @@ struct CellMap {
     int n = 0;
     for (int k = 0; k < 4; k++) {
       const int a = i + (k == 0) - (k == 1), b = j + (k == 2) - (k == 3);
-      if (on(a, b) && !deckAt(a, b) && fabsf(y[b * GX + a] - deck) < .6f) sum += y[b * GX + a], n++;
+      if (on(a, b) && !deckAt(a, b) && y[b * GX + a] > (own + deck) * .5f) sum += y[b * GX + a], n++;
     }
-    return n ? std::min(sum / n, deck) - .05f : own;
+    return n ? std::min(sum / n, deck) - .01f : own;
   }
   float landAt(float u, float v) const {  // u, v: in cells, 0 is the middle of the first one
     return between(GX, GZ, u, v, [&](int i, int j) { return shore(i, j); });

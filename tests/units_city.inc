@@ -65,6 +65,28 @@ static void testRoads() {
         }
     check(ends > 50 && dip < .3f, fmt("no slot where one of %d road edges goes on to a bridge: %.2f m", ends, dip));
     printf("%d edges to a bridge, the deepest dip there %.2f m\n", ends, dip);
+    if (c != MELBOURNE) continue;
+    // Smoothing where Princes Bridge begins: from on top it must not reach the river bed hidden under the deck, from below it works as ever.
+    CellMap copy = g;
+    Stroke s;
+    s.tool = Stroke::SMOOTH, s.p = {-12.31f, 8.85f, 384.91f}, s.R = 3, s.amount = 1, s.walks = true;
+    const auto lowest = [&] {
+      float low = 1e9f;
+      for (float z = 383; z < 387; z += .05f) low = std::min(low, copy.floor(s.p.x, z, 10));
+      return low;
+    };
+    const float before = lowest();
+    for (int i = 0; i < 40; i++) check(Shaping(copy).stroke(s), "the brush smooths there");
+    check(lowest() > before - .2f, fmt("smoothing where a bridge begins opens no hole: from %.2f to %.2f m", before, lowest()));
+    // Raised or dug, the road still reaches the deck: the ground there is no lower than the road at its end, or than the deck.
+    for (float by : {.5f, -.5f}) {
+      copy = g;
+      s.tool = Stroke::RAISE, s.amount = by;
+      for (int i = 0; i < 4; i++) check(Shaping(copy).stroke(s), "the brush raises and digs there");
+      const float end = copy.y[(size_t)copy.cz(384.5f) * copy.GX + copy.cx(s.p.x)];
+      check(lowest() > std::min(end, before) - .2f, fmt("no hole where the road before a bridge has been %s: %.2f, the road %.2f m", by > 0 ? "raised" : "dug",
+                                                    lowest(), end));
+    }
   }
 }
 static std::string wholeFile(const char *path) {
