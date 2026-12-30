@@ -70,8 +70,8 @@ struct MapTool {
   bool puddles() const { return now().kind == PAINT && now().type == PUDDLES; }
   float depth() const { return clampf(roundf(deep * 10) / 10, Stroke::SHALLOW, Stroke::DEEP); }
   bool roads() const { return now().kind == LINE && now().type >= 0; }
-  bool locks() const { return pours() || roads() || bores() || now().kind == DECK || now().kind == BRUSH && (now().type == Stroke::LEVEL
-      || now().type == Stroke::RAISE); }
+  bool locks() const { return pours() || roads() || bores() || now().kind == DECK || (now().kind == BRUSH && (now().type == Stroke::LEVEL
+      || now().type == Stroke::RAISE)); }
   // A map that was begun in the editor has no footways but those of its roads, and they follow the road.
   bool footways() const { return now().kind <= PAINT && !molds() && !puddles() && !edges() && !cellMap().made; }
   bool toLock() const { return locked && locks(); }

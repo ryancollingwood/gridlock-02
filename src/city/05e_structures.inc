@@ -371,7 +371,6 @@ struct Blocks {
     }
     if (todo.empty()) return no("that is outside the map");
     const Columns *const c[2] = {&m.stand, &m.thin};
-    const std::vector<uint8_t> &under = m.under.empty() ? m.flag : m.under;
     std::vector<std::pair<uint32_t, One>> now;
     size_t had = 0, has = 0;
     for (size_t n = 0; n < todo.size();) {

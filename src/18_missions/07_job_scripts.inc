@@ -523,7 +523,7 @@ void Job::script(float dt) {
 
     case 7: {  // three ladies, one cash box, two stars
       const vec3 door = jobAt(JP_OFFICE) + vec3{4.4f, .2f, 0};
-      auto seats = [this] {
+      auto seats = [] {
         Vehicle *c = mine();
         return c && c->s().seats >= 4 && c->kind != VK_BUS;
       };

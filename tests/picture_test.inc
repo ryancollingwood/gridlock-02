@@ -99,7 +99,7 @@ static void testPictures(int seed) {
     a.begin();
     for (int i = 0; i < PictureTest::MANY; i++) {
       auto fn = [&](Paint &p) {
-        p.disc(0x3070c0, 250, 110, 90), p.text(i % 20 == 7 ? name : "PICKLES", F_IMPACT, 80, 250, 110, 0xffffff, 480, .1f);
+        p.disc(0x3070c0, 250, 110, 90), p.text(i % 20 == 7 ? name : "PICKLES", F_IMPACT, 80, 250, 110, 0xffffff, 480);
       };
       std::function<void(Paint &)> again;
       if (i % 20 == 7) again = [&](Paint &p) { a.wipe(a.cx, a.cy, 503, 229), fn(p); };

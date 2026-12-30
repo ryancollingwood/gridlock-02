@@ -2956,7 +2956,7 @@ struct Editor {
     } else if (under.on && !full && under.e.kind == ED_HOUSE)
       walls(under.e, 2, Ink::C(under.e.use == CityPlan::US_EMPTY ? 0xff5a4a : under.city ? Ink::PAPER : Ink::CAB, .95f));
     else if (fronts.on) {
-      auto line = [&](float t, vec4 c) { return [&l, t, c, this](vec3 a, vec3 b) { edge(l, a, b, t, c); }; };
+      auto line = [&](float t, vec4 c) { return [&l, t, c](vec3 a, vec3 b) { edge(l, a, b, t, c); }; };
       if (fronts.over >= 0 && !fronts.full) FrontTool::outline(fronts.e, fronts.e.shape.fronts[(size_t)fronts.over], line(2.4f, Ink::C(Ink::CAB, .95f)));
       if (fronts.full && fronts.hit) FrontTool::outline(fronts.e, fronts.hand, line(2.4f, Ink::C(fronts.no.empty() ? 0x7dff9a : 0xff5a4a, .95f)));
     } else if (above.on) {
