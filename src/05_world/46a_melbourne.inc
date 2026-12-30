@@ -757,11 +757,19 @@
         }
         const vec3 down{0, T, 0};
         m.quad(p[0] - down, p[1] - down, p[2] - down, p[3] - down);
-        auto side = [&](int a, int b) { m.quad(p[a] - down, p[b] - down, p[b], p[a]); };
-        if (!l.deckAt(i - 1, j)) side(0, 3);
-        if (!l.deckAt(i + 1, j)) side(2, 1);
-        if (!l.deckAt(i, j - 1)) side(1, 0);
-        if (!l.deckAt(i, j + 1)) side(3, 2);
+        // The top of a side follows the surface, which slopes from cell to cell and bends in the middle of each: flat, it would stand out or leave a slit.
+        auto top = [&](vec3 q) { return vec3{q.x, CellMap::tri(l.dy, l.bw, l.bh, q.x - l.X0 - l.bx - .5f, q.z - l.Z0 - l.bz - .5f), q.z}; };
+        auto side = [&](int a, int b) {
+          const vec3 half = (p[a] + p[b]) * .5f;
+          m.quad(p[a] - down, half - down, top(half), top(p[a]));
+          m.quad(half - down, p[b] - down, top(p[b]), top(half));
+        };
+        // No side where the land runs up to the deck (CellMap::shore): it is buried there, and its flat top would stand out of a deck that slopes.
+        auto open = [&](int a, int b) { return !l.deckAt(a, b) && !(l.on(a, b) && l.shore(i, j) != l.y[(size_t)j * l.GX + i] && l.y[(size_t)b * l.GX + a] > y - .1f); };
+        if (open(i - 1, j)) side(0, 3);
+        if (open(i + 1, j)) side(2, 1);
+        if (open(i, j - 1)) side(1, 0);
+        if (open(i, j + 1)) side(3, 2);
         if (!tiers && !l.roofAt(i, j)) continue;
         // One passes below such a road all the time, and would see the sky through the step at its kerb.
         auto up = [&](int a, int b) { return l.deckAt(a, b) && l.deckY(a, b) > y + .02f ? l.deckY(a, b) - T : -1e9f; };
