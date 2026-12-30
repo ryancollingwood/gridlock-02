@@ -7,7 +7,7 @@
 //      open, so that its ends come by themselves.
 // ============================================================================
 struct Tunnel {
-  static constexpr float LEAST = Stroke::LEAST, MOST = 12, SHORT = 4, FAR = Stroke::FAR, STEEP = .5f;  // half its width; its length; metres up for each along
+  static constexpr float LEAST = 1.5f, MOST = 12, SHORT = 4, FAR = Stroke::FAR, STEEP = .5f;  // half its width; its length; metres up for each along
   static constexpr float ROOM = Decks::ROOM;  // what is free between the floor and the roof, so that a street fits in
   static constexpr float LAP = 1 / 8.f;       // so far the land beside it lies below the edge of the roof, or both would be drawn at the same height
   struct Cell {

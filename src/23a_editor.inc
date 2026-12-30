@@ -2134,6 +2134,7 @@ struct Editor {
     };
     auto metres = [](float v) { return fmt("%.1f m", fabsf(v) < .05f ? 0 : v); };
     auto part = [](float v, float lo, float hi) { return sat((v - lo) / (hi - lo)); };
+    auto across = [](float v) { return v < 9.95f ? fmt("%.1f m", v) : fmt("%.0f m", v); };  // the width of a brush
     auto key = [&](const char *k, const char *d) {
       if (!tray.open) o.strip.push_back({k, d});
     };
@@ -2173,9 +2174,9 @@ struct Editor {
       if (map.line()) {
         o.about = map.p.empty() ? "Click where it begins" : map.slope() || map.bores() ? "Click where it ends" : "Click where it goes on";
         if (map.bores()) {
-          const float most = Tunnel::MOST, R = std::min(map.R, most);
+          const float most = Tunnel::MOST, R = clampf(map.R, Tunnel::LEAST, most);
           if (map.p.empty()) o.about = "Click where its floor begins";
-          row(PK_LONG, "Width", fmt("%.0f m", R * 2), part(logf(R), logf(Stroke::LEAST), logf(most)), "U", "O"), soil("Floor");
+          row(PK_LONG, "Width", fmt("%.0f m", R * 2), part(logf(R), logf(Tunnel::LEAST), logf(most)), "U", "O"), soil("Floor");
           if (hit || map.locked) row(PK_LIFT, map.locked ? "Locked height" : "Height", fmt("%.2f m", map.end(at).y), -1, map.locked ? "G" : nullptr,
               map.locked ? "H" : nullptr);
           if (!map.p.empty() && hit) {
@@ -2187,7 +2188,7 @@ struct Editor {
           key("SPACE", map.locked ? "Follow the ground" : "Lock the height");
         }
         if (map.slope() && map.molds()) stuff();
-        if (map.slope()) row(PK_LONG, "Width", fmt("%.0f m", map.R * 2), wide, "U", "O");
+        if (map.slope()) row(PK_LONG, "Width", across(map.R * 2), wide, "U", "O");
         if (map.footways()) row(-1, "Footways", map.walks ? "Unlocked" : "Locked", -1, nullptr, "V");
         if (!map.p.empty()) row(-1, "Points", fmt("%d", (int)map.p.size()), -1, nullptr, nullptr);
         if (map.p.size() > 1) row(-1, "Length", fmt("%.0f m", map.length()), -1, nullptr, nullptr);
@@ -2374,7 +2375,7 @@ struct Editor {
         key("CLICK", "Paint all that touch");
       } else {
         o.about = t.kind == MapTool::PAINT ? "Hold the button to paint" : "Hold the button to shape";
-        row(PK_LONG, "Width", fmt("%.0f m", map.R * 2), wide, "U", "O");
+        row(PK_LONG, "Width", across(map.R * 2), wide, "U", "O");
         if (map.molds()) o.about = "Half a metre at a time", stuff();
         if (t.kind == MapTool::BRUSH && !(map.molds() && t.type == Stroke::LEVEL)) row(PK_HIGH, "Strength", fmt("%.1f", map.power), part(logf(map.power),
             logf(.25f), logf(40)), "K", "I");

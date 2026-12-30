@@ -78,6 +78,15 @@ static void testRoads() {
     const float before = lowest();
     for (int i = 0; i < 40; i++) check(Shaping(copy).stroke(s), "the brush smooths there");
     check(lowest() > before - .2f, fmt("smoothing where a bridge begins opens no hole: from %.2f to %.2f m", before, lowest()));
+    // The smallest brush still takes the cell under it, and only that one.
+    copy = g;
+    s.tool = Stroke::RAISE, s.amount = .5f, s.p = {-12.31f, 8.85f, 380.2f}, s.R = Stroke::LEAST;
+    check(Shaping(copy).stroke(s), "a brush 1 m across is a brush");
+    int moved = 0;
+    for (int j = copy.cz(s.p.z) - 3; j <= copy.cz(s.p.z) + 3; j++)
+      for (int i = copy.cx(s.p.x) - 3; i <= copy.cx(s.p.x) + 3; i++) moved += fabsf(copy.y[(size_t)j * copy.GX + i] - g.y[(size_t)j * g.GX + i]) > .01f;
+    check(moved == 1, fmt("a brush 1 m across moves one cell: %d", moved));
+    s.p = {-12.31f, 8.85f, 384.91f}, s.R = 3;
     // Raised or dug, the road still reaches the deck: the ground there is no lower than the road at its end, or than the deck.
     for (float by : {.5f, -.5f}) {
       copy = g;

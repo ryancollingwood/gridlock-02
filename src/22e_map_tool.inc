@@ -134,7 +134,7 @@ struct MapTool {
   }
   mutable Tunnel::Plan bore_;
   mutable std::string boreOf;
-  MapStep bore(vec3 a, vec3 b) const { return MapStep::tunnel(a, b, std::min(R, (float)Tunnel::MOST), cover()); }
+  MapStep bore(vec3 a, vec3 b) const { return MapStep::tunnel(a, b, clampf(R, Tunnel::LEAST, Tunnel::MOST), cover()); }
   const Tunnel::Plan &boring(vec3 at) const {  // from the first point to there
     const MapStep s = bore(p[0], p.size() > 1 ? p[1] : at);
     const std::string t = StepLines::text(cellMap(), s) + std::to_string(mapRoom.version);
@@ -902,7 +902,7 @@ struct MapTool {
     if (line()) {
       const Way w = route(hit, at);
       const std::vector<vec3> &q = w.p;
-      const float hw = bores() ? std::min(R, (float)Tunnel::MOST) : slope() ? R : now().type < 0 ? 1.5f : ROAD_TYPES[now().type].hw;
+      const float hw = bores() ? clampf(R, Tunnel::LEAST, Tunnel::MOST) : slope() ? R : now().type < 0 ? 1.5f : ROAD_TYPES[now().type].hw;
       for (size_t i = 1; i < q.size(); i++) {
         if (w.set[i] || w.set[i - 1] || bores() || (molds() && slope())) {  // evenly from one to the other, whatever lies below
           const vec3 d = norm(flat(q[i] - q[i - 1])), r = vec3{-d.z, 0, d.x} * hw;

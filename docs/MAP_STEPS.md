@@ -65,7 +65,7 @@ road street -225 0 -115 0
 
 | Line | What it does |
 | --- | --- |
-| `stroke BRUSH X Y Z [to X Y Z] wide W ...` | One stroke of a brush, 3 to 80 m wide. `raise`, `level`, `smooth`, `ramp`, `paint`, `puddle` or `blend` |
+| `stroke BRUSH X Y Z [to X Y Z] wide W ...` | One stroke of a brush, 1 to 80 m wide (under 3 m the square under X Z is always taken). `raise`, `level`, `smooth`, `ramp`, `paint`, `puddle` or `blend` |
 | `lay at X Y Z [soft N] [turn N] [mirror] [bare]` | Puts down the land that is held. X and Z are its corner, Y is the height of its edge |
 | `tunnel X Y Z to X Y Z wide W [cover K]` | A way through a hill. X Y Z are the ends of its floor, W is 3 to 24 m. It needs 5.4 m of ground above it |
 | `cut land SHAPE [cover K]` | The ground in it goes down to the lower height |

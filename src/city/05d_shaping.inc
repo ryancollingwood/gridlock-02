@@ -26,7 +26,8 @@ struct CellRect {
 // One dab of the brush, or one pull of the ramp.
 struct Stroke {
   enum Tool { RAISE, LEVEL, SMOOTH, RAMP, PAINT, PUDDLE, BLEND, TOOLS };
-  static constexpr float LEAST = 1.5f, MOST = 40, FAR = 200;  // radius; length of a ramp
+  static constexpr float LEAST = .5f, MOST = 40, FAR = 200;  // radius; length of a ramp
+  static constexpr float FINE = 1.5f;  // a brush smaller than this may hold no middle of a cell: the cell under it always counts, and fully
   static constexpr float FREE = 1000;                         // for till: no limit
   int tool = RAISE;
   vec3 p, q;           // q: the other end of a ramp
@@ -142,16 +143,21 @@ struct Shaping {
     }
     const vec3 way = flat(s.q - s.p);
     const float L = len(way);
+    // How far a cell is from the brush.
+    auto off = [&](int i, int j) {
+      if (s.R < Stroke::FINE && i == m.cx(s.p.x) && j == m.cz(s.p.z)) return 0.f;
+      return len(vec2{mid(i) - s.p.x, mid(j, true) - s.p.z});
+    };
     for (int j = r.j0; j <= r.j1; j++)
       for (int i = r.i0; i <= r.i1; i++) {
         if (s.tool == Stroke::BLEND) {  // anywhere: only the picture changes
-          if (!m.outsideAt(i, j) && len(vec2{mid(i) - s.p.x, mid(j, true) - s.p.z}) <= s.R) m.setBlend((size_t)j * m.GX + i, (uint8_t)s.cover);
+          if (!m.outsideAt(i, j) && off(i, j) <= s.R) m.setBlend((size_t)j * m.GX + i, (uint8_t)s.cover);
           continue;
         }
         if (above(i, j, s.p.y)) continue;  // the ground there is the roof of a tunnel, and what lies below is its floor
         if (s.tool == Stroke::PUDDLE) {  // also on the streets of the city: no height changes
           uint8_t &u = m.under[j * m.GX + i];
-          if (bare(i, j) && (u & 15) != MC_WET && len(vec2{mid(i) - s.p.x, mid(j, true) - s.p.z}) <= s.R)
+          if (bare(i, j) && (u & 15) != MC_WET && off(i, j) <= s.R)
             u = (uint8_t)(s.amount > 0 ? u | CellMap::PUDDLE : u & ~CellMap::PUDDLE);
           continue;
         }
@@ -159,15 +165,15 @@ struct Shaping {
         if (!bare(i, j) || (pours && needed(mid(i), mid(j, true)))) continue;
         const int c = j * m.GX + i;
         const vec3 at{mid(i) - s.p.x, 0, mid(j, true) - s.p.z};
-        float d = len(at), t = 0;
+        float d = off(i, j), t = 0, R = s.R;
         if (s.tool == Stroke::RAMP) {
           t = sat(dot(at, way) / (L * L));
-          d = len(at - way * t);
+          d = len(at - way * t), R = std::max(R, .71f);  // narrower, it would pass between the middles of cells
         }
-        if (d > s.R) continue;
+        if (d > R) continue;
         if (s.tool == Stroke::SMOOTH && hidden(i, j, s.p.y)) continue;
         const bool wet = (m.under[c] & 15) == MC_WET;
-        const float k = 1 - d / s.R, soft = k * k * (3 - 2 * k);
+        const float k = 1 - d / R, soft = k * k * (3 - 2 * k);
         float h = y[c];
         switch (s.tool) {
           case Stroke::RAISE:
