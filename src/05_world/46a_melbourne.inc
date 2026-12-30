@@ -382,7 +382,7 @@
     MB m = mb();
     auto cls = [&](int i, int j) { return deck ? (l.deckAt(i, j) ? l.deckCover(i, j) : 0) : !l.on(i, j) ? (int)MC_GRASS : l.flag[j * l.GX + i] & 15; };
     auto high = [&](float u, float v) {  // u, v: in cells, .5 is the middle of the first one
-      return deck ? CellMap::tri(l.dy, l.bw, l.bh, u - l.bx - .5f, v - l.bz - .5f) : CellMap::tri(l.y, l.GX, l.GZ, u - .5f, v - .5f);
+      return deck ? CellMap::tri(l.dy, l.bw, l.bh, u - l.bx - .5f, v - l.bz - .5f) : l.landAt(u - .5f, v - .5f);
     };
     auto road = [&](int c) { return c == MC_ROAD || c == MC_TRACK; };
     auto put = [&](float u, float v, float d, const Finish &f) {
@@ -657,7 +657,7 @@
         if (me.look <= 0) continue;
         const bool deck = !me.block && l.deckAt(i, j);
         auto high = [&](float u, float v) {
-          return me.block ? me.y : deck ? CellMap::tri(l.dy, l.bw, l.bh, u - l.bx - .5f, v - l.bz - .5f) : CellMap::tri(l.y, l.GX, l.GZ, u - .5f, v - .5f);
+          return me.block ? me.y : deck ? CellMap::tri(l.dy, l.bw, l.bh, u - l.bx - .5f, v - l.bz - .5f) : l.landAt(u - .5f, v - .5f);
         };
         const float h[4] = {high((float)i, (float)j), high(i + 1.f, (float)j), high((float)i, j + 1.f), high(i + 1.f, j + 1.f)};
         if (*std::max_element(h, h + 4) - *std::min_element(h, h + 4) > 1.1f) continue;  // a bank of stone, see melGround

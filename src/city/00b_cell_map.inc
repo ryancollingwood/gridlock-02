@@ -128,17 +128,39 @@ struct CellMap {
 
   Tree felled() const { return {(float)X0, (float)Z0, 0, 0}; }
 
-  static float tri(const std::vector<float> &g, int nx, int nz, float u, float v) {
+  template <class At>
+  static float between(int nx, int nz, float u, float v, At at) {  // between the middles of the cells around a point, on the same two triangles everywhere
     const int i = std::max(0, std::min(nx - 2, (int)floorf(u))), j = std::max(0, std::min(nz - 2, (int)floorf(v)));
     u = sat(u - i);
     v = sat(v - j);
-    const float a = g[j * nx + i], b = g[j * nx + i + 1], c = g[(j + 1) * nx + i], d = g[(j + 1) * nx + i + 1];
+    const float a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), d = at(i + 1, j + 1);
     return u > v ? a + (b - a) * u + (d - b) * v : a + (d - c) * u + (c - a) * v;
+  }
+  static float tri(const std::vector<float> &g, int nx, int nz, float u, float v) {
+    return between(nx, nz, u, v, [&](int i, int j) { return g[j * nx + i]; });
   }
   bool on(int i, int j) const { return i >= 0 && j >= 0 && i < GX && j < GZ; }
   int cx(float x) const { return (int)floorf(x - X0); }
   int cz(float z) const { return (int)floorf(z - Z0); }
-  float land(float x, float z) const { return tri(y, GX, GZ, x - X0 - .5f, z - Z0 - .5f); }
+  // The height of the land that counts for a cell. Where a bridge begins, the next cell is under its deck, with the river bed or the lower road for land:
+  // blended with that, the last half metre of the road would dip towards it. So the first cell of the deck counts as level with the road, a little below
+  // the deck so that the two do not flicker. Not under a roof: that is the side of a tunnel.
+  float shore(int i, int j) const {
+    const float own = y[j * GX + i];
+    if (!deckAt(i, j) || roofAt(i, j) || deckY(i, j) - own < 1.5f) return own;
+    const float deck = deckY(i, j);
+    float sum = 0;
+    int n = 0;
+    for (int k = 0; k < 4; k++) {
+      const int a = i + (k == 0) - (k == 1), b = j + (k == 2) - (k == 3);
+      if (on(a, b) && !deckAt(a, b) && fabsf(y[b * GX + a] - deck) < .6f) sum += y[b * GX + a], n++;
+    }
+    return n ? std::min(sum / n, deck) - .05f : own;
+  }
+  float landAt(float u, float v) const {  // u, v: in cells, 0 is the middle of the first one
+    return between(GX, GZ, u, v, [&](int i, int j) { return shore(i, j); });
+  }
+  float land(float x, float z) const { return landAt(x - X0 - .5f, z - Z0 - .5f); }
   int coverAt(int i, int j) const { return on(i, j) ? flag[j * GX + i] & 15 : (int)MC_GRASS; }
   int cover(float x, float z) const { return coverAt(cx(x), cz(z)); }
   bool outsideAt(int i, int j) const { return !on(i, j) || flag[j * GX + i] >> 4 & 1; }

@@ -48,6 +48,23 @@ static void testRoads() {
     check(ways > asked * 9 / 10, fmt("%s: there is a way for %d of %d", name, ways, asked));
     for (const Refuge &h : cityDef().hospital) check(!m.route(cityDef().home, h.p).empty(), fmt("%s: from home to %s", name, h.name));
     printf("%s: %d junctions, %d lanes, %d dead ends, %d of %d ways\n", name, nodes, lanes, stuck, ways, asked);
+    if (c != MELBOURNE) continue;
+    // Where a road goes on to a bridge, it stays level to the very edge of the deck: it once dipped there into a slot down to the river.
+    const CellMap &g = cellMap();
+    const int step[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    int ends = 0;
+    float dip = 0;
+    for (int j = 0; j < g.GZ; j++)
+      for (int i = 0; i < g.GX; i++)
+        for (const auto &d : step) {
+          const int a = i + d[0], b = j + d[1];
+          const float road = g.y[(size_t)j * g.GX + i];
+          if (g.deckAt(i, j) || !g.deckAt(a, b) || g.roofAt(a, b) || fabsf(g.deckY(a, b) - road) > .5f) continue;
+          ends++;
+          dip = std::max(dip, road - g.floor(g.X0 + i + .5f + d[0] * .49f, g.Z0 + j + .5f + d[1] * .49f, road + 1));
+        }
+    check(ends > 50 && dip < .3f, fmt("no slot where one of %d road edges goes on to a bridge: %.2f m", ends, dip));
+    printf("%d edges to a bridge, the deepest dip there %.2f m\n", ends, dip);
   }
 }
 static std::string wholeFile(const char *path) {

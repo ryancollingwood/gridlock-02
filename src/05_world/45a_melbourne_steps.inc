@@ -234,7 +234,7 @@
         if (block > -1e8f && block != y) return o;
         block = y;
       } else
-        y = c == 2 ? CellMap::tri(l.dy, l.bw, l.bh, a - l.bx - .5f, b - l.bz - .5f) : CellMap::tri(l.y, l.GX, l.GZ, a - .5f, b - .5f);
+        y = c == 2 ? CellMap::tri(l.dy, l.bw, l.bh, a - l.bx - .5f, b - l.bz - .5f) : l.landAt(a - .5f, b - .5f);
       lo = std::min(lo, y), hi = std::max(hi, y);
     }
     if (kinds == 1 << 3 || hi - lo > MEL_LIP) return o;
