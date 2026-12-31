@@ -240,7 +240,7 @@ The harness never touches the save.
 
 3. If it does not fail again, add `TRACE=/tmp/trace.txt` in front. The city is then loaded by one thread, and every repeat with the same program and seed is the same. This does not work for `audio`. Races always run this way.
 4. Try a few other seeds, and the same scene in the version before your change. Bots sometimes get stuck by chance.
-5. If only network tests fail, look at what else the computer is doing (`uptime`), and repeat them alone: `tests/net.sh release`. A `release` run notices by itself when hardly any processor core was idle: it says `computer too busy` and plays everything once more. Twice too busy counts as failed, although it says nothing about the game. The tests themselves need about eight cores, so a small computer may always say so.
+5. If only network tests fail, look at what else the computer is doing (`uptime`), and repeat them alone: `tests/net.sh release`. A `release` run notices by itself when hardly any processor core was idle: it says `computer too busy` and plays everything once more. Twice too busy counts as failed, although it says nothing about the game. The tests themselves need about eight cores, so a small computer may always say so. There `NET_BUSY_OK=1 tests/net.sh release` compares all the same: a pass counts, a failure may still be the computer. Say in your report that you used it.
 
 **With a debugger.** Build the harness without optimisation. This takes about 20 seconds:
 

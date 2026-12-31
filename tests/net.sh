@@ -6,6 +6,8 @@
 # Afterwards net_compare.py looks whether the guests saw what the host had. Under a sanitizer the clock runs too unevenly for that.
 # net_busy.py watches how much of the computer is left meanwhile. If it was too busy to say, everything is played once more.
 # If it is still too busy, that counts as failed: nothing has been shown.
+# NET_BUSY_OK=1 is for a computer that these tests alone keep busy: what the guests saw is compared all the same, and counts.
+# A busy computer makes the comparison fail rather than pass. But fewer pictures may have been compared than on a quiet one.
 cd "$(dirname "$0")" || exit 1
 . ./system.sh
 kind=${1:-release}
@@ -83,12 +85,15 @@ play() {  # sets failed, and busy if the computer was
   kill $watch
   wait $watch 2>/dev/null
   idle=$($py net_busy.py judge "$out/busy.txt")
-  if [ $? = 3 ]; then
+  if [ $? != 3 ]; then
+    echo "      $idle"
+  elif [ "$NET_BUSY_OK" = 1 ]; then
+    echo "      computer was busy, counted all the same (NET_BUSY_OK=1): $idle"
+  else
     busy=1
     echo "BUSY  net: computer too busy: $idle"
     return
   fi
-  echo "      $idle"
   for c in ny mel; do
     if $py net_compare.py "$out/$c-host.log" "$out/$c-1.log" "$out/$c-2.log" >"$out/$c-compare.txt"; then
       echo "ok    net $c: the guests see what the host has"
