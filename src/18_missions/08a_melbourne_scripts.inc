@@ -178,7 +178,7 @@ void Job::questBegin(int q, bool again) {
     return;
   }
   clean();
-  dip([this, q, go_] {
+  dip([q, go_] {
     if (gSeat->hero.veh >= 0) {
       cars.v[gSeat->hero.veh].driver = DR_NONE;
       cars.v[gSeat->hero.veh].in = VehCtl();

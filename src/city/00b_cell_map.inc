@@ -66,6 +66,11 @@ static const char *kept(const std::string &s) {
   return all.insert(s).first->c_str();
 }
 
+// How the picture draws the edge where what lies on a cell meets something else beside it. Nobody walks or drives any differently for it.
+// ANGULAR: steps become straight lines, which is what everybody gets who has not asked for anything else. STEPS: cells stay cells. CURVED: as ANGULAR, with
+// round corners. From FADE on the two lie over each other: they fade, they grow into each other in patches, or a row of stone runs between them.
+enum BlendKind : uint8_t { BL_ANGULAR, BL_STEPS, BL_CURVED, BL_FADE, BL_MERGE, BL_EDGING, BLENDS };
+static const char *const BLEND_KEYS[BLENDS] = {"angular", "steps", "curved", "fade", "merge", "edging"};
 struct CellMap {
   static const int LEAST = 64, MOST = 2048, HIGHEST = 512;  // cells along a side; half metres that something may reach above Y0
   static constexpr float LOW = -100, HIGH = 500;            // where land can be, in metres
@@ -112,6 +117,7 @@ struct CellMap {
   std::vector<uint8_t> under;
   Decks deckBase;
   std::vector<int16_t> pool;  // how high the water of a cell stands, as AS_BEFORE or in steps of 1 / WET m. Empty until somebody gives water a height of its own
+  std::vector<uint8_t> blend;  // BlendKind of every cell: of the land, a deck and blocks there alike. Empty until somebody has chosen one
   MapPlaces place;
 
   template <class T>
@@ -122,23 +128,51 @@ struct CellMap {
 
   Tree felled() const { return {(float)X0, (float)Z0, 0, 0}; }
 
-  static float tri(const std::vector<float> &g, int nx, int nz, float u, float v) {
+  template <class At>
+  static float between(int nx, int nz, float u, float v, At at) {  // between the middles of the cells around a point, on the same two triangles everywhere
     const int i = std::max(0, std::min(nx - 2, (int)floorf(u))), j = std::max(0, std::min(nz - 2, (int)floorf(v)));
     u = sat(u - i);
     v = sat(v - j);
-    const float a = g[j * nx + i], b = g[j * nx + i + 1], c = g[(j + 1) * nx + i], d = g[(j + 1) * nx + i + 1];
+    const float a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), d = at(i + 1, j + 1);
     return u > v ? a + (b - a) * u + (d - b) * v : a + (d - c) * u + (c - a) * v;
+  }
+  static float tri(const std::vector<float> &g, int nx, int nz, float u, float v) {
+    return between(nx, nz, u, v, [&](int i, int j) { return g[j * nx + i]; });
   }
   bool on(int i, int j) const { return i >= 0 && j >= 0 && i < GX && j < GZ; }
   int cx(float x) const { return (int)floorf(x - X0); }
   int cz(float z) const { return (int)floorf(z - Z0); }
-  float land(float x, float z) const { return tri(y, GX, GZ, x - X0 - .5f, z - Z0 - .5f); }
+  // The height of the land that counts for a cell. Where a bridge begins, the next cell is under its deck, with the river bed or the lower road for land:
+  // blended with that, the last half metre of the road would dip towards it. So the first cell of the deck counts as level with the road, at most a
+  // centimetre below the deck: enough that the two do not flicker, too little to show as a step. A road whose end has been raised or dug is followed, as
+  // long as it is nearer to the deck than to what lies hidden under it. Not under a roof: that is the side of a tunnel.
+  float shore(int i, int j) const {
+    const float own = y[j * GX + i];
+    if (!deckAt(i, j) || roofAt(i, j) || deckY(i, j) - own < 1.5f) return own;
+    const float deck = deckY(i, j);
+    float sum = 0;
+    int n = 0;
+    for (int k = 0; k < 4; k++) {
+      const int a = i + (k == 0) - (k == 1), b = j + (k == 2) - (k == 3);
+      if (on(a, b) && !deckAt(a, b) && y[b * GX + a] > (own + deck) * .5f) sum += y[b * GX + a], n++;
+    }
+    return n ? std::min(sum / n, deck) - .01f : own;
+  }
+  float landAt(float u, float v) const {  // u, v: in cells, 0 is the middle of the first one
+    return between(GX, GZ, u, v, [&](int i, int j) { return shore(i, j); });
+  }
+  float land(float x, float z) const { return landAt(x - X0 - .5f, z - Z0 - .5f); }
   int coverAt(int i, int j) const { return on(i, j) ? flag[j * GX + i] & 15 : (int)MC_GRASS; }
   int cover(float x, float z) const { return coverAt(cx(x), cz(z)); }
   bool outsideAt(int i, int j) const { return !on(i, j) || flag[j * GX + i] >> 4 & 1; }
   bool deckAt(int i, int j) const { return i >= bx && j >= bz && i < bx + bw && j < bz + bh && over[(j - bz) * bw + i - bx]; }
   float deckY(int i, int j) const { return dy[(j - bz) * bw + i - bx]; }
   int deckCover(int i, int j) const { return over[(j - bz) * bw + i - bx]; }
+  // A deck out of grass, earth or stone is no bridge but the roof of a tunnel: it belongs to the land, and trees grow on it. The converter in
+  // tools/minecraft makes such roofs, too. Melbourne has only streets, tracks and footways on its decks.
+  static bool soil(int c) { return c == MC_GRASS || c == MC_DIRT || c == MC_STONE; }
+  bool roofAt(int i, int j) const { return deckAt(i, j) && soil(deckCover(i, j)); }
+  float grows(float x, float z) const { return roofAt(cx(x), cz(z)) ? deck(x, z) : land(x, z); }  // where a tree stands
   // Height of the deck at a point, or far below when there is none.
   float deck(float x, float z) const { return deckAt(cx(x), cz(z)) ? tri(dy, bw, bh, x - X0 - bx - .5f, z - Z0 - bz - .5f) : -1e9f; }
   // The surface a road or a path at height h runs on: the deck where it is about that high, the land below it otherwise.
@@ -174,6 +208,12 @@ struct CellMap {
   bool own(size_t c) const { return !pool.empty() && pool[c] != AS_BEFORE; }  // a height of its own
   int surface(size_t c) const {  // of a cell of water, on the land without roads
     return pool.empty() || pool[c] == AS_BEFORE ? usual((base.empty() ? y : base)[c]) : pool[c];
+  }
+  int blendAt(int i, int j) const { return blend.empty() || !on(i, j) ? (int)BL_ANGULAR : blend[(size_t)j * GX + i]; }
+  static bool angular(const std::vector<uint8_t> &v) { return std::all_of(v.begin(), v.end(), [](uint8_t b) { return b == BL_ANGULAR; }); }
+  void setBlend(size_t c, uint8_t v) {
+    if (blend.empty() && v != BL_ANGULAR) blend.assign(y.size(), BL_ANGULAR);
+    if (!blend.empty()) blend[c] = v;
   }
   void setPool(size_t c, int16_t v) {
     if (pool.empty() && v != AS_BEFORE) pool.assign(y.size(), AS_BEFORE);
@@ -375,6 +415,12 @@ struct CellMap {
     }
     return (p.done() && any) || no("the water is damaged");
   }
+  // One byte for every cell, once the land is there.
+  bool unpackBlend(const std::vector<uint8_t> &raw, std::string &why) {
+    if (raw.size() != y.size() || std::any_of(raw.begin(), raw.end(), [](uint8_t v) { return v >= BLENDS; }))
+      return why = "how its edges look is damaged", false;
+    return blend = raw, true;
+  }
   static void u32(std::vector<uint8_t> &to, uint32_t v) {
     for (int s = 0; s < 32; s += 8) to.push_back((uint8_t)(v >> s));
   }
@@ -420,6 +466,9 @@ struct CellMap {
         var(o, (d < 0 ? (uint32_t)-d * 2 - 1 : (uint32_t)d * 2) + 1), last = pool[i], any = true;
     }
     return any ? o : std::vector<uint8_t>();
+  }
+  std::vector<uint8_t> packBlend() const {  // nothing if every edge looks as it always did
+    return angular(blend) ? std::vector<uint8_t>() : blend;
   }
   std::vector<uint8_t> pack() const {
     std::vector<uint8_t> o;

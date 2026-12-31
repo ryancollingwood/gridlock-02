@@ -26,7 +26,7 @@ This was read out of the code, not tried on a freshly converted world. Step 0 do
 
 - **Blocks are columns.** `CellMap::stand` and `thin` hold runs for each cell of 1 x 1 m: from a up to b in half metres above `Y0`, of one material (`MM_...`). Runs of a cell are in order and do not overlap. At most 512 half metres high.
 - **`Blocks`** (`city/05e_structures.inc`) has a box or round `Region`, cuts it out, and paints a `Patch`.
-- **`MapStep`** (`21b_map_room.inc`) is one change. The host puts all steps in order and everybody runs the same ones, so the same step must give the same map everywhere. `Past` keeps the columns of a rectangle before and after, which is all that undo needs.
+- **`MapStep`** (`city/05q_map_steps.inc`) is one change. The host puts all steps in order and everybody runs the same ones, so the same step must give the same map everywhere. `Past` keeps the columns of a rectangle before and after, which is all that undo needs.
 - **Saving needs nothing new.** Columns, trees and houses are in the map file already.
 - **The picture** is built from the columns (`05_world/46a_melbourne.inc`). A change builds the tiles within 44 cells again, because of the coarser picture.
 
@@ -155,6 +155,8 @@ What was open, or is different:
 - **Over the network** a kept part travels in pieces of 24 KB (`GIVE`) and is put down by its sum (`PUT`). Everybody keeps the last part of each seat. When somebody joins, all of them are forgotten and the editor sends its part again. `NET_VERSION` stays 17.
 
 Measured in the scene `parts`, on one Mac with other programs running, with a structure of 184 x 178 m and 18,500 runs: 0.9 ms to take it into the hand, 0.6 ms for a quarter turn, 20 ms to see whether five of them on top of each other fit (only when the outline has moved to another cell), 26 ms to build them, 3 ms to take them back. Packed it has 9 KB.
+
+**Land** can be copied and kept in the same way since then, with nearly the same keys: see [SHARED_TOOLS_PLAN.md](SHARED_TOOLS_PLAN.md#what-was-built).
 
 ### 4. Leftovers and holes
 

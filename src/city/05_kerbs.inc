@@ -163,10 +163,17 @@
           float td = green ? 9.5f : ds == DS_MIDTOWN ? 13.f : 17.f;
           if (s.av == A7 || s.av == A8 || s.bway || (ds == DS_GARMENT && !ave)) td = 26;
           for (float d = r.r(6, 10); d < L - 6; d += td * r.r(.85f, 1.2f))
-            if (r.chance(.88f)) put(PR_TREE_A + r.i(3), d, 1.0f, r.r(0, 6), .85f);
+            if (r.chance(.88f)) {
+              const int kind = PR_TREE_A + r.i(3);
+              const float yaw = r.r(0, 6);
+              put(kind, d, 1.0f, yaw, .85f);
+            }
           if (!ave && !shut)
             for (int k = 0; k < 4; k++)
-              if (r.chance(green ? .55f : .4f)) put(PR_GARBAGE, r.r(8, L - 8), .75f, yawTo(s.d) + (r.chance(.5f) ? PI : 0), 1.0f);
+              if (r.chance(green ? .55f : .4f)) {
+                const float at = r.r(8, L - 8), yaw = yawTo(s.d) + (r.chance(.5f) ? PI : 0);
+                put(PR_GARBAGE, at, .75f, yaw, 1.0f);
+              }
           for (float d = r.r(9, 14); d < L - 8; d += ave ? 38 : 24) put(PR_SIGNPOST, d, .45f, yawTo(s.d), .25f);
           if (own && s.st != 57)
             for (auto &l : lots)

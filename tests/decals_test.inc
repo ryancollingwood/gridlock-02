@@ -158,7 +158,10 @@ struct DecalTest {
     const auto from = std::chrono::steady_clock::now();
     for (int calm = 0; calm < 3 && std::chrono::steady_clock::now() - from < std::chrono::seconds(60);) {
       T.frames(2);
-      const bool busy = std::any_of(W.tile.begin(), W.tile.end(), [&](const auto &t) { return t->dist(editor.eye) < 60 && (t->next || t->got != t->want); });
+      // A finished tile can still be fading between its near and far meshes; pixel checks need its full coverage.
+      const bool busy = std::any_of(W.tile.begin(), W.tile.end(), [&](const auto &t) {
+        return t->dist(editor.eye) < 60 && (t->next || t->got != t->want || (t->state == Tile::LIVE && gTime - t->swap < World::SWAP));
+      });
       calm = editor.decals.sure && !busy && W.still() ? calm + 1 : 0;
       if (!calm) std::this_thread::sleep_for(std::chrono::milliseconds(4));
     }
@@ -237,7 +240,16 @@ struct DecalTest {
       const vec3 c = pixel(T, g.p + g.r * (first.size.x * x) + g.u * (first.size.y * y));
       return std::min(c.x, c.z) > c.y * 1.25f + 6;
     };
-    ok(pink(-.3f, .25f) && pink(-.3f, -.1f) && pink(.25f, -.16f) && !pink(.25f, .25f) && !pink(.25f, .05f), "the picture shows an L as one reads it");
+    const bool samples[] = {pink(-.3f, .25f), pink(-.3f, -.1f), pink(.25f, -.16f), pink(.25f, .25f), pink(.25f, .05f)};
+    const bool readable = samples[0] && samples[1] && samples[2] && !samples[3] && !samples[4];
+    if (!readable) {
+      const std::string shots = T.shots;
+      T.shots = T.dir;
+      T.photoAsIs((std::string("decal-L-failed-") + where).c_str());
+      printf("%s: L samples %d %d %d %d %d, picture in %s\n", where, samples[0], samples[1], samples[2], samples[3], samples[4], T.dir.c_str());
+      T.shots = shots;
+    }
+    ok(readable, "the picture shows an L as one reads it");
     // Selected, moved along its surface, and changed.
     T.frames(2);
     ok(d.under.on && d.under.e.id == id, "the cross finds it again");

@@ -65,6 +65,7 @@ struct ReshapeTest {
       return false;
     }
     if (a.under != b.under || a.packPool() != b.packPool()) return why = "how high water stands", false;
+    if (a.packBlend() != b.packBlend()) return why = "how edges look", false;
     if (a.road.size() != b.road.size() || a.node.size() != b.node.size()) return why = "the roads", false;
     const auto alike = [](const CellMap::Columns &p, const CellMap::Columns &q) {
       const auto one = [](const CellMap::Run &u, const CellMap::Run &v) { return u.a == v.a && u.b == v.b && u.m == v.m; };
@@ -180,6 +181,8 @@ struct ReshapeTest {
     if (k < 6) {
       s.id = pull;
       for (int i = 1 + r.i(4); i > 0; i--) s.dab.push_back(ShapingTest::anyStroke(r, map()));
+      if (pull % 7 == 3)  // how edges look, without another random number, or all scenes would become others
+        for (Stroke &q : s.dab) q.tool = Stroke::BLEND, q.cover = pull % BLENDS;
     } else if (k < 8) {
       s.what = r.i(5) ? MapStep::ROAD : MapStep::PATH, s.type = r.i(ROAD_TYPE_N);
       s.p = ShapingTest::anyLine(r, map());
@@ -251,7 +254,7 @@ struct ReshapeTest {
 static void testRepeat(Rng &r, const CellMap &before) {
   typedef ReshapeTest T;
   std::vector<std::pair<int, MapStep>> heard;
-  check(mapRoom.replace(before), "the map can be as it was");
+  check(replaceMap(before), "the map can be as it was");
   mapRoom.told = [&](int seat, const MapStep &s) { heard.push_back({seat, s}); };
   int refused = 0, failed = 0;
   for (int i = 0; i < 240; i++) {
@@ -265,7 +268,7 @@ static void testRepeat(Rng &r, const CellMap &before) {
   }
   mapRoom.told = nullptr;
   const uint32_t sum = MapRoom::sum();
-  mapRoom.replace(before);
+  replaceMap(before);
   for (const auto &q : heard) mapRoom.ask(q.first, q.second, [&](bool ok, const std::string &) { failed += !ok; });
   mapRoom.flush();
   printf("%d steps repeated, %d times it was too late to take something back\n", (int)heard.size(), refused);

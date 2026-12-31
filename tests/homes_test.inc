@@ -54,7 +54,7 @@ void homeRules() {
   check(did[0] + did[1] > 40 && did[2] > 15 && did[3] + did[4] > 15, "all of it happens");
   file();
   repeat(start);
-  mapRoom.replace(start), mapRoom.forget();
+  replaceMap(start), mapRoom.forget();
   check(MapRoom::sum() == sum0, "and it is as it was");
 }
 void homeLooks() {
@@ -114,7 +114,7 @@ void homeLooks() {
   check(now(undo, 0) && CellMap::find(m().house, fresh) < 0 && houseOf(one).h > h.h + 8, "the new one goes, and the other keeps its new height: " + why);
   check(!now(undo, 0), "what somebody has changed since does not go back: " + why);
   check(now(undo, 1) && fabsf(houseOf(one).h - h.h - 5) < .11f, "but his own does: " + why);
-  mapRoom.replace(m()), mapRoom.forget();
+  replaceMap(m()), mapRoom.forget();
   now(MapStep::home(one + 1, {0, 0}, {0, 0}, look(h.h)));
   mapRoom.forget();
 }
@@ -215,7 +215,12 @@ void homeKeys_() {
   T.look("home-6-new-in-hand");
   T.tap(K_FIRE), settle(), wait(p);
   check(m().house.size() == had + 1, "a click puts it down: " + editor.say);
-  T.aim(p + vec3{0, 7, 0}, from + vec3{0, -2, 0});
+  if (m().house.size() == had + 1) {  // at its front, half way up: it can stand well behind p, on a quay above the street
+    const MapHouse &q = m().house.back();
+    const vec2 a{q.corner[0].x, q.corner[0].z}, b{q.corner[1].x, q.corner[1].z}, d{q.corner[2].x, q.corner[2].z}, out = norm(b - d);
+    const vec2 mid = (a + b) * .5f;
+    T.aim({mid.x, q.y + q.h * .5f, mid.y}, {out.x * 12, 9, out.y * 12});
+  }
   T.look("home-7-new");
   const int mine = m().house.back().id;
   check(m().house.size() == had + 1 && editor.map.over.kind == Structure::HOUSE && editor.map.over.house == mine, "the cross points to it");

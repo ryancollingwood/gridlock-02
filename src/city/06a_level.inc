@@ -760,8 +760,8 @@ struct Level {
     std::vector<std::string> w;
     size_t at = 0;
     bool ok = true;
-    explicit Words(const std::string &l) {
-      for (size_t i = 0; i < l.size() && w.size() < 100;) {
+    explicit Words(const std::string &l, size_t most = 100) {
+      for (size_t i = 0; i < l.size() && w.size() < most;) {
         const size_t a = l.find_first_not_of(" \t", i);
         if (a == std::string::npos) break;
         i = std::min(l.size(), l.find_first_of(" \t", a));

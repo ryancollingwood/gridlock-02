@@ -176,9 +176,10 @@ struct World {
     };
     const float e = .4f;
     Ground g{up ? d : l.land(x, z), norm(vec3{h(x - e, z) - h(x + e, z), 2 * e, h(x, z - e) - h(x, z + e)}), SF_ASPHALT, -1};
-    if (!up) {
+    const bool roof = up && l.roofAt(l.cx(x), l.cz(z));
+    if (!up || roof) {
       static const uint8_t S[] = {SF_CONCRETE, SF_ASPHALT, SF_CONCRETE, SF_CONCRETE, SF_GRASS, SF_DIRT, SF_DIRT, SF_ASPHALT, SF_CONCRETE};
-      g.surf = S[l.cover(x, z)];
+      g.surf = S[roof ? l.deckCover(l.cx(x), l.cz(z)) : l.cover(x, z)];
     } else if (l.deckCover(l.cx(x), l.cz(z)) == MC_WALK)
       g.surf = SF_CONCRETE;
     for (int i : cell[cz(z) * GX + cx(x)]) {
@@ -258,8 +259,16 @@ struct World {
   float sight(vec3 o, vec3 d, float maxT, bool all = false) const {
     float t = ray(o, d, maxT, all);
     if (d.y > -.02f && terrainFlat(o.x, o.z) && terrainFlat(o.x + d.x * t, o.z + d.z * t)) return t;
-    for (float s = 0; s < t; s += std::max(.5f, t / 40)) {
+    const float step = std::max(.5f, t / 40);
+    for (float s = 0; s < t; s += step) {
       vec3 p = o + d * s;
+      // The roof of a tunnel is thinner than such a step. Bridges are only met by chance, as ever: everybody who looks for somebody depends on it.
+      if (cellLand() && s > 0)
+        for (float k = s - step; k < s; k += .4f) {
+          const vec3 q = o + d * k;
+          if (const CellMap &l = cellMap(); l.roofAt(l.cx(q.x), l.cz(q.z)))
+            if (const float y = l.deck(q.x, q.z); q.y < y && q.y > y - 1) return k;
+        }
       if (p.y < terrainY(p.x, p.z)) return s;
       if (cellLand())
         if (const float q = cellMap().deck(p.x, p.z); p.y < q && p.y > q - 1) return s;
@@ -423,7 +432,7 @@ struct World {
     for (auto &t : pool) t.join();
     pool.clear();
   }
-  ~World() { shut(); }  // whichever way the program ends
+  ~World() { shut(); }  // the last resort, and late: what the threads read can be gone by then. So call shut() before main ends
   template <class F>
   static void parallel(int n, F &&f) {
     int k = std::max(1, (int)std::thread::hardware_concurrency());

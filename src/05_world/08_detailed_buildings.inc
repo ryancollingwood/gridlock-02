@@ -68,7 +68,8 @@
   // Leaf cards scattered in an ellipsoid; flower = share of coloured ones.
   static void foliage(MB &m, vec3 c, vec3 h, int n, Rng &r, float size, float flower = 0) {
     for (int i = 0; i < n; i++) {
-      vec3 p = c + r.dir() * h * r.r(.3f, 1), nn = norm(r.dir() + vec3{0, .8f, 0}), u = norm(cross(nn, r.dir())), w = cross(nn, u);
+      const vec3 direction = r.dir();
+      vec3 p = c + direction * h * r.r(.3f, 1), nn = norm(r.dir() + vec3{0, .8f, 0}), u = norm(cross(nn, r.dir())), w = cross(nn, u);
       float s = r.r(.6f, 1.1f) * size;
       static const unsigned fc[] = {0xd8566a, 0xf0a030, 0xe8e0d0};
       m.st = S(r.chance(flower) ? rgb(fc[r.i(3)]) : rgb(0x4c6e2c) * r.r(.7f, 1.3f), M_LEAF);
@@ -269,7 +270,8 @@
       while (x + iw < L) {
         float w = iw * r.r(.62f, .94f), h = step * r.r(.55f, .86f);
         if (r.chance(.93f)) {
-          m.st = S(rgb(pal[r.i(np)]) * r.r(.7f, 1.05f), M_PLAIN, .5f, .12f);
+          const unsigned colour = pal[r.i(np)];
+          m.st = S(rgb(colour) * r.r(.7f, 1.05f), M_PLAIN, .5f, .12f);
           vec3 q = a + u * x + n * r.r(.18f, .28f);
           m.quad(q, q + u * w, q + u * w + vec3{0, h, 0}, q + vec3{0, h, 0});
         }
@@ -709,7 +711,10 @@
     float ax = rg.r(1, w - 1);
     m.cyl({ax, H, -2}, {ax, H + 3.2f, -2}, .02f, .015f, 5, false);
     for (int i = 0; i < 4; i++) m.cyl({ax - .5f + i * .05f, H + 3.1f - i * .25f, -2}, {ax + .5f - i * .05f, H + 3.1f - i * .25f, -2}, .01f, .01f, 4, false);
-    if (rg.chance(.7f)) dish(m, {rg.r(1, w - 1), H + 1.0f, -.15f}, .42f, rg.r(-.5f, .5f));
+    if (rg.chance(.7f)) {
+      const float x = rg.r(1, w - 1), yaw = rg.r(-.5f, .5f);
+      dish(m, {x, H + 1.0f, -.15f}, .42f, yaw);
+    }
     if (b.escape) {
       float ew = std::min(w * .5f, bw * 2.f - .3f);
       fireEscape(m, bw * (nb / 2) - ew * .5f, ew, G, b.floors, F, seed);

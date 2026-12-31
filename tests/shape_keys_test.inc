@@ -12,7 +12,8 @@ static void testPostcard(EditTest &T) {
   std::string path, again, file;
   const std::string s = Postcard::make(T.v, "building", px, w, h, path), t = Postcard::make(T.v, "playing", shot(4000, 30), 4000, 30, again);
   printf("%s", s.c_str());
-  check(!path.empty() && path[0] == '/' && path != again && s.find("Screenshot: " + path + "\n") != std::string::npos, "the text has the whole path: " + path);
+  const bool absolute = !path.empty() && (path[0] == '/' || (path.size() >= 3 && isalpha((unsigned char)path[0]) && path[1] == ':' && path[2] == '/'));
+  check(absolute && path != again && s.find("Screenshot: " + path + "\n") != std::string::npos, "the text has the whole path: " + path);
   check(s.find("Camera: " + Postcard::at(T.v.eye)) != std::string::npos && s.find(MapFiles::name(77)) != std::string::npos, "and the camera and the map");
   Spot back;  // what `harness spot` makes of it
   back.text = s;
@@ -381,8 +382,8 @@ static void testShapeKeys(int seed) {
   const std::vector<float> start = m.y;
   others(15);
   check(MapFiles::open(T.dir + "/maps", 77, there, why) && there.y == start && m.y != start, "the picture does not stop while they are at it " + why);
+  settle();  // first: the land has to rest for four seconds, and on a busy computer the last strokes come late
   T.frames(5 * 60);
-  settle();
   check(!mapRoom.dirty && there_(), "the land is in its file soon after: " + why);
   const std::vector<float> then = there.y;
   others(63);

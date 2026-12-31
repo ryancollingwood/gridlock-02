@@ -17,7 +17,7 @@ struct ShapingTest {
   }
   static Stroke anyStroke(Rng &r, const CellMap &m) {
     Stroke s;
-    s.tool = r.i(Stroke::TOOLS);
+    s.tool = r.i(Stroke::BLEND);
     s.R = r.r(2, 24);
     const float x = r.r(m.X0 + 5.f, m.X0 + m.GX - 5.f), z = r.r(m.Z0 + 5.f, m.Z0 + m.GZ - 5.f);
     s.p = {x, m.land(x, z) + (s.tool == Stroke::LEVEL ? r.r(-3, 3) : 0), z};
@@ -117,7 +117,7 @@ static void testFootways() {
         count(c, MC_PLAZA) + count(c, MC_NONE) > 9)
       at = c;
   if (at < 0) return check(false, "there is a footway beside a road");
-  for (int tool = 0; tool < Stroke::TOOLS; tool++)
+  for (int tool = 0; tool < Stroke::BLEND; tool++)
     for (bool walks : {false, true}) {
       CellMap m = city;
       Shaping s(m);

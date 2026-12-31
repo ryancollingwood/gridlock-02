@@ -35,6 +35,9 @@ In the harness, on one Mac, 60 seconds each of `play`, `drive` and `chase`:
 
 **The host runs all the rules. Guests send their controls and draw what they receive.**
 
+Protocol 24 also separates clients with the old Windows street-prop layout: street-side tree kinds, turns and rubbish-bag positions now draw random values in the same
+order as macOS. Both peers need the updated version, even though the packet fields are unchanged.
+
 - No two computers have to calculate the same result. Shots, crashes and arrests are decided in one place.
 - A guest's camera runs on the guest, so looking around is immediate. Moving takes one trip to the host and back; milestone 3 measures whether that is good enough. If not, predict walking and skating on the guest first. Cars come last, because their soft bodies are hard to predict.
 - Host and guest are separate processes, so `cars`, `life`, `police` and `W` can stay global. One object for the whole simulation is not needed.

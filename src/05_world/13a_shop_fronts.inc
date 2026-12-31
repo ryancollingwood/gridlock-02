@@ -102,7 +102,11 @@
     for (float q : {-.09f, .09f}) m.cyl({dx + dw * .5f + q, .8f, .05f}, {dx + dw * .5f + q, 1.7f, .05f}, .016f, .016f, 5, false);
     for (int i = r.i(3); i < 2; i++) {
       const float q = r.r(a + .1f, b - .7f);
-      if (q < dx - .6f || q > dx + dw) decal(m, {q, r.r(.9f, 1.6f), -.042f}, {.52f, 0, 0}, {0, .72f, 0}, tPosters[r.i(12)]);
+      if (q < dx - .6f || q > dx + dw) {
+        const float y = r.r(.9f, 1.6f);
+        const int poster = r.i(12);
+        decal(m, {q, y, -.042f}, {.52f, 0, 0}, {0, .72f, 0}, tPosters[poster]);
+      }
     }
     if (r.chance(.5f) && f.look.awning == AW_NONE) {  // a line of light under the sign
       m.st = S(s.trim, M_GLOW, .5f, .14f);
@@ -198,7 +202,8 @@
           const float x = p + e * i;
           m.st = S(0xb09468, M_WOOD, .85f);
           m.bbox({x + .02f, h, z1 - .03f}, {x + e - .02f, h + .1f, z1}, 4);
-          m.st = S(rgb(grocer ? fruit[r.i(8)] : goods[r.i(6)]) * r.r(.8f, 1), M_PLAIN, .5f);
+          const unsigned colour = grocer ? fruit[r.i(8)] : goods[r.i(6)];
+          m.st = S(rgb(colour) * r.r(.8f, 1), M_PLAIN, .5f);
           if (grocer) {
             m.quad({x + .03f, h + .05f, z1 - .03f}, {x + e - .03f, h + .05f, z1 - .03f}, {x + e - .03f, h + .13f, z0}, {x + .03f, h + .13f, z0});
             for (int j = 0; j < 2; j++) m.ball({x + e * (.3f + .4f * j), h + .09f, z0 + r.r(.11f, .2f)}, {e * .2f, .07f, .11f}, 5, 2);
@@ -463,7 +468,9 @@
     if (r.chance(.6f)) gateTags(m, dx, .1f, dw, 2.0f, -.044f, r.i(8));
     for (int i = 0, k = 2 + r.i(4); i < k; i++) {
       const float x = r.r(p, std::max(p + .01f, q - .55f));
-      decal(m, {x, r.r(bh + .1f, 1.7f), -.10f + i * .002f}, {.52f, 0, 0}, {0, .72f, 0}, tPosters[r.i(12)]);
+      const float y = r.r(bh + .1f, 1.7f);
+      const int poster = r.i(12);
+      decal(m, {x, y, -.10f + i * .002f}, {.52f, 0, 0}, {0, .72f, 0}, tPosters[poster]);
     }
   }
 

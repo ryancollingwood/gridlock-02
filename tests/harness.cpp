@@ -101,6 +101,44 @@ static void check(bool ok, const std::string &what) {
   if (++failures <= 20) printf("FAIL: %s\n", what.c_str());
 }
 
+// The map may be changed only while no thread builds a tile from it. The game waits for that (MapRoom::step); a test that goes past it has to as well.
+static void tilesBuilt() {
+  while (!W.still()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+}
+static bool replaceMap(CellMap to) {
+  tilesBuilt();
+  return mapRoom.replace(std::move(to));
+}
+
+static std::string testFolder() {
+#ifdef _WIN32
+  wchar_t temp[32768];
+  const DWORD n = GetTempPathW((DWORD)std::size(temp), temp);
+  if (!n || n >= std::size(temp)) return "";
+  // PIDs are reused, and previous failures leave folders behind. Create exclusively; never reopen somebody else's fixture.
+  const std::wstring prefix = std::wstring(temp, n) + L"gridlock-test-" + std::to_wstring(disk::self()) + L"-" +
+                              std::to_wstring(std::chrono::steady_clock::now().time_since_epoch().count()) + L"-";
+  for (int attempt = 0; attempt < 1024; attempt++) {
+    const std::wstring path = prefix + std::to_wstring(attempt);
+    if (!CreateDirectoryW(path.c_str(), nullptr)) {
+      if (GetLastError() == ERROR_ALREADY_EXISTS) continue;
+      return "";
+    }
+    const int bytes = WideCharToMultiByte(CP_UTF8, 0, path.data(), (int)path.size(), nullptr, 0, nullptr, nullptr);
+    if (!bytes) return "";
+    std::string out((size_t)bytes, 0);
+    if (!WideCharToMultiByte(CP_UTF8, 0, path.data(), (int)path.size(), &out[0], bytes, nullptr, nullptr)) return "";
+    for (char &c : out)
+      if (c == '\\') c = '/';
+    return out;
+  }
+  return "";
+#else
+  char temp[] = "/tmp/gridlock-test-XXXXXX";
+  return mkdtemp(temp) ? temp : "";
+#endif
+}
+
 // ---- saves -------------------------------------------------------------------
 static std::string slurp(const std::string &path) {
   std::string s;
@@ -188,20 +226,23 @@ static void testSaves() {
           fmt("corrupted save %d stays in range", n));
   }
 
+  const std::string tmp = testFolder();
 #ifdef _WIN32
-  std::string tmp = std::string(getenv("TEMP")) + "/gridlock-test-" + std::to_string(disk::self());
-  for (char &ch : tmp)
-    if (ch == '\\') ch = '/';
   const char *const nowhere = "?/nowhere";  // no name may have a question mark in it
-  if (!CreateDirectoryA(tmp.c_str(), nullptr)) {
 #else
-  char tmp[] = "/tmp/gridlock-test-XXXXXX";
   const char *const nowhere = "/dev/null/nowhere";
-  if (!mkdtemp(tmp)) {
 #endif
+  if (tmp.empty()) {
     check(false, "a temporary folder can be made");
     return;
   }
+  const std::string other = testFolder();
+  check(!other.empty() && other != tmp, "test folders are separate even in the same process");
+#ifdef _WIN32
+  if (!other.empty() && other != tmp) RemoveDirectoryW(disk::wide(other).c_str());
+#else
+  if (!other.empty() && other != tmp) rmdir(other.c_str());
+#endif
 #ifdef GRIDLOCK_CITIES
   const std::string name = Saves::file(), aside = Saves::damaged();
 #else
@@ -226,9 +267,9 @@ static void testSaves() {
   disk::drop(file);
   disk::drop(bad);
 #ifdef _WIN32
-  RemoveDirectoryA(tmp.c_str());
+  RemoveDirectoryW(disk::wide(tmp).c_str());
 #else
-  rmdir(tmp);
+  rmdir(tmp.c_str());
 #endif
 }
 
@@ -533,10 +574,28 @@ struct QuestBot {
     if (still > 7 || c->wrecked) {  // wedged
       lifts[q][round]++;
       still = 0;
-      const vec3 p = missions.kerbSide(D > 60 ? c->p + norm(flat(g - c->p)) * 25 : g);
+      float yaw = c->yaw();
+      vec3 p;
+      if (ai.at + 1 < ai.path.size()) {  // A straight jump towards the goal can cross onto the opposing lane and send a bus back into the same jam.
+        p = ai.path[ai.at];
+        float left = 25;
+        for (size_t i = ai.at + 1; i < ai.path.size(); i++) {
+          const vec3 e = ai.path[i] - p;
+          const float L = len(flat(e));
+          if (L < .001f) continue;
+          yaw = atan2f(e.z, e.x);
+          if (L >= left) {
+            p += e * (left / L);
+            break;
+          }
+          p = ai.path[i], left -= L;
+        }
+      } else p = missions.kerbSide(g, &yaw);
       W.stream(p, {0, 0, 0}, true);
       c->p = {p.x, W.ground(p.x, p.z, p.y + .5f).y + .3f, p.z};
+      c->q = qaxis({0, 1, 0}, -yaw);  // A lifted bus cannot turn round in a narrow lane; put it along that lane, upright.
       c->v = c->w = {0, 0, 0};
+      was = c->p;
       ai.reset();
     }
   }
@@ -1313,7 +1372,12 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
   Print world, noise;
   std::vector<uint8_t> px(PW * PH * 4);
   const float F = 1 / 60.f;
-  const int per = std::max(1, (int)(seconds * 60)), frames = jobs ? per * DEF_N : quests ? per * 16 : per;
+  const int per = std::max(1, (int)(seconds * 60));
+  // Full race checks must reach every case: each race can take 600 s, plus up to eight 31 s invitations and the steps between them.
+  const int raceFrames = racing && seconds > 1000 ? std::max(per, (600 + 8 * 31 + 10) * RaceTest::count() * 60) : per;
+  // Retries of an earlier quest must not consume the time for an unrelated one. Keep the old scene limit as each round's watchdog.
+  const int questFrames = per * 16;
+  const int frames = jobs ? per * DEF_N : quests ? questFrames * 16 : racing ? raceFrames : per;
   bool started[DEF_N] = {};
   Rng r(seed);
   std::vector<float> L(4096), Rt(4096);
@@ -1413,6 +1477,10 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #ifdef GRIDLOCK_CITIES
     } else if (quests) {
       if (qbot.over()) break;
+      if (qbot.total > questFrames * F) {
+        check(false, fmt("quest %d round %d finishes within %.0f s", qbot.q, qbot.round + 1, questFrames * F));
+        break;
+      }
       for (Seat &s : seats())
         if (!s.front() && missions.invitation.m >= 0 && !(missions.invitation.yes >> s.no() & 1)) s.in.hit[K_T] = f % 4 == 0;
       const Turn turn(gSeats[QuestBot::running().cur >= 0 ? QuestBot::running().boss : 0]);  // the first player asks for the next one
@@ -1526,7 +1594,8 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
     std::sort(took.begin(), took.end());
     printf("one picture in a hundred took longer than %.1f ms, one in a thousand longer than %.1f ms\n", took[took.size() * 99 / 100], took[took.size() * 999 / 1000]);
   }
-  printf("%s seed %d: %d frames, update %.2f ms on average, %.1f ms at worst\n", mode.c_str(), seed, frames, sum / frames, worst);
+  const int played = (int)took.size();
+  printf("%s seed %d: %d frames, update %.2f ms on average, %.1f ms at worst\n", mode.c_str(), seed, played, played ? sum / played : 0, worst);
   snd.stop();
   W.shut();
 }
@@ -1555,6 +1624,8 @@ static void testGame(const std::string &mode, int seed, float seconds, int playe
 #include "parts_test.inc"
 #include "repair_test.inc"
 #include "touch_test.inc"
+#include "land_test.inc"
+#include "across_test.inc"
 #include "props_test.inc"
 #include "town_test.inc"
 #include "houses_test.inc"
@@ -1678,6 +1749,10 @@ static void testLooks(bool write) {
 }
 
 int main(int c, char **v) {
+  // Workers must stop before function-local static maps and other globals are destroyed.
+  struct Loaders {
+    ~Loaders() { W.shut(); }
+  } loaders;
   for (; c > 1 && !strncmp(v[c - 1], "--", 2); c--) {  // the rest is told apart by its place, so these go first
     const std::string o = v[c - 1];
     if (o.rfind("--draw-every=", 0) == 0 && atoi(o.c_str() + 13) > 0)
@@ -1806,6 +1881,12 @@ int main(int c, char **v) {
     TouchTest::homes(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "trees")
     TouchTest::trees(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "land")  // land that is copied, and steps as text
+    testLand(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "blend")  // how two paints meet
+    testBlend(c > 2 ? atoi(v[2]) : 1);
+  else if (mode == "across")  // a tunnel, tools for blocks on land, and the other way round
+    testAcross(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "own")
     testOwn(c > 2 ? atoi(v[2]) : 1);
   else if (mode == "decals")

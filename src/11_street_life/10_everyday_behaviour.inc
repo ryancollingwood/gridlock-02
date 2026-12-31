@@ -193,18 +193,18 @@
         n.site = (int)k;
         q.who = i;
         bool seat = q.kind == ST_SEAT || q.kind == ST_BUSSEAT || q.kind == ST_LEDGE;
-        go(seat ? q.p + yawDir(q.yaw) * .55f : q.p, q.yaw,
-           q.kind == ST_COUNTER            ? AC_BUY
-           : q.kind == ST_BOOTH            ? AC_BOOTH
-           : q.kind == ST_NEWS             ? AC_SHOP
-           : q.kind == ST_BUS              ? AC_BUS
-           : r.chance(.4f) && !n.look.hold ? AC_PAPER
-                                           : AC_REST,
-           seat                   ? r.r(25, 90)
-           : q.kind == ST_BUS     ? r.r(20, 60)
-           : q.kind == ST_BOOTH   ? r.r(14, 40)
-           : q.kind == ST_COUNTER ? r.r(7, 12)
-                                  : r.r(5, 12));
+        const int action = q.kind == ST_COUNTER         ? AC_BUY
+                           : q.kind == ST_BOOTH        ? AC_BOOTH
+                           : q.kind == ST_NEWS         ? AC_SHOP
+                           : q.kind == ST_BUS          ? AC_BUS
+                           : r.chance(.4f) && !n.look.hold ? AC_PAPER
+                                                         : AC_REST;
+        const float duration = seat                    ? r.r(25, 90)
+                               : q.kind == ST_BUS      ? r.r(20, 60)
+                               : q.kind == ST_BOOTH    ? r.r(14, 40)
+                               : q.kind == ST_COUNTER  ? r.r(7, 12)
+                                                       : r.r(5, 12);
+        go(seat ? q.p + yawDir(q.yaw) * .55f : q.p, q.yaw, action, duration);
         return;
       }
     const bool street = l.kind == WalkNet::SIDE || l.kind == WalkNet::TOWN;
@@ -227,13 +227,14 @@
         vec3 g = o + rt * (-ks * (w - (u < .40f ? .75f : .42f))) - vec3{0, 1.2f, 0};
         if (!crowded(g, .8f, i) && !blocked(g, .22f)) {
           bool shop = u < .40f || !alone;
-          go(g, toYaw(rt * (shop ? -ks : ks)) + r.r(-.15f, .15f),
-             shop    ? AC_SHOP
-             : hands ? (r.chance(.5f)   ? AC_SMOKE
-                        : r.chance(.5f) ? AC_PAPER
-                                        : AC_CALL)
-                     : AC_REST,
-             shop ? r.r(4, 11) : r.r(12, 40));
+          const float yaw = toYaw(rt * (shop ? -ks : ks)) + r.r(-.15f, .15f);
+          const int action = shop    ? AC_SHOP
+                             : hands ? (r.chance(.5f)   ? AC_SMOKE
+                                        : r.chance(.5f) ? AC_PAPER
+                                                        : AC_CALL)
+                                     : AC_REST;
+          const float duration = shop ? r.r(4, 11) : r.r(12, 40);
+          go(g, yaw, action, duration);
           return;
         }
       }
@@ -247,10 +248,15 @@
     }
     if (!hands) return;
     if (n.tourist) {
-      go(g, r.r(0, TAU), r.chance(.7f) ? AC_PHOTO : AC_MAP, r.r(5, 13));
+      const float yaw = r.r(0, TAU);
+      const int action = r.chance(.7f) ? AC_PHOTO : AC_MAP;
+      const float duration = r.r(5, 13);
+      go(g, yaw, action, duration);
       return;
     }
-    go(g, in, r.chance(.4f) ? AC_TEXT : r.chance(.5f) ? AC_CALL : AC_SMOKE, r.r(6, 18));
+    const int action = r.chance(.4f) ? AC_TEXT : r.chance(.5f) ? AC_CALL : AC_SMOKE;
+    const float duration = r.r(6, 18);
+    go(g, in, action, duration);
   }
   static bool blocked(vec3 p, float rad) {
     return solidNear(p, rad, [&](const Solid &s) {

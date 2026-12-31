@@ -49,7 +49,7 @@ landmarks = [
     { name = "City Square", box = [578, 632, 616, 744] },
     { name = "Eureka Tower", box = [135, 1130, 212, 1245] },
     { name = "Arts Centre and Hamer Hall", box = [436, 1040, 640, 1560] },
-    { name = "National Gallery and its garden", box = [380, 1390, 470, 1560] },
+    { name = "National Gallery and its garden", box = [365, 1390, 470, 1560] },
 ]
 square = [{ box = [344, 168, 792, 853], avenues = ["south"] }]  # between Elizabeth, Russell, Lonsdale and Flinders Streets
 angled = [[0, 1050, 470, 1530]]  # Southbank

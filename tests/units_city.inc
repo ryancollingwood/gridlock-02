@@ -48,6 +48,54 @@ static void testRoads() {
     check(ways > asked * 9 / 10, fmt("%s: there is a way for %d of %d", name, ways, asked));
     for (const Refuge &h : cityDef().hospital) check(!m.route(cityDef().home, h.p).empty(), fmt("%s: from home to %s", name, h.name));
     printf("%s: %d junctions, %d lanes, %d dead ends, %d of %d ways\n", name, nodes, lanes, stuck, ways, asked);
+    if (c != MELBOURNE) continue;
+    // Where a road goes on to a bridge, it stays level to the very edge of the deck: it once dipped there into a slot down to the river.
+    const CellMap &g = cellMap();
+    const int step[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    int ends = 0;
+    float dip = 0;
+    for (int j = 0; j < g.GZ; j++)
+      for (int i = 0; i < g.GX; i++)
+        for (const auto &d : step) {
+          const int a = i + d[0], b = j + d[1];
+          const float road = g.y[(size_t)j * g.GX + i];
+          if (g.deckAt(i, j) || !g.deckAt(a, b) || g.roofAt(a, b) || fabsf(g.deckY(a, b) - road) > .5f) continue;
+          ends++;
+          dip = std::max(dip, road - g.floor(g.X0 + i + .5f + d[0] * .49f, g.Z0 + j + .5f + d[1] * .49f, road + 1));
+        }
+    check(ends > 50 && dip < .3f, fmt("no slot where one of %d road edges goes on to a bridge: %.2f m", ends, dip));
+    printf("%d edges to a bridge, the deepest dip there %.2f m\n", ends, dip);
+    if (c != MELBOURNE) continue;
+    // Smoothing where Princes Bridge begins: from on top it must not reach the river bed hidden under the deck, from below it works as ever.
+    CellMap copy = g;
+    Stroke s;
+    s.tool = Stroke::SMOOTH, s.p = {-12.31f, 8.85f, 384.91f}, s.R = 3, s.amount = 1, s.walks = true;
+    const auto lowest = [&] {
+      float low = 1e9f;
+      for (float z = 383; z < 387; z += .05f) low = std::min(low, copy.floor(s.p.x, z, 10));
+      return low;
+    };
+    const float before = lowest();
+    for (int i = 0; i < 40; i++) check(Shaping(copy).stroke(s), "the brush smooths there");
+    check(lowest() > before - .2f, fmt("smoothing where a bridge begins opens no hole: from %.2f to %.2f m", before, lowest()));
+    // The smallest brush still takes the cell under it, and only that one.
+    copy = g;
+    s.tool = Stroke::RAISE, s.amount = .5f, s.p = {-12.31f, 8.85f, 380.2f}, s.R = Stroke::LEAST;
+    check(Shaping(copy).stroke(s), "a brush 1 m across is a brush");
+    int moved = 0;
+    for (int j = copy.cz(s.p.z) - 3; j <= copy.cz(s.p.z) + 3; j++)
+      for (int i = copy.cx(s.p.x) - 3; i <= copy.cx(s.p.x) + 3; i++) moved += fabsf(copy.y[(size_t)j * copy.GX + i] - g.y[(size_t)j * g.GX + i]) > .01f;
+    check(moved == 1, fmt("a brush 1 m across moves one cell: %d", moved));
+    s.p = {-12.31f, 8.85f, 384.91f}, s.R = 3;
+    // Raised or dug, the road still reaches the deck: the ground there is no lower than the road at its end, or than the deck.
+    for (float by : {.5f, -.5f}) {
+      copy = g;
+      s.tool = Stroke::RAISE, s.amount = by;
+      for (int i = 0; i < 4; i++) check(Shaping(copy).stroke(s), "the brush raises and digs there");
+      const float end = copy.y[(size_t)copy.cz(384.5f) * copy.GX + copy.cx(s.p.x)];
+      check(lowest() > std::min(end, before) - .2f, fmt("no hole where the road before a bridge has been %s: %.2f, the road %.2f m", by > 0 ? "raised" : "dug",
+                                                    lowest(), end));
+    }
   }
 }
 static std::string wholeFile(const char *path) {

@@ -119,7 +119,11 @@ static uint32_t oldMap(int n) {
   }
   const float x = m.X0 + 130.f + 17 * (n % 9), z = (float)m.Z0 + river;
   s.draw({{x, z - 20}, {x + 8, z + 60}}, n % ROAD_TYPE_N);
-  for (int k = 0; k < 12; k++) s.draw(ShapingTest::anyLine(r, m), r.i(ROAD_TYPE_N));
+  for (int k = 0; k < 12; k++) {
+    const auto line = ShapingTest::anyLine(r, m);
+    const int type = r.i(ROAD_TYPE_N);
+    s.draw(line, type);
+  }
   while (m.road.size() > 14 && r.i(3)) s.erase(m.road.back().id);
   for (auto *v : {&m.under, &m.flag})
     for (uint8_t &c : *v) c &= 63;  // which water is clear was not known then
@@ -599,9 +603,9 @@ static void testWaterKeys(int seed) {
     const auto mine = std::make_unique<CellMap>(m);
     CellMap o;
     check(MapFile::read(MapFile::write(m), o, why), "it can be read: " + why);
-    *gMapInUse.cells = o, mapChanged();
+    tilesBuilt(), *gMapInUse.cells = o, mapChanged();
     check(MapRoom::sum() == sum1, "whoever reads the file has the same map");
-    *gMapInUse.cells = *mine, mapChanged();
+    tilesBuilt(), *gMapInUse.cells = *mine, mapChanged();
   }
   int n = 0;
   for (; n < 200 && !mapRoom.done[0].empty(); n++) T.tap(K_T), settle();
@@ -616,7 +620,7 @@ static void testWaterKeys(int seed) {
   check(MapRoom::sum() == sum1, "and R makes all of it again");
   // ---- the second computer ----
   mapRoom.told = nullptr;
-  check(mapRoom.replace(start), "another computer has the map as it was");
+  check(replaceMap(start), "another computer has the map as it was");
   int failed = 0;
   for (const auto &b : sent) {
     Reader r(b.data(), b.size());

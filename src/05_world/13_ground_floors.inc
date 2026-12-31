@@ -118,7 +118,9 @@
     for (int i = r.i(3); i < 4; i++) {
       float q = r.r(a + .1f, b - .7f);
       if (q > dx - .62f && q < dx + dw) continue;
-      decal(m, {q, r.r(bh + .1f, 1.7f), -.112f}, {.52f, 0, 0}, {0, .72f, 0}, tPosters[r.i(12)]);
+      const float y = r.r(bh + .1f, 1.7f);  // draw in the same order on every platform
+      const int poster = r.i(12);
+      decal(m, {q, y, -.112f}, {.52f, 0, 0}, {0, .72f, 0}, tPosters[poster]);
     }
     if (strchr("rbyp", trade)) decal(m, {dx > c ? dx - .6f : dx + dw + .1f, 1.1f, -.10f}, {.5f, 0, 0}, {0, .42f, 0}, tMenuBoard);
     if (r.chance(.45f)) {
@@ -383,7 +385,11 @@
     flatWall(m, x0, x0 + w, 0, l.G);
     int n = w > 6.4f ? 2 : 1;
     float gw = std::min(3.f, (w - 1.6f) / n - .3f), a = x0 + .3f, b = x0 + w - 1.3f;
-    for (int i = 0; i < n; i++) rollGate(m, a + .2f + i * (gw + .3f), h, gw, 2.7f, r.chance(.5f) ? tGate : tDock, r.chance(.5f) ? r.i(8) : -1);
+    for (int i = 0; i < n; i++) {
+      const vec4 gate = r.chance(.5f) ? tGate : tDock;
+      const int tag = r.chance(.5f) ? r.i(8) : -1;
+      rollGate(m, a + .2f + i * (gw + .3f), h, gw, 2.7f, gate, tag);
+    }
     decal(m, {a + .1f, 3.98f, .06f}, {3.5f, 0, 0}, {0, .6f, 0}, tFreight);
     m.st = S(0x8c867c, M_STONE, .9f, 0, .5f);
     m.bbox({a, 0, 0}, {b, h - .06f, d}, 16 | 4);

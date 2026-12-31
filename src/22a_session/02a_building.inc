@@ -181,10 +181,21 @@ struct Building {
       if (q.tool == Stroke::RAMP) o.add({q.q.x, q.q.z}, q.R);
     }
     for (const Blocks::Spot &q : s.spot) o.add({cellMap().X0 + q.i + .5f, cellMap().Z0 + q.j + .5f}, 2);
-    if (s.what == MapStep::SWAP) {  // anywhere
+    if (s.what == MapStep::SWAP || (s.what == MapStep::EARTH && (s.type == Earth::SWAP || s.type == Earth::TOUCH || s.type == Earth::HOLE))) {  // anywhere
       const float x = (float)cellMap().X0, z = (float)cellMap().Z0;
       return o.lo = {x, z}, o.hi = {x + cellMap().GX, z + cellMap().GZ}, o;
     }
+    if (s.what == MapStep::MOULD) return o;  // its stroke is in it already
+    if (s.what == MapStep::TUNNEL) {
+      if (s.p.size() == 4)
+        for (int i = 0; i < 2; i++) o.add(s.p[(size_t)i], std::min(20.f, s.p[3].x + 2));
+      return o;
+    }
+    if (s.what == MapStep::EARTH && s.type == Earth::CELLS) {
+      for (size_t i = 1; i < s.p.size(); i++) o.add(s.p[i], 2);
+      return o;
+    }
+    if (s.what == MapStep::EARTH) return s.p.size() == 4 ? o.add(s.p[0], std::min(60.f, len(s.p[1]))), o : o;
     if (s.what == MapStep::CUT || s.blocky()) return s.p.size() == 3 ? o.add(s.p[0], std::min(60.f, len(s.p[1]))), o : o;
     if (s.partly() && s.what != MapStep::LOOSE) {  // from where, and to where; how large it is one knows only when its turn has come
       int sum;

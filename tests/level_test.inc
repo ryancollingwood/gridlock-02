@@ -627,18 +627,6 @@ struct EditTest {
     fclose(f);
   }
 };
-static std::string testFolder() {
-#ifdef _WIN32
-  std::string d = std::string(getenv("TEMP")) + "/gridlock-test-" + std::to_string(disk::self());
-  for (char &c : d)
-    if (c == '\\') c = '/';
-  disk::folder(d);
-  return d;
-#else
-  char t[] = "/tmp/gridlock-test-XXXXXX";
-  return mkdtemp(t) ? t : "";
-#endif
-}
 // What the panels say about the thing in his hand, and whether the keys that they name do what they say.
 static void testPanels(EditTest &T, vec3 spot) {
   static const std::pair<const char *, Key> KEYS_[] = {{"U", K_TRE}, {"O", K_IMP}, {"K", K_HEEL}, {"I", K_HARD}, {"N", K_INDY},

@@ -8,21 +8,26 @@
 // ============================================================================
 
 struct MapTool {
-  // Kinds of tools. BLOCK: houses for one; from there on all but HOME and DECK are about blocks that stand on the land
-  enum { BRUSH, PAINT, LINE, BLOCK, CUT, DYE, ADD, TINT, SWAP, PART, FLOAT, HOLE, HOME, DECK };
-  static const int PUDDLES = MC_COUNT;  // a PAINT that is no cover of its own
+  // Kinds of tools. BLOCK: houses for one; from there on all but HOME, DECK, GROUND and TUNNEL are about blocks that stand on the land
+  enum { BRUSH, PAINT, LINE, BLOCK, CUT, DYE, ADD, TINT, SWAP, PART, FLOAT, HOLE, HOME, DECK, GROUND, TUNNEL };
+  static const int PUDDLES = MC_COUNT, EDGES = PUDDLES + 1;  // a PAINT that is no cover of its own; from EDGES on a BlendKind
   struct Tool {
     const char *name;
     int kind, type;  // type: Stroke::Tool, LandCover, number in ROAD_TYPES or -1 for a path, Character (also HOME: one house), 1 for a round cut, MM_...
-                     // For ADD and TINT 0 single blocks, 1 a box, 2 something round; for PART 0 a structure, 1 and 2 the same, 3 one that was kept
+                     // For ADD and TINT 0 single blocks, 1 a box, 2 something round; for PART 0 a structure, 1 and 2 the same, 3 one that was kept. GROUND: 0 land of this map, 1 what was kept
     float sign;
   };
   static const std::vector<Tool> &tools() {
     static const std::vector<Tool> all = [] {
       std::vector<Tool> o = {{"Raise", BRUSH, Stroke::RAISE, 1},   {"Dig", BRUSH, Stroke::RAISE, -1},  {"Level", BRUSH, Stroke::LEVEL, 1},
-                             {"Smooth", BRUSH, Stroke::SMOOTH, 1}, {"Slope", BRUSH, Stroke::RAMP, 1},  {"Grass", PAINT, MC_GRASS, 0},
+                             {"Smooth", BRUSH, Stroke::SMOOTH, 1}, {"Slope", BRUSH, Stroke::RAMP, 1},  {"Tunnel", TUNNEL, 0, 0},
+                             {"Grass", PAINT, MC_GRASS, 0},
                              {"Earth", PAINT, MC_DIRT, 0},         {"Paving", PAINT, MC_PLAZA, 0},     {"Stone", PAINT, MC_STONE, 0},
-                             {"Water", PAINT, MC_WET, 0},          {"Puddle", PAINT, PUDDLES, 0}};
+                             {"Water", PAINT, MC_WET, 0},          {"Puddle", PAINT, PUDDLES, 0},
+                             {"Angular edge", PAINT, EDGES + BL_ANGULAR, 0}, {"Curved edge", PAINT, EDGES + BL_CURVED, 0},
+                             {"Fade", PAINT, EDGES + BL_FADE, 0},  {"Merge", PAINT, EDGES + BL_MERGE, 0},
+                             {"Edging", PAINT, EDGES + BL_EDGING, 0}, {"Stepped edge", PAINT, EDGES + BL_STEPS, 0},
+                             {"Copy land", GROUND, 0, 0},          {"Kept land", GROUND, 1, 0}};
       for (int i = 0; i < ROAD_TYPE_N; i++) o.push_back({ROAD_TYPES[i].name, LINE, i, 0});
       o.push_back({"Footpath", LINE, -1, 0});
       o.push_back({"Bridge deck", DECK, 0, 0});
@@ -57,15 +62,158 @@ struct MapTool {
 
   const Tool &now() const { return tools()[(size_t)tool]; }
   bool slope() const { return now().kind == BRUSH && now().type == Stroke::RAMP; }
-  bool line() const { return now().kind == LINE || slope(); }
+  bool bores() const { return now().kind == TUNNEL; }
+  bool line() const { return now().kind == LINE || slope() || bores(); }
   bool pours() const { return now().kind == PAINT && now().type == MC_WET; }
+  static bool atEdge(const Tool &t) { return t.kind == PAINT && t.type >= EDGES; }
+  bool edges() const { return atEdge(now()); }  // how two things meet, on land and on blocks alike
   bool puddles() const { return now().kind == PAINT && now().type == PUDDLES; }
   float depth() const { return clampf(roundf(deep * 10) / 10, Stroke::SHALLOW, Stroke::DEEP); }
   bool roads() const { return now().kind == LINE && now().type >= 0; }
-  bool locks() const { return pours() || roads() || now().kind == DECK || now().kind == BRUSH && (now().type == Stroke::LEVEL || now().type == Stroke::RAISE); }
+  bool locks() const { return pours() || roads() || bores() || now().kind == DECK || (now().kind == BRUSH && (now().type == Stroke::LEVEL
+      || now().type == Stroke::RAISE)); }
   // A map that was begun in the editor has no footways but those of its roads, and they follow the road.
-  bool footways() const { return now().kind <= PAINT && !puddles() && !cellMap().made; }
+  bool footways() const { return now().kind <= PAINT && !molds() && !puddles() && !edges() && !cellMap().made; }
   bool toLock() const { return locked && locks(); }
+
+  // ---- a tool for blocks on land, or one for land on blocks: see docs/BLOCKS_AND_LAND.md ----
+  bool turned = false;  // he has turned it round. Only until he goes on to a tool of another family
+  // 1: for land, 2: for blocks
+  static int family(int kind) { return kind <= PAINT || kind == GROUND || kind == TUNNEL ? 1 : kind >= CUT && kind <= HOLE ? 2 : 0; }
+  bool crosses() const { return now().kind == BRUSH || (now().kind >= CUT && now().kind <= SWAP) || now().kind == HOLE; }
+  bool earthy() const { return turned && crosses() && now().kind != BRUSH; }  // it is one for blocks, and works on land
+  bool molds() const { return turned && now().kind == BRUSH; }                // it is one for land, and works on blocks
+  const char *turnRound() {
+    if (!crosses())
+      return edges() ? "This brush works on land and on blocks alike."
+             : now().kind == PAINT ? "Blocks have no grass or earth. Paint a round, under 7, gives them a material."
+             : family(now().kind) ? "This tool has no meaning for the other one." : "This tool is neither about land nor about blocks.";
+    turned = !turned, p.clear(), pullOf = Pull(), swapping = 0, set = false, pulling = false, rowOn = false;
+    return nullptr;
+  }
+  static const int GROUNDS = 4;
+  int soil = -1;  // which of them, or -1: the ground stays what it is
+  bool keeps() const { return now().kind == CUT || now().kind == ADD || now().kind == HOLE; }  // these change heights, and can leave the ground what it is
+  int cover() const {
+    static const int C[GROUNDS] = {MC_GRASS, MC_DIRT, MC_PLAZA, MC_STONE};
+    return soil >= 0 ? C[soil] : keeps() ? 0 : bores() ? (int)MC_PLAZA : (int)MC_GRASS;
+  }
+  static const char *soilName(int c) { return c == MC_GRASS ? "Grass" : c == MC_DIRT ? "Earth" : c == MC_PLAZA ? "Paving" : c == MC_STONE ? "Stone"
+      : "As it is"; }
+  bool lays() const { return earthy() || bores(); }  // it has a kind of ground, which [ and ] change
+  void nextSoil(int d) {
+    const int from = keeps() ? -1 : 0, n = GROUNDS - from, is = bores() && soil < 0 ? 2 : std::max(from, soil);  // 2: paving
+    soil = from + (is - from + d + n) % n;
+  }
+  static int groundAt(vec3 q) {  // which kind lies there, or 0
+    const CellMap &m = cellMap();
+    const int i = m.cx(q.x), j = m.cz(q.z);
+    return m.outsideAt(i, j) || !Earth::ground(Tunnel::cover(m, (size_t)j * m.GX + i) & 15) ? 0 : Tunnel::cover(m, (size_t)j * m.GX + i) & 15;
+  }
+  Earth::Job job(vec3 at) const {  // what a click does to the land
+    Earth::Job t;
+    const vec3 g = set ? setAt : at;
+    t.work = now().kind == CUT ? Earth::CUT : now().kind == ADD ? Earth::FILL : now().kind == TINT ? Earth::PAINT : now().kind == SWAP ? Earth::SWAP
+             : now().kind == DYE ? Earth::TOUCH : Earth::HOLE;
+    t.cover = cover(), t.from = swapping, t.at = {at.x, at.z};
+    if (boxy()) {
+      t.q = region(at), t.q.lo = 0, t.q.hi = 1;
+      // A cut goes as deep as the box is high, and takes away as much above that: the ground is never level.
+      const float y = Shaping::grain(g.y + cutLift);
+      t.lo = clampf(t.work == Earth::CUT ? y - cut.y : y, -20, 199), t.hi = std::max(t.lo + .5f, y + cut.y);
+    }
+    return t;
+  }
+  // What it would do, worked out again only when something about it has changed.
+  mutable Earth::Plan bed_;
+  mutable std::string bedOf;
+  const Earth::Plan &bed(vec3 at) const {
+    const std::string s = StepLines::text(cellMap(), MapStep::earth(job(at))) + std::to_string(mapRoom.version);
+    if (s != bedOf) bedOf = s, bed_ = Earth::plan(Shaping(const_cast<CellMap &>(cellMap())), job(at));
+    return bed_;
+  }
+  mutable Tunnel::Plan bore_;
+  mutable std::string boreOf;
+  MapStep bore(vec3 a, vec3 b) const { return MapStep::tunnel(a, b, clampf(R, Tunnel::LEAST, Tunnel::MOST), cover()); }
+  const Tunnel::Plan &boring(vec3 at) const {  // from the first point to there
+    const MapStep s = bore(p[0], p.size() > 1 ? p[1] : at);
+    const std::string t = StepLines::text(cellMap(), s) + std::to_string(mapRoom.version);
+    if (t != boreOf) boreOf = t, bore_ = s.tunnel(cellMap());
+    return bore_;
+  }
+  vec3 end(vec3 at) const {  // of a tunnel, or of a slope out of blocks: where the cross points to, at the locked height if there is one
+    return {at.x, clampf(Shaping::grain(toLock() ? lock : at.y), -20, 200), at.z};
+  }
+  // Single cells of land, up or down while he holds the button: each of them once.
+  std::vector<vec2> row, rowNext;
+  bool rowOn = false, rowDown = false;
+  float rowT = 0;
+  float byCell() const { return now().kind == TINT ? 0 : (rowDown ? -1 : 1) * (half ? .5f : 1.f); }
+  template <class F>
+  const char *cells(bool up, bool down, bool hit, vec3 at, float dt, F &&ask) {
+    const CellMap &m = cellMap();
+    auto mid = [&](vec3 q) { return vec2{m.X0 + m.cx(q.x) + .5f, m.Z0 + m.cz(q.z) + .5f}; };
+    const char *no = nullptr;
+    if (!rowOn && !up && !down) return rowT = 0, nullptr;
+    if (!rowOn && rowT < 0) return nullptr;
+    auto add = [&](vec2 q) {
+      if (row.size() >= 4000 || std::any_of(row.begin(), row.end(), [&](vec2 v) { return v.x == q.x && v.y == q.y; })) return;
+      Earth::Job t;
+      t.work = Earth::CELLS, t.lift = byCell(), t.cover = cover(), t.cell = {q};
+      const char *why = Earth::plan(Shaping(const_cast<CellMap &>(m)), t).no;
+      if (why && row.empty()) no = why;
+      row.push_back(q);
+      if (!why) rowNext.push_back(q);
+    };
+    if (!rowOn) {
+      if (!hit) return rowT = -1, "Point to the ground.";
+      rowOn = true, rowDown = down, pull++, row.clear(), rowNext.clear(), rowT = 0;
+      add(mid(at));
+      if (no) return rowOn = false, rowT = -1, no;
+    } else if (hit && (rowDown ? down : up)) {
+      const vec2 a = row.back(), b = mid(at);
+      const int n = std::min(200, (int)ceilf(std::max(fabsf(b.x - a.x), fabsf(b.y - a.y))));
+      for (int i = 1; i <= n; i++) add(mid({a.x + (b.x - a.x) * i / n, 0, a.y + (b.y - a.y) * i / n}));
+    }
+    const bool over = !(rowDown ? down : up);
+    rowT -= dt;
+    if (!rowNext.empty() && (over || rowT <= 0)) {
+      for (size_t i = 0; i < rowNext.size(); i += MapStep::POINTS - 1) {
+        Earth::Job t;
+        t.work = Earth::CELLS, t.lift = byCell(), t.cover = cover();
+        t.cell.assign(rowNext.begin() + (long)i, rowNext.begin() + (long)std::min(rowNext.size(), i + MapStep::POINTS - 1));
+        ask(MapStep::earth(t, pull));
+      }
+      rowNext.clear(), rowT = SEND;
+    }
+    if (over) rowOn = false, rowT = 0;
+    return nullptr;
+  }
+  // The brushes on blocks. They are held down as on land, but work in steps of half a metre: what is less than that waits.
+  float owed = 0;
+  template <class F>
+  void mold(bool down, bool hit, vec3 at, float dt, F &&ask) {
+    const int k = now().type;
+    if (!down) return void(pulling = false);
+    if (!hit) return;
+    if (!pulling) {  // the top of the block that he points to, also when that is its side
+      const int up = target.block ? BlockStrokes::top(cellMap(), target.hit.i, target.hit.j) : -1;
+      pulling = true, pull++, level = up >= 0 ? cellMap().Y0 + up * .5f : end(at).y, owed = .5f, sendT = 0;
+    }
+    owed = std::min(2.f, owed + power * dt), sendT -= dt;
+    if (sendT > 0 || (k != Stroke::LEVEL && owed < .5f)) return;
+    Stroke s;
+    s.tool = k, s.p = end(at), s.R = R, s.amount = 1;
+    if (k == Stroke::LEVEL) s.p.y = locked ? lock : level;
+    if (k == Stroke::RAISE) {
+      const int n = std::min(4, (int)(owed * 2));
+      s.amount = now().sign * n * .5f, owed -= n * .5f;
+      if (locked) s.till = lock;
+    }
+    if (k == Stroke::SMOOTH) owed = 0;
+    s.q = s.p, sendT = SEND;
+    if (const MapStep q = MapStep::mould(s, stuff, pull); !q.mould(Shaping(const_cast<CellMap &>(cellMap()))).no) ask(q);
+  }
   static vec3 land(vec3 q) { return {q.x, cellMap().level(q.x, q.z, q.y), q.z}; }
   static vec3 top(vec3 q) {  // the same, or the water that covers it
     const vec3 g = land(q);
@@ -141,6 +289,7 @@ struct MapTool {
   bool stuffed() const { return now().kind == ADD || paints(); }  // it has a material, which [ and ] change
   // ---- parts, and what a conversion leaves ----
   PartHand hand;
+  LandHand land_;  // the same for land
   LooseList loose;
   BlockHole hole;  // the one under the cross
   int holeAt = -1;
@@ -389,15 +538,20 @@ struct MapTool {
 
   // ---- the keys. ask: sends a step off ----
   void choose(int i) {
+    if (i == tool && now().kind == GROUND) return (void)(now().type && !land_.on && land_.holdKept(land_.kept));
     if (i == tool) return (void)(now().kind == PART && now().type == 3 && !hand.on && holdKept(hand.kept));
     const int had = now().kind;
     tool = i;
+    if (family(had) != family(now().kind)) turned = false;
+    rowOn = false;
     if (roads() && had != LINE) locked = false;  // a height for the land is none for a road, which would become a bridge unasked
     pulling = false;
     if (!boxy()) set = false;
     if (now().kind == DYE) stuff = now().type;
     pullOf = Pull(), swapping = 0;
-    hand.drop(), loose.begin(from), hole = BlockHole(), holeAt = -1;
+    hand.drop(), land_.drop();
+    if (now().kind == GROUND && now().type) landFiles.look(), land_.holdKept(0);
+    loose.begin(from), hole = BlockHole(), holeAt = -1;
     if (now().kind == PART && now().type == 3) partFiles.look(), holdKept(0);
     if (now().kind != had || had != LINE || now().type < 0) p.clear();  // another width for the same road
   }
@@ -407,7 +561,8 @@ struct MapTool {
     if (which == 1) power = clampf(power * (1 + .1f * d), .25f, 40);
   }
   // The height that counts at the moment: the locked one, the one that LEVEL is spreading, or that of the ground.
-  float height(vec3 at) const { return toLock() ? lock : pours() ? top(at).y : pulling && now().type == Stroke::LEVEL && now().kind == BRUSH ? level : land(at).y; }
+  float height(vec3 at) const { return toLock() ? lock : molds() || bores() ? pulling && now().type == Stroke::LEVEL ? level : end(at).y : pours()
+      ? top(at).y : pulling && now().type == Stroke::LEVEL && now().kind == BRUSH ? level : land(at).y; }
   void hold(vec3 at) {  // the same key locks it and lets it go
     if (!locked) lock = roads() ? clampf(Shaping::grain(at.y), -20, 200) : height(at);  // of a road also that of a shape or a roof
     locked = !locked;
@@ -420,13 +575,13 @@ struct MapTool {
   }
   template <class F>
   void brush(bool down, bool hit, vec3 at, float dt, F &&ask) {
-    if (now().kind > PAINT || slope()) return;
+    if (now().kind > PAINT || slope() || molds()) return;
     if (down && !pulling && hit) pulling = true, pull++, level = land(at).y, dabT = 0, sendT = SEND, dabs = MapStep();
     if (pulling && down && hit)
       for (dabT -= dt; dabT <= 0; dabT += PACE) {
         Stroke s;
-        s.tool = puddles() ? (int)Stroke::PUDDLE : now().kind == PAINT ? (int)Stroke::PAINT : now().type;
-        s.cover = now().kind == PAINT && !puddles() ? now().type : (int)MC_GRASS;
+        s.tool = edges() ? (int)Stroke::BLEND : puddles() ? (int)Stroke::PUDDLE : now().kind == PAINT ? (int)Stroke::PAINT : now().type;
+        s.cover = edges() ? wiping ? (int)BL_ANGULAR : now().type - EDGES : now().kind == PAINT && !puddles() ? now().type : (int)MC_GRASS;
         s.p = land(at), s.q = s.p, s.R = R, s.walks = walks;
         if (s.tool == Stroke::LEVEL) s.p.y = locked ? lock : level;
         if (s.tool == Stroke::RAISE && locked) s.till = lock;
@@ -449,8 +604,18 @@ struct MapTool {
   template <class F>
   const char *click(vec3 at_, F &&ask) {
     if (roads() && locked && !aloft(at_)) return "Look down to that height.";
-    const vec3 at = roads() && locked ? at_ : land(at_);
+    const vec3 at = bores() || (molds() && slope()) ? end(at_) : roads() && locked ? at_ : land(at_);
     MapStep s;
+    if (earthy()) {
+      if (now().kind == SWAP && !swapping) {
+        if (!groundAt(at)) return "Point to grass, earth, paving or stone.";
+        if (groundAt(at) == cover()) return "It is that ground already. [ and ] choose another.";
+        return swapping = groundAt(at), nullptr;
+      }
+      if (const char *no = bed(at_).no; no && now().kind == HOLE) return "There is no pit under the cross.";
+      ask(MapStep::earth(job(at_))), set = false, swapping = 0;
+      return nullptr;
+    }
     if (now().kind == BLOCK) {
       s.what = MapStep::FILL, s.type = now().type, s.id = seed, s.p = {{at.x, at.z}};
       ask(s);
@@ -484,7 +649,7 @@ struct MapTool {
       if (p.size() >= (size_t)MapStep::POINTS) return "It has as many points as a road can have. F builds it.";
       fixed.resize(p.size()), fixed.push_back(roads() && locked);
       p.push_back(at);
-      if (slope() && p.size() == 2) return finish(ask);
+      if ((slope() || bores()) && p.size() == 2) return finish(ask);
     }
     return nullptr;
   }
@@ -495,11 +660,15 @@ struct MapTool {
     if (!line()) return nullptr;
     if (p.size() < 2) return "It needs two points or more.";
     MapStep s;
-    if (slope()) {
+    if (bores()) {
+      if (const char *no = boring(p[1]).no) return p.pop_back(), no;
+      s = bore(p[0], p[1]);
+    } else if (slope()) {
       Stroke q;
       q.tool = Stroke::RAMP, q.p = p[0], q.q = p[1], q.R = R, q.amount = 1, q.walks = walks;
       if (!Shaping::sane(q)) return p.pop_back(), "That slope is too long or too short.";
-      s.what = MapStep::STROKES, s.id = ++pull, s.dab = {q};
+      if (molds()) s = MapStep::mould(q, stuff, ++pull);
+      else s.what = MapStep::STROKES, s.id = ++pull, s.dab = {q};
     } else if (rises()) {
       if (p.size() > (size_t)MapStep::POINTS / 2) return "A road with heights of its own can have 30 points. RMB takes one back.";
       s = MapStep::high(now().type, p, {fixed.begin(), fixed.begin() + (long)p.size()});
@@ -532,6 +701,7 @@ struct MapTool {
     Way o;
     for (size_t i = 0; i < p.size(); i++) o.p.push_back(p[i]), o.set.push_back(set_(i));
     if (roads() && locked) hit = aloft(at);
+    if (bores() || molds()) at = end(at);
     if (hit && (p.empty() || len(flat(p.back() - at)) >= 3)) o.p.push_back(at), o.set.push_back(roads() && locked);
     if (!roads()) return o;
     const Shaping k(const_cast<CellMap &>(cellMap()));
@@ -575,8 +745,9 @@ struct MapTool {
     const CellMap &m = cellMap();
     const Shaping k(const_cast<CellMap &>(m));
     s = MapStep();
+    if (earthy() || molds() || edges()) return false;
     if (now().kind == ADD) return s = MapStep::blocks(MapStep::RUB, region(at)), boxy();  // the same brush, the other way round
-    if (paints() || repairs()) return false;
+    if (paints() || repairs() || now().kind == GROUND) return false;
     s.p = {{at.x, at.z}};
     if (over.kind && !(now().kind == BLOCK && ownHouse())) {  // a wall under the cross comes first, whatever the tool
       s.what = MapStep::TAKE, s.p = {{overAt.x, overAt.z}}, s.id = std::max(0, (int)lroundf((overAt.y - m.Y0) * 2));
@@ -604,11 +775,12 @@ struct MapTool {
   void look(bool hit, vec3 at, vec3 d, vec3 eye) {
     const CellMap &m = cellMap();
     from = eye, way = d;
-    target = single() || ((stuffed() || repairs()) && hit) ? seek(hit, at) : Target();
+    target = (single() && !earthy()) || molds() || ((stuffed() || repairs()) && hit) ? seek(hit, at) : Target();
     if (now().kind == FLOAT) loose.look();
-    if (now().kind == HOLE) seekHole(hit, at);
+    if (now().kind == HOLE && !earthy()) seekHole(hit, at);
+    if (earthy() || molds() || bores()) return over = Structure(), edge.clear(), overV = -1, void();
     if (repairs() && (now().kind != PART || now().type || hand.on)) return over = Structure(), edge.clear(), overV = -1, void();
-    if (stuffed() || now().kind == DECK) return over = Structure(), edge.clear(), overV = -1, void();  // it is about blocks, not about what they belong to
+    if (stuffed() || now().kind == DECK || now().kind == GROUND) return over = Structure(), edge.clear(), overV = -1, void();  // it is about blocks, not about what they belong to
     const vec3 q = at + d * .6f;
     const bool still = hit && overV == mapRoom.version;
     if (still && over.kind && !over.large && over.has(m.cx(q.x), m.cz(q.z)) && q.y > over.y0 && q.y < over.y1) return void(overAt = q);
@@ -662,7 +834,7 @@ struct MapTool {
   }
   // Why the brush does nothing here, or nullptr.
   const char *spared(vec3 at) const {
-    if (now().kind > PAINT || slope()) return nullptr;
+    if (now().kind > PAINT || slope() || molds() || edges()) return nullptr;
     const CellMap &m = cellMap();
     if (over.kind == Structure::BLOCKS) return "The brush leaves structures as they are. X takes this one away.";
     const int i = m.cx(at.x), j = m.cz(at.z), c = m.on(i, j) ? (m.under.empty() ? m.flag : m.under)[(size_t)j * m.GX + i] & 15 : (int)MC_GRASS;
@@ -730,9 +902,9 @@ struct MapTool {
     if (line()) {
       const Way w = route(hit, at);
       const std::vector<vec3> &q = w.p;
-      const float hw = slope() ? R : now().type < 0 ? 1.5f : ROAD_TYPES[now().type].hw;
+      const float hw = bores() ? clampf(R, Tunnel::LEAST, Tunnel::MOST) : slope() ? R : now().type < 0 ? 1.5f : ROAD_TYPES[now().type].hw;
       for (size_t i = 1; i < q.size(); i++) {
-        if (w.set[i] || w.set[i - 1]) {  // evenly from one to the other, whatever lies below
+        if (w.set[i] || w.set[i - 1] || bores() || (molds() && slope())) {  // evenly from one to the other, whatever lies below
           const vec3 d = norm(flat(q[i] - q[i - 1])), r = vec3{-d.z, 0, d.x} * hw;
           f(q[i - 1] + r, q[i] + r, false), f(q[i - 1] - r, q[i] - r, false), f(q[i - 1], q[i], true);
           continue;
@@ -743,6 +915,32 @@ struct MapTool {
       for (const vec3 &c : q) f(c, c + vec3{0, 2.5f, 0}, false);
       for (size_t i = 0; i < q.size(); i++)
         if (w.set[i]) f({q[i].x, cellMap().land(q[i].x, q[i].z), q[i].z}, q[i], true);  // how far above the ground it is
+      return;
+    }
+    if (single() && earthy()) {
+      const CellMap &m = cellMap();
+      auto cell = [&](vec2 q) {
+        const float g = .5f, y = height({q.x, at.y, q.y}) + .08f;
+        const vec3 a{q.x - g, y, q.y - g}, b{q.x + g, y, q.y - g}, c{q.x + g, y, q.y + g}, d{q.x - g, y, q.y + g};
+        f(a, b, false), f(b, c, false), f(c, d, false), f(d, a, false);
+      };
+      for (size_t i = row.size() > 60 ? row.size() - 60 : 0; rowOn && i < row.size(); i++) cell(row[i]);
+      if (hit && !rowOn) cell({m.X0 + m.cx(at.x) + .5f, m.Z0 + m.cz(at.z) + .5f});
+      return;
+    }
+    if (earthy() && now().kind == HOLE) {  // the cells at its edge, as high as it will be
+      if (!hit || bed(at).no) return;
+      const CellMap &m = cellMap();
+      const Earth::Plan &q = bed(at);
+      std::set<std::pair<int, int>> in;
+      for (const Earth::Cell &c : q.cells) in.insert({c.i, c.j});
+      for (const auto &c : in) {
+        const float x = (float)m.X0 + c.first, z = (float)m.Z0 + c.second, y = q.up + .05f;
+        if (!in.count({c.first, c.second - 1})) f({x, y, z}, {x + 1, y, z}, false);
+        if (!in.count({c.first, c.second + 1})) f({x, y, z + 1}, {x + 1, y, z + 1}, false);
+        if (!in.count({c.first - 1, c.second})) f({x, y, z}, {x, y, z + 1}, false);
+        if (!in.count({c.first + 1, c.second})) f({x + 1, y, z}, {x + 1, y, z + 1}, false);
+      }
       return;
     }
     if (single()) {
@@ -761,6 +959,11 @@ struct MapTool {
         if (!paints()) cube(target.add, half ? 1 : 2, false);
         if (target.block) cube(target.hit, half ? 1 : 2, !paints());  // what X would take, or what is painted
       }
+      return;
+    }
+    if (now().kind == GROUND) {
+      if (land_.on && (hit || land_.set)) land_.lines(land_.place(at), f);
+      if (!land_.on && hit && !now().type) land_.frame(at, f);
       return;
     }
     if (hand.on) {
@@ -785,7 +988,8 @@ struct MapTool {
       for (const Blocks::Spot &q : hole.spot) cells(q.i, q.j, q.lo, q.i, q.j, q.lo + 1, false);
     if (boxy() && (hit || set)) {
       const Blocks::Region q = region(at);
-      const float y0 = cellMap().Y0 + q.lo * .5f, y1 = cellMap().Y0 + q.hi * .5f;
+      const Earth::Job t = earthy() ? job(at) : Earth::Job();
+      const float y0 = earthy() ? t.lo : cellMap().Y0 + q.lo * .5f, y1 = earthy() ? t.hi : cellMap().Y0 + q.hi * .5f;
       const int n = q.round ? 32 : 4;
       auto P = [&](int i) {
         const vec2 u = q.round ? vec2{cosf(TAU * i / n), sinf(TAU * i / n)} : vec2{i % 4 < 2 ? 1.f : -1.f, (i + 1) % 4 < 2 ? 1.f : -1.f};
@@ -807,7 +1011,9 @@ struct MapTool {
     }
     const int n = 48;
     for (int i = 0; i < n; i++) {
-      const vec3 a = top(at + yawDir(TAU * i / n) * R) + up, b = top(at + yawDir(TAU * (i + 1) / n) * R) + up;
+      vec3 a = at + yawDir(TAU * i / n) * R, b = at + yawDir(TAU * (i + 1) / n) * R;
+      if (!molds()) a = top(a), b = top(b);  // on blocks it lies as high as the cross
+      a += up, b += up;
       f(a, b, false);
     }
     if (toLock() || (now().type == Stroke::LEVEL && pulling && now().kind == BRUSH)) f({at.x, height(at), at.z}, at + vec3{0, .1f, 0}, true);
